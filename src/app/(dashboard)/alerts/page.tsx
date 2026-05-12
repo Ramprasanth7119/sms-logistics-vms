@@ -176,7 +176,7 @@ export default function AlertsPage() {
         <div className="flex-1 overflow-y-auto space-y-2">
           <AnimatePresence>
             {filtered.map((alert, i) => {
-              const config = severityConfig[alert.severity];
+              const config = severityConfig[alert.severity as keyof typeof severityConfig] ?? severityConfig.info;
               const typeInfo = typeConfig[alert.type as keyof typeof typeConfig];
               const Icon = config.icon;
               const TypeIcon = typeInfo?.icon || Bell;
