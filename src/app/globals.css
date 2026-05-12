@@ -1,0 +1,253 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* ── Scrollbar utilities ─────────────────────────────── */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ── ShadCN Light theme ─────────────────────────────── */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* ── App-specific semantic tokens (light) ── */
+  --app-bg:           #f1f5f9;   /* slate-100 */
+  --app-surface:      #ffffff;
+  --app-surface-2:    #f8fafc;   /* slate-50 */
+  --app-surface-3:    #f1f5f9;   /* slate-100 */
+  --app-border:       #e2e8f0;   /* slate-200 */
+  --app-border-subtle:#f1f5f9;
+  --app-text:         #0f172a;   /* slate-900 */
+  --app-text-2:       #334155;   /* slate-700 */
+  --app-text-muted:   #64748b;   /* slate-500 */
+  --app-text-faint:   #94a3b8;   /* slate-400 */
+  --app-sidebar-bg:   #1e293b;   /* slate-800 – sidebar always dark */
+  --app-card-hover:   #f8fafc;
+  --app-input-bg:     #f8fafc;
+  --app-divider:      #e2e8f0;
+}
+
+/* ── ShadCN Dark theme ──────────────────────────────── */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* ── App-specific semantic tokens (dark) ── */
+  --app-bg:           #020817;   /* slate-950 */
+  --app-surface:      #0f172a;   /* slate-900 */
+  --app-surface-2:    #1e293b;   /* slate-800 */
+  --app-surface-3:    #334155;   /* slate-700 */
+  --app-border:       rgba(100,116,139,0.3);
+  --app-border-subtle:rgba(100,116,139,0.15);
+  --app-text:         #f1f5f9;   /* slate-100 */
+  --app-text-2:       #cbd5e1;   /* slate-300 */
+  --app-text-muted:   #94a3b8;   /* slate-400 */
+  --app-text-faint:   #64748b;   /* slate-500 */
+  --app-sidebar-bg:   #0f172a;   /* slate-900 */
+  --app-card-hover:   #1e293b;
+  --app-input-bg:     #1e293b;
+  --app-divider:      rgba(100,116,139,0.2);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; }
+  html { @apply font-sans; }
+}
+
+/* ── App-level utility classes ──────────────────────── */
+.app-bg          { background-color: var(--app-bg); }
+.app-surface     { background-color: var(--app-surface); }
+.app-surface-2   { background-color: var(--app-surface-2); }
+.app-surface-3   { background-color: var(--app-surface-3); }
+.app-border      { border-color: var(--app-border); }
+.app-text        { color: var(--app-text); }
+.app-text-2      { color: var(--app-text-2); }
+.app-text-muted  { color: var(--app-text-muted); }
+.app-text-faint  { color: var(--app-text-faint); }
+.app-divider     { border-color: var(--app-divider); }
+.app-input       { background-color: var(--app-input-bg); }
+
+/* ── Card / Panel base ──────────────────────────────── */
+.app-card {
+  background-color: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+}
+.app-card-hover:hover { background-color: var(--app-card-hover); }
+
+/* ── Sidebar always dark ────────────────────────────── */
+.sidebar-dark {
+  background-color: var(--app-sidebar-bg);
+  border-right: 1px solid var(--app-border);
+}
+
+/* ── Chart wrapper ──────────────────────────────────── */
+.chart-container {
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Topbar ─────────────────────────────────────────── */
+.app-topbar {
+  background-color: color-mix(in srgb, var(--app-surface) 85%, transparent);
+  border-bottom: 1px solid var(--app-border);
+  backdrop-filter: blur(8px);
+}
+
+/* ── Table rows ─────────────────────────────────────── */
+.app-table-row:hover { background-color: var(--app-card-hover); }
+.app-table-border    { border-color: var(--app-divider); }
+
+/* ── Status badges ──────────────────────────────────── */
+.status-on-trip     { background: rgba(59,130,246,0.15); color: #60a5fa; border-color: rgba(59,130,246,0.3); }
+.status-idle        { background: rgba(245,158,11,0.15); color: #fbbf24; border-color: rgba(245,158,11,0.3); }
+.status-maintenance { background: rgba(239,68,68,0.15);  color: #f87171; border-color: rgba(239,68,68,0.3); }
+.status-available   { background: rgba(16,185,129,0.15); color: #34d399; border-color: rgba(16,185,129,0.3); }
+.status-delivered   { background: rgba(16,185,129,0.15); color: #34d399; border-color: rgba(16,185,129,0.3); }
+.status-delayed     { background: rgba(239,68,68,0.15);  color: #f87171; border-color: rgba(239,68,68,0.3); }
+.status-scheduled   { background: rgba(100,116,139,0.15); color: #94a3b8; border-color: rgba(100,116,139,0.3); }
+
+/* light overrides for status badges */
+html:not(.dark) .status-on-trip    { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+html:not(.dark) .status-idle       { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+html:not(.dark) .status-maintenance{ background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+html:not(.dark) .status-available  { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+html:not(.dark) .status-delivered  { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+html:not(.dark) .status-delayed    { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+html:not(.dark) .status-scheduled  { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+/* ── Light theme global overrides for hardcoded slate colors ── */
+/* These ensure all pages look good in light mode without rewriting every component */
+html:not(.dark) .bg-slate-950 { background-color: var(--app-bg) !important; }
+html:not(.dark) .bg-slate-900 { background-color: var(--app-surface) !important; }
+html:not(.dark) .bg-slate-800 { background-color: var(--app-surface-2) !important; }
+html:not(.dark) .bg-slate-700 { background-color: var(--app-surface-3) !important; }
+
+html:not(.dark) .border-slate-700,
+html:not(.dark) .border-slate-800 { border-color: var(--app-border) !important; }
+html:not(.dark) [class*="divide-slate"] > * + * { border-color: var(--app-divider) !important; }
+
+html:not(.dark) .text-white,
+html:not(.dark) .text-slate-100,
+html:not(.dark) .text-slate-200 { color: var(--app-text) !important; }
+html:not(.dark) .text-slate-300  { color: var(--app-text-2) !important; }
+html:not(.dark) .text-slate-400  { color: var(--app-text-muted) !important; }
+html:not(.dark) .text-slate-500  { color: var(--app-text-faint) !important; }
+
+/* ── Glassmorphism / bg-opacity patterns – light theme ── */
+html:not(.dark) .bg-white\/5  { background-color: rgba(0,0,0,0.04) !important; }
+html:not(.dark) .bg-white\/10 { background-color: rgba(0,0,0,0.06) !important; }
+html:not(.dark) .bg-slate-900\/50 { background-color: rgba(241,245,249,0.85) !important; }
+html:not(.dark) .bg-slate-800\/50 { background-color: rgba(241,245,249,0.7)  !important; }
+
+/* ── Ring / focus – light theme ── */
+html:not(.dark) .ring-slate-700 { --tw-ring-color: var(--app-border); }
+html:not(.dark) .ring-slate-800 { --tw-ring-color: var(--app-border); }
