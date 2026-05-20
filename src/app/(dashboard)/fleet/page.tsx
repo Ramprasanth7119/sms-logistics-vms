@@ -421,7 +421,7 @@ export default function FleetPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">Vehicle Type <span className="text-red-400">*</span></Label>
-                  <Select value={form.type} onValueChange={v => { setForm(p => ({ ...p, type: v })); setErrors(p => ({ ...p, type: undefined })); }}>
+                  <Select value={form.type} onValueChange={v => { setForm(p => ({ ...p, type: v ?? "" })); setErrors(p => ({ ...p, type: undefined })); }}>
                     <SelectTrigger className={cn(errors.type && "border-red-500")}>
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -434,7 +434,7 @@ export default function FleetPage() {
 
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">Fuel Type <span className="text-red-400">*</span></Label>
-                  <Select value={form.fuelType} onValueChange={v => { setForm(p => ({ ...p, fuelType: v })); setErrors(p => ({ ...p, fuelType: undefined })); }}>
+                  <Select value={form.fuelType} onValueChange={v => { setForm(p => ({ ...p, fuelType: v ?? "" })); setErrors(p => ({ ...p, fuelType: undefined })); }}>
                     <SelectTrigger className={cn(errors.fuelType && "border-red-500")}>
                       <SelectValue placeholder="Select fuel" />
                     </SelectTrigger>
@@ -447,7 +447,7 @@ export default function FleetPage() {
 
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">Branch <span className="text-red-400">*</span></Label>
-                  <Select value={form.branch} onValueChange={v => { setForm(p => ({ ...p, branch: v })); setErrors(p => ({ ...p, branch: undefined })); }}>
+                  <Select value={form.branch} onValueChange={v => { setForm(p => ({ ...p, branch: v ?? "" })); setErrors(p => ({ ...p, branch: undefined })); }}>
                     <SelectTrigger className={cn(errors.branch && "border-red-500")}>
                       <SelectValue placeholder="Select branch" />
                     </SelectTrigger>
@@ -460,7 +460,7 @@ export default function FleetPage() {
 
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">GPS Device</Label>
-                  <Select value={form.gpsDevice} onValueChange={v => setForm(p => ({ ...p, gpsDevice: v }))}>
+                  <Select value={form.gpsDevice} onValueChange={v => setForm(p => ({ ...p, gpsDevice: v ?? "" }))}>
                     <SelectTrigger><SelectValue placeholder="Select GPS device" /></SelectTrigger>
                     <SelectContent>
                       {GPS_DEVICES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}

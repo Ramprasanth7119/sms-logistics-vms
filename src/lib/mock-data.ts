@@ -706,7 +706,18 @@ export const mockFuelData = [
   { date: "May 11", consumption: 1850, cost: 185000, efficiency: 4.1 },
 ];
 
-export const mockAlerts = [
+type MockAlert = {
+  id: string;
+  type: string;
+  severity: "warning" | "info" | "critical" | "success";
+  vehicle: string;
+  message: string;
+  location: string;
+  time: string;
+  acknowledged: boolean;
+};
+
+export const mockAlerts: MockAlert[] = [
   {
     id: "ALT001",
     type: "speed",

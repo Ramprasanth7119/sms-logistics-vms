@@ -458,7 +458,7 @@ export default function DriversPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">Branch <span className="text-red-400">*</span></Label>
-                  <Select value={form.branch} onValueChange={v => { setForm(p => ({ ...p, branch: v })); setErrors(p => ({ ...p, branch: undefined })); }}>
+                  <Select value={form.branch} onValueChange={v => { setForm(p => ({ ...p, branch: v ?? "" })); setErrors(p => ({ ...p, branch: undefined })); }}>
                     <SelectTrigger className={cn(errors.branch && "border-red-500")}>
                       <SelectValue placeholder="Select branch" />
                     </SelectTrigger>
@@ -471,7 +471,7 @@ export default function DriversPage() {
 
                 <div>
                   <Label className="text-xs app-text-muted mb-1.5 block">Initial Status</Label>
-                  <Select value={form.status} onValueChange={v => setForm(p => ({ ...p, status: v }))}>
+                  <Select value={form.status} onValueChange={v => setForm(p => ({ ...p, status: v ?? "" }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
