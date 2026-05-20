@@ -157,7 +157,7 @@ export default function AnalyticsPage() {
                   <XAxis dataKey="day" tick={{ fill:"var(--app-text-muted)", fontSize:11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill:"var(--app-text-muted)", fontSize:10 }} axisLine={false} tickLine={false} tickFormatter={v=>`₹${(v/100000).toFixed(0)}L`} />
                   <Tooltip contentStyle={{ backgroundColor:"var(--app-surface)", border:"1px solid var(--app-border)", borderRadius:"8px", fontSize:"12px", color:"var(--app-text)" }}
-                    formatter={(v:number,n:string)=>[`₹${(v/100000).toFixed(1)}L`, n]} />
+                    formatter={(v, n) => [`₹${((Number(v) || 0) / 100000).toFixed(1)}L`, n as string]} />
                   <Area type="monotone" dataKey="actual" name="Actual" stroke="#3b82f6" fill="url(#actualGrad)" strokeWidth={2} connectNulls={false} />
                   <Area type="monotone" dataKey="predicted" name="AI Predicted" stroke="#a855f7" fill="url(#predictedGrad)" strokeWidth={2} strokeDasharray="5 3" />
                 </AreaChart>
