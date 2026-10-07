@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
-import { createDb, createPool, ensureLoginRoles, runMigrations, seedDemo } from "@vms/db";
+import { createDb, createPool, ensureLoginRoles, linkDemoDriver, runMigrations, seedBranches, seedDemo, seedFleet } from "@vms/db";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import type { TestProject } from "vitest/node";
 
@@ -59,6 +59,11 @@ export default async function setup(project: TestProject) {
   const db = createDb(pool);
   const a = await seedDemo(db, { password: TEST_PASSWORD, tenantSlug: "tenant-a", tenantName: "Tenant A", emailDomain: "a.test", phonePrefix: "+9198100" });
   const b = await seedDemo(db, { password: TEST_PASSWORD, tenantSlug: "tenant-b", tenantName: "Tenant B", emailDomain: "b.test", phonePrefix: "+9198200" });
+  for (const [tenant, phone] of [[a, "+919810000001"], [b, "+919820000001"]] as const) {
+    await seedFleet(db, tenant.tenantId);
+    await seedBranches(db, tenant.tenantId);
+    await linkDemoDriver(db, tenant.tenantId, phone);
+  }
   await pool.end();
 
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");

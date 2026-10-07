@@ -21,6 +21,9 @@ import {
   Wrench,
   Wallet,
   Hexagon,
+  Cpu,
+  Store,
+  Building,
 } from "lucide-react";
 
 export interface NavItem {
@@ -49,11 +52,24 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read", phase: 4 },
       { label: "Trips", href: "/trips", icon: Route, permission: "trip.read", phase: 4 },
-      { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read", phase: 2 },
-      { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read", phase: 2 },
-      { label: "Vendors", href: "/vendors", icon: Handshake, permission: "vendor.read", phase: 2 },
-      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read", phase: 2 },
       { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read", phase: 4 },
+    ],
+  },
+  {
+    title: "Fleet",
+    items: [
+      { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read" },
+      { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read" },
+      { label: "Vendors", href: "/vendors", icon: Handshake, permission: "vendor.read" },
+      { label: "Devices", href: "/devices", icon: Cpu, permission: "device.read" },
+      { label: "Documents", href: "/documents", icon: FileText, permission: "document.read" },
+    ],
+  },
+  {
+    title: "Partners",
+    items: [
+      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
+      { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
     ],
   },
   {
@@ -61,7 +77,6 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: "fuel.read", phase: 5 },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read", phase: 8 },
-      { label: "Documents", href: "/documents", icon: FileText, permission: "document.read", phase: 8 },
     ],
   },
   {
@@ -91,6 +106,7 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Security", href: "/settings/security", icon: ShieldCheck },
       { label: "Appearance", href: "/settings/appearance", icon: Palette },
+      { label: "Branches", href: "/settings/branches", icon: Building },
     ],
   },
 ];

@@ -1,7 +1,8 @@
 "use client";
 
 import type { AuthTokensResponse } from "@vms/contracts";
-import { Building2, Check, ChevronDown, LogOut, Menu, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { Building2, Check, ChevronDown, LogOut, Menu, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -19,7 +20,18 @@ import { api, errorMessage } from "@/lib/api/client";
 import { ACCENTS, setAppearance, useAppearance } from "@/lib/appearance";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
+import { GlobalSearch } from "./global-search";
 import { titleFor } from "./nav";
+
+function RefreshButton() {
+  const qc = useQueryClient();
+  const fetching = useIsFetching();
+  return (
+    <Button variant="ghost" size="icon" className="size-9" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
+      <RefreshCw className={cn("size-[18px]", fetching > 0 && "animate-spin")} aria-hidden />
+    </Button>
+  );
+}
 
 function initials(name: string): string {
   return name
@@ -201,7 +213,11 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </Button>
       <p className="text-[0.95rem] font-semibold tracking-tight lg:hidden">{titleFor(pathname)}</p>
       <TenantSwitcher />
+      <div className="mx-auto flex w-full max-w-md justify-center px-2">
+        <GlobalSearch />
+      </div>
       <div className="ml-auto flex items-center gap-1.5">
+        <RefreshButton />
         <ThemeMenu />
         <UserMenu />
       </div>

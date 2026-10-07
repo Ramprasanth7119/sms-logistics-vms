@@ -150,6 +150,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       "role.read",
       "vendor.read",
       "vendor.update",
+      "customer.read",
       "vehicle.read",
       "vehicle.create",
       "vehicle.update",
@@ -187,6 +188,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
     permissions: [
       ...FILES,
       "vendor.read",
+      "customer.read",
       "vehicle.read",
       "driver.read",
       "document.read",

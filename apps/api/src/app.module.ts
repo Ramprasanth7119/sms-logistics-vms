@@ -23,7 +23,17 @@ import { PlatformCoreModule } from "./modules/platform-core.module";
 import { PlatformController } from "./modules/tenants/platform.controller";
 import { RolesController, UsersController } from "./modules/users/users.controller";
 import { UsersService } from "./modules/users/users.service";
-import { VendorsController } from "./modules/vendors/vendors.controller";
+import { BranchesController, DevicesController, DocumentsController, DriversController, VehiclesController } from "./modules/fleet/fleet.controller";
+import { DevicesService } from "./modules/fleet/devices.service";
+import { DocumentsService } from "./modules/fleet/documents.service";
+import { DriversService } from "./modules/fleet/drivers.service";
+import { VehiclesService } from "./modules/fleet/vehicles.service";
+import { BranchesService } from "./modules/master-data/branches.service";
+import { CustomersService } from "./modules/master-data/customers.service";
+import { CustomersController, SuppliersController, VendorsController } from "./modules/master-data/master-data.controller";
+import { SuppliersService } from "./modules/master-data/suppliers.service";
+import { VendorsService } from "./modules/master-data/vendors.service";
+import { SearchController } from "./modules/search/search.controller";
 
 const env = loadEnv();
 
@@ -73,6 +83,14 @@ const env = loadEnv();
     UsersController,
     RolesController,
     VendorsController,
+    CustomersController,
+    SuppliersController,
+    VehiclesController,
+    DriversController,
+    DevicesController,
+    DocumentsController,
+    BranchesController,
+    SearchController,
     PlatformController,
     FilesController,
     AuditController,
@@ -81,6 +99,14 @@ const env = loadEnv();
   providers: [
     UsersService,
     FilesService,
+    VendorsService,
+    CustomersService,
+    SuppliersService,
+    BranchesService,
+    VehiclesService,
+    DriversService,
+    DevicesService,
+    DocumentsService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

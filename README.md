@@ -3,8 +3,10 @@
 Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
 finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
 
-**Current status:** Phase 1 (foundation) — sign-in, organizations, roles and permissions,
-tenant/vendor isolation, audit trail, user management, theming and CI.
+**Current status:** Phases 1–2. Sign-in, organizations, roles and permissions, tenant/vendor
+isolation, audit trail, user management, theming and CI; vendors, customers, suppliers, branches,
+vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
+The demo seed creates the specification's fleet: MRF 40, Milk 30, Apollo 25 and Saint Tobin 15 vehicles.
 
 ## Running locally
 

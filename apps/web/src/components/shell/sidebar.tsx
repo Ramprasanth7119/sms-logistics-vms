@@ -90,7 +90,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     >
       <div className={cn("flex h-16 items-center px-4", collapsed && "justify-center px-0")}>
         <Link href="/dashboard" aria-label="VMS home" className="text-[var(--sb-fg-strong)]">
-          {collapsed ? <BrandMark className="[&>span:last-child]:hidden" inverted /> : <BrandMark inverted />}
+          {collapsed ? <BrandMark variant="sidebar" hideLabel /> : <BrandMark variant="sidebar" />}
         </Link>
       </div>
       <div className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">

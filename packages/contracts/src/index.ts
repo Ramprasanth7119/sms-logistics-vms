@@ -5,3 +5,5 @@ export * from "./platform";
 export * from "./files";
 export * from "./audit";
 export * from "./overview";
+export * from "./master-data";
+export * from "./fleet";

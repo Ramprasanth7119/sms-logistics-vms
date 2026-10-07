@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { CreateUploadRequest, CreateUploadResponse, DownloadUrlResponse, FileItem } from "@vms/contracts";
-import { files, type Transaction, vendors } from "@vms/db";
+import { drivers, files, type Transaction, vehicles, vendors } from "@vms/db";
 import { uuidv7 } from "@vms/domain";
 import { and, eq, isNull } from "drizzle-orm";
 import type { AuthContext } from "../../common/context/request-context";
@@ -11,7 +11,7 @@ import { AuditService } from "../audit/audit.service";
 import { EventsService } from "../events/events.service";
 
 /** Owner types whose entities exist in this phase. Others are enabled as their modules ship. */
-const SUPPORTED_OWNERS = new Set(["tenant", "vendor", "user"]);
+const SUPPORTED_OWNERS = new Set(["tenant", "vendor", "user", "vehicle", "driver"]);
 
 /**
  * Direct-to-storage uploads: the API issues a short-lived signed PUT URL, the client uploads,
@@ -132,6 +132,16 @@ export class FilesService {
       case "user":
         if (ownerId !== actor.userId) throw Errors.forbidden("You can only attach files to your own profile.");
         return actor.scope === "tenant" ? null : (actor.vendorIds[0] ?? null);
+      case "vehicle": {
+        const v = (await tx.select({ vendorId: vehicles.vendorId }).from(vehicles).where(and(eq(vehicles.id, ownerId), isNull(vehicles.deletedAt))))[0];
+        if (!v) throw Errors.notFound("Owner");
+        return v.vendorId;
+      }
+      case "driver": {
+        const d = (await tx.select({ vendorId: drivers.vendorId }).from(drivers).where(and(eq(drivers.id, ownerId), isNull(drivers.deletedAt))))[0];
+        if (!d) throw Errors.notFound("Owner");
+        return d.vendorId;
+      }
       case "vendor": {
         const vendor = (await tx.select({ id: vendors.id }).from(vendors).where(eq(vendors.id, ownerId)))[0];
         if (!vendor) throw Errors.notFound("Owner");

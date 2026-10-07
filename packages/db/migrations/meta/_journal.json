@@ -29,6 +29,34 @@
       "when": 1791401547369,
       "tag": "0003_tenant_security_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791406288503,
+      "tag": "0004_fleet",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791406290365,
+      "tag": "0005_fleet_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791406736789,
+      "tag": "0006_branches",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791406805978,
+      "tag": "0007_vendor_notes",
+      "breakpoints": true
     }
   ]
 }

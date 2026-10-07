@@ -54,6 +54,7 @@ export const vendors = pgTable(
     contactPhone: text("contact_phone"),
     contactEmail: text("contact_email"),
     address: jsonb("address").notNull().default({}),
+    notes: text("notes"),
     status: text("status").notNull().default("active"),
     ...actors,
     ...timestamps,

@@ -3,10 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ActivityResponse, AuditLogItem, OverviewResponse, Page } from "@vms/contracts";
 import { formatDistanceToNow } from "date-fns";
-import { Activity, CheckCircle2, Circle, Handshake, KeyRound, ShieldCheck, Users } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Circle, Handshake, KeyRound, ShieldCheck, Truck, Users, UserSquare2 } from "lucide-react";
+import { DonutChart } from "@/components/charts/donut-chart";
+import { KpiCard } from "@/components/common/kpi";
 import Link from "next/link";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
-import { EmptyState, PageHeader, Panel, Skeleton, StatTile } from "@/components/common/page";
+import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { describeAction } from "@/lib/audit-labels";
@@ -22,7 +24,7 @@ const ROADMAP = [
   { phase: 7, title: "Alerts", text: "In-app, Telegram, WhatsApp, email" },
 ];
 
-const CURRENT_PHASE = 1;
+const CURRENT_PHASE = 2;
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -45,21 +47,41 @@ export default function DashboardPage() {
   });
 
   const o = overview.data;
+  const f = o?.fleet;
   const tiles = [
-    o?.vendors && { label: "Vendors", value: o.vendors.active, sub: `${o.vendors.total} registered`, icon: Handshake, tone: "brand" as const },
+    f && {
+      label: "Vehicles",
+      value: f.vehicles,
+      sub: `${(f.byStatus.assigned ?? 0) + (f.byStatus.running ?? 0)} assigned · ${f.byStatus.available ?? 0} available`,
+      foot: `${f.byStatus.maintenance ?? 0} in maintenance · ${f.byStatus.inactive ?? 0} inactive`,
+      icon: Truck,
+      tone: "blue" as const,
+      href: "/vehicles",
+    },
+    f && { label: "Drivers", value: f.drivers, sub: "Across all vendors you can see", icon: UserSquare2, tone: "violet" as const, href: "/drivers" },
+    f && {
+      label: "Compliance alerts",
+      value: f.compliance.expired,
+      sub: "vehicles with expired documents",
+      foot: `${f.compliance.expiringSoon} expiring in 30 days · ${f.compliance.missing} missing`,
+      icon: AlertTriangle,
+      tone: "red" as const,
+      href: "/documents",
+    },
+    o?.vendors && { label: "Vendors", value: o.vendors.active, sub: `${o.vendors.total} registered`, icon: Handshake, tone: "emerald" as const, href: "/vendors" },
     o?.users && {
       label: "Active users",
       value: o.users.active,
       sub: o.users.invited ? `${o.users.invited} invitation${o.users.invited === 1 ? "" : "s"} pending` : "No pending invitations",
       icon: Users,
-      tone: "brand" as const,
+      tone: "cyan" as const,
     },
     o?.security && {
       label: "Sign-ins (24 h)",
       value: o.security.signInsLast24h,
       sub: `${o.security.failedSignInsLast24h} failed · ${o.security.lockoutsLast7d} lockouts this week`,
       icon: KeyRound,
-      tone: o.security.failedSignInsLast24h > 10 ? ("warning" as const) : ("good" as const),
+      tone: "amber" as const,
     },
     o?.security &&
       o.users && {
@@ -67,9 +89,9 @@ export default function DashboardPage() {
         value: `${o.users.active ? Math.round((o.security.usersWithMfa / o.users.active) * 100) : 0}%`,
         sub: `${o.security.usersWithMfa} of ${o.users.active} active users`,
         icon: ShieldCheck,
-        tone: "good" as const,
+        tone: "emerald" as const,
       },
-  ].filter(Boolean) as Parameters<typeof StatTile>[0][];
+  ].filter(Boolean) as (Parameters<typeof KpiCard>[0] & { href?: string })[];
 
   const rows =
     activity.data?.days.map((d) => ({
@@ -87,10 +109,18 @@ export default function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {overview.isLoading
           ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[110px] rounded-[var(--radius)]" />)
-          : tiles.map((t) => <StatTile key={t.label} {...t} />)}
+          : tiles.slice(0, 8).map(({ href, ...t }) =>
+              href ? (
+                <Link key={t.label} href={href} className="block rounded-[var(--radius)] outline-none focus-visible:ring-3 focus-visible:ring-primary/30">
+                  <KpiCard {...t} />
+                </Link>
+              ) : (
+                <KpiCard key={t.label} {...t} />
+              ),
+            )}
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {can("audit.read") ? (
           <Panel title="Organization activity" description={`Audited actions per day · last 14 days (${activity.data?.timezone ?? me.tenant?.timezone})`}>
             {activity.isLoading ? (
@@ -128,6 +158,21 @@ export default function DashboardPage() {
           </Panel>
         )}
 
+        <div className="grid content-start gap-4">
+        {f && (
+          <Panel title="Fleet status" description={`${f.vehicles} vehicles`}>
+            <DonutChart
+              centerLabel="vehicles"
+              summary="Fleet status split"
+              slices={[
+                { key: "assigned", label: "Assigned", value: (f.byStatus.assigned ?? 0) + (f.byStatus.running ?? 0) + (f.byStatus.idle ?? 0), slot: 1 },
+                { key: "maintenance", label: "Maintenance", value: f.byStatus.maintenance ?? 0, slot: 2 },
+                { key: "available", label: "Available", value: f.byStatus.available ?? 0, slot: 3 },
+                { key: "inactive", label: "Inactive", value: f.byStatus.inactive ?? 0, slot: 4 },
+              ]}
+            />
+          </Panel>
+        )}
         <Panel title="Rollout" description="Modules arrive phase by phase">
           <ol className="grid gap-3">
             {ROADMAP.map((r) => {
@@ -151,6 +196,7 @@ export default function DashboardPage() {
             })}
           </ol>
         </Panel>
+        </div>
       </div>
 
       {can("audit.read") && (

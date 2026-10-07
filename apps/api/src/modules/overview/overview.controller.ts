@@ -7,6 +7,9 @@ import { createZodDto } from "nestjs-zod";
 import type { AuthContext } from "../../common/context/request-context";
 import { DatabaseService } from "../../infra/database/database.service";
 import { Authenticated, CurrentAuth, RequirePermissions } from "../auth/decorators";
+import { DocumentsService } from "../fleet/documents.service";
+import { DriversService } from "../fleet/drivers.service";
+import { VehiclesService } from "../fleet/vehicles.service";
 
 class ActivityQueryDto extends createZodDto(activityQuery) {}
 
@@ -21,12 +24,23 @@ const CATEGORY_SQL = sql<string>`case
 @ApiTags("overview")
 @Controller()
 export class OverviewController {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly vehiclesService: VehiclesService,
+    private readonly driversService: DriversService,
+    private readonly documentsService: DocumentsService,
+  ) {}
 
   @Authenticated()
   @Get("overview")
-  overview(@CurrentAuth() auth: AuthContext): Promise<OverviewResponse> {
+  async overview(@CurrentAuth() auth: AuthContext): Promise<OverviewResponse> {
     const can = (p: Parameters<AuthContext["permissions"]["has"]>[0]) => auth.permissions.has(p);
+    let fleet: OverviewResponse["fleet"] = null;
+    if (can("vehicle.read") && can("driver.read")) {
+      const [v, d] = await Promise.all([this.vehiclesService.stats(), this.driversService.stats()]);
+      const c = can("document.read") ? (await this.documentsService.compliance()).vehicles : { expired: 0, expiringSoon: 0, missing: 0 };
+      fleet = { vehicles: v.total, byStatus: v.byStatus, drivers: d.total, compliance: { expired: c.expired, expiringSoon: c.expiringSoon, missing: c.missing } };
+    }
     return this.db.tx(async (tx) => {
       let vendorStats: OverviewResponse["vendors"] = null;
       if (can("vendor.read")) {
@@ -70,7 +84,7 @@ export class OverviewController {
           usersWithMfa: mfa?.n ?? 0,
         };
       }
-      return { vendors: vendorStats, users: userStats, security };
+      return { vendors: vendorStats, users: userStats, fleet, security };
     });
   }
 

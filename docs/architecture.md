@@ -1,6 +1,6 @@
 # VMS architecture
 
-Status: **Phase 1 (Foundation) implemented.** This document is the reference for every later phase.
+Status: **Phases 1 (Foundation) and 2 (Fleet master data) implemented.** This document is the reference for every later phase.
 The product specification lives in the `VMS Claude Development Package` (files 00–20); where this
 document differs from the specification, the reason is recorded under [Decisions](#decisions).
 
@@ -130,8 +130,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | # | Scope | Status |
 |---|---|---|
 | 1 | Foundation: monorepo, schema + RLS, auth, MFA/OTP, RBAC, audit, outbox, files, users, web shell, themes, CI | **Done** |
-| 2 | Vendors, customers/suppliers, vehicles, drivers, assignments, devices, basic documents, Vehicle 360 | Next |
-| 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | |
+| 2 | Vendors, customers (+sites), suppliers, branches, vehicles, drivers, assignments, devices, documents & compliance, Vehicle 360, global search | **Done** |
+| 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | Next |
 | 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | |
 | 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | |
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | |
@@ -140,6 +140,38 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 9 | Reports and analytics | |
 | 10 | Mobile packaging (Capacitor) | |
 | 11 | Production hardening | |
+
+## Phase 2 notes
+
+- **Vehicle status** is stored as `lifecycle_status` (active/inactive/archived) and `operational_status`
+  (available/assigned/on_trip/maintenance); telemetry status joins in Phase 4. `vehicleDisplayStatus()`
+  in `packages/domain` derives the single status shown in lists.
+- **Assignments**: one driver per vehicle and one vehicle per driver at any time, enforced by PostgreSQL
+  exclusion constraints (`btree_gist`). The driver must belong to the vehicle's vendor and hold a valid
+  licence. Devices likewise: one GPS device and one fuel sensor per vehicle, each device in one vehicle.
+- **Moving a vehicle to another vendor** requires ending its driver assignment; installed devices move with
+  it (the old device assignment is closed and a new one opened under the new vendor, so history stays
+  vendor-scoped).
+- **Documents** are versioned: renewing supersedes the current row. Renewing a driving-licence document
+  updates the licence fields on the driver. Required vehicle documents: RC, insurance, PUC, fitness.
+  Aadhaar numbers must not be stored (the UI warns; use a masked "ID proof").
+- **Branches** (not in the specification; from the reference screens): tenant locations with an optional
+  state GSTIN. Vehicles and drivers have an optional home branch.
+- **Device identifiers** are unique platform-wide (provider + identifier) because telemetry is routed by them.
+- Vendor admins and operators can read customers (they plan trips for them in Phase 4).
+
+## Additions from the reference screens (planned)
+
+| Phase | Addition |
+|---|---|
+| 4 | Trip "flight board" (LR number, gate, ETA, progress), live map with vehicle card, legend and status chips, e-way bill on trips |
+| 5 | Fuel theft alerts, recent fuel entries, fuel KPIs (two charts instead of the reference's dual-axis chart) |
+| 6 | Driver wallet (advances, earnings, penalties), invoice preview with LR and e-way bill, payments / GST reports / ledger tabs, Razorpay |
+| 7 | Notification bell and centre, SMS and push channels |
+| 9 | Branch-wise revenue and other reports |
+| Settings | Integrations page (maps, GST portal, FASTag, WhatsApp, SMS) |
+| ? | **Warehouse**: scope needed (stock, yards, cross-docking?) |
+| 9+ | AI insights, only once backed by real history rather than placeholder numbers |
 
 ## Decisions
 

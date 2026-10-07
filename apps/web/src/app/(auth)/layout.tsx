@@ -11,7 +11,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <aside className="vms-aurora relative hidden flex-col justify-between overflow-hidden p-12 text-white lg:flex">
-        <BrandMark inverted />
+        <BrandMark variant="inverted" />
         <div className="max-w-md">
           <h1 className="text-3xl font-semibold leading-tight tracking-tight">Fleet operations, finance and compliance in one place.</h1>
           <ul className="mt-10 grid gap-6">

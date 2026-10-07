@@ -1,0 +1,321 @@
+"use client";
+
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AssignmentItem, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
+import { AlertTriangle, CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { NativeSelect, TextInput } from "@/components/common/field";
+import { SummaryStrip } from "@/components/common/kpi";
+import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { DRIVER_STATUS, EXPIRY_STATUS, StatusPill } from "@/components/common/status";
+import { DocumentsPanel } from "@/components/fleet/documents-panel";
+import { DriverForm } from "@/components/fleet/driver-form";
+import { Button } from "@/components/ui/button";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { daysBetweenToday } from "@/lib/dates";
+import { formatDate, formatDateTime, formatPhone, formatRegistration, initials } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+type LicenceFilter = "" | "expired" | "expiring_soon";
+
+function DriverProfile({ id }: { id: string }) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({ queryKey: [tenant, "drivers", "detail", id], queryFn: () => api<DriverDetail>(`/drivers/${id}`) });
+  const history = useQuery({ queryKey: [tenant, "drivers", "assignments", id], queryFn: () => api<AssignmentItem[]>(`/drivers/${id}/assignments`) });
+  const access = useMutation({
+    mutationFn: (grant: boolean) => api<DriverDetail>(`/drivers/${id}/app-access`, { method: grant ? "POST" : "DELETE" }),
+    onSuccess: (d) => {
+      qc.setQueryData([tenant, "drivers", "detail", id], d);
+      void qc.invalidateQueries({ queryKey: [tenant, "drivers", "list"] });
+      toast.success(d.hasAppAccess ? `${d.name} can now sign in to the driver app with ${formatPhone(d.phone)}` : "App access removed");
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+
+  if (q.isLoading || !q.data) return <Skeleton className="h-[520px]" />;
+  const d = q.data;
+  const daysWith = d.joiningDate ? Math.max(0, -daysBetweenToday(d.joiningDate)) : null;
+  const tenure =
+    daysWith === null ? "—" : daysWith >= 365 ? `${Math.floor(daysWith / 365)} yr${daysWith >= 730 ? "s" : ""}` : `${Math.max(1, Math.floor(daysWith / 30))} month${daysWith >= 60 ? "s" : ""}`;
+
+  return (
+    <div className="grid gap-4">
+      <section className="vms-card vms-shine p-5">
+        <div className="flex flex-wrap items-start gap-4">
+          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[var(--series-1)] to-[var(--series-7)] text-xl font-semibold text-white">{initials(d.name)}</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold">{d.name}</h2>
+            <p className="text-sm text-muted-foreground">
+              {d.code} · {formatPhone(d.phone)} · {d.vendor.name}
+              {d.branch ? ` · ${d.branch.name}` : ""}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <StatusPill styles={DRIVER_STATUS} value={d.status} />
+              <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={`Licence ${EXPIRY_STATUS[d.licenseStatus]!.label.toLowerCase()}`} />
+              {d.hasAppAccess && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-primary">
+                  <Smartphone className="size-3.5" aria-hidden /> App access
+                </span>
+              )}
+            </div>
+          </div>
+          {can("driver.update") && (
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden /> Edit
+            </Button>
+          )}
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            { icon: Truck, label: "Vehicle", value: d.vehicle ? <Link className="text-primary hover:underline" href={`/vehicles/view?id=${d.vehicle.id}`}>{formatRegistration(d.vehicle.registrationNumber)}</Link> : "Unassigned" },
+            { icon: IdCard, label: "Licence valid until", value: formatDate(d.licenseExpiry) },
+            { icon: CalendarClock, label: "With fleet", value: tenure },
+            { icon: CircleDot, label: "Performance score", value: d.performanceScore ? Number(d.performanceScore).toFixed(0) : "—" },
+          ].map((m) => (
+            <div key={m.label} className="rounded-xl bg-muted/60 px-4 py-3">
+              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <m.icon className="size-3.5" aria-hidden /> {m.label}
+              </dt>
+              <dd className="mt-1 truncate font-semibold">{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-muted-foreground">Trips, on-time rate and speed compliance feed the score from Phase 4; the driver wallet (advances, earnings, penalties) arrives with Finance in Phase 6.</p>
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel title="Documents & compliance">
+          <DocumentsPanel ownerType="driver" ownerId={d.id} canManage={can("document.manage")} />
+        </Panel>
+        <div className="grid content-start gap-4">
+          <Panel
+            title="Driver app"
+            description="Sign-in with a one-time code sent to the driver's mobile."
+            actions={
+              can(["driver.update", "user.manage"]) && d.status === "active" ? (
+                <Button size="sm" variant={d.hasAppAccess ? "outline" : "default"} onClick={() => access.mutate(!d.hasAppAccess)} disabled={access.isPending}>
+                  {access.isPending && <Loader2 className="animate-spin" aria-hidden />}
+                  {d.hasAppAccess ? "Remove access" : "Give app access"}
+                </Button>
+              ) : null
+            }
+          >
+            <p className="flex items-center gap-2 text-sm">
+              <Phone className="size-4 text-muted-foreground" aria-hidden /> {formatPhone(d.phone)}
+              <span className="text-muted-foreground">· {d.hasAppAccess ? "can sign in" : "no access"}</span>
+            </p>
+          </Panel>
+          <Panel title="Emergency contact">
+            {d.emergencyContact ? (
+              <p className="text-sm">
+                <span className="font-medium">{d.emergencyContact.name}</span>
+                {d.emergencyContact.relation && <span className="text-muted-foreground"> ({d.emergencyContact.relation})</span>} · {formatPhone(d.emergencyContact.phone)}
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Not recorded.</p>
+            )}
+          </Panel>
+          <Panel title="Vehicle history" bodyClassName="p-0">
+            {history.data?.length ? (
+              <ul className="divide-y divide-border text-sm">
+                {history.data.slice(0, 8).map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                    <Link className="font-medium text-primary hover:underline" href={`/vehicles/view?id=${a.vehicle.id}`}>
+                      {formatRegistration(a.vehicle.registrationNumber)}
+                    </Link>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(a.startsAt)} → {a.endsAt ? formatDateTime(a.endsAt) : "now"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-5 py-4 text-sm text-muted-foreground">No vehicle assignments yet.</p>
+            )}
+          </Panel>
+        </div>
+      </div>
+      {editing && <DriverForm key={d.version} open={editing} onOpenChange={setEditing} driver={d} />}
+    </div>
+  );
+}
+
+function DriversScreen() {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const router = useRouter();
+  const params = useSearchParams();
+  const selected = params.get("id");
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [vendorId, setVendorId] = useState("");
+  const [licence, setLicence] = useState<LicenceFilter>("");
+  const [status, setStatus] = useState("");
+  const [adding, setAdding] = useState(false);
+  const vendors = useVendorOptions();
+  useEffect(() => {
+    const t = setTimeout(() => setQ(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const stats = useQuery({ queryKey: [tenant, "drivers", "stats"], queryFn: () => api<DriverStats>("/drivers/stats") });
+  const filters = { search: q, vendorId, licence, status };
+  const list = useInfiniteQuery({
+    queryKey: [tenant, "drivers", "list", filters],
+    queryFn: ({ pageParam }) => api<Page<DriverListItem>>("/drivers", { query: { ...filters, limit: 50, cursor: pageParam } }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+  const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
+  const select = (id: string) => router.replace(`/drivers?id=${id}`, { scroll: false });
+  useEffect(() => {
+    if (!selected && items[0] && window.matchMedia("(min-width: 1024px)").matches) select(items[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the first page arrives
+  }, [items[0]?.id]);
+
+  const st = stats.data;
+  return (
+    <>
+      <PageHeader
+        title="Drivers"
+        description={st ? `${st.total} drivers registered` : "Drivers across your vendors"}
+        actions={
+          can("driver.create") && (
+            <Button onClick={() => setAdding(true)} className="vms-shine">
+              <Plus aria-hidden /> Add driver
+            </Button>
+          )
+        }
+      />
+      <SummaryStrip
+        items={[
+          { label: "Total drivers", value: st?.total ?? "—", icon: Users, tone: "blue", onClick: () => { setStatus(""); setLicence(""); }, active: !status && !licence },
+          { label: "Assigned to a vehicle", value: st?.assigned ?? "—", icon: Truck, tone: "violet" },
+          { label: "Active", value: st?.active ?? "—", icon: UserRound, tone: "emerald", onClick: () => setStatus("active"), active: status === "active" },
+          { label: "On leave", value: st?.onLeave ?? "—", icon: CalendarClock, tone: "amber", onClick: () => setStatus("on_leave"), active: status === "on_leave" },
+          {
+            label: "Licence expired / expiring",
+            value: st ? `${st.licenceExpired} / ${st.licenceExpiringSoon}` : "—",
+            icon: AlertTriangle,
+            tone: "red",
+            onClick: () => setLicence(licence === "expired" ? "expiring_soon" : "expired"),
+            active: !!licence,
+          },
+        ]}
+      />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
+        <div className={cn("vms-card flex min-h-0 flex-col", selected && "hidden lg:flex")}>
+          <div className="grid gap-2 border-b border-border p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+              <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <div className="flex gap-2">
+              {(vendors.data?.length ?? 0) > 1 && (
+                <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+                  <option value="">All vendors</option>
+                  {vendors.data!.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+              <NativeSelect aria-label="Licence" value={licence} onChange={(e) => setLicence(e.target.value as LicenceFilter)}>
+                <option value="">Any licence</option>
+                <option value="expired">Licence expired</option>
+                <option value="expiring_soon">Expiring in 30 days</option>
+              </NativeSelect>
+            </div>
+          </div>
+          <ul className="max-h-[calc(100dvh-22rem)] min-h-[300px] divide-y divide-border overflow-y-auto">
+            {list.isLoading &&
+              Array.from({ length: 8 }, (_, i) => (
+                <li key={i} className="p-3">
+                  <Skeleton className="h-12" />
+                </li>
+              ))}
+            {items.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  onClick={() => select(d.id)}
+                  aria-current={selected === d.id ? "true" : undefined}
+                  className={cn("flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50", selected === d.id && "bg-brand-soft shadow-[inset_3px_0_0_var(--primary)]")}
+                >
+                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
+                    {initials(d.name)}
+                    <span
+                      className={cn("absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-card", d.vehicle ? "bg-[var(--series-1)]" : d.status === "active" ? "bg-status-good" : "bg-subtle")}
+                      aria-hidden
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{d.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {d.code} · {d.vehicle ? formatRegistration(d.vehicle.registrationNumber) : DRIVER_STATUS[d.status]!.label}
+                    </span>
+                  </span>
+                  {d.licenseStatus === "expired" || d.licenseStatus === "expiring_soon" ? (
+                    <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={d.licenseStatus === "expired" ? "Licence" : "Soon"} />
+                  ) : d.performanceScore ? (
+                    <span className="text-right">
+                      <span className="block text-sm font-semibold tabular-nums">{Number(d.performanceScore).toFixed(0)}</span>
+                      <span className="block text-[0.65rem] text-muted-foreground">Score</span>
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+            {!list.isLoading && items.length === 0 && (
+              <li>
+                <EmptyState icon={Users} title="No drivers found" text="Try a different search or filter." />
+              </li>
+            )}
+            {list.hasNextPage && (
+              <li className="p-2 text-center">
+                <Button variant="ghost" size="sm" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                  {list.isFetchingNextPage && <Loader2 className="animate-spin" aria-hidden />}
+                  Load more
+                </Button>
+              </li>
+            )}
+          </ul>
+        </div>
+        <div className={cn(!selected && "hidden lg:block")}>
+          {selected ? (
+            <>
+              <Button variant="ghost" size="sm" className="mb-2 lg:hidden" onClick={() => router.replace("/drivers")}>
+                ← All drivers
+              </Button>
+              <DriverProfile key={selected} id={selected} />
+            </>
+          ) : (
+            <div className="vms-card">
+              <EmptyState icon={UserRound} title="Select a driver" text="Choose a driver from the list to see their profile, documents and vehicle history." />
+            </div>
+          )}
+        </div>
+      </div>
+      {adding && <DriverForm open={adding} onOpenChange={setAdding} onSaved={(d) => select(d.id)} />}
+    </>
+  );
+}
+
+export default function DriversPage() {
+  return (
+    <Suspense>
+      <DriversScreen />
+    </Suspense>
+  );
+}

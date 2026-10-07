@@ -15,7 +15,7 @@ test("main screens render without console errors", async ({ page }) => {
   await page.goto("/login/");
   await page.goto("/forgot-password/");
   await signIn(page, "admin@vone.demo");
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/dashboard/"]) {
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/dashboard/"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }

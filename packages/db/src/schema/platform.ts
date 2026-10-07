@@ -9,6 +9,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { actors, syncColumns, timestamps, tsz } from "./columns";
@@ -103,6 +104,7 @@ export const files = pgTable(
     ...syncColumns,
   },
   (t) => [
+    unique("files_tenant_id_uq").on(t.tenantId, t.id),
     index("files_owner_idx").on(t.tenantId, t.ownerType, t.ownerId),
     foreignKey({
       name: "files_vendor_fk",

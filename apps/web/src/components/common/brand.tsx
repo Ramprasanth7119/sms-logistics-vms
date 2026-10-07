@@ -1,14 +1,28 @@
 import { cn } from "@/lib/utils";
 
-/** VMS wordmark: a route mark in the accent colour plus the product name. */
-export function BrandMark({ className, inverted = false }: { className?: string; inverted?: boolean }) {
+/**
+ * VMS wordmark: a route mark plus the product name.
+ * - default: on page backgrounds (primary-coloured mark, foreground text)
+ * - sidebar: follows the sidebar's own colours, so it reads on the brand and the light sidebar
+ * - inverted: on dark brand panels (sign-in page)
+ */
+export function BrandMark({ className, variant = "default", hideLabel = false }: { className?: string; variant?: "default" | "sidebar" | "inverted"; hideLabel?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5 font-semibold tracking-tight", className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-2.5 font-semibold tracking-tight",
+        variant === "sidebar" && "text-[var(--sb-fg-strong)]",
+        variant === "inverted" && "text-white",
+        className,
+      )}
+    >
       <span
         aria-hidden
         className={cn(
           "grid size-8 place-items-center rounded-lg",
-          inverted ? "bg-white/12 ring-1 ring-white/20" : "bg-primary text-primary-foreground",
+          variant === "default" && "bg-primary text-primary-foreground",
+          variant === "sidebar" && "bg-[var(--sidebar-active)] text-white",
+          variant === "inverted" && "bg-white/12 ring-1 ring-white/20",
         )}
       >
         <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
@@ -17,7 +31,7 @@ export function BrandMark({ className, inverted = false }: { className?: string;
           <path d="M8 18h5.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7H16" />
         </svg>
       </span>
-      <span className={cn("text-[length:1.05rem]", inverted && "text-white")}>VMS</span>
+      {!hideLabel && <span className="text-[1.05rem] leading-none">VMS</span>}
     </span>
   );
 }

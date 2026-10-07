@@ -61,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SheetContent side="left" className="vms-sidebar w-[280px] border-0 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <div className="flex h-16 items-center px-4">
-            <BrandMark inverted />
+            <BrandMark variant="sidebar" />
           </div>
           <div className="overflow-y-auto px-3 pb-6">
             <SidebarNav onNavigate={() => setMobileOpen(false)} />

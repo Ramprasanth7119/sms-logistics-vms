@@ -325,3 +325,33 @@
   .vms-shine::after { display: none; }
   .vms-nav-item[data-active="true"] { outline: 2px solid CanvasText; }
 }
+
+/* ── KPI cards (reference style): subtle tint in light mode, deep vivid tint in dark mode ── */
+.kpi-card { --kpi: 59 130 246; }
+.kpi-blue { --kpi: 59 130 246; }
+.kpi-violet { --kpi: 139 92 246; }
+.kpi-emerald { --kpi: 16 185 129; }
+.kpi-amber { --kpi: 245 158 11; }
+.kpi-orange { --kpi: 249 115 22; }
+.kpi-cyan { --kpi: 6 182 212; }
+.kpi-red { --kpi: 239 68 68; }
+.kpi-slate { --kpi: 100 116 139; }
+.kpi-card {
+  background: linear-gradient(160deg, rgb(var(--kpi) / 0.07), transparent 55%), var(--card);
+}
+.dark .kpi-card {
+  background: linear-gradient(155deg, rgb(var(--kpi) / 0.24), rgb(var(--kpi) / 0.06) 60%, transparent), var(--card);
+  border-color: rgb(var(--kpi) / 0.28);
+}
+.dark:root[data-effects="glow"] .kpi-card:hover,
+:root.dark[data-effects="glow"] .kpi-card:hover {
+  box-shadow: 0 0 0 1px rgb(var(--kpi) / 0.35), 0 14px 36px -14px rgb(var(--kpi) / 0.6);
+}
+
+/* Printable records (Vehicle 360 report) */
+@media print {
+  .vms-sidebar, header, .no-print { display: none !important; }
+  .vms-workspace { background: #fff !important; }
+  .vms-card { box-shadow: none !important; border-color: #ccc !important; break-inside: avoid; }
+  body { background: #fff !important; color: #000 !important; }
+}

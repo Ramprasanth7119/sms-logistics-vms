@@ -1,5 +1,6 @@
 import { createDb, createPool } from "../client";
 import { seedDemo } from "../seed/demo";
+import { linkDemoDriver, seedBranches, seedFleet } from "../seed/fleet";
 import { requireEnv } from "./env";
 
 if (process.env.NODE_ENV === "production") {
@@ -10,8 +11,15 @@ if (process.env.NODE_ENV === "production") {
 const pool = createPool({ connectionString: requireEnv("DATABASE_OWNER_URL"), max: 1, applicationName: "vms-seed" });
 try {
   const result = await seedDemo(createDb(pool), { password: requireEnv("SEED_PASSWORD") });
+  const fleet = await seedFleet(createDb(pool), result.tenantId);
+  if (fleet.created) {
+    console.log(`✔ Demo fleet: ${fleet.vehicles} vehicles, ${fleet.drivers} drivers, ${fleet.devices} devices, ${fleet.documents} documents`);
+  }
+  const newBranches = await seedBranches(createDb(pool), result.tenantId);
+  if (newBranches) console.log(`✔ ${newBranches} demo branches`);
+  if (await linkDemoDriver(createDb(pool), result.tenantId, "+919800000001")) console.log("✔ Demo driver account linked to driver MRF-D001");
   if (!result.created) {
-    console.log(`Demo tenant already exists (${result.tenantId}) — nothing changed.`);
+    console.log(`Demo tenant ${result.tenantId} already existed.`);
   } else {
     console.log(`✔ Demo tenant ${result.tenantId} created with vendors ${Object.keys(result.vendorIds).join(", ")}`);
     console.table(result.users);
