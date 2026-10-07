@@ -19,6 +19,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True when the request never reached the server (offline, DNS, connection refused). */
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof TypeError;
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof TypeError) return "Cannot reach the server. Check your connection and try again.";
@@ -30,6 +35,12 @@ type TokenListener = (tokens: AuthTokensResponse | null) => void;
 
 let accessToken: string | null = null;
 let refreshInFlight: Promise<AuthTokensResponse | null> | null = null;
+let lastRefreshUnreachable = false;
+
+/** The last refresh failed because the server could not be reached (not because the session ended). */
+export function refreshWasUnreachable(): boolean {
+  return lastRefreshUnreachable;
+}
 const tokenListeners = new Set<TokenListener>();
 
 /** The access token lives in memory only; the refresh token is an httpOnly cookie the script cannot read. */
@@ -58,6 +69,7 @@ async function parseError(res: Response): Promise<ApiError> {
  */
 export function refreshSession(): Promise<AuthTokensResponse | null> {
   refreshInFlight ??= (async () => {
+    lastRefreshUnreachable = false;
     const run = async () => {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: "POST",
@@ -76,13 +88,36 @@ export function refreshSession(): Promise<AuthTokensResponse | null> {
       accessToken = tokens?.accessToken ?? null;
       tokenListeners.forEach((l) => l(tokens));
       return tokens;
-    } catch {
+    } catch (err) {
+      lastRefreshUnreachable = isNetworkError(err);
       return null;
     } finally {
       refreshInFlight = null;
     }
   })();
   return refreshInFlight;
+}
+
+/**
+ * Offline support, registered by the sync engine for the signed-in user. Reads are answered from
+ * the device when offline (or while local changes are waiting to sync); offline-capable writes are
+ * queued and answered with the optimistic result.
+ */
+export interface OfflineHandler {
+  /** Serve reads from the device rather than the server. */
+  preferLocal(): boolean;
+  /** The answer from the device for a GET, or undefined when it is not available offline. */
+  read(path: string, query: Record<string, string>): Promise<unknown>;
+  /** Queue a write when it must be (offline, or behind queued changes); undefined = send it now. */
+  write(method: string, path: string, body: unknown, mustQueue: boolean): Promise<unknown>;
+  networkFailed(): void;
+  networkOk(): void;
+}
+
+let offline: OfflineHandler | null = null;
+
+export function setOfflineHandler(handler: OfflineHandler | null): void {
+  offline = handler;
 }
 
 export interface RequestOptions {
@@ -92,16 +127,34 @@ export interface RequestOptions {
   idempotencyKey?: string;
   /** Skip the automatic refresh-and-retry on 401 (used by the auth endpoints themselves). */
   noRetry?: boolean;
+  /** Always go to the server (the sync engine itself). */
+  online?: boolean;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const url = new URL(`${API_BASE}${path}`);
+  const query: Record<string, string> = {};
   for (const [k, v] of Object.entries(options.query ?? {})) {
-    if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+    if (v !== undefined && v !== null && v !== "") {
+      url.searchParams.set(k, String(v));
+      query[k] = String(v);
+    }
+  }
+  const method = options.method ?? "GET";
+  const local = options.online ? null : offline;
+  if (local) {
+    if (method === "GET" && local.preferLocal()) {
+      const answer = await local.read(path, query);
+      if (answer !== undefined) return answer as T;
+    }
+    if (method !== "GET") {
+      const queued = await local.write(method, path, options.body, false);
+      if (queued !== undefined) return queued as T;
+    }
   }
   const send = () =>
     fetch(url, {
-      method: options.method ?? "GET",
+      method,
       credentials: "include",
       headers: {
         ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
@@ -112,7 +165,19 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
 
-  let res = await send();
+  let res: Response;
+  try {
+    res = await send();
+  } catch (err) {
+    if (!isNetworkError(err) || !offline) throw err;
+    offline.networkFailed();
+    if (local) {
+      const answer = method === "GET" ? await local.read(path, query) : await local.write(method, path, options.body, true);
+      if (answer !== undefined) return answer as T;
+    }
+    throw err;
+  }
+  offline?.networkOk();
   if (res.status === 401 && !options.noRetry) {
     const refreshed = await refreshSession();
     if (refreshed) res = await send();

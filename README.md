@@ -3,9 +3,14 @@
 Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
 finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
 
-**Current status:** Phases 1–2. Sign-in, organizations, roles and permissions, tenant/vendor
-isolation, audit trail, user management, theming and CI; vendors, customers, suppliers, branches,
-vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
+**Current status:** Phases 1–3.
+- **Phase 1:** sign-in, organizations, roles and permissions, tenant/vendor isolation, audit trail, user management, theming and CI.
+- **Phase 2:** vendors, customers, suppliers, branches, vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
+- **Phase 3, offline work:**
+  - Data is kept on the device, so screens work without a connection.
+  - Edits, assignments and documents are queued and synced exactly once.
+  - Conflicts are resolved in the Sync Center.
+  - The app shell loads offline (service worker; production build only).
 The demo seed creates the specification's fleet: MRF 40, Milk 30, Apollo 25 and Saint Tobin 15 vehicles.
 
 ## Running locally
@@ -54,6 +59,9 @@ authenticator app. It must be `true` in staging and production (the API refuses 
 npx turbo run lint typecheck test   # unit + integration (API tests start containers via Testcontainers)
 npm run test:e2e                     # Playwright; needs the API and web app running (see above)
 ```
+
+The offline E2E tests need the production build (`npm run build --workspace @vms/web`, served from
+`apps/web/out`), because the service worker is registered only in production builds.
 
 The API suite includes tenant and vendor isolation tests, a permission matrix for every role,
 a check that every route declares its authorization, and database-level row-level-security tests.

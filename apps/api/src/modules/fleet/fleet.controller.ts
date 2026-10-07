@@ -9,6 +9,7 @@ import {
   deviceListQuery,
   deviceUpdate,
   documentInput,
+  documentUpdate,
   documentListQuery,
   driverInput,
   driverListQuery,
@@ -22,7 +23,6 @@ import {
   vehicleUpdate,
 } from "@vms/contracts";
 import { createZodDto } from "nestjs-zod";
-import { z } from "zod";
 import type { AuthContext } from "../../common/context/request-context";
 import { Authenticated, CurrentAuth, RequirePermissions } from "../auth/decorators";
 import { BranchesService } from "../master-data/branches.service";
@@ -48,17 +48,7 @@ class RemoveDeviceDto extends createZodDto(removeDeviceRequest) {}
 class DocumentListQueryDto extends createZodDto(documentListQuery) {}
 class DocumentInputDto extends createZodDto(documentInput) {}
 class RenewDocumentDto extends createZodDto(renewDocumentRequest) {}
-class DocumentUpdateDto extends createZodDto(
-  z.object({
-    number: z.string().trim().max(60).nullable().optional(),
-    issuedOn: z.iso.date().nullable().optional(),
-    expiresOn: z.iso.date().nullable().optional(),
-    issuingAuthority: z.string().trim().max(120).nullable().optional(),
-    fileId: z.uuid().nullable().optional(),
-    notes: z.string().trim().max(1000).nullable().optional(),
-    version: z.number().int().min(1),
-  }),
-) {}
+class DocumentUpdateDto extends createZodDto(documentUpdate) {}
 class BranchInputDto extends createZodDto(branchInput) {}
 class BranchUpdateDto extends createZodDto(branchUpdate) {}
 

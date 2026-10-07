@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { BranchInput, BranchItem, BranchUpdate } from "@vms/contracts";
-import { branches, drivers, vehicles } from "@vms/db";
+import { branches, drivers, type Transaction, vehicles } from "@vms/db";
 import { uuidv7 } from "@vms/domain";
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../common/context/request-context";
 import { Errors } from "../../common/errors";
 import { isUniqueViolation } from "../../common/pg-errors";
@@ -21,31 +21,36 @@ export class BranchesService {
   ) {}
 
   list(): Promise<BranchItem[]> {
-    return this.db.tx(async (tx) => {
-      const rows = await tx.select().from(branches).where(isNull(branches.deletedAt)).orderBy(asc(branches.name));
-      // Counts respect the caller's vendor scope (RLS on vehicles/drivers).
-      const vCounts = await tx
-        .select({ branchId: vehicles.branchId, n: sql<number>`count(*)::int` })
-        .from(vehicles)
-        .where(and(isNull(vehicles.deletedAt), ne(vehicles.lifecycleStatus, "archived")))
-        .groupBy(vehicles.branchId);
-      const dCounts = await tx
-        .select({ branchId: drivers.branchId, n: sql<number>`count(*)::int` })
-        .from(drivers)
-        .where(isNull(drivers.deletedAt))
-        .groupBy(drivers.branchId);
-      return rows.map((b) => ({
-        id: b.id,
-        code: b.code,
-        name: b.name,
-        address: { ...ADDRESS_DEFAULTS, ...(b.address as object) },
-        gstin: b.gstin,
-        phone: b.phone,
-        status: b.status as BranchItem["status"],
-        counts: { vehicles: vCounts.find((c) => c.branchId === b.id)?.n ?? 0, drivers: dCounts.find((c) => c.branchId === b.id)?.n ?? 0 },
-        version: b.version,
-      }));
-    });
+    return this.db.tx((tx) => this.loadMany(tx));
+  }
+
+  /** All branches, or the given ones (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids?: string[]): Promise<BranchItem[]> {
+    if (ids && !ids.length) return [];
+    const filter = ids ? and(isNull(branches.deletedAt), inArray(branches.id, ids)) : isNull(branches.deletedAt);
+    const rows = await tx.select().from(branches).where(filter).orderBy(asc(branches.name));
+    // Counts respect the caller's vendor scope (RLS on vehicles/drivers).
+    const vCounts = await tx
+      .select({ branchId: vehicles.branchId, n: sql<number>`count(*)::int` })
+      .from(vehicles)
+      .where(and(isNull(vehicles.deletedAt), ne(vehicles.lifecycleStatus, "archived")))
+      .groupBy(vehicles.branchId);
+    const dCounts = await tx
+      .select({ branchId: drivers.branchId, n: sql<number>`count(*)::int` })
+      .from(drivers)
+      .where(isNull(drivers.deletedAt))
+      .groupBy(drivers.branchId);
+    return rows.map((b) => ({
+      id: b.id,
+      code: b.code,
+      name: b.name,
+      address: { ...ADDRESS_DEFAULTS, ...(b.address as object) },
+      gstin: b.gstin,
+      phone: b.phone,
+      status: b.status as BranchItem["status"],
+      counts: { vehicles: vCounts.find((c) => c.branchId === b.id)?.n ?? 0, drivers: dCounts.find((c) => c.branchId === b.id)?.n ?? 0 },
+      version: b.version,
+    }));
   }
 
   async create(actor: AuthContext, input: BranchInput): Promise<BranchItem> {

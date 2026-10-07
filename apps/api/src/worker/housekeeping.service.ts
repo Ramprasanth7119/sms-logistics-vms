@@ -31,6 +31,9 @@ export class HousekeepingService implements OnApplicationBootstrap, OnApplicatio
       result.refreshTokens = (await tx.delete(refreshTokens).where(lt(refreshTokens.expiresAt, dayAgo)).returning({ id: refreshTokens.id })).length;
       result.idempotencyKeys = (await tx.delete(idempotencyKeys).where(lt(idempotencyKeys.expiresAt, sql`now()`)).returning({ key: idempotencyKeys.key })).length;
     });
+    // Offline sync: compact the change log; drop deletions and mutation records after 90 days.
+    const compacted = await this.db.db.execute<{ n: number }>(sql`select sync_compact(interval '90 days') as n`);
+    result.syncChanges = Number(compacted.rows[0]?.n ?? 0);
     this.logger.log(result, "Housekeeping complete");
     return result;
   }

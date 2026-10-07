@@ -7,3 +7,4 @@ export * from "./audit";
 export * from "./overview";
 export * from "./master-data";
 export * from "./fleet";
+export * from "./sync";

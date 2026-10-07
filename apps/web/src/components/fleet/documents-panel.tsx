@@ -22,7 +22,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { formatDate } from "@/lib/format";
 import { orNull, useFormState } from "@/lib/forms";
-import { openFile, uploadFile } from "@/lib/upload";
+import { openFile, uploadOrQueue } from "@/lib/upload";
 
 type Mode = { kind: "add"; docType?: string } | { kind: "renew" | "edit"; doc: DocumentItem };
 
@@ -43,7 +43,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
 
   const save = useMutation({
     mutationFn: async () => {
-      const fileId = file ? (await uploadFile(ownerType, ownerId, file)).id : undefined;
+      const fileId = file ? await uploadOrQueue(ownerType, ownerId, file) : undefined;
       const common = {
         number: orNull(v.number),
         issuedOn: orNull(v.issuedOn),

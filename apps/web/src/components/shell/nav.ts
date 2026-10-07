@@ -24,6 +24,7 @@ import {
   Cpu,
   Store,
   Building,
+  CloudCog,
 } from "lucide-react";
 
 export interface NavItem {
@@ -107,6 +108,7 @@ export const NAV: NavSection[] = [
       { label: "Security", href: "/settings/security", icon: ShieldCheck },
       { label: "Appearance", href: "/settings/appearance", icon: Palette },
       { label: "Branches", href: "/settings/branches", icon: Building },
+      { label: "Sync center", href: "/sync", icon: CloudCog },
     ],
   },
 ];

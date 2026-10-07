@@ -39,6 +39,12 @@ export class DevicesService {
     return this.db.tx(async (tx) => (await this.enrich(tx, [await this.find(tx, id)]))[0]!);
   }
 
+  /** The given devices that the caller can see (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<DeviceItem[]> {
+    if (!ids.length) return [];
+    return this.enrich(tx, await tx.select().from(devices).where(and(inArray(devices.id, ids), isNull(devices.deletedAt))));
+  }
+
   async create(actor: AuthContext, input: DeviceInput): Promise<DeviceItem> {
     if (input.kind === "gps" && /^\d{15}$/.test(input.identifier) && !isValidImei(input.identifier)) {
       throw Errors.validation([{ path: "identifier", message: "This IMEI fails its check digit — check for a typo" }]);

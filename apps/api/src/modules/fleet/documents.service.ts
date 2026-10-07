@@ -4,6 +4,7 @@ import {
   type DocumentInput,
   type DocumentItem,
   type DocumentListQuery,
+  type DocumentUpdate,
   type DocumentOwnerType,
   type Page,
   REQUIRED_DOCUMENTS,
@@ -84,8 +85,8 @@ export class DocumentsService {
     });
   }
 
-  async create(actor: AuthContext, input: DocumentInput): Promise<DocumentItem> {
-    const id = uuidv7();
+  /** Offline clients choose the id, so that edits made offline can refer to the new document. */
+  async create(actor: AuthContext, { id = uuidv7(), ...input }: DocumentInput): Promise<DocumentItem> {
     await this.db.tx(async (tx) => {
       const vendorId = await this.resolveOwner(tx, input.ownerType, input.ownerId);
       if (input.fileId) await this.assertFile(tx, input.fileId, input.ownerType, input.ownerId);
@@ -124,7 +125,7 @@ export class DocumentsService {
   }
 
   /** Correct a typo in the current version (no new version). */
-  async update(actor: AuthContext, id: string, input: Omit<RenewDocumentRequest, "version"> & { version: number }): Promise<DocumentItem> {
+  async update(actor: AuthContext, id: string, input: DocumentUpdate): Promise<DocumentItem> {
     const { version, ...fields } = input;
     await this.db.tx(async (tx) => {
       const current = await this.lock(tx, id);
@@ -141,7 +142,7 @@ export class DocumentsService {
 
   /** Replace the current version with a renewed document; the old version stays as history. */
   async renew(actor: AuthContext, id: string, input: RenewDocumentRequest): Promise<DocumentItem> {
-    const newId = uuidv7();
+    const newId = input.newId ?? uuidv7();
     await this.db.tx(async (tx) => {
       const current = await this.lock(tx, id);
       assertVersion(current, input.version);
@@ -186,13 +187,17 @@ export class DocumentsService {
   }
 
   async get(actor: AuthContext, id: string): Promise<DocumentItem> {
-    return this.db.tx(async (tx) => {
-      const settings = await tenantSettings(tx);
-      const filters: SQL[] = [eq(documents.id, id), isNull(documents.deletedAt)];
-      if (actor.scope === "self") filters.push(await this.selfOwnerFilter(tx, actor));
-      const row = found((await tx.select().from(documents).where(and(...filters)))[0], "Document");
-      return (await this.enrich(tx, [row], settings.today))[0]!;
-    });
+    return this.db.tx(async (tx) => found((await this.loadMany(tx, actor, [id], { includeHistory: true }))[0], "Document"));
+  }
+
+  /** The given documents that the caller can see (missing ids are omitted). */
+  async loadMany(tx: Transaction, actor: AuthContext, ids: string[], options: { includeHistory?: boolean } = {}): Promise<DocumentItem[]> {
+    if (!ids.length) return [];
+    const settings = await tenantSettings(tx);
+    const filters: SQL[] = [inArray(documents.id, ids), isNull(documents.deletedAt)];
+    if (!options.includeHistory) filters.push(eq(documents.isCurrent, 1));
+    if (actor.scope === "self") filters.push(await this.selfOwnerFilter(tx, actor));
+    return this.enrich(tx, await tx.select().from(documents).where(and(...filters)), settings.today);
   }
 
   /**

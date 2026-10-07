@@ -465,51 +465,55 @@ export class VehiclesService {
   }
 
   private async load(tx: Transaction, id: string): Promise<VehicleDetail> {
-    const row = found(
-      (
-        await tx
-          .select({ v: vehicles, vendorName: vendors.name, branchName: branches.name })
-          .from(vehicles)
-          .innerJoin(vendors, eq(vendors.id, vehicles.vendorId))
-          .leftJoin(branches, eq(branches.id, vehicles.branchId))
-          .where(and(eq(vehicles.id, id), isNull(vehicles.deletedAt)))
-      )[0],
-      "Vehicle",
-    );
-    const [base] = await this.enrich(tx, [row]);
+    return found((await this.loadMany(tx, [id]))[0], "Vehicle");
+  }
+
+  /** Full details of the given vehicles that the caller can see (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<VehicleDetail[]> {
+    if (!ids.length) return [];
+    const rows = await tx
+      .select({ v: vehicles, vendorName: vendors.name, branchName: branches.name })
+      .from(vehicles)
+      .innerJoin(vendors, eq(vendors.id, vehicles.vendorId))
+      .leftJoin(branches, eq(branches.id, vehicles.branchId))
+      .where(and(inArray(vehicles.id, ids), isNull(vehicles.deletedAt)));
+    if (!rows.length) return [];
+    const bases = await this.enrich(tx, rows);
     const deviceRows = await tx
       .select({ a: deviceAssignments, d: devices })
       .from(deviceAssignments)
       .innerJoin(devices, eq(devices.id, deviceAssignments.deviceId))
-      .where(and(eq(deviceAssignments.vehicleId, id), isNull(deviceAssignments.endsAt)));
-    const device = (kind: string) => {
-      const d = deviceRows.find((r) => r.a.deviceKind === kind);
-      return d ? { id: d.d.id, provider: d.d.provider, identifier: d.d.identifier, since: d.a.startsAt.toISOString() } : null;
-    };
-    const v = row.v;
-    return {
-      ...base!,
-      year: v.year,
-      capacityTonnes: v.capacityTonnes,
-      fuelType: v.fuelType as VehicleDetail["fuelType"],
-      tankCapacityLitres: v.tankCapacityLitres,
-      chassisNumber: v.chassisNumber,
-      engineNumber: v.engineNumber,
-      ownership: v.ownership as VehicleDetail["ownership"],
-      purchaseDate: v.purchaseDate,
-      purchasePrice: v.purchasePrice,
-      lessorName: v.lessorName,
-      leaseStart: v.leaseStart,
-      leaseEnd: v.leaseEnd,
-      leaseMonthlyAmount: v.leaseMonthlyAmount,
-      odometerUpdatedAt: v.odometerUpdatedAt?.toISOString() ?? null,
-      notes: v.notes,
-      gpsDevice: device("gps"),
-      fuelSensor: device("fuel_sensor"),
-      createdAt: v.createdAt.toISOString(),
-      updatedAt: v.updatedAt.toISOString(),
-      version: v.version,
-    };
+      .where(and(inArray(deviceAssignments.vehicleId, rows.map((r) => r.v.id)), isNull(deviceAssignments.endsAt)));
+    return rows.map((row, i) => {
+      const v = row.v;
+      const device = (kind: string) => {
+        const d = deviceRows.find((r) => r.a.vehicleId === v.id && r.a.deviceKind === kind);
+        return d ? { id: d.d.id, provider: d.d.provider, identifier: d.d.identifier, since: d.a.startsAt.toISOString() } : null;
+      };
+      return {
+        ...bases[i]!,
+        year: v.year,
+        capacityTonnes: v.capacityTonnes,
+        fuelType: v.fuelType as VehicleDetail["fuelType"],
+        tankCapacityLitres: v.tankCapacityLitres,
+        chassisNumber: v.chassisNumber,
+        engineNumber: v.engineNumber,
+        ownership: v.ownership as VehicleDetail["ownership"],
+        purchaseDate: v.purchaseDate,
+        purchasePrice: v.purchasePrice,
+        lessorName: v.lessorName,
+        leaseStart: v.leaseStart,
+        leaseEnd: v.leaseEnd,
+        leaseMonthlyAmount: v.leaseMonthlyAmount,
+        odometerUpdatedAt: v.odometerUpdatedAt?.toISOString() ?? null,
+        notes: v.notes,
+        gpsDevice: device("gps"),
+        fuelSensor: device("fuel_sensor"),
+        createdAt: v.createdAt.toISOString(),
+        updatedAt: v.updatedAt.toISOString(),
+        version: v.version,
+      };
+    });
   }
 
   /** Add current driver, device flags and document alerts to a page of vehicles (3 queries, not N). */

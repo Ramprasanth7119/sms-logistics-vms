@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { Page, VendorDetail, VendorInput, VendorSummary, VendorUpdate } from "@vms/contracts";
 import { drivers, membershipVendors, memberships, type Transaction, vehicles, vendors } from "@vms/db";
 import { uuidv7 } from "@vms/domain";
-import { and, asc, count, eq, gt, ilike, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gt, ilike, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../common/context/request-context";
 import { Errors } from "../../common/errors";
 import { isUniqueViolation } from "../../common/pg-errors";
@@ -124,6 +124,32 @@ export class VendorsService {
       await this.events.emit(tx, { type: "vendor.updated", aggregateType: "vendor", aggregateId: id, vendorId: id, payload: { vendorId: id, changed: Object.keys(diff.after) } });
     });
     return this.get(id);
+  }
+
+  /** The given vendors that the caller can see (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<VendorDetail[]> {
+    if (!ids.length) return [];
+    const rows = await tx.select().from(vendors).where(and(inArray(vendors.id, ids), isNull(vendors.deletedAt)));
+    if (!rows.length) return [];
+    const visible = rows.map((v) => v.id);
+    const v = await tx
+      .select({ id: vehicles.vendorId, n: count() })
+      .from(vehicles)
+      .where(and(inArray(vehicles.vendorId, visible), isNull(vehicles.deletedAt), ne(vehicles.lifecycleStatus, "archived")))
+      .groupBy(vehicles.vendorId);
+    const d = await tx
+      .select({ id: drivers.vendorId, n: count() })
+      .from(drivers)
+      .where(and(inArray(drivers.vendorId, visible), isNull(drivers.deletedAt)))
+      .groupBy(drivers.vendorId);
+    const u = await tx
+      .select({ id: membershipVendors.vendorId, n: count() })
+      .from(membershipVendors)
+      .innerJoin(memberships, eq(memberships.id, membershipVendors.membershipId))
+      .where(and(inArray(membershipVendors.vendorId, visible), ne(memberships.status, "disabled")))
+      .groupBy(membershipVendors.vendorId);
+    const n = (list: { id: string; n: number }[], id: string) => list.find((x) => x.id === id)?.n ?? 0;
+    return rows.map((row) => toDetail(row, { vehicles: n(v, row.id), drivers: n(d, row.id), users: n(u, row.id) }));
   }
 
   private async counts(tx: Transaction, vendorId: string): Promise<VendorDetail["counts"]> {

@@ -1,11 +1,13 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/common/brand";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
+import { startSync } from "@/lib/offline/engine";
 import { Sidebar, SidebarNav } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -26,6 +28,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  // Offline copy and sync for the signed-in user and organization (stopped on sign-out).
+  const syncKey = status === "authenticated" && me?.tenant && !me.mfaSetupRequired ? `${me.tenant.id}:${me.user.id}` : null;
+  useEffect(() => {
+    if (syncKey && me) void startSync(me, queryClient);
+    // me is read when the key changes; other profile updates do not restart sync.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncKey, queryClient]);
 
   useEffect(() => {
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);

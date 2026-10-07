@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Inject, Injectable, type OnModuleDestroy } from "@nestjs/common";
 import {
   applyRlsContext,
@@ -12,6 +13,9 @@ import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import { requestContext } from "../../common/context/request-context";
 import { ENV, type Env } from "../../config/env";
+
+/** The transaction opened by runInTransaction(); nested tx() calls join it instead of opening their own. */
+const ambient = new AsyncLocalStorage<Transaction>();
 
 export interface TxOptions {
   /** Enable platform-wide visibility (tenants table). Only for routes guarded by a platform permission. */
@@ -39,7 +43,20 @@ export class DatabaseService implements OnModuleDestroy {
 
   /** Transaction scoped to the current request's tenant, vendor scope and user. */
   tx<T>(fn: (tx: Transaction) => Promise<T>, options: TxOptions = {}): Promise<T> {
+    const joined = ambient.getStore();
+    if (joined && !options.platform) return fn(joined);
     return this.txAs(this.currentRlsContext(), fn, options);
+  }
+
+  /**
+   * Run `fn` in one transaction that every nested tx() call joins. Used by offline sync so that
+   * recording a mutation id and applying the mutation commit (or roll back) together.
+   */
+  runInTransaction<T>(fn: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await applyRlsContext(tx, this.currentRlsContext());
+      return ambient.run(tx, () => fn(tx));
+    });
   }
 
   /** Transaction with an explicit RLS context — used by sign-in flows before a request is authenticated. */

@@ -34,6 +34,8 @@ import { CustomersController, SuppliersController, VendorsController } from "./m
 import { SuppliersService } from "./modules/master-data/suppliers.service";
 import { VendorsService } from "./modules/master-data/vendors.service";
 import { SearchController } from "./modules/search/search.controller";
+import { SyncController } from "./modules/sync/sync.controller";
+import { SyncService } from "./modules/sync/sync.service";
 
 const env = loadEnv();
 
@@ -95,6 +97,7 @@ const env = loadEnv();
     FilesController,
     AuditController,
     OverviewController,
+    SyncController,
   ],
   providers: [
     UsersService,
@@ -107,6 +110,7 @@ const env = loadEnv();
     DriversService,
     DevicesService,
     DocumentsService,
+    SyncService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

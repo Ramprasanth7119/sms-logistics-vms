@@ -131,8 +131,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 |---|---|---|
 | 1 | Foundation: monorepo, schema + RLS, auth, MFA/OTP, RBAC, audit, outbox, files, users, web shell, themes, CI | **Done** |
 | 2 | Vendors, customers (+sites), suppliers, branches, vehicles, drivers, assignments, devices, documents & compliance, Vehicle 360, global search | **Done** |
-| 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | Next |
-| 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | |
+| 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | **Done** |
+| 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | Next |
 | 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | |
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | |
 | 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | |
@@ -159,6 +159,56 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   state GSTIN. Vehicles and drivers have an optional home branch.
 - **Device identifiers** are unique platform-wide (provider + identifier) because telemetry is routed by them.
 - Vendor admins and operators can read customers (they plan trips for them in Phase 4).
+
+## Phase 3 notes: offline
+
+**Server.**
+- **Change capture by triggers.** Database triggers write every change to `sync_change_log`, so no code path can forget it. This covers vendors, branches, customers, suppliers, vehicles, drivers, devices and documents. Changes to assignments, device installs, customer sites and documents also mark the parent record as changed.
+- **Ordering.** Sequence numbers come from a per-tenant counter row that stays locked until commit. They are therefore assigned in commit order, and a device that has seen sequence N can never later receive a change below N.
+- **Visibility.** Row-level security limits each user to their own vendor's rows. The API then filters by read permission (and the driver "own records" rule) when it loads the records.
+- **Deletions.** Moving a vehicle to another vendor writes a deletion for the old vendor. Soft deletes and replaced document versions also become deletions.
+- **`GET /sync/pull?cursor=`.**
+  - Returns the latest state of each record changed since the cursor, as the same detail shape the REST API returns.
+  - A first sync (cursor 0) receives no deletions.
+  - `scopeHash` identifies what the user can see: role, permissions, vendors, and for a driver their current vehicle. When it changes, the device discards its copy and syncs again from the start.
+  - `resync: true` means the cursor is older than the retained log.
+- **Retention (worker housekeeping, `sync_compact`).**
+  - A log row is removed once a later row exists for the same record and vendor. The log therefore always holds the full current state, and new devices can still sync from 0.
+  - Deletions and mutation records are kept for 90 days.
+- **`POST /sync/push`.**
+  - Each mutation runs in one transaction that first claims its `mutationId` in `sync_mutations`, then calls the **same service method as the REST endpoint**. The `DatabaseService.tx()` calls inside that method join the transaction through AsyncLocalStorage. Retries after a lost response, and concurrent duplicates, are therefore applied exactly once.
+  - Outcomes:
+
+    | Outcome | Meaning |
+    |---|---|
+    | `accepted` | The change was applied; the current record is returned |
+    | `conflict` | HTTP 409; the server's current record is returned |
+    | `rejected` | Validation or permission failure |
+    | `blocked` | An earlier change to the same record failed in this batch |
+    | `retryable` | Server error |
+
+  - An offline driver assignment starts at the time it was made on the device, capped at the server's clock.
+- **Offline commands:**
+  - Editing vehicles and drivers.
+  - Assigning and unassigning drivers.
+  - Adding, correcting and renewing documents, including attachments chosen offline (uploaded before the change is sent).
+  - Creating vehicles, drivers, vendors and users still needs a connection (registration and ID uniqueness are checked on the server).
+
+**Client (`apps/web/src/lib/offline`).**
+- **Storage.** There is one IndexedDB database per tenant and user, containing records, outbox, meta and queued files. Signing out deletes it, after a warning if unsynced changes would be lost.
+- **No page-level changes.** `api()` consults the sync engine:
+  - **Reads** come from the device when offline, or while local changes are waiting. In that case the queued changes are shown on top of the server records, and expiry statuses and alerts are recomputed for today's date. Screens that need the server, such as assignment history and the audit log, show "not available offline".
+  - **Writes** go to the server when possible. The outbox is used when offline, or when an earlier change to the same record is still queued.
+- **Sending.** One change per record goes per round, so a later edit is rebased on the version the previous one produced. Failed sends back off exponentially with jitter, up to 10 attempts. Only one tab syncs at a time (Web Locks); the others are notified through BroadcastChannel.
+- **Sync Center (`/sync`).**
+  - Shows what is on the device, what is queued, and conflicts as a field-by-field comparison.
+  - Conflict actions: "Keep my change" (re-sent on the server's version) or "Use the server version".
+  - Rejected changes can be retried or discarded.
+- **Offline session.** After a successful sign-in, the profile (no credentials) is kept for 72 hours. If the server cannot be reached on load, the app opens from it. The next successful token refresh ends offline mode.
+- **Service worker (`public/sw.js`).**
+  - The build precaches every page, script and style, so the app opens without a connection.
+  - Pages are fetched network-first with a 4 s timeout; hashed assets are served cache-first.
+  - API requests are never intercepted.
 
 ## Additions from the reference screens (planned)
 

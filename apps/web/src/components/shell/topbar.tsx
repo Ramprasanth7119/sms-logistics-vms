@@ -5,6 +5,7 @@ import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, ChevronDown, LogOut, Menu, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,10 @@ import { api, errorMessage } from "@/lib/api/client";
 import { ACCENTS, setAppearance, useAppearance } from "@/lib/appearance";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useSyncStatus } from "@/lib/offline/engine";
 import { GlobalSearch } from "./global-search";
+import { SyncIndicator } from "./sync-indicator";
 import { titleFor } from "./nav";
 
 function RefreshButton() {
@@ -160,47 +164,70 @@ function ThemeMenu() {
 function UserMenu() {
   const me = useSession((s) => s.me);
   const signOut = useSession((s) => s.signOut);
+  const unsynced = useSyncStatus((s) => s.pending + s.attention);
   const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
   if (!me) return null;
+  const leave = async () => {
+    await signOut();
+    router.replace("/login");
+  };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" className="flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-muted" aria-label="Account menu" />}>
-        <span className="vms-glow-ring grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-          {initials(me.user.name)}
-        </span>
-        <span className="hidden text-left leading-tight sm:block">
-          <span className="block max-w-[140px] truncate text-sm font-medium">{me.user.name}</span>
-          <span className="block max-w-[140px] truncate text-[0.7rem] text-muted-foreground">
-            {me.membership?.roleName ?? (me.user.isPlatformAdmin ? "Platform admin" : "")}
+    <>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sign out with unsynced changes?</DialogTitle>
+            <DialogDescription>
+              {unsynced} change{unsynced === 1 ? " has" : "s have"} not reached the server yet. Signing out removes all data from this device, including these changes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => router.push("/sync")}>
+              Open Sync Center
+            </Button>
+            <Button variant="destructive" onClick={() => void leave()}>
+              Sign out and discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<button type="button" className="flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-muted" aria-label="Account menu" />}>
+          <span className="vms-glow-ring grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+            {initials(me.user.name)}
           </span>
-        </span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="grid">
-            <span className="truncate font-medium text-foreground">{me.user.name}</span>
-            <span className="truncate text-xs font-normal">{me.user.email ?? me.user.phone}</span>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push("/settings/security")}>
-          <ShieldCheck aria-hidden /> Security
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/settings/appearance")}>
-          <Palette aria-hidden /> Appearance
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={async () => {
-            await signOut();
-            router.replace("/login");
-          }}
-        >
-          <LogOut aria-hidden /> Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <span className="hidden text-left leading-tight sm:block">
+            <span className="block max-w-[140px] truncate text-sm font-medium">{me.user.name}</span>
+            <span className="block max-w-[140px] truncate text-[0.7rem] text-muted-foreground">
+              {me.membership?.roleName ?? (me.user.isPlatformAdmin ? "Platform admin" : "")}
+            </span>
+          </span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="grid">
+              <span className="truncate font-medium text-foreground">{me.user.name}</span>
+              <span className="truncate text-xs font-normal">{me.user.email ?? me.user.phone}</span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => router.push("/settings/security")}>
+            <ShieldCheck aria-hidden /> Security
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push("/settings/appearance")}>
+            <Palette aria-hidden /> Appearance
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => (unsynced > 0 ? setConfirming(true) : void leave())}
+          >
+            <LogOut aria-hidden /> Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
@@ -217,6 +244,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <GlobalSearch />
       </div>
       <div className="ml-auto flex items-center gap-1.5">
+        <SyncIndicator />
         <RefreshButton />
         <ThemeMenu />
         <UserMenu />

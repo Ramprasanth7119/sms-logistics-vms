@@ -161,12 +161,23 @@ export class CustomersService {
   }
 
   private async load(tx: Transaction, id: string): Promise<CustomerDetail> {
-    const c = found((await tx.select().from(customers).where(and(eq(customers.id, id), isNull(customers.deletedAt))))[0], "Customer");
-    const sites = await tx
+    return found((await this.loadMany(tx, [id]))[0], "Customer");
+  }
+
+  /** The given customers with their sites (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<CustomerDetail[]> {
+    if (!ids.length) return [];
+    const rows = await tx.select().from(customers).where(and(inArray(customers.id, ids), isNull(customers.deletedAt)));
+    if (!rows.length) return [];
+    const allSites = await tx
       .select()
       .from(customerSites)
-      .where(and(eq(customerSites.customerId, id), isNull(customerSites.deletedAt)))
+      .where(and(inArray(customerSites.customerId, rows.map((c) => c.id)), isNull(customerSites.deletedAt)))
       .orderBy(asc(customerSites.name));
+    return rows.map((c) => this.toDetail(c, allSites.filter((s) => s.customerId === c.id)));
+  }
+
+  private toDetail(c: typeof customers.$inferSelect, sites: (typeof customerSites.$inferSelect)[]): CustomerDetail {
     return {
       id: c.id,
       code: c.code,

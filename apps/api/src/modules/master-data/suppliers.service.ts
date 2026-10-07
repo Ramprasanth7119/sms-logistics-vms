@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { Page, SupplierDetail, SupplierInput, SupplierUpdate } from "@vms/contracts";
-import { suppliers } from "@vms/db";
+import { suppliers, type Transaction } from "@vms/db";
 import { uuidv7 } from "@vms/domain";
-import { and, arrayContains, asc, eq, gt, ilike, isNull, or, type SQL } from "drizzle-orm";
+import { and, arrayContains, asc, eq, gt, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../common/context/request-context";
 import { Errors } from "../../common/errors";
 import { isUniqueViolation } from "../../common/pg-errors";
@@ -58,6 +58,12 @@ export class SuppliersService {
     return this.db.tx(async (tx) =>
       toDetail(found((await tx.select().from(suppliers).where(and(eq(suppliers.id, id), isNull(suppliers.deletedAt))))[0], "Supplier")),
     );
+  }
+
+  /** The given suppliers (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<SupplierDetail[]> {
+    if (!ids.length) return [];
+    return (await tx.select().from(suppliers).where(and(inArray(suppliers.id, ids), isNull(suppliers.deletedAt)))).map(toDetail);
   }
 
   async create(actor: AuthContext, input: SupplierInput): Promise<SupplierDetail> {

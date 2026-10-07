@@ -91,22 +91,25 @@ export class DriversService {
   }
 
   get(id: string): Promise<DriverDetail> {
-    return this.db.tx(async (tx) => {
-      const settings = await tenantSettings(tx);
-      const row = found((await this.baseQuery(tx).where(and(eq(drivers.id, id), isNull(drivers.deletedAt))))[0], "Driver");
-      const [item] = await this.enrich(tx, [row], settings.today);
-      const d = row.d;
-      return {
-        ...item!,
-        licenseClass: d.licenseClass,
-        joiningDate: d.joiningDate,
-        emergencyContact: (d.emergencyContact as DriverDetail["emergencyContact"]) ?? null,
-        notes: d.notes,
-        createdAt: d.createdAt.toISOString(),
-        updatedAt: d.updatedAt.toISOString(),
-        version: d.version,
-      };
-    });
+    return this.db.tx(async (tx) => found((await this.loadMany(tx, [id]))[0], "Driver"));
+  }
+
+  /** Full details of the given drivers that the caller can see (missing ids are omitted). */
+  async loadMany(tx: Transaction, ids: string[]): Promise<DriverDetail[]> {
+    if (!ids.length) return [];
+    const settings = await tenantSettings(tx);
+    const rows = await this.baseQuery(tx).where(and(inArray(drivers.id, ids), isNull(drivers.deletedAt)));
+    const items = await this.enrich(tx, rows, settings.today);
+    return rows.map(({ d }, i) => ({
+      ...items[i]!,
+      licenseClass: d.licenseClass,
+      joiningDate: d.joiningDate,
+      emergencyContact: (d.emergencyContact as DriverDetail["emergencyContact"]) ?? null,
+      notes: d.notes,
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+      version: d.version,
+    }));
   }
 
   async create(actor: AuthContext, input: DriverInput): Promise<DriverDetail> {

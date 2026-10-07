@@ -27,7 +27,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     const correlationId = requestContext.get()?.correlationId;
-    const problem = this.toProblem(exception);
+    const problem = toProblem(exception);
     if (correlationId) problem.correlationId = correlationId;
 
     if (problem.status >= 500) {
@@ -39,68 +39,69 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     if (res.headersSent) return;
     res.status(problem.status).type("application/problem+json").json(problem);
   }
+}
 
-  private toProblem(exception: unknown): ProblemDetails {
-    if (exception instanceof AppError) {
-      return {
-        type: `https://docs.vms.app/errors/${exception.code}`,
-        title: exception.title,
-        status: exception.status,
-        code: exception.code,
-        ...(exception.detail ? { detail: exception.detail } : {}),
-        ...(exception.errors ? { errors: exception.errors } : {}),
-      };
-    }
-    if (exception instanceof ZodValidationException || exception instanceof ZodError) {
-      const zodError = exception instanceof ZodError ? exception : (exception.getZodError() as ZodError);
-      return {
-        type: "https://docs.vms.app/errors/validation_failed",
-        title: "Validation failed",
-        status: 422,
-        code: "validation_failed",
-        detail: "The request is invalid.",
-        errors: zodError.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-      };
-    }
-    if (exception instanceof ThrottlerException) {
-      return {
-        type: "https://docs.vms.app/errors/rate_limited",
-        title: "Too many requests",
-        status: 429,
-        code: "rate_limited",
-        detail: "Slow down and try again shortly.",
-      };
-    }
-    if (exception instanceof HttpException) {
-      const status = exception.getStatus();
-      const code = STATUS_CODES[status] ?? (status >= 500 ? "internal_error" : "validation_failed");
-      // Body-parser errors (malformed JSON, oversized body) arrive as 400/413.
+/** RFC 9457 body for any thrown value. Unknown errors become a generic 500 without internal details. */
+export function toProblem(exception: unknown): ProblemDetails {
+  if (exception instanceof AppError) {
+    return {
+      type: `https://docs.vms.app/errors/${exception.code}`,
+      title: exception.title,
+      status: exception.status,
+      code: exception.code,
+      ...(exception.detail ? { detail: exception.detail } : {}),
+      ...(exception.errors ? { errors: exception.errors } : {}),
+    };
+  }
+  if (exception instanceof ZodValidationException || exception instanceof ZodError) {
+    const zodError = exception instanceof ZodError ? exception : (exception.getZodError() as ZodError);
+    return {
+      type: "https://docs.vms.app/errors/validation_failed",
+      title: "Validation failed",
+      status: 422,
+      code: "validation_failed",
+      detail: "The request is invalid.",
+      errors: zodError.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    };
+  }
+  if (exception instanceof ThrottlerException) {
+    return {
+      type: "https://docs.vms.app/errors/rate_limited",
+      title: "Too many requests",
+      status: 429,
+      code: "rate_limited",
+      detail: "Slow down and try again shortly.",
+    };
+  }
+  if (exception instanceof HttpException) {
+    const status = exception.getStatus();
+    const code = STATUS_CODES[status] ?? (status >= 500 ? "internal_error" : "validation_failed");
+    // Body-parser errors (malformed JSON, oversized body) arrive as 400/413.
+    return {
+      type: `https://docs.vms.app/errors/${code}`,
+      title: exception.message,
+      status,
+      code,
+    };
+  }
+  // express body-parser throws plain errors with a `status` (e.g. malformed JSON).
+  if (typeof exception === "object" && exception !== null && "status" in exception && "type" in exception) {
+    const status = Number((exception as { status: number }).status);
+    if (status === 400 || status === 413) {
+      const code: ErrorCode = status === 413 ? "payload_too_large" : "validation_failed";
       return {
         type: `https://docs.vms.app/errors/${code}`,
-        title: exception.message,
+        title: status === 413 ? "Payload too large" : "Malformed request body",
         status,
         code,
       };
     }
-    // express body-parser throws plain errors with a `status` (e.g. malformed JSON).
-    if (typeof exception === "object" && exception !== null && "status" in exception && "type" in exception) {
-      const status = Number((exception as { status: number }).status);
-      if (status === 400 || status === 413) {
-        const code: ErrorCode = status === 413 ? "payload_too_large" : "validation_failed";
-        return {
-          type: `https://docs.vms.app/errors/${code}`,
-          title: status === 413 ? "Payload too large" : "Malformed request body",
-          status,
-          code,
-        };
-      }
-    }
-    return {
-      type: "https://docs.vms.app/errors/internal_error",
-      title: "Internal server error",
-      status: 500,
-      code: "internal_error",
-      detail: "Something went wrong. Quote the correlation id when contacting support.",
-    };
   }
+  return {
+    type: "https://docs.vms.app/errors/internal_error",
+    title: "Internal server error",
+    status: 500,
+    code: "internal_error",
+    detail: "Something went wrong. Quote the correlation id when contacting support.",
+  };
 }

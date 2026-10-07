@@ -57,6 +57,20 @@
       "when": 1791406805978,
       "tag": "0007_vendor_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791412466026,
+      "tag": "0008_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791412467554,
+      "tag": "0009_sync_triggers",
+      "breakpoints": true
     }
   ]
 }

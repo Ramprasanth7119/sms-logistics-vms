@@ -305,6 +305,8 @@ export const DOCUMENT_EXPIRY_STATUSES = ["valid", "expiring_soon", "expired", "n
 
 export const documentInput = z
   .object({
+    /** Optional client-generated id (UUIDv7), so documents created offline keep their id. */
+    id: uuid.optional(),
     ownerType: z.enum(DOCUMENT_OWNER_TYPES),
     ownerId: uuid,
     docType: z.string().trim().max(40),
@@ -328,6 +330,8 @@ export type DocumentInput = z.input<typeof documentInput>;
 /** Renewal replaces the current document with a new version; the old one is kept as history. */
 export const renewDocumentRequest = z
   .object({
+    /** Optional client-generated id for the new version. */
+    newId: uuid.optional(),
     number: optionalText(60),
     issuedOn: isoDate.nullable().optional(),
     expiresOn: isoDate.nullable().optional(),
@@ -338,6 +342,18 @@ export const renewDocumentRequest = z
   })
   .refine((d) => !d.issuedOn || !d.expiresOn || d.issuedOn <= d.expiresOn, { message: "Expiry must be on or after the issue date", path: ["expiresOn"] });
 export type RenewDocumentRequest = z.input<typeof renewDocumentRequest>;
+
+/** Correct the current version in place (no new version). */
+export const documentUpdate = z.object({
+  number: optionalText(60),
+  issuedOn: isoDate.nullable().optional(),
+  expiresOn: isoDate.nullable().optional(),
+  issuingAuthority: optionalText(120),
+  fileId: uuid.nullable().optional(),
+  notes: optionalText(1000),
+  version: z.number().int().min(1),
+});
+export type DocumentUpdate = z.infer<typeof documentUpdate>;
 
 export const documentListQuery = cursorPageQuery.extend({
   ownerType: z.enum(DOCUMENT_OWNER_TYPES).optional(),
