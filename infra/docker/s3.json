@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "vms-dev",
+      "credentials": [{ "accessKey": "vms_s3", "secretKey": "vms_s3_dev" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+import { ThrottlerStorageRedisService } from "@nest-lab/throttler-storage-redis";
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { LoggerModule } from "nestjs-pino";
+import { ZodValidationPipe } from "nestjs-zod";
+import { requestContext } from "./common/context/request-context";
+import { IdempotencyInterceptor } from "./common/http/idempotency.interceptor";
+import { ProblemDetailsFilter } from "./common/http/problem-details.filter";
+import { ENV, type Env, loadEnv } from "./config/env";
+import { InfraModule } from "./infra/infra.module";
+import { RedisService } from "./infra/redis/redis.service";
+import { AuditController } from "./modules/audit/audit.controller";
+import { AuthModule } from "./modules/auth/auth.module";
+import { AuthGuard, PermissionsGuard } from "./modules/auth/guards";
+import { FilesController } from "./modules/files/files.controller";
+import { FilesService } from "./modules/files/files.service";
+import { HealthController } from "./modules/health/health.controller";
+import { PlatformCoreModule } from "./modules/platform-core.module";
+import { PlatformController } from "./modules/tenants/platform.controller";
+import { RolesController, UsersController } from "./modules/users/users.controller";
+import { UsersService } from "./modules/users/users.service";
+import { VendorsController } from "./modules/vendors/vendors.controller";
+
+const env = loadEnv();
+
+@Module({
+  imports: [
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: env.LOG_LEVEL,
+        genReqId: () => requestContext.get()?.correlationId ?? "unknown",
+        customProps: () => {
+          const auth = requestContext.get()?.auth;
+          return auth ? { userId: auth.userId, tenantId: auth.tenantId } : {};
+        },
+        redact: {
+          paths: [
+            "req.headers.authorization",
+            "req.headers.cookie",
+            'res.headers["set-cookie"]',
+            "req.body.password",
+            "req.body.newPassword",
+            "req.body.currentPassword",
+            "req.body.refreshToken",
+            "req.body.code",
+            "req.body.token",
+          ],
+          censor: "[redacted]",
+        },
+        autoLogging: { ignore: (req) => req.url?.startsWith("/api/v1/health") ?? false },
+        ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty", options: { singleLine: true } } } : {}),
+      },
+    }),
+    InfraModule,
+    ThrottlerModule.forRootAsync({
+      inject: [RedisService, ENV],
+      useFactory: (redis: RedisService, e: Env) => ({
+        throttlers: [{ name: "default", ttl: 60_000, limit: 300 }],
+        // Integration tests share one IP; rate limiting is exercised by a dedicated test.
+        skipIf: () => e.NODE_ENV === "test" && process.env.THROTTLE_IN_TESTS !== "true",
+        storage: new ThrottlerStorageRedisService(redis.client),
+      }),
+    }),
+    PlatformCoreModule,
+    AuthModule,
+  ],
+  controllers: [
+    HealthController,
+    UsersController,
+    RolesController,
+    VendorsController,
+    PlatformController,
+    FilesController,
+    AuditController,
+  ],
+  providers: [
+    UsersService,
+    FilesService,
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_GUARD, useExisting: PermissionsGuard },
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+  ],
+})
+export class AppModule {}

@@ -1,0 +1,237 @@
+import { TENANT_PERMISSIONS, type Permission } from "./catalog";
+
+/**
+ * Data scope of a membership.
+ * - tenant: all data in the tenant
+ * - vendor: only data belonging to the vendors listed on the membership
+ * - self:   only the user's own records (drivers)
+ */
+export const SCOPE_TYPES = ["tenant", "vendor", "self"] as const;
+export type ScopeType = (typeof SCOPE_TYPES)[number];
+
+export const SYSTEM_ROLE_KEYS = [
+  "tenant_admin",
+  "operations_manager",
+  "fleet_manager",
+  "finance_manager",
+  "vendor_admin",
+  "vendor_operator",
+  "driver",
+  "viewer",
+] as const;
+export type SystemRoleKey = (typeof SYSTEM_ROLE_KEYS)[number];
+
+export interface RoleDefinition {
+  key: SystemRoleKey;
+  name: string;
+  description: string;
+  /** Scope types a membership with this role may use. The first entry is the default. */
+  allowedScopes: readonly ScopeType[];
+  permissions: readonly Permission[];
+}
+
+const FILES: Permission[] = ["file.upload", "file.read"];
+
+export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
+  tenant_admin: {
+    key: "tenant_admin",
+    name: "Tenant Admin",
+    description: "Full access to the organization, including users and settings.",
+    allowedScopes: ["tenant"],
+    permissions: TENANT_PERMISSIONS,
+  },
+  operations_manager: {
+    key: "operations_manager",
+    name: "Operations Manager",
+    description: "Runs day-to-day operations: trips, live tracking, geofences and alerts.",
+    allowedScopes: ["tenant", "vendor"],
+    permissions: [
+      ...FILES,
+      "user.read",
+      "vendor.read",
+      "customer.read",
+      "vehicle.read",
+      "driver.read",
+      "device.read",
+      "document.read",
+      "trip.read",
+      "trip.create",
+      "trip.update",
+      "trip.assign",
+      "trip.start",
+      "trip.complete",
+      "trip.cancel",
+      "trip.swap_vehicle",
+      "tracking.read",
+      "geofence.read",
+      "geofence.manage",
+      "fuel.read",
+      "maintenance.read",
+      "alert.read",
+      "alert.acknowledge",
+      "alert.manage",
+      "report.read",
+      "report.export",
+    ],
+  },
+  fleet_manager: {
+    key: "fleet_manager",
+    name: "Fleet Manager",
+    description: "Manages vehicles, drivers, devices, documents, maintenance and fuel.",
+    allowedScopes: ["tenant", "vendor"],
+    permissions: [
+      ...FILES,
+      "vendor.read",
+      "vehicle.read",
+      "vehicle.create",
+      "vehicle.update",
+      "vehicle.delete",
+      "vehicle.assign",
+      "driver.read",
+      "driver.create",
+      "driver.update",
+      "driver.delete",
+      "device.read",
+      "device.manage",
+      "document.read",
+      "document.manage",
+      "trip.read",
+      "tracking.read",
+      "geofence.read",
+      "fuel.read",
+      "fuel.create",
+      "fuel.approve",
+      "maintenance.read",
+      "maintenance.manage",
+      "alert.read",
+      "alert.acknowledge",
+      "report.read",
+    ],
+  },
+  finance_manager: {
+    key: "finance_manager",
+    name: "Finance Manager",
+    description: "Owns expenses, income, invoices, payments, P&L and GST.",
+    allowedScopes: ["tenant"],
+    permissions: [
+      ...FILES,
+      "audit.read",
+      "vendor.read",
+      "customer.read",
+      "customer.manage",
+      "supplier.read",
+      "supplier.manage",
+      "vehicle.read",
+      "driver.read",
+      "trip.read",
+      "fuel.read",
+      "fuel.approve",
+      "maintenance.read",
+      "finance.read",
+      "finance.create",
+      "finance.approve",
+      "finance.post",
+      "finance.period_close",
+      "invoice.manage",
+      "payment.manage",
+      "report.read",
+      "report.export",
+    ],
+  },
+  vendor_admin: {
+    key: "vendor_admin",
+    name: "Vendor Admin",
+    description: "Administers one vendor: its users, vehicles, drivers and trips.",
+    allowedScopes: ["vendor"],
+    permissions: [
+      ...FILES,
+      "user.read",
+      "user.manage",
+      "role.read",
+      "vendor.read",
+      "vendor.update",
+      "vehicle.read",
+      "vehicle.create",
+      "vehicle.update",
+      "vehicle.assign",
+      "driver.read",
+      "driver.create",
+      "driver.update",
+      "device.read",
+      "document.read",
+      "document.manage",
+      "trip.read",
+      "trip.create",
+      "trip.update",
+      "trip.assign",
+      "trip.start",
+      "trip.complete",
+      "tracking.read",
+      "geofence.read",
+      "fuel.read",
+      "fuel.create",
+      "maintenance.read",
+      "finance.read",
+      "finance.create",
+      "alert.read",
+      "alert.acknowledge",
+      "report.read",
+      "report.export",
+    ],
+  },
+  vendor_operator: {
+    key: "vendor_operator",
+    name: "Vendor Operator",
+    description: "Day-to-day trip, fuel and expense entry for one vendor.",
+    allowedScopes: ["vendor"],
+    permissions: [
+      ...FILES,
+      "vendor.read",
+      "vehicle.read",
+      "driver.read",
+      "document.read",
+      "trip.read",
+      "trip.create",
+      "trip.update",
+      "trip.start",
+      "trip.complete",
+      "tracking.read",
+      "fuel.read",
+      "fuel.create",
+      "finance.create",
+      "alert.read",
+      "alert.acknowledge",
+    ],
+  },
+  driver: {
+    key: "driver",
+    name: "Driver",
+    description: "Own trips, trip events, fuel and expense entries.",
+    allowedScopes: ["self"],
+    permissions: [...FILES, "trip.read", "trip.start", "trip.complete", "fuel.create", "finance.create", "document.read"],
+  },
+  viewer: {
+    key: "viewer",
+    name: "Viewer",
+    description: "Read-only access to operational data.",
+    allowedScopes: ["tenant", "vendor"],
+    permissions: [
+      "file.read",
+      "vendor.read",
+      "vehicle.read",
+      "driver.read",
+      "document.read",
+      "trip.read",
+      "tracking.read",
+      "geofence.read",
+      "fuel.read",
+      "maintenance.read",
+      "alert.read",
+      "report.read",
+    ],
+  },
+};
+
+export function isSystemRoleKey(value: string): value is SystemRoleKey {
+  return (SYSTEM_ROLE_KEYS as readonly string[]).includes(value);
+}
