@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { LoggerModule } from "nestjs-pino";
 import { loadEnv } from "../config/env";
+import { devLogTransport } from "../config/logging";
 import { InfraModule } from "../infra/infra.module";
 import { DomainEventsConsumer } from "./domain-events.consumer";
 import { HousekeepingService } from "./housekeeping.service";
@@ -14,7 +15,7 @@ const env = loadEnv();
     LoggerModule.forRoot({
       pinoHttp: {
         level: env.LOG_LEVEL,
-        ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty", options: { singleLine: true } } } : {}),
+        ...devLogTransport(env.NODE_ENV),
       },
     }),
     InfraModule,

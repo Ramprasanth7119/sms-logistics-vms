@@ -1,10 +1,26 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { syncCatalog } from "./catalog-sync";
 import { createDb, createPool } from "./client";
 
-export const MIGRATIONS_FOLDER = fileURLToPath(new URL("../migrations", import.meta.url));
+/**
+ * The migrations folder ships next to src/ and dist/. Walk up from this file so the lookup works
+ * from source (tsx), the library build (dist/) and the bundled CLI (dist/cli/).
+ */
+function findMigrationsFolder(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 5; i++) {
+    const candidate = join(dir, "migrations");
+    if (existsSync(join(candidate, "meta", "_journal.json"))) return candidate;
+    dir = dirname(dir);
+  }
+  throw new Error("Could not locate the migrations folder");
+}
+
+export const MIGRATIONS_FOLDER = findMigrationsFolder();
 
 /** Apply all pending migrations as the schema owner, then sync the permission catalog. */
 export async function runMigrations(ownerUrl: string): Promise<void> {

@@ -1,0 +1,118 @@
+import type { Permission } from "@vms/permissions";
+import {
+  BarChart3,
+  Bell,
+  Building2,
+  Car,
+  FileText,
+  Fuel,
+  Gauge,
+  Handshake,
+  LayoutDashboard,
+  type LucideIcon,
+  MapPinned,
+  Palette,
+  Receipt,
+  Route,
+  ScrollText,
+  ShieldCheck,
+  Users,
+  UserSquare2,
+  Wrench,
+  Wallet,
+  Hexagon,
+} from "lucide-react";
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** Required permission (any of). Omit for every signed-in user. */
+  permission?: Permission | Permission[];
+  platformOnly?: boolean;
+  /** Not built yet: shown disabled with the phase that delivers it. */
+  phase?: number;
+}
+
+export interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+export const NAV: NavSection[] = [
+  {
+    title: "Overview",
+    items: [{ label: "Dashboard", href: "/dashboard", icon: LayoutDashboard }],
+  },
+  {
+    title: "Operations",
+    items: [
+      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read", phase: 4 },
+      { label: "Trips", href: "/trips", icon: Route, permission: "trip.read", phase: 4 },
+      { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read", phase: 2 },
+      { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read", phase: 2 },
+      { label: "Vendors", href: "/vendors", icon: Handshake, permission: "vendor.read", phase: 2 },
+      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read", phase: 2 },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read", phase: 4 },
+    ],
+  },
+  {
+    title: "Fleet care",
+    items: [
+      { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: "fuel.read", phase: 5 },
+      { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read", phase: 8 },
+      { label: "Documents", href: "/documents", icon: FileText, permission: "document.read", phase: 8 },
+    ],
+  },
+  {
+    title: "Finance",
+    items: [
+      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read", phase: 6 },
+      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read", phase: 6 },
+    ],
+  },
+  {
+    title: "Insights",
+    items: [
+      { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read", phase: 9 },
+      { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read", phase: 7 },
+    ],
+  },
+  {
+    title: "Administration",
+    items: [
+      { label: "Users & access", href: "/organization/users", icon: Users, permission: "user.read" },
+      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
+      { label: "Tenants", href: "/platform/tenants", icon: Gauge, platformOnly: true },
+    ],
+  },
+  {
+    title: "Settings",
+    items: [
+      { label: "Security", href: "/settings/security", icon: ShieldCheck },
+      { label: "Appearance", href: "/settings/appearance", icon: Palette },
+    ],
+  },
+];
+
+export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean): NavSection[] {
+  return NAV.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => {
+      if (item.platformOnly) return isPlatformAdmin;
+      if (!hasTenant && item.href !== "/settings/security" && item.href !== "/settings/appearance") return false;
+      if (!item.permission) return true;
+      const perms = Array.isArray(item.permission) ? item.permission : [item.permission];
+      return perms.some((p) => can(p));
+    }),
+  })).filter((s) => s.items.length > 0);
+}
+
+export function titleFor(pathname: string): string {
+  for (const section of NAV) {
+    for (const item of section.items) {
+      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return item.label;
+    }
+  }
+  return "VMS";
+}

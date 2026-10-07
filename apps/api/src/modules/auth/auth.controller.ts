@@ -34,8 +34,13 @@ import { AuthService, type ClientInfo, type IssuedTokens, type LoginOutcome } fr
 import { AllowWithoutMfa, AllowWithoutTenant, Authenticated, CurrentAuth, Public } from "./decorators";
 import { REFRESH_TOKEN_TTL_SECONDS, SessionService } from "./session.service";
 
-const STRICT = { default: { limit: 10, ttl: 60_000 } };
-const VERY_STRICT = { default: { limit: 5, ttl: 60_000 } };
+/**
+ * Per-IP limits for unauthenticated auth endpoints. Kept moderate because many users can share
+ * one IP (office NAT, mobile carriers); per-account lockout and per-phone OTP limits stop guessing.
+ */
+const AUTH_LIMIT = Number(process.env.AUTH_RATE_LIMIT_PER_MINUTE ?? 30);
+const STRICT = { default: { limit: AUTH_LIMIT, ttl: 60_000 } };
+const VERY_STRICT = { default: { limit: Math.max(5, Math.floor(AUTH_LIMIT / 3)), ttl: 60_000 } };
 
 @ApiTags("auth")
 @Controller("auth")
@@ -81,8 +86,9 @@ export class AuthController {
   }
 
   /** Web: refresh token in the httpOnly cookie (CSRF-checked). Mobile: refresh token in the body. */
+  // Called on every page load; only a valid high-entropy refresh token succeeds, so a generous per-IP limit is safe.
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: AUTH_LIMIT * 10, ttl: 60_000 } })
   @Post("refresh")
   @HttpCode(200)
   async refresh(@Body() body: RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthTokensResponse> {

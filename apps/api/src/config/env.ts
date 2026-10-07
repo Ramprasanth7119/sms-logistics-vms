@@ -50,6 +50,10 @@ export const envSchema = z
       .transform((v) => Buffer.from(v, "base64"))
       .refine((b) => b.length === 32, "DATA_ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
 
+    /** Requests per minute per signed-in user (per IP for anonymous requests) across the API. */
+    API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(600),
+    /** Per-IP limit for sign-in endpoints (password reset and OTP requests get a third of it). */
+    AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(5).max(1000).default(30),
     /** Require MFA for privileged roles (tenant admin, finance manager, platform admin). */
     MFA_ENFORCEMENT: bool.default(true),
   })

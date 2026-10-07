@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  verify:
+    name: Lint, type-check, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx turbo run lint typecheck
+      # API integration tests start PostgreSQL/PostGIS, Redis and S3 with Testcontainers (Docker is available on the runner).
+      - run: npx turbo run test
+      - run: npx turbo run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      - name: Migrations are in sync with the schema
+        run: |
+          npm run generate --workspace @vms/db -- --name ci_check
+          if [ -n "$(git status --porcelain packages/db/migrations)" ]; then
+            echo "::error::Schema changes without a migration. Run 'npm run db:generate' and commit the result."
+            git status --porcelain packages/db/migrations
+            exit 1
+          fi
+
+  security:
+    name: Dependency and secret scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # Production dependencies must have no high/critical advisories. Dev-tool findings are reviewed in Renovate PRs.
+      - run: npm audit --omit=dev --audit-level=high
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start local stack
+        run: npm run infra:up
+      - name: Configure, migrate and seed
+        run: |
+          npm run keys:generate
+          npx turbo run build --filter=@vms/api... --filter=@vms/web...
+          npm run db:migrate
+          npm run db:seed
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      - name: Start API and web
+        run: |
+          # All E2E sign-ins come from one IP, so lift the per-IP sign-in limit for this job only.
+          (cd apps/api && AUTH_RATE_LIMIT_PER_MINUTE=500 node --env-file=../../.env dist/main.js > ../../api.log 2>&1 &)
+          # Serve the export with the production nginx configuration.
+          docker run -d --name vms-web -p 3000:8080             -v "$PWD/apps/web/out:/usr/share/nginx/html:ro"             -v "$PWD/apps/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro"             nginxinc/nginx-unprivileged:1.27-alpine
+          for i in $(seq 1 60); do curl -sf http://localhost:4000/api/v1/health/ready && break; sleep 1; done
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            apps/web/test-results
+            api.log
+
+  images:
+    name: Container images
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          tags: vms-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: false
+          tags: vms-web:ci
+          build-args: NEXT_PUBLIC_API_URL=https://api.example.invalid/api/v1
+      - name: Scan images
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: vms-api:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"

@@ -29,7 +29,8 @@
     "lint": "eslint src",
     "generate": "drizzle-kit generate",
     "migrate": "tsx src/cli/migrate.ts",
-    "seed": "tsx src/cli/seed.ts"
+    "seed": "tsx src/cli/seed.ts",
+    "migrate:deploy": "node dist/cli/migrate.js"
   },
   "dependencies": {
     "@vms/domain": "*",

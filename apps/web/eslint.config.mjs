@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Pre-existing mock-data screens kept only as a design reference; each is deleted when its
+    // module is rebuilt against the API (see docs/architecture.md). Not maintained code.
+    "src/legacy/**",
+    "src/app/legacy/**",
+    "playwright-report/**",
   ]),
 ]);
 

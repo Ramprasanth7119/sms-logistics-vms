@@ -82,10 +82,32 @@ describe("rate limiting", () => {
 
   it("limits password reset requests per client", async () => {
     const statuses: number[] = [];
-    for (let i = 0; i < 7; i++) {
+    // Default AUTH_RATE_LIMIT_PER_MINUTE=30 gives password reset a third: 10 per minute.
+    for (let i = 0; i < 12; i++) {
       statuses.push((await t.http().post(`${API}/auth/password/forgot`).send({ email: `rl-${i}@a.test` })).status);
     }
-    expect(statuses.slice(0, 5).every((s) => s === 202)).toBe(true);
+    expect(statuses.slice(0, 10).every((s) => s === 202)).toBe(true);
     expect(statuses.at(-1)).toBe(429);
+  });
+});
+
+describe("per-user API rate limit", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp({ THROTTLE_IN_TESTS: "true", API_RATE_LIMIT_PER_MINUTE: "10" });
+  });
+  afterAll(async () => {
+    await t.close();
+    process.env.THROTTLE_IN_TESTS = "false";
+    delete process.env.API_RATE_LIMIT_PER_MINUTE;
+  });
+
+  it("gives each signed-in user their own budget, even from the same IP", async () => {
+    const busy = await login(t, seededEmail("b", "ops"));
+    const other = await login(t, seededEmail("b", "fleet"));
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) statuses.push((await t.http().get(`${API}/auth/me`).set(bearer(busy))).status);
+    expect(statuses.at(-1)).toBe(429);
+    expect((await t.http().get(`${API}/auth/me`).set(bearer(other))).status).toBe(200);
   });
 });

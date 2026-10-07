@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitsDisabled"],
+  "schedule": ["before 6am on monday"],
+  "timezone": "Asia/Kolkata",
+  "prConcurrentLimit": 5,
+  "vulnerabilityAlerts": { "labels": ["security"], "schedule": ["at any time"] },
+  "packageRules": [
+    { "matchUpdateTypes": ["minor", "patch"], "matchDepTypes": ["devDependencies"], "groupName": "dev tooling (minor/patch)" },
+    { "matchPackageNames": ["typescript"], "allowedVersions": "<6", "description": "Stay on TS 5.x until the lint/build toolchain supports the native compiler" },
+    { "matchPackagePrefixes": ["@nestjs/"], "groupName": "NestJS" },
+    { "matchPackageNames": ["drizzle-orm", "drizzle-kit"], "groupName": "Drizzle" }
+  ]
+}

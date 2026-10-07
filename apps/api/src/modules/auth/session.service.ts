@@ -9,6 +9,8 @@ import { RedisService } from "../../infra/redis/redis.service";
 
 export const REFRESH_TOKEN_TTL_SECONDS = 14 * 24 * 3600;
 export const SESSION_ABSOLUTE_TTL_SECONDS = 30 * 24 * 3600;
+/** How long a just-consumed refresh token may be retried (lost response) before reuse counts as theft. */
+export const REFRESH_REUSE_GRACE_SECONDS = 30;
 const SESSION_CACHE_TTL_SECONDS = 60;
 const TOUCH_INTERVAL_SECONDS = 5 * 60;
 
@@ -41,7 +43,8 @@ export type RotateResult =
 /**
  * Device sessions with rotating refresh tokens.
  * - Each refresh consumes the presented token and issues a new one in the same family.
- * - Presenting an already-used token means it was stolen or replayed: the whole session is revoked.
+ * - Presenting an already-used token means it was stolen or replayed: the whole session is revoked —
+ *   except a quick retry (within the grace period, successor never used), which is a lost response.
  */
 @Injectable()
 export class SessionService {
@@ -96,11 +99,27 @@ export class SessionService {
       const { token, session } = row;
       const now = new Date();
 
-      if (token.usedAt || token.revokedAt) {
-        return { status: "reused", sessionId: session.id, userId: session.userId } as const;
-      }
       if (session.revokedAt || session.expiresAt <= now || token.expiresAt <= now) {
         return { status: "invalid" } as const;
+      }
+      if (token.revokedAt) {
+        return { status: "reused", sessionId: session.id, userId: session.userId } as const;
+      }
+      if (token.usedAt) {
+        // A client that lost the response (page navigated away, connection dropped) retries with the
+        // token it still holds. Tolerate that briefly — but only while the successor is unused;
+        // otherwise someone else is holding a copy of the token, which is treated as theft.
+        const successor = (
+          await tx.select().from(refreshTokens).where(eq(refreshTokens.parentId, token.id)).for("update")
+        )[0];
+        const withinGrace = now.getTime() - token.usedAt.getTime() <= REFRESH_REUSE_GRACE_SECONDS * 1000;
+        if (!withinGrace || !successor || successor.usedAt || successor.revokedAt) {
+          return { status: "reused", sessionId: session.id, userId: session.userId } as const;
+        }
+        await tx.update(refreshTokens).set({ revokedAt: now }).where(eq(refreshTokens.id, successor.id));
+        const refreshToken = await this.issueRefreshToken(tx, session.id, token.id, session.expiresAt);
+        await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, session.id));
+        return { status: "ok", session: toState(session), refreshToken } as const;
       }
 
       await tx.update(refreshTokens).set({ usedAt: now }).where(eq(refreshTokens.id, token.id));

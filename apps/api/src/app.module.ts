@@ -1,13 +1,15 @@
 import { ThrottlerStorageRedisService } from "@nest-lab/throttler-storage-redis";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
-import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { LoggerModule } from "nestjs-pino";
 import { ZodValidationPipe } from "nestjs-zod";
 import { requestContext } from "./common/context/request-context";
 import { IdempotencyInterceptor } from "./common/http/idempotency.interceptor";
 import { ProblemDetailsFilter } from "./common/http/problem-details.filter";
+import { UserAwareThrottlerGuard } from "./common/http/user-throttler.guard";
 import { ENV, type Env, loadEnv } from "./config/env";
+import { devLogTransport } from "./config/logging";
 import { InfraModule } from "./infra/infra.module";
 import { RedisService } from "./infra/redis/redis.service";
 import { AuditController } from "./modules/audit/audit.controller";
@@ -16,6 +18,7 @@ import { AuthGuard, PermissionsGuard } from "./modules/auth/guards";
 import { FilesController } from "./modules/files/files.controller";
 import { FilesService } from "./modules/files/files.service";
 import { HealthController } from "./modules/health/health.controller";
+import { OverviewController } from "./modules/overview/overview.controller";
 import { PlatformCoreModule } from "./modules/platform-core.module";
 import { PlatformController } from "./modules/tenants/platform.controller";
 import { RolesController, UsersController } from "./modules/users/users.controller";
@@ -49,14 +52,14 @@ const env = loadEnv();
           censor: "[redacted]",
         },
         autoLogging: { ignore: (req) => req.url?.startsWith("/api/v1/health") ?? false },
-        ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty", options: { singleLine: true } } } : {}),
+        ...devLogTransport(env.NODE_ENV),
       },
     }),
     InfraModule,
     ThrottlerModule.forRootAsync({
       inject: [RedisService, ENV],
       useFactory: (redis: RedisService, e: Env) => ({
-        throttlers: [{ name: "default", ttl: 60_000, limit: 300 }],
+        throttlers: [{ name: "default", ttl: 60_000, limit: e.API_RATE_LIMIT_PER_MINUTE }],
         // Integration tests share one IP; rate limiting is exercised by a dedicated test.
         skipIf: () => e.NODE_ENV === "test" && process.env.THROTTLE_IN_TESTS !== "true",
         storage: new ThrottlerStorageRedisService(redis.client),
@@ -73,14 +76,16 @@ const env = loadEnv();
     PlatformController,
     FilesController,
     AuditController,
+    OverviewController,
   ],
   providers: [
     UsersService,
     FilesService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Order matters: authenticate first so rate limits can be tracked per user.
     { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_GUARD, useClass: UserAwareThrottlerGuard },
     { provide: APP_GUARD, useExisting: PermissionsGuard },
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],

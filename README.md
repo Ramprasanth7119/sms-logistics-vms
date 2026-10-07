@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VMS — Fleet Management System
 
-## Getting Started
+Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
+finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
 
-First, run the development server:
+**Current status:** Phase 1 (foundation) — sign-in, organizations, roles and permissions,
+tenant/vendor isolation, audit trail, user management, theming and CI.
+
+## Running locally
+
+Requirements: Node 22.12+, Docker Desktop.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run keys:generate          # creates .env with fresh development keys
+npm run infra:up               # PostgreSQL+PostGIS :5433, Redis :6380, S3 :8333, Mailpit :8026
+npx turbo run build --filter=./packages/*
+npm run db:migrate             # schema, row-level security, roles, permission catalog
+npm run db:seed                # demo tenant (MRF, Milk, Apollo, Saint Tobin)
+
+npm run dev --workspace @vms/api      # API  http://localhost:4000/api/v1  (docs: /api/v1/docs)
+npm run dev --workspace @vms/web      # Web  http://localhost:3000
+npm run dev:worker --workspace @vms/api   # optional: outbox relay and housekeeping
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Emails (invitations, password resets) appear in Mailpit at http://localhost:8026.
+Driver OTP codes are printed in the API log (development SMS provider).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Demo accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+All email accounts use the password in `SEED_PASSWORD` (default `Vms@Demo2026!`).
 
-## Learn More
+| Email / phone | Role | Access |
+|---|---|---|
+| `admin@vone.demo` | Tenant Admin | whole organization |
+| `ops@vone.demo` | Operations Manager | whole organization |
+| `fleet@vone.demo` | Fleet Manager | whole organization |
+| `finance@vone.demo` | Finance Manager | whole organization |
+| `viewer@vone.demo` | Viewer | read-only |
+| `mrf.admin@vone.demo` | Vendor Admin | MRF only |
+| `mrf.ops@vone.demo` | Vendor Operator | MRF only |
+| `milk.admin@vone.demo` | Vendor Admin | Milk only |
+| `+919800000001` | Driver (OTP sign-in) | own records, MRF |
+| `platform@vone.demo` | Platform Admin | tenant onboarding only |
 
-To learn more about Next.js, take a look at the following resources:
+`MFA_ENFORCEMENT=false` in the development `.env` so demo admins can sign in without an
+authenticator app. It must be `true` in staging and production (the API refuses to start otherwise).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npx turbo run lint typecheck test   # unit + integration (API tests start containers via Testcontainers)
+npm run test:e2e                     # Playwright; needs the API and web app running (see above)
+```
 
-## Deploy on Vercel
+The API suite includes tenant and vendor isolation tests, a permission matrix for every role,
+a check that every route declares its authorization, and database-level row-level-security tests.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Containers
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker build -f apps/api/Dockerfile -t vms-api .     # API, worker and migration job (one image)
+docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.example.com/api/v1 -t vms-web .
+```
+
+Run migrations as a one-off job before each deploy: `node packages/db/dist/cli/migrate.js`
+(with `DATABASE_OWNER_URL`). The worker runs `node apps/api/dist/worker.js`.

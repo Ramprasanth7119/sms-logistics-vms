@@ -90,21 +90,39 @@ describe("authentication", () => {
   });
 
   describe("refresh tokens", () => {
-    it("rotates the refresh token and detects reuse of a consumed token", async () => {
-      const s = await login(t, seededEmail("a", "finance"));
-      const first = await t.http().post(`${API}/auth/refresh`).set("Cookie", s.refreshCookie!).set(CSRF).send({});
-      expect(first.status).toBe(200);
-      const rotated = extractCookie(first.headers["set-cookie"]);
-      expect(rotated).not.toBe(s.refreshCookie);
+    const refresh = (cookie: string) => t.http().post(`${API}/auth/refresh`).set("Cookie", cookie).set(CSRF).send({});
 
-      // Replaying the consumed token revokes the whole session…
-      const replay = await t.http().post(`${API}/auth/refresh`).set("Cookie", s.refreshCookie!).set(CSRF).send({});
+    it("rotates the refresh token and revokes the session when a used token is replayed", async () => {
+      const s = await login(t, seededEmail("a", "finance"));
+      const first = await refresh(s.refreshCookie!);
+      expect(first.status).toBe(200);
+      const r1 = extractCookie(first.headers["set-cookie"])!;
+      expect(r1).not.toBe(s.refreshCookie);
+      const second = await refresh(r1);
+      expect(second.status).toBe(200);
+      const r2 = extractCookie(second.headers["set-cookie"])!;
+
+      // The original token was consumed and its successor has been used: this is a stolen copy.
+      const replay = await refresh(s.refreshCookie!);
       expect(replay.status).toBe(401);
       expect(replay.body.code).toBe("session_revoked");
-      // …including the legitimately rotated token and the access token.
-      const afterwards = await t.http().post(`${API}/auth/refresh`).set("Cookie", rotated!).set(CSRF).send({});
-      expect(afterwards.status).toBe(401);
-      expect((await t.http().get(`${API}/auth/me`).set(bearer(first.body.accessToken))).status).toBe(401);
+      // The whole session ends: the latest refresh token and the access token stop working too.
+      expect((await refresh(r2)).status).toBe(401);
+      expect((await t.http().get(`${API}/auth/me`).set(bearer(second.body.accessToken))).status).toBe(401);
+    });
+
+    it("tolerates a quick retry when the client lost the refresh response", async () => {
+      const s = await login(t, seededEmail("a", "ops"));
+      const lost = await refresh(s.refreshCookie!); // response never reached the browser
+      expect(lost.status).toBe(200);
+      const lostToken = extractCookie(lost.headers["set-cookie"])!;
+
+      const retry = await refresh(s.refreshCookie!);
+      expect(retry.status).toBe(200);
+      const fresh = extractCookie(retry.headers["set-cookie"])!;
+      expect((await refresh(fresh)).status).toBe(200);
+      // The successor that was never delivered is dead; presenting it now means it leaked.
+      expect((await refresh(lostToken)).status).toBe(401);
     });
 
     it("requires the CSRF header and an allowed origin for cookie refresh", async () => {
