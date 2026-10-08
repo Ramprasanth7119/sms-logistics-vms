@@ -11,3 +11,4 @@ export * from "./sync";
 export * from "./trips";
 export * from "./tracking";
 export * from "./fuel";
+export * from "./finance";

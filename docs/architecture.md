@@ -134,8 +134,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | **Done** |
 | 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | **Done** |
 | 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | **Done** |
-| 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | Next |
-| 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | |
+| 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | **Done** |
+| 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | Next |
 | 8 | Compliance (reminders, dashboard) and maintenance | |
 | 9 | Reports and analytics | |
 | 10 | Mobile packaging (Capacitor) | |
@@ -295,6 +295,30 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   - a driver comparison, a daily trend, and the previous period for comparison.
 - **Offline:** drivers record fuel offline (`fuel.create`). Fuel records of the last 30 days sync to users with `fuel.read`.
 
+## Phase 6 notes: finance and GST
+
+- **Categories** (`finance_categories`): configurable per tenant. Defaults are freight, extra km, waiting, loading and other income; fuel, toll, driver, maintenance, tyres, repairs, insurance, permits & tax, parking and miscellaneous expenses. Insurance and permits are marked *allocate*.
+- **Entries** (`finance_entries`):
+  - Each entry is income or expense for a vendor, optionally linked to a vehicle, trip, driver, customer or supplier.
+  - Workflow: *draft → submitted → approved → posted*, or *rejected* (with a reason; the entry can be corrected and resubmitted). An approver with `finance.post` can approve and post in one step.
+  - **Posted entries are immutable** (database trigger): a correction is a posted *reversal* with negated amounts, linked both ways. A reversal cannot be reversed.
+  - Entries are vendor-scoped by RLS, like trips and fuel.
+- **Automatic postings** (`postAutomatic`, idempotent per source):
+  - trip freight income when a trip completes (accrual; the invoice bills it later);
+  - fuel expense when a fill is approved;
+  - bill expense (before tax) when a supplier bill is approved. Cancelling an approved bill posts a reversal.
+- **Period close:** `tenants.settings.finance.closedUntil` (`finance.period_close`). Nothing can be created, posted or issued on or before it. Automatic postings that fall in a closed period move to the first open day, and reversals of closed entries are dated today.
+- **Invoices** (`invoices`, `invoice_lines`):
+  - A draft is created from completed trips of one customer (one line per trip at its income, SAC 9965) and/or manual lines; a trip can be on only one non-cancelled invoice.
+  - GST: CGST + SGST when the billing branch GSTIN and the place of supply (the customer GSTIN state by default) are in the same state, otherwise IGST. Tax is computed per line in paise; the odd paisa of a split goes to SGST.
+  - Issuing assigns `INV/<FY>/<00001>` from a per-tenant, per-financial-year counter (April–March); issued invoices cannot change. An invoice is cancelled with a reason, only while nothing has been received (credit notes come later).
+  - Printable tax invoice in the web app (amount in words in the Indian system).
+- **Bills and payments:** supplier bills are approved by `finance.approve`, and duplicate bill numbers per supplier are refused. Payments (received/paid) are allocated to invoices/bills (oldest first in the UI); any rest stays as an advance (`unallocated`). Paid amounts drive *partially paid / paid*.
+- **Reports:**
+  - `GET /finance/pnl`: P&L by vendor or vehicle from posted entries, with monthly figures and a category breakdown. In the vehicle view, vendor-level expenses are allocated to the vendor’s vehicles by distance driven in the period (equally if none). It includes margin, cost per km and profit per km.
+  - `GET /finance/summary`: receivables and payables ageing (not due, 1–30, 31–60, 61–90, 90+ days) with the largest balances; GST output (CGST/SGST/IGST) against input tax for the month; cash flow per month; entries awaiting approval; trips not yet billed; the closed date.
+- **Permissions:** `finance.read/create/approve/post/period_close`, `invoice.manage`, `payment.manage`. Vendor admins and operators record entries and bills for their vendor; drivers can create entries (the mobile UI comes later).
+
 ## Additions from the reference screens (planned)
 
 | Phase | Addition |
@@ -330,7 +354,6 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   complete a trip (completion is manual); automatic start on leaving the pickup and arrival at
   the drop (on).
 - Phase 5 (built with defaults, to confirm): fuel sensor provider/protocol (tank level is read from the GPS feed in percent); efficiency benchmarks per vehicle type (defaults in `packages/domain/src/fuel.ts`); refill/drop thresholds.
-- Phase 6: revenue split on vehicle swap; overhead allocation; GST rounding; Tally/Zoho export;
-  TDS (194C); e-invoice IRN and e-way bill scope; driver advances.
+- Phase 6 (built with defaults, to confirm): freight GST default 12 % with input credit (5 % selectable); vendor-level costs allocated by distance; trip income goes to the vehicle at completion (no split on vehicle swap); head office GSTIN when no branch is chosen. Still open: Tally/Zoho export; TDS (194C); e-invoice IRN and e-way bill generation; credit notes; driver advances.
 - Phase 7: WhatsApp provider; quiet hours and escalation.
 - Production SMS provider for driver OTP (India requires DLT-registered templates).

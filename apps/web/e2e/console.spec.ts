@@ -3,7 +3,7 @@ import { signIn } from "./helpers";
 
 /** Guards against React/Base UI warnings and failed requests slipping into the main screens. */
 test("main screens render without console errors", async ({ page }) => {
-  test.setTimeout(120_000); // twenty screens
+  test.setTimeout(180_000); // twenty-five screens
   const errors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 300));
@@ -16,9 +16,10 @@ test("main screens render without console errors", async ({ page }) => {
   await page.goto("/login/");
   await page.goto("/forgot-password/");
   await signIn(page, "admin@vone.demo");
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/settings/gps/", "/sync/", "/dashboard/"]) {
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/settings/gps/", "/sync/", "/dashboard/"]) {
     await page.goto(path);
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {
+    // The first screen also runs the initial offline download.
+    await page.waitForLoadState("networkidle", { timeout: path === "/organization/users/" ? 60_000 : 15_000 }).catch(() => {
       throw new Error(`${path} did not settle`);
     });
   }

@@ -7,3 +7,4 @@ export { seedDemo, type SeedOptions, type SeedResult } from "./seed/demo";
 export { linkDemoDriver, seedBranches, seedFleet, type FleetSeedResult } from "./seed/fleet";
 export { seedTracking, type TrackingSeedOptions, type TrackingSeedResult } from "./seed/tracking";
 export { seedFuel, type FuelSeedResult } from "./seed/fuel";
+export { seedFinance, type FinanceSeedResult } from "./seed/finance";

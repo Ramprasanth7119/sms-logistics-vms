@@ -2,6 +2,7 @@ import { createDb, createPool } from "../client";
 import { seedDemo } from "../seed/demo";
 import { linkDemoDriver, seedBranches, seedFleet } from "../seed/fleet";
 import { seedTracking } from "../seed/tracking";
+import { seedFinance } from "../seed/finance";
 import { seedFuel } from "../seed/fuel";
 import { requireEnv } from "./env";
 
@@ -30,6 +31,8 @@ try {
   }
   const fuel = await seedFuel(createDb(pool), result.tenantId);
   if (fuel.created) console.log(`✔ Fuel: ${fuel.transactions} fills, ${fuel.events} sensor events and anomalies`);
+  const finance = await seedFinance(createDb(pool), result.tenantId);
+  if (finance.created) console.log(`✔ Finance: ${finance.entries} entries, ${finance.invoices} invoices, ${finance.bills} bills`);
   if (!result.created) {
     console.log(`Demo tenant ${result.tenantId} already existed.`);
   } else {

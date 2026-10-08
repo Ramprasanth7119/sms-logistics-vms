@@ -84,8 +84,8 @@ export const NAV: NavSection[] = [
   {
     title: "Finance",
     items: [
-      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read", phase: 6 },
-      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read", phase: 6 },
+      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
+      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read" },
     ],
   },
   {

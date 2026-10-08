@@ -27,6 +27,7 @@ import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, DocAlertBadge, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
 import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog } from "@/components/fuel/fuel-ui";
+import { VehicleFinancePanel } from "@/components/finance/finance-ui";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
@@ -52,7 +53,7 @@ const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number }[] = 
   { key: "devices", label: "Devices", icon: Radio },
   { key: "trips", label: "Trips", icon: Route },
   { key: "fuel", label: "Fuel", icon: Fuel },
-  { key: "finance", label: "Finance & P&L", icon: IndianRupee, phase: 6 },
+  { key: "finance", label: "Finance & P&L", icon: IndianRupee },
   { key: "maintenance", label: "Maintenance", icon: Wrench, phase: 8 },
   { key: "alerts", label: "Alerts", icon: Bell, phase: 7 },
 ];
@@ -409,7 +410,7 @@ function Vehicle360() {
   const tenant = useTenantKey();
   const can = useCan();
   const tz = useSession((s) => s.me?.tenant?.timezone);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.key === params.get("tab") && !t.phase) ? (params.get("tab") as Tab) : "overview"));
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [lifecycle, setLifecycle] = useState<"active" | "inactive" | "archived" | null>(null);
@@ -539,6 +540,7 @@ function Vehicle360() {
         {tab === "devices" && <DevicesTab v={v} canManage={can("device.manage")} />}
         {tab === "trips" && <TripsTab v={v} />}
         {tab === "fuel" && <FuelTab v={v} />}
+        {tab === "finance" && <VehicleFinancePanel vehicle={{ id: v.id, vendorId: v.vendor.id }} />}
       </div>
 
       {/* Print-only extras: documents are always included in the printed report. */}

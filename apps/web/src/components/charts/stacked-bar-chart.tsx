@@ -19,29 +19,37 @@ interface Props<K extends string, R extends { [P in K]: number } & { label: stri
   summary: string;
   valueLabel: string;
   height?: number;
+  /** Side-by-side bars for measures that must not be added up (e.g. revenue and expenses). */
+  grouped?: boolean;
+  /** Formats values in the tooltip, axis and table. */
+  format?: (value: number) => string;
 }
 
-function ChartTooltip<K extends string>({ active, payload, label, series }: TooltipContentProps<number, string> & { series: Series<K>[] }) {
+const plain = (v: number) => String(v);
+
+function ChartTooltip<K extends string>({ active, payload, label, series, grouped, format }: TooltipContentProps<number, string> & { series: Series<K>[]; grouped: boolean; format: (v: number) => string }) {
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s, p) => s + Number(p.value ?? 0), 0);
   return (
     <div className="min-w-44 rounded-lg border border-border bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)]">
       <p className="mb-1.5 font-medium text-foreground">{label}</p>
       <ul className="grid gap-1">
-        {[...series].reverse().map((s) => {
+        {(grouped ? series : [...series].reverse()).map((s) => {
           const item = payload.find((p) => p.dataKey === s.key);
           return (
             <li key={s.key} className="flex items-center gap-2 text-muted-foreground">
               <span className="size-2.5 rounded-[3px]" style={{ background: `var(--series-${s.slot})` }} aria-hidden />
               <span className="flex-1">{s.label}</span>
-              <span className="font-medium tabular-nums text-foreground">{Number(item?.value ?? 0)}</span>
+              <span className="font-medium tabular-nums text-foreground">{format(Number(item?.value ?? 0))}</span>
             </li>
           );
         })}
       </ul>
-      <p className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-muted-foreground">
-        Total <span className="font-semibold tabular-nums text-foreground">{total}</span>
-      </p>
+      {!grouped && (
+        <p className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-muted-foreground">
+          Total <span className="font-semibold tabular-nums text-foreground">{format(total)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -57,6 +65,8 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
   summary,
   valueLabel,
   height = 260,
+  grouped = false,
+  format = plain,
 }: Props<K, R>) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const tableId = useId();
@@ -100,7 +110,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
         <figure aria-label={summary} className="m-0">
           <div style={{ height }} aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -12 }} barCategoryGap="28%">
+              <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -12 }} barCategoryGap={grouped ? "22%" : "28%"} barGap={2}>
                 <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="0" />
                 <XAxis
                   dataKey="label"
@@ -110,21 +120,21 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                   interval="equidistantPreserveStart"
                   minTickGap={8}
                 />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={44} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={format === plain ? 44 : 60} tickFormatter={format} />
                 <Tooltip
                   cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-                  content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} />}
+                  content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} grouped={grouped} format={format} />}
                 />
                 {series.map((s, i) => (
                   <Bar
                     key={s.key}
                     dataKey={s.key}
                     name={s.label}
-                    stackId="stack"
+                    stackId={grouped ? undefined : "stack"}
                     fill={`var(--series-${s.slot})`}
                     stroke="var(--chart-surface)"
                     strokeWidth={2}
-                    radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
+                    radius={grouped || i === series.length - 1 ? [4, 4, 0, 0] : 0}
                     isAnimationActive={false}
                   />
                 ))}
@@ -132,7 +142,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
             </ResponsiveContainer>
           </div>
           <figcaption className="sr-only">
-            {summary}. Total {total} {valueLabel}. Switch to the table view for exact values.
+            {summary}.{grouped ? "" : ` Total ${format(total)} ${valueLabel}.`} Switch to the table view for exact values.
           </figcaption>
         </figure>
       ) : (
@@ -142,16 +152,18 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 text-left font-medium">
-                  Date
+                  {grouped ? "Period" : "Date"}
                 </th>
                 {series.map((s) => (
                   <th key={s.key} scope="col" className="px-3 py-2 text-right font-medium">
                     {s.label}
                   </th>
                 ))}
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Total
-                </th>
+                {!grouped && (
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Total
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -162,10 +174,10 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                   </th>
                   {series.map((s) => (
                     <td key={s.key} className="px-3 py-1.5 text-right tabular-nums">
-                      {r[s.key]}
+                      {format(r[s.key])}
                     </td>
                   ))}
-                  <td className="px-3 py-1.5 text-right font-medium tabular-nums">{series.reduce((sum, s) => sum + r[s.key], 0)}</td>
+                  {!grouped && <td className="px-3 py-1.5 text-right font-medium tabular-nums">{format(series.reduce((sum, s) => sum + r[s.key], 0))}</td>}
                 </tr>
               ))}
             </tbody>

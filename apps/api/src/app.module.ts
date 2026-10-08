@@ -42,6 +42,9 @@ import { GeofencesController, GpsController } from "./modules/tracking/tracking.
 import { TripsController } from "./modules/trips/trips.controller";
 import { FuelController } from "./modules/fuel/fuel.controller";
 import { FuelService } from "./modules/fuel/fuel.service";
+import { BillingService } from "./modules/finance/billing.service";
+import { FinanceController } from "./modules/finance/finance.controller";
+import { FinanceService } from "./modules/finance/finance.service";
 import { SyncService } from "./modules/sync/sync.service";
 
 const env = loadEnv();
@@ -110,6 +113,7 @@ const env = loadEnv();
     GpsController,
     GeofencesController,
     FuelController,
+    FinanceController,
   ],
   providers: [
     UsersService,
@@ -126,6 +130,8 @@ const env = loadEnv();
     GeofencesService,
     TelemetryIngest,
     FuelService,
+    FinanceService,
+    BillingService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

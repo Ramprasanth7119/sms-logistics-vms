@@ -5,3 +5,4 @@ export * from "./fleet";
 export * from "./sync";
 export * from "./tracking";
 export * from "./fuel";
+export * from "./finance";

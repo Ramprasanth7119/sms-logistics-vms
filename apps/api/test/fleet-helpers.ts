@@ -66,10 +66,16 @@ export function fleetApi(t: TestApp, tenant: "a" | "b") {
   };
 }
 
-/** Process every queued telemetry batch now (tests run without the worker's consumer). */
+/**
+ * Process every queued telemetry batch now (tests run without the worker's consumer).
+ * Test files share the queue: a lock makes a drain wait while another file is still
+ * processing a batch it took, which may be this file's.
+ */
 export async function drainTelemetry(t: TestApp): Promise<void> {
   const connection = new Redis(process.env.REDIS_URL!, { maxRetriesPerRequest: null });
   const queue = new Queue<TelemetryJob>(TELEMETRY_QUEUE, { connection, prefix: "vms:bull" });
+  const lock = "vms:test:telemetry-drain";
+  while ((await connection.set(lock, "1", "PX", 30_000, "NX")) !== "OK") await new Promise((r) => setTimeout(r, 20));
   try {
     const processor = t.app.get(TelemetryProcessor);
     for (;;) {
@@ -81,6 +87,7 @@ export async function drainTelemetry(t: TestApp): Promise<void> {
       }
     }
   } finally {
+    await connection.del(lock);
     await queue.close();
     connection.disconnect();
   }

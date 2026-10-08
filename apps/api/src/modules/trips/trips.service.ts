@@ -56,6 +56,7 @@ import { DatabaseService } from "../../infra/database/database.service";
 import { AuditService } from "../audit/audit.service";
 import { EventsService } from "../events/events.service";
 import { assertBranchUsable } from "../fleet/vehicles.service";
+import { postAutomatic } from "../finance/postings";
 import { tripProgress } from "./trip-progress";
 
 type TripRow = typeof trips.$inferSelect;
@@ -555,6 +556,26 @@ export class TripsService {
       .where(eq(trips.id, trip.id));
     const payload = { tripId: trip.id, code: trip.code, from, to, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.details ?? {}) };
     await this.timeline(tx, trip, action, at, payload, opts.source);
+    // Freight income is earned when the trip is completed (accrual); invoices bill it later.
+    if (action === "complete" && patch.incomeAmount && Number(patch.incomeAmount) > 0) {
+      await postAutomatic(tx, {
+        tenantId: trip.tenantId,
+        vendorId: trip.vendorId,
+        kind: "income",
+        categoryCode: "freight",
+        source: "trip",
+        sourceId: trip.id,
+        at,
+        amount: patch.incomeAmount,
+        total: patch.incomeAmount,
+        vehicleId: trip.vehicleId,
+        tripId: trip.id,
+        driverId: trip.driverId,
+        customerId: trip.customerId,
+        reference: trip.lrNumber ?? trip.code,
+        description: `Freight ${trip.code}`,
+      });
+    }
     await this.audit.record(tx, { action: EVENT_NAMES[action], entityType: "trip", entityId: trip.id, before: { status: from }, after: payload });
     await this.events.emit(tx, { type: EVENT_NAMES[action], aggregateType: "trip", aggregateId: trip.id, vendorId: trip.vendorId, payload: { ...payload, at: at.toISOString() } });
     return lockTrip(tx, trip.id);

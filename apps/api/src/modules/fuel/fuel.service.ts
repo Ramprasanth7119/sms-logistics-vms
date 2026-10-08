@@ -23,6 +23,28 @@ import { tenantSettings } from "../../common/tenant-settings";
 import { DatabaseService } from "../../infra/database/database.service";
 import { AuditService } from "../audit/audit.service";
 import { EventsService } from "../events/events.service";
+import { postAutomatic } from "../finance/postings";
+
+/** An approved fill is a fuel expense of its vehicle (GST does not apply to diesel and petrol). */
+async function postFuel(tx: Transaction, f: TxRow): Promise<void> {
+  await postAutomatic(tx, {
+    tenantId: f.tenantId,
+    vendorId: f.vendorId,
+    kind: "expense",
+    categoryCode: "fuel",
+    source: "fuel",
+    sourceId: f.id,
+    at: f.filledAt,
+    amount: f.totalCost,
+    total: f.totalCost,
+    vehicleId: f.vehicleId,
+    tripId: f.tripId,
+    driverId: f.driverId,
+    supplierId: f.supplierId,
+    reference: f.billNumber,
+    description: `Fuel ${f.litres} L${f.stationName ? ` at ${f.stationName}` : ""}`,
+  });
+}
 
 type TxRow = typeof fuelTransactions.$inferSelect;
 type EventRow = typeof fuelEvents.$inferSelect;
@@ -196,6 +218,7 @@ export class FuelService {
         createdBy: actor.userId,
         updatedBy: actor.userId,
       });
+      if (status === "approved") await postFuel(tx, (await tx.select().from(fuelTransactions).where(eq(fuelTransactions.id, id)))[0]!);
       const matched = await matchRefill(tx, vehicle.id, filledAt, litres, { transactionId: id });
       if (!matched && (await this.sensorReportedAround(tx, vehicle.id, filledAt))) {
         await tx.update(fuelTransactions).set({ flags: sql`${fuelTransactions.flags} || '["no_sensor_rise"]'::jsonb` }).where(eq(fuelTransactions.id, id));
@@ -258,6 +281,7 @@ export class FuelService {
           version: bumpVersion(fuelTransactions.version),
         })
         .where(eq(fuelTransactions.id, id));
+      if (decision === "approve") await postFuel(tx, { ...current, status: "approved" });
       await this.audit.record(tx, { action: decision === "approve" ? "fuel.approved" : "fuel.rejected", entityType: "fuel_transaction", entityId: id, after: { reason: input.reason ?? null } });
       await this.events.emit(tx, {
         type: decision === "approve" ? "fuel.approved" : "fuel.rejected",
