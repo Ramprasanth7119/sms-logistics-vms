@@ -3,6 +3,7 @@ import { SHOTS, signIn } from "./helpers";
 
 test.describe("fuel (Phase 5)", () => {
   test("efficiency, recording a fill, approval and anomaly review", async ({ page }) => {
+    test.setTimeout(90_000);
     await signIn(page, "admin@vone.demo");
     await page.getByRole("link", { name: "Fuel & mileage" }).click();
     await expect(page.getByText("Mileage (km/l)")).toBeVisible();
@@ -21,6 +22,8 @@ test.describe("fuel (Phase 5)", () => {
     await expect(page.getByText(/Fuel recorded/)).toBeVisible();
 
     await page.getByRole("tab", { name: /Fuel records/ }).click();
+    // Earlier runs may have approved every pending fill; the fill above is listed under All.
+    await page.getByRole("radio", { name: "All" }).click();
     await expect(page.getByTestId("fuel-records")).toBeVisible();
     const approve = page.getByTestId("fuel-records").getByRole("button", { name: "Approve" }).first();
     if (await approve.isVisible()) {

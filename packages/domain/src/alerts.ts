@@ -177,10 +177,10 @@ export const BUILT_IN_RULES: Record<BuiltInAlertType, { label: string; descripti
   },
   document_expiry: {
     label: "Document expiry",
-    description: "A vehicle, driver or vendor document expires soon (serious once expired).",
+    description: "Reminders before a vehicle, driver or vendor document expires (30, 15, 7, 1 days and on the day, configurable); serious once expired.",
     enabled: true,
     severity: "warning",
-    params: { days: 30 },
+    params: {},
     channels: ["in_app", "email"],
     recipients: { roles: ["tenant_admin", "fleet_manager", "vendor_admin"], userIds: [] },
     cooldownMinutes: 0,
@@ -188,8 +188,8 @@ export const BUILT_IN_RULES: Record<BuiltInAlertType, { label: string; descripti
   },
   maintenance_due: {
     label: "Maintenance due",
-    description: "Service due by date or distance (arrives with maintenance in Phase 8).",
-    enabled: false,
+    description: "A maintenance plan is due soon or overdue, by date or by distance.",
+    enabled: true,
     severity: "warning",
     params: {},
     channels: ["in_app"],

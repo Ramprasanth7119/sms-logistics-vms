@@ -11,17 +11,22 @@ test("main screens render without console errors", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   // Every signed-in page keeps the notification stream open, so "network idle" never comes:
   // wait instead until no API request (other than streams) has been in flight for half a second.
-  const inFlight = new Set<string>();
+  // Requests of the page that is on screen (ones cut off by a navigation may never report back).
+  const inFlight = new Map<string, string>();
   const tracked = (url: string) => url.includes("/api/v1/") && !url.includes("/stream");
-  page.on("request", (r) => tracked(r.url()) && inFlight.add(r.url() + r.method()));
+  const pathOf = (url: string) => new URL(url).pathname;
+  page.on("request", (r) => {
+    if (tracked(r.url())) inFlight.set(r.url() + r.method(), pathOf(page.url()));
+  });
   const done = (r: { url: () => string; method: () => string }) => inFlight.delete(r.url() + r.method());
+  const pending = () => [...inFlight].filter(([, path]) => path === pathOf(page.url())).map(([k]) => k);
   page.on("requestfinished", done);
   page.on("requestfailed", done);
   const settle = async (timeout: number) => {
     const until = Date.now() + timeout;
     let quietSince = 0;
     while (Date.now() < until) {
-      if (inFlight.size === 0) {
+      if (pending().length === 0) {
         quietSince ||= Date.now();
         if (Date.now() - quietSince >= 500) return true;
       } else quietSince = 0;
@@ -41,11 +46,11 @@ test("main screens render without console errors", async ({ page }) => {
     inFlight.clear();
     await page.goto(path);
   };
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/alerts/", "/settings/alerts/", "/settings/alerts/?tab=destinations", "/settings/alerts/?tab=channels", "/settings/alerts/?tab=log", "/settings/gps/", "/sync/", "/dashboard/"]) {
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/alerts/", "/settings/alerts/", "/settings/alerts/?tab=destinations", "/settings/alerts/?tab=channels", "/settings/alerts/?tab=log", "/maintenance/", "/settings/gps/", "/sync/", "/dashboard/"]) {
     await visit(path);
     await page.waitForLoadState("load");
     // The first screen also runs the initial offline download.
-    if (!(await settle(path === "/organization/users/" ? 60_000 : 15_000))) throw new Error(`${path} did not settle: ${[...inFlight].slice(0, 3).join(", ")}`);
+    if (!(await settle(path === "/organization/users/" ? 60_000 : 15_000))) throw new Error(`${path} did not settle: ${pending().slice(0, 3).join(", ")}`);
   }
   // Map screens keep loading tiles as they render; wait for the map instead of an idle network.
   await page.goto("/geofences/");

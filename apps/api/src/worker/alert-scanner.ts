@@ -1,12 +1,14 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { DOCUMENT_TYPE_LABELS, FUEL_EVENT_LABELS } from "@vms/contracts";
-import { alertRules, alerts, customers, documents, drivers, fuelEvents, invoices, tenants, type Transaction, trips, vehicleStates, vehicles, vendors } from "@vms/db";
-import { BUILT_IN_RULES, numParam, type Severity, todayIn, tripDelayMinutes, type TripStatus } from "@vms/domain";
+import { alertRules, alerts, customers, maintenancePlans, documents, drivers, fuelEvents, invoices, tenants, type Transaction, trips, vehicleStates, vehicles, vendors } from "@vms/db";
+import { BUILT_IN_RULES, maintenanceStatus, numParam, reminderStage, type Severity, todayIn, tripDelayMinutes, type TripStatus } from "@vms/domain";
 import { and, eq, gt, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { runAsSystem } from "../common/context/system-context";
 import { addDays } from "../common/tenant-settings";
 import { DatabaseService } from "../infra/database/database.service";
 import { AlertEngine, displayRegistration as reg, resolveRuleSet } from "../modules/alerts/alert-engine";
+import { reminderDays } from "../modules/maintenance/compliance.service";
+import { currentOdometers } from "../modules/maintenance/maintenance.service";
 import { WorkerDatabase } from "./worker-database";
 
 const SCAN_INTERVAL_MS = 60_000;
@@ -55,6 +57,7 @@ export class AlertScanner implements OnApplicationBootstrap, OnApplicationShutdo
             ? ([
                 ["documents", (tx) => this.documents(tx, tenantId)],
                 ["finance", (tx) => this.finance(tx, tenantId)],
+                ["maintenance", (tx) => this.maintenance(tx, tenantId)],
               ] as [string, (tx: Transaction) => Promise<void>][])
             : []),
           ["escalation", (tx) => this.escalate(tx)],
@@ -165,16 +168,20 @@ export class AlertScanner implements OnApplicationBootstrap, OnApplicationShutdo
     }
   }
 
-  /** Current documents expiring within the rule's days (warning) or expired (serious). */
+  /**
+   * Document reminders (specification 11): one alert per reminder stage (30, 15, 7, 1 days and
+   * the expiry day by default, per organization), each replacing the previous one; serious once
+   * expired. Renewing the document resolves it.
+   */
   private async documents(tx: Transaction, tenantId: string): Promise<void> {
     const [tenant] = await tx.select({ timezone: tenants.timezone }).from(tenants).where(eq(tenants.id, tenantId));
     const today = todayIn(tenant?.timezone ?? "Asia/Kolkata");
     const allRules = await tx.select().from(alertRules);
-    const days = Math.max(...[numParam(resolveRuleSet(allRules, null, null).builtIn.document_expiry.params, "days", 30), ...allRules.filter((r) => r.type === "document_expiry" && r.params).map((r) => numParam(r.params as Record<string, unknown>, "days", 0))]);
+    const stages = await reminderDays(tx, tenantId);
     const due = await tx
       .select({ id: documents.id, vendorId: documents.vendorId, ownerType: documents.ownerType, ownerId: documents.ownerId, docType: documents.docType, number: documents.number, expiresOn: documents.expiresOn })
       .from(documents)
-      .where(and(eq(documents.isCurrent, 1), isNull(documents.deletedAt), lte(documents.expiresOn, addDays(today, days))));
+      .where(and(eq(documents.isCurrent, 1), isNull(documents.deletedAt), lte(documents.expiresOn, addDays(today, Math.max(...stages)))));
     const vehicleIds = due.filter((d) => d.ownerType === "vehicle").map((d) => d.ownerId);
     const driverIds = due.filter((d) => d.ownerType === "driver").map((d) => d.ownerId);
     const vendorIds = due.filter((d) => d.ownerType === "vendor").map((d) => d.ownerId);
@@ -184,16 +191,15 @@ export class AlertScanner implements OnApplicationBootstrap, OnApplicationShutdo
       vendorIds.length ? await tx.select({ id: vendors.id, name: vendors.name }).from(vendors).where(inArray(vendors.id, vendorIds)) : [],
     ];
     const ownerName = (t: string, id: string) => (t === "vehicle" ? reg(vRows.find((x) => x.id === id)?.name ?? "") : t === "driver" ? dRows.find((x) => x.id === id)?.name : venRows.find((x) => x.id === id)?.name) ?? t;
-    const flagged = new Set<string>();
+    const current = new Map<string, string>(); // document id → stage
     for (const d of due) {
+      const left = Math.round((Date.parse(d.expiresOn!) - Date.parse(today)) / 86_400_000);
+      const stage = reminderStage(left, stages);
+      if (!stage) continue;
+      current.set(d.id, stage);
       const vehicleId = d.ownerType === "vehicle" ? d.ownerId : null;
       const rule = resolveRuleSet(allRules, d.vendorId, vehicleId).builtIn.document_expiry;
-      const left = Math.round((Date.parse(d.expiresOn!) - Date.parse(today)) / 86_400_000);
-      if (left > numParam(rule.params, "days", 30)) continue;
-      const expired = left < 0;
-      const stage = expired ? "expired" : "due";
-      flagged.add(`${d.id}:${stage}`);
-      if (expired) await this.engine.autoResolve(tx, tenantId, "document_expiry", `${d.id}:due`, "Expired");
+      const expired = stage === "expired";
       const label = DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType;
       await this.engine.raise(tx, tenantId, {
         type: "document_expiry",
@@ -204,17 +210,52 @@ export class AlertScanner implements OnApplicationBootstrap, OnApplicationShutdo
         vehicleId,
         driverId: d.ownerType === "driver" ? d.ownerId : null,
         at: new Date(),
-        severity: expired ? "serious" : undefined,
-        title: `${label} ${expired ? "expired" : left === 0 ? "expires today" : `expires in ${left} days`}: ${ownerName(d.ownerType, d.ownerId)}`,
+        severity: expired ? "serious" : left <= 7 ? "warning" : "info",
+        title: `${label} ${expired ? "expired" : left === 0 ? "expires today" : `expires in ${left} day${left === 1 ? "" : "s"}`}: ${ownerName(d.ownerType, d.ownerId)}`,
         message: `${label}${d.number ? ` ${d.number}` : ""} ${expired ? "expired on" : "expires on"} ${d.expiresOn}. Upload the renewed document to clear this alert.`,
-        data: { documentId: d.id, docType: d.docType, expiresOn: d.expiresOn, ownerType: d.ownerType, ownerId: d.ownerId },
+        data: { documentId: d.id, docType: d.docType, expiresOn: d.expiresOn, ownerType: d.ownerType, ownerId: d.ownerId, stage },
       });
     }
-    // Renewed (no longer current) or no longer due: resolve.
+    // Earlier stages give way to the current one; renewed documents clear.
     const open = await tx.select({ fingerprint: alerts.fingerprint }).from(alerts).where(and(eq(alerts.type, "document_expiry"), ne(alerts.status, "resolved")));
     for (const a of open) {
       const key = a.fingerprint.slice("document_expiry:".length);
-      if (!flagged.has(key)) await this.engine.autoResolve(tx, tenantId, "document_expiry", key, "Document renewed");
+      const [docId, stage] = key.split(":");
+      const now = current.get(docId!);
+      if (now === stage) continue;
+      await this.engine.autoResolve(tx, tenantId, "document_expiry", key, now ? (now === "expired" ? "Expired" : "Next reminder sent") : "Document renewed");
+    }
+  }
+
+  /** Maintenance plans due soon (warning) or overdue (serious), by date or distance. */
+  private async maintenance(tx: Transaction, tenantId: string): Promise<void> {
+    const rows = await tx.select().from(maintenancePlans).where(and(eq(maintenancePlans.status, "active"), isNull(maintenancePlans.deletedAt)));
+    if (!rows.length) return;
+    const [tenant] = await tx.select({ timezone: tenants.timezone }).from(tenants).where(eq(tenants.id, tenantId));
+    const today = todayIn(tenant?.timezone ?? "Asia/Kolkata");
+    const odo = await currentOdometers(tx, [...new Set(rows.map((r) => r.vehicleId))]);
+    const regs = await tx.select({ id: vehicles.id, reg: vehicles.registrationNumber }).from(vehicles).where(inArray(vehicles.id, [...new Set(rows.map((r) => r.vehicleId))]));
+    const allRules = await tx.select().from(alertRules);
+    for (const p of rows) {
+      const st = maintenanceStatus({ nextDueOn: p.nextDueOn, nextDueKm: p.nextDueKm === null ? null : Number(p.nextDueKm), remindDays: p.remindDays, remindKm: p.remindKm }, today, odo.get(p.vehicleId) ?? null);
+      if (st.status === "ok") {
+        await this.engine.autoResolve(tx, tenantId, "maintenance_due", p.id, "No longer due");
+        continue;
+      }
+      const vehicle = reg(regs.find((r) => r.id === p.vehicleId)?.reg ?? "");
+      const parts = [st.daysLeft !== null && (st.daysLeft < 0 ? `${-st.daysLeft} days overdue` : `due in ${st.daysLeft} days`), st.kmLeft !== null && (st.kmLeft < 0 ? `${Math.round(-st.kmLeft)} km overdue` : `due in ${Math.round(st.kmLeft)} km`)].filter(Boolean);
+      await this.engine.raise(tx, tenantId, {
+        type: "maintenance_due",
+        key: p.id,
+        rule: resolveRuleSet(allRules, p.vendorId, p.vehicleId).builtIn.maintenance_due,
+        vendorId: p.vendorId,
+        vehicleId: p.vehicleId,
+        at: new Date(),
+        severity: st.status === "overdue" ? "serious" : "warning",
+        title: `${p.name} ${st.status === "overdue" ? "overdue" : "due"}: ${vehicle}`,
+        message: `${p.name}: ${parts.join(", ")}. Create a work order from the maintenance page.`,
+        data: { planId: p.id, daysLeft: st.daysLeft, kmLeft: st.kmLeft },
+      });
     }
   }
 

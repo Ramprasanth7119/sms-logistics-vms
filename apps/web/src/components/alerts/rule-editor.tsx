@@ -27,7 +27,6 @@ export const PARAM_FIELDS: Record<string, { key: string; label: string; unit?: s
   trip_delay: [{ key: "minutes", label: "Late by", unit: "min" }],
   trip_deviation: [{ key: "km", label: "Away from the route by", unit: "km" }],
   low_fuel: [{ key: "pct", label: "Tank below", unit: "%" }],
-  document_expiry: [{ key: "days", label: "Days before expiry", unit: "days" }],
   driver_event: [{ key: "events", label: "Events", kind: "events" }],
   finance_event: [{ key: "overdueDays", label: "Invoice overdue by", unit: "days" }],
 };

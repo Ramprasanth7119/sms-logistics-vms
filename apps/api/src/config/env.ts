@@ -26,7 +26,8 @@ export const envSchema = z
 
     DATABASE_URL: z.string().min(1),
     DATABASE_WORKER_URL: z.string().min(1).optional(),
-    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    /** Connections per API instance; each request holds one for its transaction. */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
 
     REDIS_URL: z.string().min(1),
 

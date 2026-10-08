@@ -95,7 +95,7 @@ export const financeEntries = pgTable(
     uniqueIndex("fe_source_uq").on(t.tenantId, t.source, t.sourceId).where(sql`${t.sourceId} is not null and ${t.reversesId} is null`),
     check("fe_kind_ck", sql`${t.kind} in ('income','expense')`),
     check("fe_status_ck", sql`${t.status} in ('draft','submitted','approved','posted','rejected')`),
-    check("fe_source_ck", sql`${t.source} in ('manual','trip','fuel','bill')`),
+    check("fe_source_ck", sql`${t.source} in ('manual','trip','fuel','bill','maintenance')`),
     check("fe_total_ck", sql`${t.total} = ${t.amount} + ${t.taxAmount}`),
   ],
 );

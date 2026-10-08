@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { KpiCard } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { ComplianceCalendarPanel } from "@/components/fleet/compliance-calendar";
 import { EXPIRY_STATUS, FilterChips, StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
@@ -63,13 +64,14 @@ export default function CompliancePage() {
 
   return (
     <>
-      <PageHeader title="Documents & compliance" description="RC, insurance, PUC, fitness, permits and driving licences across the fleet. Automatic reminders arrive with Alerts in Phase 7." />
+      <PageHeader title="Documents & compliance" description="RC, insurance, PUC, fitness, permits and driving licences across the fleet, with reminders before they expire." />
       <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Vehicles with expired documents" value={s?.vehicles.expired ?? "—"} icon={XCircle} tone="red" onClick={() => setExpiry("expired")} active={expiry === "expired"} />
         <KpiCard label="Expiring in 30 days" value={s ? s.vehicles.expiringSoon + s.drivers.expiringSoon : "—"} sub="vehicles + driver licences" icon={AlertTriangle} tone="amber" onClick={() => setExpiry("expiring_soon")} active={expiry === "expiring_soon"} />
         <KpiCard label="Vehicles missing a required document" value={s?.vehicles.missing ?? "—"} sub="RC, insurance, PUC or fitness" icon={FileQuestion} tone="orange" />
         <KpiCard label="Fully compliant vehicles" value={s?.vehicles.valid ?? "—"} icon={CheckCircle2} tone="emerald" onClick={() => setExpiry("valid")} active={expiry === "valid"} />
       </div>
+      <ComplianceCalendarPanel />
       {s && (
         <Panel className="mb-4" title="Compliance overview" description="Each vehicle and driver is counted once, in its worst state.">
           <div className="grid gap-6 lg:grid-cols-2">

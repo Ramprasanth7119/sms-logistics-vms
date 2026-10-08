@@ -7,3 +7,4 @@ export * from "./trip";
 export * from "./fuel";
 export * from "./finance";
 export * from "./alerts";
+export * from "./maintenance";

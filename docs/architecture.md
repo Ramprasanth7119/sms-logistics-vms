@@ -136,8 +136,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | **Done** |
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | **Done** |
 | 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | **Done** |
-| 8 | Compliance (reminders, dashboard) and maintenance | Next |
-| 9 | Reports and analytics | |
+| 8 | Compliance (reminders, dashboard) and maintenance | **Done** |
+| 9 | Reports and analytics | Next |
 | 10 | Mobile packaging (Capacitor) | |
 | 11 | Production hardening | |
 
@@ -333,6 +333,17 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   - **Destinations** (`notification_targets`): Telegram chats, WhatsApp numbers and mailboxes mapped to the organization, a vendor or a vehicle, with a minimum severity.
   - **Quiet hours** (`tenants.settings.notifications`): external messages wait until the end; alerts at or above the bypass severity go anyway. In-app always arrives.
   - In-app: the bell (inbox) with a live stream `/notifications/stream`; refreshes are coalesced so a burst of alerts does not flood the API.
+
+## Phase 8 notes: maintenance and compliance
+
+- **Service plans** (`maintenance_plans`): every N days and/or N km (engine hours are stored for trackers that report them). Due status is whichever comes first, with reminder margins (default 7 days / 500 km); the current odometer is the larger of the vehicle record and the tracker's reading. Templates: oil and filter, full service, brakes, tyre rotation, air filter, battery check.
+- **Work orders** (`work_orders`, `work_order_lines`): preventive (from a plan) or corrective, numbered `WO-00001`, with parts and labour lines, workshop, priority (urgent = off road), GST. open → in progress → completed, or cancelled (reopenable). One open work order per plan. Completing one:
+  - posts the cost to finance (preventive → *maintenance*, corrective → *repairs*; source `maintenance`, idempotent), so it appears in the vehicle's P&L;
+  - moves the plan's last / next service and clears its *maintenance due* alert;
+  - raises the vehicle odometer if the reading is higher.
+- **Tyres and batteries** (`vehicle_components`): position (FL, FR, RL1…, SPARE), serial, brand, fitted date and km, cost, condition (good / fair / worn / replace) and tread depth; one fitted item per position; removing keeps the history with age and km run.
+- **Maintenance alerts:** the *maintenance due* rule (on by default) — warning when due soon, serious when overdue; per vendor / vehicle overrides as for every rule.
+- **Compliance:** reminder days per organization (`tenants.settings.compliance.reminderDays`, default 30, 15, 7, 1 and the expiry day): one alert per stage, each replacing the previous one, serious once expired; renewing the document clears it. The documents page has a 120-day **expiry heatmap**, the next expiries and missing required documents.
 
 ## Additions from the reference screens (planned)
 

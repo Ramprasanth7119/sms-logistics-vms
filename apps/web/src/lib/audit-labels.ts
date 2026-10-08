@@ -100,6 +100,18 @@ const LABELS: Record<string, string> = {
   "notification.target_updated": "changed a notification destination",
   "notification.target_removed": "removed a notification destination",
   "notification.settings_updated": "changed quiet hours",
+  "maintenance.plan_created": "added a service plan",
+  "maintenance.plan_updated": "changed a service plan",
+  "maintenance.work_order_created": "opened a work order",
+  "maintenance.work_order_updated": "edited a work order",
+  "maintenance.work_order_started": "started a work order",
+  "maintenance.work_order_completed": "completed a work order",
+  "maintenance.work_order_cancelled": "cancelled a work order",
+  "maintenance.work_order_reopened": "reopened a work order",
+  "maintenance.component_fitted": "fitted a tyre or battery",
+  "maintenance.component_updated": "updated a tyre or battery",
+  "maintenance.component_removed": "removed a tyre or battery",
+  "compliance.settings_updated": "changed document reminders",
 };
 
 export function describeAction(action: string): string {

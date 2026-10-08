@@ -174,6 +174,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       "fuel.read",
       "fuel.create",
       "maintenance.read",
+      "maintenance.manage",
       "finance.read",
       "finance.create",
       "alert.read",

@@ -74,7 +74,7 @@ export async function postAutomatic(
     vendorId: string;
     kind: "income" | "expense";
     categoryCode: string;
-    source: "trip" | "fuel" | "bill";
+    source: "trip" | "fuel" | "bill" | "maintenance";
     sourceId: string;
     at: Date;
     amount: string;

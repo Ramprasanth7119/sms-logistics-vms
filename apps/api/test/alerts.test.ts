@@ -56,9 +56,9 @@ beforeAll(async () => {
   t = await createTestApp({ TELEGRAM_API_URL: base, WHATSAPP_API_URL: `${base}/wa`, WHATSAPP_APP_SECRET: APP_SECRET, WHATSAPP_VERIFY_TOKEN: "verify-me-please" });
   worker = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
   await worker.init();
-  [admin, viewer, mrfAdmin, milkAdmin] = (await Promise.all(["admin", "viewer", "mrf.admin", "milk.admin"].map((u) => login(t, seededEmail("a", u))))) as [Session, Session, Session, Session];
-  fleet = fleetApi(t, "a");
-  tenantId = seeds().a.tenantId;
+  [admin, viewer, mrfAdmin, milkAdmin] = (await Promise.all(["admin", "viewer", "mrf.admin", "milk.admin"].map((u) => login(t, seededEmail("b", u))))) as [Session, Session, Session, Session];
+  fleet = fleetApi(t, "b");
+  tenantId = seeds().b.tenantId;
   gpsToken = (await post(admin, "/gps/accounts", { provider: "generic", name: "Alert tests" })).body.token;
 });
 

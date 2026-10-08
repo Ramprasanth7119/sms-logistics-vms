@@ -127,6 +127,20 @@
       "when": 1791428796061,
       "tag": "0017_alerts_security",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791432701489,
+      "tag": "0018_maintenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791432703283,
+      "tag": "0019_maintenance_security",
+      "breakpoints": true
     }
   ]
 }

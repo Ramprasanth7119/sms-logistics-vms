@@ -9,3 +9,4 @@ export { seedTracking, type TrackingSeedOptions, type TrackingSeedResult } from 
 export { seedFuel, type FuelSeedResult } from "./seed/fuel";
 export { seedFinance, type FinanceSeedResult } from "./seed/finance";
 export { seedAlerts, type AlertSeedResult } from "./seed/alerts";
+export { seedMaintenance, type MaintenanceSeedResult } from "./seed/maintenance";

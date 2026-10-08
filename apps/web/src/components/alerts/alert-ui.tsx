@@ -90,7 +90,12 @@ export function useAlertStream() {
     const onEvent = (_type: string, data: unknown) => {
       const m = data as LiveStreamMessage | { type: "ping" };
       if (m.type === "notification") {
-        schedule("inbox");
+        // The message carries what the bell shows: add it in place instead of refetching.
+        qc.setQueryData<{ items: InboxItem[]; unread: number }>([tenant, "inbox"], (old) =>
+          old && !old.items.some((i) => i.id === m.id)
+            ? { unread: old.unread + 1, items: [{ id: m.id, alertId: m.alertId, title: m.title, body: "", severity: m.severity as InboxItem["severity"], read: false, createdAt: new Date().toISOString() }, ...old.items].slice(0, 15) }
+            : old,
+        );
         schedule("alerts");
         if (m.severity === "critical" && Date.now() - lastToastAt > 10_000) {
           lastToastAt = Date.now();
