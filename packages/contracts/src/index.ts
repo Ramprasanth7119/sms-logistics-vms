@@ -15,3 +15,5 @@ export * from "./finance";
 export * from "./alerts";
 export * from "./maintenance";
 export * from "./reports";
+export * from "./operations";
+export * from "./dashboard";

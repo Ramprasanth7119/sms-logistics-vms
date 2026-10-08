@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { SHOTS, signIn } from "./helpers";
 
 test("works on a phone: drawer navigation and stacked layout", async ({ page }) => {
-  await signIn(page, "admin@vone.demo");
+  await signIn(page, "admin@demo.smslogistics.in");
   await page.screenshot({ path: `${SHOTS}/mobile-dashboard.png`, fullPage: true });
   // No horizontal scrolling on a phone.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

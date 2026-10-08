@@ -8,8 +8,8 @@ import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "VMS — Fleet Management", template: "%s · VMS" },
-  description: "Multi-tenant fleet, trip, fuel and finance management.",
+  title: { default: "SMS Logistics VMS — Vehicle Management System", template: "%s · SMS Logistics VMS" },
+  description: "SMS Logistics vehicle management system: fleet, trips, fuel, compliance and finance in one place.",
   icons: { icon: "/favicon.ico" },
 };
 

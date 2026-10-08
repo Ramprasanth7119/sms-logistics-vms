@@ -145,12 +145,12 @@ export default function BillingPage() {
                       <Truck className="w-4 h-4 text-white" />
                     </div>
                     <div>
-                      <p className="font-bold text-slate-900 text-lg">V ONE LOGISTICS PVT LTD</p>
+                      <p className="font-bold text-slate-900 text-lg">SMS LOGISTICS</p>
                       <p className="text-xs text-slate-500">GSTIN: 27AABCV1234R1Z5 · HSN: {invoice.hsnCode}</p>
                     </div>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Plot 45, MIDC Andheri East, Mumbai - 400093</p>
-                  <p className="text-xs text-slate-500">Ph: +91 22 1234 5678 · info@vonelogistics.in</p>
+                  <p className="text-xs text-slate-500">Ph: +91 22 1234 5678 · info@smslogistics.in</p>
                 </div>
                 <div className="text-right">
                   <p className="text-2xl font-bold text-blue-600">TAX INVOICE</p>

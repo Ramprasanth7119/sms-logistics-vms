@@ -1,0 +1,330 @@
+import "server-only";
+import type { CreateUserRequest, ListUsersQuery, Page, UpdateMembershipRequest, UserListItem } from "@vms/contracts";
+import { uuidv7 } from "@vms/domain";
+import type { ScopeType, SystemRoleKey } from "@vms/permissions";
+import type { Document, Filter } from "mongodb";
+import type { Doc } from "@/server/core/mongo";
+import { auditService } from "@/server/core/audit";
+import { type AuthContext, currentAuth } from "@/server/core/context";
+import { Errors } from "@/server/core/errors";
+import { eventsService } from "@/server/core/events";
+import { col, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { likeRegex } from "@/server/core/query";
+import { accessService } from "@/server/modules/auth/access.service";
+import { authService } from "@/server/modules/auth/auth.service";
+import { ensureCatalog } from "@/server/modules/auth/catalog";
+import { EMAIL_COLLATION, type UserRow, userDirectoryService } from "@/server/modules/auth/user-directory.service";
+import { assertCanGrant, canAssignRole } from "./grant-policy";
+
+// Port of apps/api/src/modules/users/users.service.ts.
+
+type MembershipRow = {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  status: string;
+  roleKey: string;
+  roleName: string;
+  scopeType: string;
+  mfaEnabled: boolean;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  version: number;
+};
+
+/**
+ * Users of the current tenant, managed through memberships. Visibility follows the old
+ * memberships RLS policy: tenant-wide callers see every membership of the tenant; vendor-scoped
+ * callers see memberships linked to one of their vendors (and their own).
+ */
+export class UsersService {
+  async list(query: ListUsersQuery): Promise<Page<UserListItem>> {
+    return tx(async () => {
+      const match: Filter<Doc> = {};
+      if (query.status) match.status = query.status;
+      if (query.cursor) match._id = { $lt: query.cursor };
+      const joined: Filter<Doc> = {};
+      if (query.roleKey) joined["r.key"] = query.roleKey;
+      if (query.search) {
+        const term = likeRegex(query.search);
+        joined.$or = [{ "u.name": term }, { "u.email": term }, { "u.phone": term }];
+      }
+      const rows = await this.baseQuery(match, joined, query.limit + 1);
+      const page = rows.slice(0, query.limit);
+      return {
+        items: await this.withVendors(page),
+        nextCursor: rows.length > query.limit ? page[page.length - 1]!.membershipId : null,
+      };
+    });
+  }
+
+  async get(membershipId: string): Promise<UserListItem> {
+    return tx(async () => {
+      const row = (await this.baseQuery({ _id: membershipId }))[0];
+      if (!row) throw Errors.notFound("User");
+      return (await this.withVendors([row]))[0]!;
+    });
+  }
+
+  async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
+    assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
+    await ensureCatalog();
+    const tenantId = actor.tenantId!;
+
+    const outcome = await tx(async () => {
+      await this.assertVendorsVisible(input.vendorIds);
+      const roleId = await this.systemRoleId(input.roleKey);
+
+      const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
+      const byPhone = input.phone ? ((await sys("users").findOne({ phone: input.phone })) as UserRow | null) : null;
+      if (byEmail && byPhone && byEmail._id !== byPhone._id) {
+        throw Errors.conflict("The email and phone number belong to different people.");
+      }
+      let user = byEmail ?? byPhone;
+      let createdUser = false;
+      if (!user) {
+        const id = uuidv7();
+        await sys("users").insertOne({ id, name: input.name, email: input.email ?? null, phone: input.phone ?? null });
+        user = (await sys("users").findOne({ _id: id })) as UserRow;
+        createdUser = true;
+      }
+
+      // Email users without a password must accept an invitation; phone users sign in with OTP.
+      const status = user.email && !user.passwordHash ? "invited" : "active";
+      const membershipId = uuidv7();
+      try {
+        await col("memberships").insertOne({
+          id: membershipId,
+          tenantId,
+          userId: user._id,
+          roleId,
+          scopeType: input.scopeType,
+          status,
+          vendorIds: [...input.vendorIds],
+          createdBy: actor.userId,
+          updatedBy: actor.userId,
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) throw Errors.conflict("This person already has access to this organization.");
+        throw err;
+      }
+      if (input.vendorIds.length) {
+        await col("membership_vendors").insertMany(
+          input.vendorIds.map((vendorId) => ({ _id: `${membershipId}:${vendorId}`, tenantId, membershipId, vendorId })),
+        );
+      }
+
+      const after = { userId: user._id, name: user.name, email: user.email, phone: user.phone, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, status };
+      await auditService.record({ action: "membership.created", entityType: "membership", entityId: membershipId, after: { ...after, createdUser } });
+      await eventsService.emit({
+        type: status === "invited" ? "user.invited" : "membership.created",
+        aggregateType: "membership",
+        aggregateId: membershipId,
+        vendorId: input.vendorIds[0] ?? null,
+        payload: { membershipId, userId: user._id, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds },
+      });
+      const tenant = await sys("tenants").findOne({ _id: tenantId }, { projection: { name: 1 } });
+      return { membershipId, user, status, tenantName: (tenant?.name as string | undefined) ?? "your organization" };
+    });
+
+    if (outcome.status === "invited" && outcome.user.email) {
+      await authService.sendInvite(outcome.user._id, outcome.user.email, outcome.user.name, outcome.tenantName);
+    }
+    return this.get(outcome.membershipId);
+  }
+
+  async update(actor: AuthContext, membershipId: string, input: UpdateMembershipRequest): Promise<UserListItem> {
+    await ensureCatalog();
+    const result = await tx(async () => {
+      const current = (await this.baseQuery({ _id: membershipId }))[0];
+      if (!current) throw Errors.notFound("User");
+      if (current.userId === actor.userId) throw Errors.forbidden("You cannot change your own access.");
+      if (current.version !== input.version) throw Errors.versionConflict();
+      if (!canAssignRole(actor, current.roleKey as SystemRoleKey)) {
+        throw Errors.forbidden("You cannot change the access of someone with more access than you.");
+      }
+
+      // Scoped like the old RLS: a vendor admin sees (and replaces) only links to its own vendors.
+      const currentVendors = (await col("membership_vendors").find({ membershipId }, { projection: { vendorId: 1 } }).toArray()).map(
+        (r) => r.vendorId as string,
+      );
+
+      const roleKey = (input.roleKey ?? current.roleKey) as SystemRoleKey;
+      const scopeType = (input.scopeType ?? current.scopeType) as ScopeType;
+      const vendorIds = scopeType === "tenant" ? [] : (input.vendorIds ?? currentVendors);
+      if (scopeType !== "tenant" && vendorIds.length === 0) {
+        throw Errors.validation([{ path: "vendorIds", message: "Select at least one vendor" }]);
+      }
+      if (scopeType === "self" && vendorIds.length !== 1) {
+        throw Errors.validation([{ path: "vendorIds", message: "A driver belongs to exactly one vendor" }]);
+      }
+      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined;
+      if (accessChanged) {
+        assertCanGrant(actor, roleKey, scopeType, vendorIds);
+        await this.assertVendorsVisible(vendorIds);
+      }
+
+      const nextStatus = input.status ?? (current.status === "invited" ? "invited" : current.status);
+      const losesAdmin = current.roleKey === "tenant_admin" && current.status === "active" && (roleKey !== "tenant_admin" || nextStatus !== "active");
+      if (losesAdmin) await this.assertAnotherAdmin(membershipId);
+
+      const roleId = await this.systemRoleId(roleKey);
+      await sys("memberships").updateOne(
+        { _id: membershipId, tenantId: actor.tenantId!, version: input.version },
+        { $set: { roleId, scopeType, status: nextStatus, updatedBy: actor.userId }, $inc: { version: 1 } },
+      );
+      if (accessChanged) {
+        await col("membership_vendors").deleteMany({ membershipId });
+        if (vendorIds.length) {
+          await col("membership_vendors").insertMany(
+            vendorIds.map((vendorId) => ({ _id: `${membershipId}:${vendorId}`, tenantId: actor.tenantId!, membershipId, vendorId })),
+          );
+        }
+        await this.syncMembershipVendorIds(membershipId);
+      }
+
+      const before = { roleKey: current.roleKey, scopeType: current.scopeType, vendorIds: currentVendors, status: current.status };
+      const after = { roleKey, scopeType, vendorIds, status: nextStatus };
+      await auditService.record({ action: "membership.updated", entityType: "membership", entityId: membershipId, before, after });
+      await eventsService.emit({
+        type: "membership.updated",
+        aggregateType: "membership",
+        aggregateId: membershipId,
+        vendorId: vendorIds[0] ?? null,
+        payload: { membershipId, userId: current.userId, before, after },
+      });
+      return current.userId;
+    });
+
+    await accessService.invalidate(membershipId);
+    await userDirectoryService.invalidate(result);
+    return this.get(membershipId);
+  }
+
+  async resendInvite(membershipId: string): Promise<void> {
+    const target = await tx(async () => {
+      const row = (await this.baseQuery({ _id: membershipId }))[0];
+      if (!row) throw Errors.notFound("User");
+      if (row.status !== "invited" || !row.email) throw Errors.conflict("Only pending invitations can be resent.");
+      const tenant = await sys("tenants").findOne({ _id: currentAuth().tenantId! }, { projection: { name: 1 } });
+      await auditService.record({ action: "membership.invite_resent", entityType: "membership", entityId: membershipId });
+      return { ...row, tenantName: (tenant?.name as string | undefined) ?? "your organization" };
+    });
+    await authService.sendInvite(target.userId, target.email!, target.name, target.tenantName);
+  }
+
+  // ── internals ──
+
+  /**
+   * The memberships the caller may see in its tenant (memberships_select). The old policy also
+   * matched the caller's own memberships in *other* tenants; those are not listed here.
+   */
+  private async visibility(): Promise<Filter<Doc>> {
+    const auth = currentAuth();
+    const tenantId = auth.tenantId!;
+    if (auth.scope === "tenant") return { tenantId };
+    // membership_vendors is scoped to the caller's vendors (app_vendor_visible).
+    const ids = await col("membership_vendors").distinct("membershipId", {});
+    return { tenantId, $or: [{ userId: auth.userId }, { _id: { $in: ids } }] };
+  }
+
+  /** memberships ⋈ users ⋈ roles, as the old baseQuery(). */
+  private async baseQuery(match: Filter<Doc>, joined: Filter<Doc> = {}, limit?: number): Promise<MembershipRow[]> {
+    const auth = currentAuth();
+    const pipeline: Document[] = [
+      { $match: { $and: [await this.visibility(), match] } },
+      { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "u" } },
+      { $unwind: "$u" },
+      { $lookup: { from: "roles", localField: "roleId", foreignField: "_id", as: "r" } },
+      { $unwind: "$r" },
+      { $match: { "r.tenantId": { $in: [null, auth.tenantId] }, ...joined } },
+      { $sort: { _id: -1 } },
+      ...(limit ? [{ $limit: limit }] : []),
+      {
+        $project: {
+          _id: 0,
+          membershipId: "$_id",
+          userId: "$u._id",
+          name: "$u.name",
+          email: "$u.email",
+          phone: "$u.phone",
+          status: "$status",
+          roleKey: "$r.key",
+          roleName: "$r.name",
+          scopeType: "$scopeType",
+          mfaEnabled: "$u.mfaEnabled",
+          lastLoginAt: "$u.lastLoginAt",
+          createdAt: "$createdAt",
+          version: "$version",
+        },
+      },
+    ];
+    return sys("memberships").aggregate<MembershipRow>(pipeline);
+  }
+
+  private async withVendors(rows: MembershipRow[]): Promise<UserListItem[]> {
+    if (rows.length === 0) return [];
+    const links = await col("membership_vendors")
+      .find({ membershipId: { $in: rows.map((r) => r.membershipId) } })
+      .toArray();
+    const vendors = links.length
+      ? await col("vendors")
+          .find({ _id: { $in: [...new Set(links.map((l) => l.vendorId as string))] } }, { projection: { name: 1 } })
+          .toArray()
+      : [];
+    const vendorName = new Map(vendors.map((v) => [v._id, v.name as string]));
+    return rows.map((r) => ({
+      membershipId: r.membershipId,
+      userId: r.userId,
+      name: r.name,
+      email: r.email ?? null,
+      phone: r.phone ?? null,
+      status: r.status as UserListItem["status"],
+      role: { key: r.roleKey, name: r.roleName },
+      scopeType: r.scopeType as ScopeType,
+      vendors: links
+        .filter((l) => l.membershipId === r.membershipId && vendorName.has(l.vendorId as string))
+        .map((l) => ({ id: l.vendorId as string, name: vendorName.get(l.vendorId as string)! })),
+      mfaEnabled: !!r.mfaEnabled,
+      lastLoginAt: r.lastLoginAt ? new Date(r.lastLoginAt).toISOString() : null,
+      createdAt: new Date(r.createdAt).toISOString(),
+      version: r.version,
+    }));
+  }
+
+  /** Keep the membership's `vendorIds` copy (used by the memberships policy) equal to all of its links. */
+  private async syncMembershipVendorIds(membershipId: string): Promise<void> {
+    const all = (await sys("membership_vendors").distinct("vendorId", { membershipId })) as string[];
+    await sys("memberships").updateOne({ _id: membershipId }, { $set: { vendorIds: all.sort() } });
+  }
+
+  private async assertVendorsVisible(vendorIds: readonly string[]): Promise<void> {
+    if (vendorIds.length === 0) return;
+    const found = await col("vendors").countDocuments({ _id: { $in: [...vendorIds] }, deletedAt: null });
+    if (found !== new Set(vendorIds).size) {
+      throw Errors.validation([{ path: "vendorIds", message: "One or more vendors do not exist" }]);
+    }
+  }
+
+  private async systemRoleId(key: SystemRoleKey): Promise<string> {
+    const row = await sys("roles").findOne({ key, tenantId: null }, { projection: { _id: 1 } });
+    if (!row) throw new Error(`System role ${key} is missing; run the catalog sync`);
+    return row._id;
+  }
+
+  private async assertAnotherAdmin(excludingMembershipId: string): Promise<void> {
+    const auth = currentAuth();
+    const roleIds = (await sys("roles").find({ key: "tenant_admin", tenantId: { $in: [null, auth.tenantId] } }, { projection: { _id: 1 } }).toArray()).map(
+      (r) => r._id,
+    );
+    const others = await sys("memberships").countDocuments(
+      { $and: [await this.visibility(), { roleId: { $in: roleIds }, status: "active", _id: { $ne: excludingMembershipId } }] },
+      { limit: 1 },
+    );
+    if (others === 0) throw Errors.conflict("The organization must keep at least one active Tenant Admin.");
+  }
+}
+
+export const usersService = new UsersService();

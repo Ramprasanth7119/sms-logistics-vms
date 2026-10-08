@@ -3,10 +3,10 @@ import { SHOTS, setAppearance, signIn } from "./helpers";
 
 test.describe("fleet (Phase 2)", () => {
   test("fleet page: summary, filters, cards and table", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.getByRole("link", { name: "Vehicles", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Fleet" })).toBeVisible();
-    await expect(page.getByText("Active vehicles")).toBeVisible();
+    await expect(page.getByText("On trip").first()).toBeVisible();
     await expect(page.locator('a[href*="/vehicles/view"]').first()).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/fleet-cards.png`, fullPage: false });
 
@@ -15,13 +15,13 @@ test.describe("fleet (Phase 2)", () => {
     await page.getByRole("radio", { name: /^All/ }).click();
 
     await page.getByRole("button", { name: "Table view" }).click();
-    await expect(page.getByRole("columnheader", { name: "Registration" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Vehicle" })).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/fleet-table.png` });
     await page.getByRole("button", { name: "Cards view" }).click();
   });
 
   test("Vehicle 360 shows details, driver history and documents", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.goto("/vehicles/");
     await page.locator('a[href*="/vehicles/view"]').first().click();
     await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
@@ -39,7 +39,7 @@ test.describe("fleet (Phase 2)", () => {
   });
 
   test("adds a vehicle with registration validation", async ({ page }) => {
-    await signIn(page, "fleet@vone.demo");
+    await signIn(page, "fleet@demo.smslogistics.in");
     await page.goto("/vehicles/");
     await page.getByRole("button", { name: "Add vehicle" }).click();
     const reg = `TN 37 E ${String(Date.now()).slice(-4)}`;
@@ -54,7 +54,7 @@ test.describe("fleet (Phase 2)", () => {
   });
 
   test("drivers master–detail with documents", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.getByRole("link", { name: "Drivers", exact: true }).click();
     await expect(page.getByText("Total drivers")).toBeVisible();
     await expect(page.getByText("Documents & compliance")).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("fleet (Phase 2)", () => {
   });
 
   test("compliance page and global search", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.getByRole("link", { name: "Documents", exact: true }).click();
     await expect(page.getByText("Vehicles with expired documents")).toBeVisible();
     await expect(page.getByRole("cell").first()).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("fleet (Phase 2)", () => {
   test("dashboard fleet section in dark mode", async ({ page }) => {
     await page.goto("/login/");
     await setAppearance(page, { accent: "navy", effects: "glow", sidebar: "brand", density: "comfortable" }, "dark");
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await expect(page.getByRole("heading", { name: "Fleet status" })).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/dashboard-phase2-dark.png`, fullPage: true });
     await page.goto("/vehicles/");
@@ -88,7 +88,7 @@ test.describe("fleet (Phase 2)", () => {
   });
 
   test("vendor admin sees only their vendor's fleet", async ({ page }) => {
-    await signIn(page, "mrf.admin@vone.demo");
+    await signIn(page, "mrf.admin@demo.smslogistics.in");
     await page.goto("/vehicles/");
     await expect(page.locator('a[href*="/vehicles/view"]').first()).toBeVisible();
     const vendorNames = await page.locator('a[href*="/vehicles/view"] dd').allTextContents();

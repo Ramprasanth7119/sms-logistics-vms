@@ -53,7 +53,7 @@ export function Sidebar() {
               exit={{ opacity: 0, x: -8 }}
               transition={{ duration: 0.15 }}
             >
-              <p className="font-bold text-white text-sm leading-tight tracking-wide">V ONE VMS</p>
+              <p className="font-bold text-white text-sm leading-tight tracking-wide">SMS LOGISTICS VMS</p>
               <p className="text-[11px] text-slate-400">Logistics ERP</p>
             </motion.div>
           )}
@@ -113,7 +113,7 @@ export function Sidebar() {
             {!collapsed && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-w-0">
                 <p className="text-xs font-semibold text-slate-200 truncate">Super Admin</p>
-                <p className="text-[11px] text-slate-500 truncate">admin@vone.in</p>
+                <p className="text-[11px] text-slate-500 truncate">admin@smslogistics.in</p>
               </motion.div>
             )}
           </AnimatePresence>

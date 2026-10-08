@@ -73,7 +73,12 @@ export const vehicleListQuery = cursorPageQuery.extend({
   branchId: uuid.optional(),
   vehicleType: z.enum(VEHICLE_TYPES).optional(),
   lifecycle: z.enum(VEHICLE_LIFECYCLE).optional(),
-  status: z.enum(VEHICLE_DISPLAY_STATUSES).optional(),
+  /** A display status, or "on_trip" for running and idle together. */
+  status: z.enum([...VEHICLE_DISPLAY_STATUSES, "on_trip"]).optional(),
+  /** With or without a default (assigned) driver. */
+  driver: z.enum(["with", "without"]).optional(),
+  docs: z.enum(["expired", "expiring", "ok"]).optional(),
+  gps: z.enum(["yes", "no"]).optional(),
 });
 export type VehicleListQuery = z.input<typeof vehicleListQuery>;
 
@@ -93,6 +98,17 @@ export const vehicleListItem = z.object({
   hasGps: z.boolean(),
   hasFuelSensor: z.boolean(),
   documentAlerts: z.object({ expired: z.number().int(), expiringSoon: z.number().int() }),
+  /** The trip the vehicle is on or loaded for; its driver can differ from the default `driver`. */
+  currentTrip: z
+    .object({
+      id: uuid,
+      code: z.string(),
+      lrNumber: z.string().nullable(),
+      status: z.string(),
+      driver: z.object({ id: uuid, name: z.string() }).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type VehicleListItem = z.infer<typeof vehicleListItem>;
 
@@ -165,6 +181,8 @@ export const driverListQuery = cursorPageQuery.extend({
   branchId: uuid.optional(),
   status: z.enum(DRIVER_STATUSES).optional(),
   licence: z.enum(["expired", "expiring_soon"]).optional(),
+  /** Has an open vehicle assignment (or not). */
+  assignment: z.enum(["assigned", "unassigned"]).optional(),
 });
 export type DriverListQuery = z.input<typeof driverListQuery>;
 

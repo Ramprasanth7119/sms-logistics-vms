@@ -1,491 +1,286 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
-import type {
-  ActivityResponse,
-  AuditLogItem,
-  OverviewResponse,
-  Page,
-  TripListItem,
-  TripStats,
-} from "@vms/contracts";
-import { formatDistanceToNow } from "date-fns";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { DashboardFleet, DashboardMoney, OperationsOverview } from "@vms/contracts";
+import { ClipboardList, Gauge as GaugeIcon, IndianRupee, Navigation, PiggyBank, Receipt, Route as RouteIcon, Wallet } from "lucide-react";
+import Link from "next/link";
+import { Suspense } from "react";
+import { NativeSelect } from "@/components/common/field";
+import { PageHeader } from "@/components/common/page";
+import { change, compactINR, periodLabel } from "@/components/dashboard/dash-utils";
+import { FilterBar, useDashboardFilters } from "@/components/dashboard/filters";
 import {
   Activity,
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Circle,
-  Handshake,
-  KeyRound,
-  Navigation,
-  ShieldCheck,
-  Truck,
-  Users,
-  UserSquare2,
-} from "lucide-react";
-import { DonutChart } from "@/components/charts/donut-chart";
-import { KpiCard } from "@/components/common/kpi";
-import Link from "next/link";
-import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
-import {
-  EmptyState,
-  PageHeader,
-  Panel,
-  Skeleton,
-} from "@/components/common/page";
-import { StatusPill, TRIP_STATUS } from "@/components/common/status";
-import {
-  DelayBadge,
-  formatWhen,
-  ProgressBar,
-} from "@/components/trips/trip-ui";
+  Attention,
+  C,
+  DashCard,
+  ExpenseBreakdown,
+  FleetStatus,
+  FuelPanel,
+  HealthPanel,
+  type Kpi,
+  KpiStrip,
+  MoneyTrend,
+  Ranking,
+  SectionState,
+  TollPanel,
+  TripOperations,
+  VehiclePerformance,
+} from "@/components/dashboard/panels";
 import { Button } from "@/components/ui/button";
-import { formatMoney, formatRegistration } from "@/lib/format";
 import { api } from "@/lib/api/client";
-import { describeAction } from "@/lib/audit-labels";
-import { useCan, useSession } from "@/lib/auth/session";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { usePersistentState } from "@/lib/persist";
 
-const ROADMAP = [
-  {
-    phase: 1,
-    title: "Foundation",
-    text: "Sign-in, organizations, roles, audit trail",
-  },
-  {
-    phase: 2,
-    title: "Vendors, vehicles & drivers",
-    text: "Fleet master data and Vehicle 360",
-  },
-  {
-    phase: 3,
-    title: "Offline engine",
-    text: "Work without signal, automatic sync",
-  },
-  {
-    phase: 4,
-    title: "Trips & live tracking",
-    text: "GPS, geofences, trip lifecycle",
-  },
-  { phase: 5, title: "Fuel & efficiency", text: "Sensors, mileage, anomalies" },
-  { phase: 6, title: "Finance & GST", text: "Expenses, invoices, P&L" },
-  { phase: 7, title: "Alerts", text: "In-app, Telegram, WhatsApp, email" },
-  {
-    phase: 8,
-    title: "Maintenance & compliance",
-    text: "Service plans, work orders, reminders",
-  },
-  {
-    phase: 9,
-    title: "Reports & analytics",
-    text: "Standard reports, dashboards, exports",
-  },
-  { phase: 10, title: "Mobile apps", text: "Android and iOS" },
-  { phase: 11, title: "Production", text: "Cloud, monitoring, backups" },
-];
-
-const CURRENT_PHASE = 9;
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+/**
+ * Fleet intelligence dashboard: money, fleet use, trips, vehicles, fuel and health at a glance,
+ * every figure linking to the page that holds the detail. Three independent sources, so one
+ * failing section never blanks the rest:
+ *   /dashboard/operations  live board status and what needs attention (the whole fleet, now)
+ *   /dashboard/money       revenue, expenses, vehicles (finance access; follows every filter)
+ *   /dashboard/fleet       utilization, trips, fuel, maintenance, documents, activity
+ */
+export default function DashboardPage() {
+  return (
+    <Suspense>
+      <Dashboard />
+    </Suspense>
+  );
 }
 
-export default function DashboardPage() {
-  const me = useSession((s) => s.me)!;
+function Dashboard() {
+  const tenant = useTenantKey();
   const can = useCan();
+  const vendors = useVendorOptions();
+  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
+  // Shared with the daily board: the MRF fleet unless someone picks another.
+  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
+  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
+  const fleetName = vendorId ? (vendors.data?.find((v) => v.id === vendorId)?.name ?? "Fleet") : "";
+  const ready = fleet !== "default" || !vendors.isLoading;
+  const { filters, set, clear } = useDashboardFilters();
+
+  const ops = can("trip.read") && can("vehicle.read");
+  const finance = can("finance.read");
+  const query = {
+    from: filters.from,
+    to: filters.to,
+    ...(vendorId ? { vendorId } : {}),
+    ...(filters.vehicleId ? { vehicleId: filters.vehicleId } : {}),
+    ...(filters.driverId ? { driverId: filters.driverId } : {}),
+    ...(filters.route ? { route: filters.route } : {}),
+    ...(filters.category ? { category: filters.category } : {}),
+  };
   const overview = useQuery({
-    queryKey: ["overview", me.tenant?.id],
-    queryFn: () => api<OverviewResponse>("/overview"),
-  });
-  const activity = useQuery({
-    queryKey: ["activity", me.tenant?.id],
-    queryFn: () =>
-      api<ActivityResponse>("/audit-logs/activity", { query: { days: 14 } }),
-    enabled: can("audit.read"),
-  });
-  const recent = useQuery({
-    queryKey: ["audit", "recent", me.tenant?.id],
-    queryFn: () =>
-      api<Page<AuditLogItem>>("/audit-logs", { query: { limit: 6 } }),
-    enabled: can("audit.read"),
-  });
-
-  const tripStats = useQuery({
-    queryKey: [me.tenant?.id, "trips", "stats"],
-    queryFn: () => api<TripStats>("/trips/stats"),
-    enabled: can("trip.read"),
+    queryKey: [tenant, "board", "overview", vendorId],
+    queryFn: () => api<OperationsOverview>("/dashboard/operations", { query: vendorId ? { vendorId } : {} }),
+    enabled: ops && ready,
     refetchInterval: 60_000,
   });
-  const underway = useQuery({
-    queryKey: [
-      me.tenant?.id,
-      "trips",
-      "list",
-      { view: "active", dashboard: true },
-    ],
-    queryFn: () =>
-      api<Page<TripListItem>>("/trips", {
-        query: { view: "active", limit: 8 },
-      }),
-    enabled: can("trip.read"),
-    refetchInterval: 60_000,
+  // Filter changes keep the previous figures on screen until the new ones arrive (no flashing).
+  const money = useQuery({
+    queryKey: [tenant, "dashboard", "money", query],
+    queryFn: () => api<DashboardMoney>("/dashboard/money", { query }),
+    enabled: finance && ready,
+    placeholderData: keepPreviousData,
   });
-  const ts = tripStats.data;
+  const fleetQ = useQuery({
+    queryKey: [tenant, "dashboard", "fleet", query],
+    queryFn: () => api<DashboardFleet>("/dashboard/fleet", { query }),
+    enabled: ops && ready,
+    placeholderData: keepPreviousData,
+    refetchInterval: 120_000,
+  });
 
+  const m = money.data;
+  const f = fleetQ.data;
   const o = overview.data;
-  const f = o?.fleet;
-  const tiles = [
-    f && {
-      label: "Vehicles",
-      value: f.vehicles,
-      sub: `${(f.byStatus.assigned ?? 0) + (f.byStatus.running ?? 0)} assigned · ${f.byStatus.available ?? 0} available`,
-      foot: `${f.byStatus.maintenance ?? 0} in maintenance · ${f.byStatus.inactive ?? 0} inactive`,
-      icon: Truck,
-      tone: "blue" as const,
-      href: "/vehicles",
-    },
-    ts && {
-      label: "Trips in transit",
-      value: ts.running,
-      sub: `${ts.delayed} delayed · ${ts.dispatched} dispatched`,
-      foot: `${ts.completedToday} completed today · ${formatMoney(ts.incomeToday)}`,
-      icon: Navigation,
-      tone: "cyan" as const,
-      href: "/trips",
-    },
-    f && {
-      label: "Drivers",
-      value: f.drivers,
-      sub: "Across all vendors you can see",
-      icon: UserSquare2,
-      tone: "violet" as const,
-      href: "/drivers",
-    },
-    f && {
-      label: "Compliance alerts",
-      value: f.compliance.expired,
-      sub: "vehicles with expired documents",
-      foot: `${f.compliance.expiringSoon} expiring in 30 days · ${f.compliance.missing} missing`,
-      icon: AlertTriangle,
-      tone: "red" as const,
-      href: "/documents",
-    },
-    o?.vendors && {
-      label: "Vendors",
-      value: o.vendors.active,
-      sub: `${o.vendors.total} registered`,
-      icon: Handshake,
-      tone: "emerald" as const,
-      href: "/vendors",
-    },
-    o?.users && {
-      label: "Active users",
-      value: o.users.active,
-      sub: o.users.invited
-        ? `${o.users.invited} invitation${o.users.invited === 1 ? "" : "s"} pending`
-        : "No pending invitations",
-      icon: Users,
-      tone: "cyan" as const,
-    },
-    o?.security && {
-      label: "Sign-ins (24 h)",
-      value: o.security.signInsLast24h,
-      sub: `${o.security.failedSignInsLast24h} failed · ${o.security.lockoutsLast7d} lockouts this week`,
-      icon: KeyRound,
-      tone: "amber" as const,
-    },
-    o?.security &&
-      o.users && {
-        label: "Two-factor adoption",
-        value: `${o.users.active ? Math.round((o.security.usersWithMfa / o.users.active) * 100) : 0}%`,
-        sub: `${o.security.usersWithMfa} of ${o.users.active} active users`,
-        icon: ShieldCheck,
-        tone: "emerald" as const,
-      },
-  ].filter(Boolean) as (Parameters<typeof KpiCard>[0] & { href?: string })[];
+  const narrowed = !!(filters.vehicleId || filters.driverId || filters.route);
+  const reportQs = (extra: Record<string, string | undefined> = {}) =>
+    new URLSearchParams(
+      Object.entries({ from: filters.from, to: filters.to, vendorId: vendorId || undefined, vehicleId: filters.vehicleId || undefined, ...extra }).filter(([, v]) => v) as [string, string][],
+    ).toString();
+  const report = (key: string, extra?: Record<string, string | undefined>) => `/reports?report=${key}&${reportQs(extra)}`;
 
-  const rows =
-    activity.data?.days.map((d) => ({
-      ...d,
-      label: new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-      }),
-    })) ?? [];
+  const p = m?.previousTotals ?? null;
+  const active = f ? f.trips.buckets.in_transit + f.trips.buckets.waiting_unloading + f.trips.buckets.waiting_loading : null;
+  const kpis: Kpi[] = [
+    ...(finance
+      ? ([
+          { key: "revenue", label: "Revenue", icon: IndianRupee, value: m?.totals.revenue ?? null, format: compactINR, delta: change(m?.totals.revenue, p?.revenue), good: "up", spark: m?.daily.map((d) => d.revenue), sparkColor: C.revenue, href: report("income_summary") },
+          { key: "expenses", label: "Expenses", icon: Wallet, value: m?.totals.expenses ?? null, format: compactINR, delta: change(m?.totals.expenses, p?.expenses), good: "down", spark: m?.daily.map((d) => d.expenses), sparkColor: C.expenses, href: report("expense_summary", { category: filters.category || undefined }) },
+          {
+            key: "profit",
+            label: "Net profit",
+            icon: PiggyBank,
+            value: m?.totals.profit ?? null,
+            format: compactINR,
+            delta: change(m?.totals.profit, p?.profit),
+            good: "up",
+            spark: m?.daily.map((d) => d.profit),
+            sparkColor: C.profit,
+            href: report("trip_profitability"),
+            note: m?.totals.marginPct !== null && m?.totals.marginPct !== undefined ? `${m.totals.marginPct}% margin` : undefined,
+          },
+          {
+            key: "cpk",
+            label: "Cost / km",
+            icon: RouteIcon,
+            value: m?.totals.costPerKm ?? null,
+            format: (n: number) => `₹${n.toFixed(2)}`,
+            delta: change(m?.totals.costPerKm, p?.costPerKm),
+            good: "down",
+            href: report("vehicle_utilization"),
+            missing: "Needs km readings",
+            note: m && m.totals.costPerKm === null ? "Add trip km or odometer readings" : undefined,
+          },
+        ] satisfies Kpi[])
+      : []),
+    {
+      key: "util",
+      label: "Fleet utilization",
+      icon: GaugeIcon,
+      value: f?.utilization.avgPct ?? null,
+      format: (n: number) => `${Math.round(n)}%`,
+      delta: change(f?.utilization.avgPct, f?.utilization.previousAvgPct),
+      good: "up",
+      spark: f?.utilization.daily.map((d) => d.pct),
+      sparkColor: "var(--series-1)",
+      href: "/board",
+      note: "Average share of vehicles on a trip",
+    },
+    {
+      key: "active",
+      label: "Active trips",
+      icon: Navigation,
+      value: active,
+      format: (n: number) => String(Math.round(n)),
+      delta: null,
+      good: "up",
+      href: "/board?status=in_transit",
+      note: f ? `${f.trips.buckets.in_transit} in transit · ${f.trips.buckets.waiting_loading + f.trips.buckets.waiting_unloading} at a plant` : undefined,
+    },
+  ];
+  const vehicleCount = f?.vehicles ?? o?.board.total;
 
   return (
     <>
       <PageHeader
-        title={`${greeting()}, ${me.user.name.split(" ")[0]}`}
-        description={
-          me.tenant
-            ? `${me.tenant.name} · ${me.membership?.roleName}`
-            : undefined
+        title={`${fleetName ? `${fleetName} ` : ""}Fleet Intelligence`}
+        description={[vehicleCount !== undefined ? `${vehicleCount} vehicles` : null, periodLabel(filters.from, filters.to), "operations and money at a glance"].filter(Boolean).join(" · ")}
+        actions={
+          <>
+            {(vendors.data?.length ?? 0) > 1 && ops && (
+              <NativeSelect aria-label="Fleet" className="w-44" value={vendorId} onChange={(e) => setFleet(e.target.value)}>
+                <option value="">All fleets</option>
+                {vendors.data?.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+            {ops && (
+              <Button variant="outline" nativeButton={false} render={<Link href="/board" />}>
+                <ClipboardList aria-hidden /> Daily board
+              </Button>
+            )}
+          </>
         }
       />
+      <FilterBar filters={filters} set={set} clear={clear} vendorId={vendorId} routes={m?.routes ?? []} categories={m?.categories ?? []} />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {overview.isLoading
-          ? Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-[104px] rounded-[var(--radius)]" />
-            ))
-          : tiles.slice(0, 8).map(({ href, ...t }) =>
-              href ? (
-                <Link
-                  key={t.label}
-                  href={href}
-                  className="block h-full rounded-[var(--radius)] outline-none focus-visible:ring-3 focus-visible:ring-primary/30"
-                >
-                  <KpiCard {...t} />
-                </Link>
-              ) : (
-                <KpiCard key={t.label} {...t} />
-              ),
-            )}
-      </div>
+      {(finance || ops) && <KpiStrip items={kpis} loading={(finance && money.isLoading) || (ops && fleetQ.isLoading && !f)} />}
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {can("audit.read") ? (
-          <Panel
-            title="Organization activity"
-            description={`Audited actions per day · last 14 days (${activity.data?.timezone ?? me.tenant?.timezone})`}
+      <div className="grid grid-flow-row-dense gap-3 md:grid-cols-2 xl:grid-cols-12">
+        {finance && (
+          <DashCard
+            title="Revenue vs expenses"
+            subtitle={m && m.previousTotals ? `Previous period ${periodLabel(m.previous.from, m.previous.to)}: ${compactINR(m.previousTotals.revenue)} revenue` : "Posted income and expenses"}
+            tier="hero"
+            className="order-2 md:col-span-2 xl:order-none xl:col-span-8"
           >
-            {activity.isLoading ? (
-              <Skeleton className="h-[300px]" />
-            ) : (
-              <StackedBarChart
-                rows={rows}
-                series={[
-                  { key: "security", label: "Sign-in & security", slot: 1 },
-                  { key: "access", label: "Access changes", slot: 2 },
-                  { key: "files", label: "Files", slot: 3 },
-                  { key: "other", label: "Other", slot: 4 },
-                ]}
-                summary="Audited actions per day for the last 14 days, by category"
-                valueLabel="actions"
-                height={268}
-              />
-            )}
-          </Panel>
-        ) : (
-          <Panel title="Your access">
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-muted-foreground">Role</dt>
-                <dd className="mt-0.5 font-medium">
-                  {me.membership?.roleName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Scope</dt>
-                <dd className="mt-0.5 font-medium capitalize">
-                  {me.membership?.scopeType}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Permissions</dt>
-                <dd className="mt-0.5 font-medium">{me.permissions.length}</dd>
-              </div>
-            </dl>
-          </Panel>
+            <SectionState q={money} what="revenue and expenses" height="h-72">
+              {() => m && <MoneyTrend m={m} />}
+            </SectionState>
+          </DashCard>
         )}
-
-        {f && (
-          <Panel title="Fleet status" description={`${f.vehicles} vehicles`}>
-            <DonutChart
-              centerLabel="vehicles"
-              summary="Fleet status split"
-              slices={[
-                {
-                  key: "trip",
-                  label: "On a trip",
-                  value: (f.byStatus.running ?? 0) + (f.byStatus.idle ?? 0),
-                  slot: 1,
-                },
-                {
-                  key: "maintenance",
-                  label: "Maintenance",
-                  value: f.byStatus.maintenance ?? 0,
-                  slot: 2,
-                },
-                {
-                  key: "ready",
-                  label: "Ready",
-                  value:
-                    (f.byStatus.available ?? 0) + (f.byStatus.assigned ?? 0),
-                  slot: 3,
-                },
-                {
-                  key: "offline",
-                  label: "Offline or inactive",
-                  value: (f.byStatus.offline ?? 0) + (f.byStatus.inactive ?? 0),
-                  slot: 4,
-                },
-              ]}
-            />
-          </Panel>
+        {ops && (
+          <DashCard title="Fleet status" scope={narrowed ? "Live · whole fleet, not filtered" : "Live"} tier="hero" className="order-1 xl:order-none xl:col-span-4">
+            <SectionState q={overview} what="fleet status" height="h-72">
+              {() => o && <FleetStatus o={o} fleet={f} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {finance && (
+          <DashCard title="Vehicle performance" subtitle="Hover a vehicle for its scorecard; click to open Vehicle 360." className="order-4 md:col-span-2 xl:order-none xl:col-span-8">
+            <SectionState q={money} what="vehicle performance" height="h-80">
+              {() => m && <VehiclePerformance m={m} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {ops && (
+          <DashCard title="Trip operations" className="order-3 xl:order-none xl:col-span-4">
+            <SectionState q={fleetQ} what="trips" height="h-80">
+              {() => f && <TripOperations f={f} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {finance && (
+          <DashCard title="Expense breakdown" subtitle={filters.category ? "Filtered to one category" : "Where the money went"} className="order-6 xl:order-none xl:col-span-4">
+            <SectionState q={money} what="expenses">
+              {() => m && <ExpenseBreakdown m={m} reportHref={(category) => report("expense_summary", { category })} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {ops && f?.fuel !== null && (
+          <DashCard title="Fuel" subtitle="Diesel fills in the period" className="order-7 xl:order-none xl:col-span-4">
+            <SectionState q={fleetQ} what="fuel">
+              {() => f?.fuel && <FuelPanel fuel={f.fuel} from={f.from} to={f.to} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {ops && (f?.maintenance || f?.documents || fleetQ.isLoading) && (
+          <DashCard title="Maintenance & compliance" scope="Current" tier="quiet" className="order-8 xl:order-none xl:col-span-4">
+            <SectionState q={fleetQ} what="maintenance and documents">
+              {() => f && <HealthPanel f={f} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {ops && (
+          <DashCard title="Needs attention" scope="Live" className="order-5 xl:order-none xl:col-span-5">
+            <SectionState q={overview} what="attention items" height="h-40">
+              {() => o && <Attention o={o} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {ops && (
+          <DashCard title="Recent activity" tier="quiet" className={m?.toll ? "order-9 xl:order-none xl:col-span-4" : "order-9 xl:order-none xl:col-span-7"}>
+            <SectionState q={fleetQ} what="recent activity" height="h-40">
+              {() => f && <Activity f={f} />}
+            </SectionState>
+          </DashCard>
+        )}
+        {m?.toll && (
+          <DashCard title="Toll" subtitle={`${m.toll.entries} toll entries in the period`} className="order-9 xl:order-none xl:col-span-3">
+            <TollPanel toll={m.toll} />
+          </DashCard>
+        )}
+        {finance && (
+          <DashCard title="Vehicle ranking" subtitle="Trips, money and use per vehicle in the period" className="order-10 md:col-span-2 xl:order-none xl:col-span-12">
+            <SectionState q={money} what="the vehicle ranking" height="h-64">
+              {() => m && <Ranking m={m} />}
+            </SectionState>
+          </DashCard>
         )}
       </div>
-
-      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {can("trip.read") && (
-          <Panel
-            title="Trips under way"
-            description={
-              ts
-                ? `${ts.running} in transit · ${ts.arrived} arrived · ${ts.onHold} on hold`
-                : undefined
-            }
-            actions={
-              <Button
-                variant="outline"
-                size="sm"
-                nativeButton={false}
-                render={<Link href="/trips" />}
-              >
-                Trip board
-              </Button>
-            }
-            bodyClassName="p-0"
-          >
-            {underway.data?.items.length ? (
-              <ul className="divide-y divide-border">
-                {underway.data.items.map((t) => (
-                  <li key={t.id}>
-                    <Link
-                      href={`/trips/view?id=${t.id}`}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2 text-sm hover:bg-muted/40 sm:grid-cols-[9.5rem_minmax(0,1fr)_auto]"
-                    >
-                      <span className="font-medium whitespace-nowrap tabular-nums max-sm:col-span-2">
-                        {t.code}
-                      </span>
-                      {/* Route on top, vehicle / progress / ETA below: readable in a narrow column too. */}
-                      <span className="min-w-0">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate">{t.origin.name}</span>
-                          <ArrowRight
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                            aria-hidden
-                          />
-                          <span className="truncate">{t.destination.name}</span>
-                        </span>
-                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="truncate">
-                            {t.vehicle
-                              ? formatRegistration(t.vehicle.registrationNumber)
-                              : "No vehicle"}
-                          </span>
-                          <ProgressBar value={t.progressPct} className="w-20 shrink-0" />
-                          <span className="shrink-0 tabular-nums">
-                            ETA {formatWhen(t.etaAt ?? t.expectedArrivalAt)}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="flex justify-end gap-1.5">
-                        <DelayBadge minutes={t.delayMinutes} />
-                        <StatusPill styles={TRIP_STATUS} value={t.status} />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState
-                icon={Navigation}
-                title="No trip under way"
-                text="Dispatched and running trips appear here."
-              />
-            )}
-          </Panel>
-        )}
-
-        {can("audit.read") && (
-          <Panel
-            title="Recent activity"
-            actions={
-              <Button
-                variant="outline"
-                size="sm"
-                nativeButton={false}
-                render={<Link href="/audit" />}
-              >
-                View audit log
-              </Button>
-            }
-            bodyClassName="p-0"
-          >
-            {recent.data?.items.length ? (
-              <ul className="max-h-[440px] divide-y divide-border overflow-auto">
-                {recent.data.items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center gap-3 px-4 py-2.5 text-sm"
-                  >
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                      <Activity className="size-4" aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">
-                        {item.actor.name ?? "System"}
-                      </span>{" "}
-                      <span className="text-muted-foreground">
-                        {describeAction(item.action)}
-                      </span>
-                    </span>
-                    <time
-                      className="shrink-0 text-xs text-muted-foreground"
-                      dateTime={item.occurredAt}
-                      title={new Date(item.occurredAt).toLocaleString()}
-                    >
-                      {formatDistanceToNow(new Date(item.occurredAt), {
-                        addSuffix: true,
-                      })}
-                    </time>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState
-                icon={Activity}
-                title="No activity yet"
-                text="Sign-ins, access changes and uploads will appear here."
-              />
-            )}
-          </Panel>
-        )}
-      </div>
-
-      <section
-        className="vms-card mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-xs"
-        aria-label="Rollout"
-      >
-        <span className="font-medium text-foreground">Rollout</span>
-        {ROADMAP.map((r) => {
-          const done = r.phase <= CURRENT_PHASE;
-          return (
-            <span
-              key={r.phase}
-              className={cn(
-                "inline-flex items-center gap-1.5",
-                done ? "text-foreground" : "text-muted-foreground",
-              )}
-              title={r.text}
-            >
-              {done ? (
-                <CheckCircle2
-                  className="size-3.5 text-status-good"
-                  aria-label="Available"
-                />
-              ) : (
-                <Circle className="size-3.5 text-subtle" aria-label="Planned" />
-              )}
-              {r.title}
-            </span>
-          );
-        })}
-      </section>
+      {!finance && !ops && (
+        <div className="vms-card p-6 text-sm text-muted-foreground">
+          <Receipt className="mb-2 size-5" aria-hidden />
+          Your role does not include fleet or finance figures. Use the menu to open the pages you work with.
+        </div>
+      )}
     </>
   );
 }

@@ -10,18 +10,17 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "build": "turbo run build --filter=@vms/web",
+    "dev": "turbo run dev --filter=@vms/web",
+    "lint": "turbo run lint --filter=!@vms/api --filter=!@vms/db",
+    "typecheck": "turbo run typecheck --filter=!@vms/api --filter=!@vms/db",
+    "test": "turbo run test --filter=!@vms/api --filter=!@vms/db",
     "test:e2e": "npm run test:e2e --workspace @vms/web",
+    "keys:generate": "node scripts/generate-dev-keys.mjs",
+    "start": "npm run start --workspace @vms/web",
+    "db:import": "npm run db:import --workspace @vms/web --",
     "infra:up": "docker compose -f infra/docker/compose.yml up -d --wait",
-    "infra:down": "docker compose -f infra/docker/compose.yml down",
-    "db:migrate": "npm run migrate --workspace @vms/db",
-    "db:seed": "npm run seed --workspace @vms/db",
-    "db:generate": "npm run generate --workspace @vms/db",
-    "keys:generate": "node scripts/generate-dev-keys.mjs"
+    "infra:down": "docker compose -f infra/docker/compose.yml down"
   },
   "devDependencies": {
     "turbo": "^2.11.7",

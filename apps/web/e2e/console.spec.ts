@@ -41,7 +41,7 @@ test("main screens render without console errors", async ({ page }) => {
 
   await page.goto("/login/");
   await page.goto("/forgot-password/");
-  await signIn(page, "admin@vone.demo");
+  await signIn(page, "admin@demo.smslogistics.in");
   // A new page: forget requests of the previous one (prefetches cancelled by navigation).
   const visit = async (path: string) => {
     inFlight.clear();

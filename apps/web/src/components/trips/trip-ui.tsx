@@ -72,6 +72,7 @@ export function useInvalidateTrips() {
     void qc.invalidateQueries({ queryKey: [tenant, "trip"] });
     void qc.invalidateQueries({ queryKey: [tenant, "vehicles"] });
     void qc.invalidateQueries({ queryKey: [tenant, "vehicle"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "board"] });
     void qc.invalidateQueries({ queryKey: ["live"] });
   };
 }

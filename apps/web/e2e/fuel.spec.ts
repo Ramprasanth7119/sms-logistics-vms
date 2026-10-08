@@ -4,7 +4,7 @@ import { SHOTS, signIn } from "./helpers";
 test.describe("fuel (Phase 5)", () => {
   test("efficiency, recording a fill, approval and anomaly review", async ({ page }) => {
     test.setTimeout(90_000);
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.getByRole("link", { name: "Fuel & mileage" }).click();
     await expect(page.getByText("Mileage (km/l)")).toBeVisible();
     await expect(page.getByTestId("vehicle-ranking").locator("tbody tr").first()).toBeVisible();

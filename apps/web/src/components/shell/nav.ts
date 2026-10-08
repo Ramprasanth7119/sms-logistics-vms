@@ -28,6 +28,10 @@ import {
   Building,
   CloudCog,
   Satellite,
+  ClipboardList,
+  HandCoins,
+  FileUp,
+  BadgeIndianRupee,
 } from "lucide-react";
 
 export interface NavItem {
@@ -39,24 +43,30 @@ export interface NavItem {
   platformOnly?: boolean;
   /** Not built yet: shown disabled with the phase that delivers it. */
   phase?: number;
+  /** Not in the sidebar: reached from the top bar (user menu, sync status, bell). Kept for page titles. */
+  hidden?: boolean;
 }
 
 export interface NavSection {
   title: string;
   items: NavItem[];
+  /** Folded under "More" until opened: tools used now and then, not every day. */
+  secondary?: boolean;
 }
 
+/**
+ * Sidebar for day-to-day fleet operations: what operations, accounts and fleet staff use every day
+ * stays visible; set-up and occasional tools sit under "More". Nothing is removed — every page
+ * keeps its address, and the search (Ctrl K) finds them all.
+ */
 export const NAV: NavSection[] = [
   {
-    title: "Overview",
-    items: [{ label: "Dashboard", href: "/dashboard", icon: LayoutDashboard }],
-  },
-  {
-    title: "Operations",
+    title: "Today",
     items: [
-      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Daily board", href: "/board", icon: ClipboardList, permission: "trip.read" },
       { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
+      { label: "Advances", href: "/advances", icon: HandCoins, permission: "advance.read" },
     ],
   },
   {
@@ -64,67 +74,70 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read" },
       { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read" },
-      { label: "Vendors", href: "/vendors", icon: Handshake, permission: "vendor.read" },
-      { label: "Devices", href: "/devices", icon: Cpu, permission: "device.read" },
       { label: "Documents", href: "/documents", icon: FileText, permission: "document.read" },
-    ],
-  },
-  {
-    title: "Partners",
-    items: [
-      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
-      { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
-    ],
-  },
-  {
-    title: "Fleet care",
-    items: [
       { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
     ],
   },
   {
-    title: "Finance",
+    title: "Money & reports",
     items: [
       { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
-      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read" },
-    ],
-  },
-  {
-    title: "Insights",
-    items: [
-      { label: "Analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
-      { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read" },
     ],
   },
   {
-    title: "Administration",
+    title: "Admin",
     items: [
+      { label: "Import data", href: "/imports", icon: FileUp, permission: "data.import" },
       { label: "Users & access", href: "/organization/users", icon: Users, permission: "user.read" },
-      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
       { label: "Tenants", href: "/platform/tenants", icon: Gauge, platformOnly: true },
     ],
   },
   {
-    title: "Settings",
+    title: "More",
+    secondary: true,
     items: [
-      { label: "Security", href: "/settings/security", icon: ShieldCheck },
-      { label: "Appearance", href: "/settings/appearance", icon: Palette },
-      { label: "Branches", href: "/settings/branches", icon: Building },
+      { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
+      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
+      { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read" },
+      { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
+      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read" },
+      { label: "Analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
+      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
+      { label: "GPS devices", href: "/devices", icon: Cpu, permission: "device.read" },
       { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
-      { label: "Alerts & notifications", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },
-      { label: "Sync center", href: "/sync", icon: CloudCog },
+      { label: "Alert rules", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },
+      { label: "Branches", href: "/settings/branches", icon: Building },
+      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
+    ],
+  },
+  {
+    title: "Top bar",
+    items: [
+      { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read", hidden: true },
+      { label: "Sync center", href: "/sync", icon: CloudCog, hidden: true },
+      { label: "Security", href: "/settings/security", icon: ShieldCheck, hidden: true },
+      { label: "Appearance", href: "/settings/appearance", icon: Palette, hidden: true },
     ],
   },
 ];
+
+/** May this user open the page (permission, platform role)? Hidden items count: they are pages too. */
+export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean): boolean {
+  if (item.platformOnly) return isPlatformAdmin;
+  if (!item.permission) return true;
+  return (Array.isArray(item.permission) ? item.permission : [item.permission]).some((p) => can(p));
+}
 
 export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean): NavSection[] {
   return NAV.map((section) => ({
     ...section,
     items: section.items.filter((item) => {
+      if (item.hidden) return false;
       if (item.platformOnly) return isPlatformAdmin;
-      if (!hasTenant && item.href !== "/settings/security" && item.href !== "/settings/appearance") return false;
+      if (!hasTenant) return false;
       if (!item.permission) return true;
       const perms = Array.isArray(item.permission) ? item.permission : [item.permission];
       return perms.some((p) => can(p));
@@ -138,5 +151,5 @@ export function titleFor(pathname: string): string {
       if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return item.label;
     }
   }
-  return "VMS";
+  return "SMS Logistics VMS";
 }

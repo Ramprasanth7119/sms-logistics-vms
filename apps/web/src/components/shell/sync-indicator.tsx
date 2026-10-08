@@ -44,7 +44,8 @@ export function SyncIndicator() {
       className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors hover:bg-muted", tone)}
     >
       <Icon className={cn("size-4", spinning && "animate-spin")} aria-hidden />
-      <span className={cn(label === "Synced" && "hidden sm:inline")}>{label}</span>
+      {/* Phones: routine states show as the icon only; offline / pending / problems keep their words. */}
+      <span className={cn((label === "Synced" || label === "Downloading") && "hidden sm:inline")}>{label}</span>
     </Link>
   );
 }

@@ -1,4 +1,4 @@
-// ===== MOCK DATA FOR V ONE VMS PLATFORM =====
+// ===== MOCK DATA FOR SMS LOGISTICS VMS PLATFORM =====
 
 export const mockVehicles = [
   {

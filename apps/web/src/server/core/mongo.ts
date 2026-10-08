@@ -1,0 +1,606 @@
+import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  type AggregateOptions,
+  type AnyBulkWriteOperation,
+  type ClientSession,
+  type Collection,
+  type CountDocumentsOptions,
+  type Db,
+  type DeleteOptions,
+  type Document,
+  type Filter,
+  type FindOneAndUpdateOptions,
+  type FindOptions,
+  type IndexDescription,
+  MongoClient,
+  MongoServerError,
+  type OptionalUnlessRequiredId,
+  type UpdateFilter,
+  type UpdateOptions,
+} from "mongodb";
+import { type AuthContext, type DataMode, requestContext } from "./context";
+import { env } from "./env";
+import { AppError, Errors } from "./errors";
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════
+ * MongoDB access for the standalone backend. This file replaces three things from the old stack:
+ *
+ *  1. DatabaseService.tx()           → tx(fn): one MongoDB transaction; nested tx() calls join it.
+ *  2. PostgreSQL row-level security  → every collection is registered with a Policy; col(name)
+ *                                      adds the tenant/vendor filter to every read and write and
+ *                                      checks inserted/updated documents (the WITH CHECK clause).
+ *                                      An unregistered collection cannot be used (fail closed).
+ *  3. sync_*_trigger() triggers      → collections registered with `sync` write sync_change_log
+ *                                      entries automatically on insert/update, so no code path
+ *                                      can forget them.
+ *
+ * Document conventions (mirror the Drizzle rows the old services used):
+ *  - collection name = the SQL table name (snake_case), e.g. "vehicle_driver_assignments"
+ *  - field names     = the Drizzle TypeScript property names (camelCase), e.g. tenantId, vendorId
+ *  - _id === id      = the UUIDv7 string (insert sets _id from id automatically)
+ *  - numeric → decimal string ("1234.50"); date → "YYYY-MM-DD" string; timestamptz → Date;
+ *    jsonb → plain object/array; uuid → string; integer/bigint → number.
+ * ═══════════════════════════════════════════════════════════════════════════════════════════ */
+
+/** Default document shape: string ids (UUIDv7) instead of ObjectId. */
+export interface Doc extends Document {
+  _id: string;
+}
+
+// ── Connection ───────────────────────────────────────────────────────────────────────────────
+
+const g = globalThis as unknown as { _vmsMongo?: Promise<MongoClient>; _vmsIndexes?: Map<string, Promise<void>> };
+
+export function mongoClient(): Promise<MongoClient> {
+  g._vmsMongo ??= new MongoClient(env().MONGODB_URI, { maxPoolSize: 20, appName: "vms" }).connect().catch((err) => {
+    // Forget the failed attempt so the next request reconnects instead of failing forever.
+    g._vmsMongo = undefined;
+    throw err;
+  });
+  return g._vmsMongo;
+}
+
+export function dbNameFor(mode: DataMode): string {
+  void mode; // one database: the organization's own data
+  return env().MONGODB_DB;
+}
+
+/** The database for the current request's data mode (live unless Demo Data is on). */
+export async function database(mode?: DataMode): Promise<Db> {
+  const m = mode ?? requestContext.get()?.dataMode ?? "live";
+  const db = (await mongoClient()).db(dbNameFor(m));
+  g._vmsIndexes ??= new Map();
+  if (!g._vmsIndexes.has(db.databaseName)) g._vmsIndexes.set(db.databaseName, ensureIndexes(db));
+  await g._vmsIndexes.get(db.databaseName);
+  return db;
+}
+
+// ── Transactions ─────────────────────────────────────────────────────────────────────────────
+
+const ambient = new AsyncLocalStorage<ClientSession>();
+
+/** The session of the transaction in progress, if any. */
+export function currentSession(): ClientSession | undefined {
+  return ambient.getStore();
+}
+
+/**
+ * Run `fn` in one transaction. Nested tx() calls join the outer transaction (like the old
+ * DatabaseService.tx()). The callback may be retried on transient errors, so keep side effects
+ * outside the database (mail, HTTP) out of it — use events.afterCommit() for those.
+ */
+export async function tx<T>(fn: () => Promise<T>): Promise<T> {
+  if (ambient.getStore()) return fn();
+  const client = await mongoClient();
+  await database(); // make sure indexes exist before the first transaction touches a collection
+  const session = client.startSession();
+  try {
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await ambient.run(session, fn);
+    });
+    await runAfterCommit(session);
+    return result;
+  } finally {
+    afterCommitQueues.delete(session);
+    await session.endSession();
+  }
+}
+
+const afterCommitQueues = new WeakMap<ClientSession, (() => Promise<void> | void)[]>();
+
+/** Run `fn` after the current transaction commits (immediately when there is none). */
+export function afterCommit(fn: () => Promise<void> | void): void {
+  const session = ambient.getStore();
+  if (!session) {
+    void Promise.resolve().then(fn).catch((err) => console.error("afterCommit job failed", err));
+    return;
+  }
+  const q = afterCommitQueues.get(session) ?? [];
+  q.push(fn);
+  afterCommitQueues.set(session, q);
+}
+
+async function runAfterCommit(session: ClientSession) {
+  const q = afterCommitQueues.get(session);
+  if (!q) return;
+  afterCommitQueues.delete(session);
+  for (const fn of q) {
+    try {
+      await fn();
+    } catch (err) {
+      console.error("afterCommit job failed", err);
+    }
+  }
+}
+
+// ── Policies (row-level security) ────────────────────────────────────────────────────────────
+
+/**
+ * How rows are scoped. Mirrors the CREATE POLICY clauses of the old migrations:
+ *  tenant               tenant_id = current tenant
+ *  tenantVendor         + app_vendor_visible(vendor_id)
+ *  tenantVendorOrTenant + ((vendor_id IS NULL AND scope = 'tenant') OR app_vendor_visible(vendor_id))   [devices, documents, files]
+ *  tenantVendorOrShared read: vendor_id IS NULL OR app_vendor_visible(vendor_id); write: CASE vendor_id NULL → scope='tenant'  [geofences, alert_rules, notification_targets]
+ *  vendorSelf           vendors table: app_vendor_visible(id)
+ *  user                 user_id = current user
+ *  tenantUser           tenant_id = current tenant AND user_id = current user
+ *  global               identity / platform tables: only reachable through sys()
+ *  custom               anything else (memberships, tenants, roles, sync_change_log…)
+ */
+export type Policy =
+  | { kind: "tenant" }
+  | { kind: "tenantVendor" }
+  | { kind: "tenantVendorOrTenant" }
+  | { kind: "tenantVendorOrShared" }
+  | { kind: "vendorSelf" }
+  | { kind: "user" }
+  | { kind: "tenantUser" }
+  | { kind: "global" }
+  | { kind: "custom"; read: (auth: AuthContext | null) => Filter<Document>; check?: (auth: AuthContext | null, doc: Document) => boolean };
+
+/** Entity names used by the offline sync log (same as the old trigger arguments). */
+export interface SyncSpec {
+  entity: string;
+  /** Where the vendor of a row comes from: its vendorId, its own id (vendors), or none (tenant-wide). */
+  vendorMode: "vendorId" | "self" | "none";
+  /** Tenant-wide records are visible to every user of the tenant. */
+  wide: boolean;
+  /** Parent records whose offline copy must refresh when this row changes (the old sync_dependent_trigger). */
+  dependents?: (doc: Document) => { entity: string; id: string; vendorId: string | null; wide: boolean }[];
+  /** Only log changes for this row as its parent (trip_stops → trip). */
+  onlyDependents?: boolean;
+}
+
+export interface CollectionSpec {
+  policy: Policy;
+  /** Defaults applied on insert for missing fields (the SQL column defaults). */
+  defaults?: () => Record<string, unknown>;
+  /** createdAt/updatedAt are set on insert, updatedAt on every update (the set_updated_at trigger). */
+  timestamps?: boolean;
+  /** Writes are rejected (audit_logs is append-only). */
+  appendOnly?: boolean;
+  sync?: SyncSpec;
+  indexes?: IndexDescription[];
+}
+
+const registry = new Map<string, CollectionSpec>();
+
+/** Register a collection. Call at module load time from each module's `collections.ts`. */
+export function defineCollection(name: string, spec: CollectionSpec): void {
+  const existing = registry.get(name);
+  if (existing && existing !== spec) {
+    // Merge index lists when two modules touch the same collection definition (e.g. extra indexes).
+    registry.set(name, { ...existing, ...spec, indexes: [...(existing.indexes ?? []), ...(spec.indexes ?? [])] });
+    return;
+  }
+  registry.set(name, spec);
+}
+
+export function collectionSpec(name: string): CollectionSpec {
+  const spec = registry.get(name);
+  if (!spec) throw new Error(`Collection "${name}" is not registered — add it to a collections.ts with defineCollection()`);
+  return spec;
+}
+
+async function ensureIndexes(db: Db): Promise<void> {
+  for (const [name, spec] of registry) {
+    if (!spec.indexes?.length) continue;
+    try {
+      await db.collection(name).createIndexes(spec.indexes);
+    } catch (err) {
+      console.error(`Index creation failed for ${name}`, err);
+    }
+  }
+}
+
+/** Re-run index creation (after modules registered more collections, e.g. in the seed script). */
+export async function syncIndexes(mode: DataMode = "live"): Promise<void> {
+  await ensureIndexes((await mongoClient()).db(dbNameFor(mode)));
+}
+
+function vendorVisible(auth: AuthContext, field: string): Filter<Document> {
+  if (auth.scope === "tenant") return {};
+  if (auth.scope === "vendor" || auth.scope === "self") return { [field]: { $in: auth.vendorIds } };
+  return { _id: { $exists: false } }; // no scope → nothing
+}
+
+const NOTHING: Filter<Document> = { _id: { $exists: false } };
+
+/** The read filter for a policy (the USING clause). */
+export function policyFilter(policy: Policy, auth: AuthContext | null): Filter<Document> {
+  const tenantId = auth?.tenantId ?? null;
+  switch (policy.kind) {
+    case "tenant":
+      return tenantId ? { tenantId } : NOTHING;
+    case "tenantVendor":
+      return tenantId ? { tenantId, ...vendorVisible(auth!, "vendorId") } : NOTHING;
+    case "tenantVendorOrTenant":
+      if (!tenantId) return NOTHING;
+      if (auth!.scope === "tenant") return { tenantId };
+      return { tenantId, vendorId: { $in: auth!.vendorIds } };
+    case "tenantVendorOrShared":
+      if (!tenantId) return NOTHING;
+      if (auth!.scope === "tenant") return { tenantId };
+      return { tenantId, $or: [{ vendorId: null }, { vendorId: { $in: auth!.vendorIds } }] };
+    case "vendorSelf":
+      return tenantId ? { tenantId, ...vendorVisible(auth!, "_id") } : NOTHING;
+    case "user":
+      return auth && !auth.system ? { userId: auth.userId } : NOTHING;
+    case "tenantUser":
+      return tenantId && !auth!.system ? { tenantId, userId: auth!.userId } : NOTHING;
+    case "global":
+      return NOTHING;
+    case "custom":
+      return policy.read(auth);
+  }
+}
+
+/** The write check for a policy (the WITH CHECK clause). */
+function policyAllows(policy: Policy, auth: AuthContext | null, doc: Document): boolean {
+  const tenantId = auth?.tenantId ?? null;
+  const visible = (v: unknown) =>
+    auth?.scope === "tenant" || ((auth?.scope === "vendor" || auth?.scope === "self") && typeof v === "string" && auth.vendorIds.includes(v));
+  switch (policy.kind) {
+    case "tenant":
+      return !!tenantId && doc.tenantId === tenantId;
+    case "tenantVendor":
+      return !!tenantId && doc.tenantId === tenantId && visible(doc.vendorId);
+    case "tenantVendorOrTenant":
+      return !!tenantId && doc.tenantId === tenantId && ((doc.vendorId == null && auth!.scope === "tenant") || visible(doc.vendorId));
+    case "tenantVendorOrShared":
+      return !!tenantId && doc.tenantId === tenantId && (doc.vendorId == null ? auth!.scope === "tenant" : visible(doc.vendorId));
+    case "vendorSelf":
+      return !!tenantId && doc.tenantId === tenantId && visible(doc._id ?? doc.id);
+    case "user":
+      return !!auth && doc.userId === auth.userId;
+    case "tenantUser":
+      return !!tenantId && doc.tenantId === tenantId && doc.userId === auth!.userId;
+    case "global":
+      return false;
+    case "custom":
+      return policy.check ? policy.check(auth, doc) : true;
+  }
+}
+
+/** Thrown when a write would put a row outside the caller's tenant/vendor scope (old SQLSTATE 42501). */
+export class ScopeViolation extends AppError {
+  constructor(collection: string) {
+    super(403, "forbidden", "Forbidden", `You cannot write this ${collection.replace(/_/g, " ")} record.`);
+  }
+}
+
+// ── Scoped collection wrapper ────────────────────────────────────────────────────────────────
+
+type Mode = "scoped" | "system";
+
+function and(a: Filter<Document>, b: Filter<Document>): Filter<Document> {
+  if (!Object.keys(a).length) return b;
+  if (!Object.keys(b).length) return a;
+  return { $and: [a, b] };
+}
+
+/**
+ * A collection whose every operation joins the ambient transaction and, in "scoped" mode, is
+ * limited to the caller's tenant and vendor scope. Use col() in services; sys() only where the
+ * old code used db.global()/txAs()/the worker role (auth flows, platform admin, jobs, seeding).
+ */
+export class ScopedCollection<T extends Document = Doc> {
+  constructor(
+    readonly name: string,
+    private readonly mode: Mode,
+  ) {}
+
+  private spec(): CollectionSpec {
+    return collectionSpec(this.name);
+  }
+
+  async raw(): Promise<Collection<T>> {
+    return (await database()).collection<T>(this.name);
+  }
+
+  private auth(): AuthContext | null {
+    return requestContext.get()?.auth ?? null;
+  }
+
+  private scope(filter: Filter<T> = {}): Filter<T> {
+    if (this.mode === "system") return filter;
+    return and(policyFilter(this.spec().policy, this.auth()), filter as Filter<Document>) as Filter<T>;
+  }
+
+  private check(doc: Document): void {
+    if (this.mode === "system") return;
+    if (!policyAllows(this.spec().policy, this.auth(), doc)) throw new ScopeViolation(this.name);
+  }
+
+  private opts<O extends object>(o?: O): O & { session?: ClientSession } {
+    const session = ambient.getStore();
+    return { ...(o ?? ({} as O)), ...(session ? { session } : {}) };
+  }
+
+  private prepareInsert(doc: Document): Document {
+    const spec = this.spec();
+    if (spec.appendOnly === undefined || spec.appendOnly) {
+      /* append-only collections still allow inserts */
+    }
+    const now = new Date();
+    const out: Document = { ...(spec.defaults?.() ?? {}), ...stripUndefined(doc) };
+    if (out._id === undefined && out.id !== undefined) out._id = out.id;
+    if (out.id === undefined && typeof out._id === "string") out.id = out._id;
+    if (spec.timestamps) {
+      out.createdAt ??= now;
+      out.updatedAt ??= now;
+    }
+    this.check(out);
+    return out;
+  }
+
+  private touch(update: UpdateFilter<T> | Document[]): UpdateFilter<T> | Document[] {
+    if (Array.isArray(update)) return update;
+    const spec = this.spec();
+    if (spec.appendOnly) throw new Error(`${this.name} is append-only`);
+    const u = { ...update } as Record<string, Record<string, unknown> | undefined>;
+    if (u.$set) u.$set = stripUndefined(u.$set);
+    if (spec.timestamps && !(u.$set && "updatedAt" in u.$set)) u.$set = { ...(u.$set ?? {}), updatedAt: new Date() };
+    return u as UpdateFilter<T>;
+  }
+
+  /** WITH CHECK for updates: the vendor/tenant a $set moves a row to must be inside the scope. */
+  private checkUpdate(update: UpdateFilter<T> | Document[], before: Document) {
+    if (this.mode === "system" || Array.isArray(update)) return;
+    const set = (update as { $set?: Document }).$set;
+    if (!set) return;
+    if ("tenantId" in set || "vendorId" in set || "userId" in set) this.check({ ...before, ...set });
+  }
+
+  // reads
+
+  find(filter: Filter<T> = {}, options?: FindOptions) {
+    return {
+      toArray: async () => (await this.raw()).find(this.scope(filter), this.opts(options)).toArray(),
+      /** Async iteration without loading everything (exports). */
+      cursor: async () => (await this.raw()).find(this.scope(filter), this.opts(options)),
+    };
+  }
+
+  async findOne(filter: Filter<T> = {}, options?: FindOptions) {
+    return (await this.raw()).findOne(this.scope(filter), this.opts(options));
+  }
+
+  async countDocuments(filter: Filter<T> = {}, options?: CountDocumentsOptions) {
+    return (await this.raw()).countDocuments(this.scope(filter), this.opts(options));
+  }
+
+  async distinct(key: string, filter: Filter<T> = {}) {
+    return (await this.raw()).distinct(key, this.scope(filter), this.opts({}));
+  }
+
+  async aggregate<R extends Document = Document>(pipeline: Document[], options?: AggregateOptions): Promise<R[]> {
+    const scoped = this.mode === "system" ? pipeline : [{ $match: policyFilter(this.spec().policy, this.auth()) }, ...pipeline];
+    return (await this.raw()).aggregate<R>(scoped, this.opts(options)).toArray();
+  }
+
+  // writes
+
+  async insertOne(doc: OptionalUnlessRequiredId<T> | Document) {
+    const prepared = this.prepareInsert(doc as Document);
+    const res = await (await this.raw()).insertOne(prepared as OptionalUnlessRequiredId<T>, this.opts({}));
+    await this.logSync([], [prepared]);
+    return res;
+  }
+
+  async insertMany(docs: (OptionalUnlessRequiredId<T> | Document)[]) {
+    if (!docs.length) return { insertedCount: 0 };
+    const prepared = docs.map((d) => this.prepareInsert(d as Document));
+    const res = await (await this.raw()).insertMany(prepared as OptionalUnlessRequiredId<T>[], this.opts({}));
+    await this.logSync([], prepared);
+    return res;
+  }
+
+  /**
+   * Insert, or do nothing when a unique index already has the key (INSERT … ON CONFLICT DO NOTHING). Returns true when inserted.
+   * Inside tx() a duplicate-key error would abort the whole MongoDB transaction, so there the _id is
+   * checked first; conflicts on other unique indexes must be checked by the caller (find, then insert).
+   */
+  async insertIgnore(doc: OptionalUnlessRequiredId<T> | Document): Promise<boolean> {
+    const d = doc as Document;
+    if (ambient.getStore()) {
+      const id = d._id ?? d.id;
+      if (id !== undefined && (await (await this.raw()).findOne({ _id: id } as Filter<T>, this.opts({})))) return false;
+      await this.insertOne(doc);
+      return true;
+    }
+    try {
+      await this.insertOne(doc);
+      return true;
+    } catch (err) {
+      if (isUniqueViolation(err)) return false;
+      throw err;
+    }
+  }
+
+  async updateOne(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
+    const coll = await this.raw();
+    const scoped = this.scope(filter);
+    const sync = this.syncEnabled();
+    const before = sync || this.mode === "scoped" ? await coll.findOne(scoped, this.opts({})) : null;
+    if (before) this.checkUpdate(update, before);
+    if (!before && options?.upsert) {
+      const res = await coll.updateOne(scoped, this.touchUpsert(update), this.opts(options));
+      if (res.upsertedId) {
+        const after = await coll.findOne({ _id: res.upsertedId } as Filter<T>, this.opts({}));
+        if (after) {
+          this.check(after);
+          await this.logSync([], [after]);
+        }
+      }
+      return res;
+    }
+    if (!before && (sync || this.mode === "scoped")) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0, upsertedId: null };
+    const res = await coll.updateOne(before ? ({ _id: before._id } as Filter<T>) : scoped, this.touch(update), this.opts(options));
+    if (sync && before) {
+      const after = await coll.findOne({ _id: before._id } as Filter<T>, this.opts({}));
+      if (after) await this.logSync([before], [after]);
+    }
+    return res;
+  }
+
+  async updateMany(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
+    const coll = await this.raw();
+    const scoped = this.scope(filter);
+    const sync = this.syncEnabled();
+    const needsBefore = sync || (this.mode === "scoped" && !Array.isArray(update) && hasScopeFieldInSet(update));
+    const before = needsBefore ? await coll.find(scoped, this.opts({})).toArray() : [];
+    for (const b of before) this.checkUpdate(update, b);
+    const res = await coll.updateMany(needsBefore ? ({ _id: { $in: before.map((b) => b._id) } } as Filter<T>) : scoped, this.touch(update), this.opts(options));
+    if (sync && before.length) {
+      const after = await coll.find({ _id: { $in: before.map((b) => b._id) } } as Filter<T>, this.opts({})).toArray();
+      await this.logSync(before, after);
+    }
+    return res;
+  }
+
+  async findOneAndUpdate(filter: Filter<T>, update: UpdateFilter<T> | Document[], options: FindOneAndUpdateOptions = {}) {
+    const coll = await this.raw();
+    const before = await coll.findOne(this.scope(filter), this.opts({}));
+    if (!before) {
+      if (!options.upsert) return null;
+      const res = await coll.findOneAndUpdate(this.scope(filter), this.touchUpsert(update), this.opts({ ...options, returnDocument: "after" }));
+      if (res) {
+        this.check(res);
+        await this.logSync([], [res]);
+      }
+      return res;
+    }
+    this.checkUpdate(update, before);
+    const after = await coll.findOneAndUpdate({ _id: before._id } as Filter<T>, this.touch(update), this.opts({ ...options, returnDocument: "after" }));
+    if (after) await this.logSync([before], [after]);
+    return options.returnDocument === "before" ? before : after;
+  }
+
+  async deleteOne(filter: Filter<T>, options?: DeleteOptions) {
+    if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
+    return (await this.raw()).deleteOne(this.scope(filter), this.opts(options));
+  }
+
+  async deleteMany(filter: Filter<T>, options?: DeleteOptions) {
+    if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
+    return (await this.raw()).deleteMany(this.scope(filter), this.opts(options));
+  }
+
+  /** Bulk writes are system-only (seeding, telemetry ingestion); they bypass sync logging. */
+  async bulkWrite(ops: AnyBulkWriteOperation<T>[]) {
+    if (this.mode !== "system") throw new Error("bulkWrite is only available through sys()");
+    if (!ops.length) return null;
+    return (await this.raw()).bulkWrite(ops, this.opts({ ordered: false }));
+  }
+
+  private touchUpsert(update: UpdateFilter<T> | Document[]) {
+    const u = this.touch(update);
+    if (Array.isArray(u)) return u;
+    const spec = this.spec();
+    const onInsert: Record<string, unknown> = { ...(spec.defaults?.() ?? {}), ...(spec.timestamps ? { createdAt: new Date() } : {}), ...((u as { $setOnInsert?: Document }).$setOnInsert ?? {}) };
+    const set = (u as { $set?: Document }).$set ?? {};
+    for (const k of Object.keys(set)) delete onInsert[k];
+    return { ...u, $setOnInsert: onInsert } as UpdateFilter<T>;
+  }
+
+  // sync change log
+
+  private syncEnabled(): boolean {
+    return !!this.spec().sync;
+  }
+
+  private async logSync(before: Document[], after: Document[]) {
+    const sync = this.spec().sync;
+    if (!sync) return;
+    const beforeById = new Map(before.map((b) => [String(b._id), b]));
+    for (const n of after) {
+      const o = beforeById.get(String(n._id));
+      if (!sync.onlyDependents) {
+        const vendorOf = (d: Document): string | null =>
+          sync.vendorMode === "vendorId" ? ((d.vendorId as string | null) ?? null) : sync.vendorMode === "self" ? String(d._id) : null;
+        const newVendor = vendorOf(n);
+        if (o) {
+          const oldVendor = vendorOf(o);
+          if (oldVendor !== newVendor) await syncLog(String(o.tenantId), sync.entity, String(o._id), "delete", oldVendor, sync.wide);
+        }
+        const op = n.deletedAt ? "delete" : n.isCurrent === false || n.isCurrent === 0 ? "delete" : "upsert";
+        await syncLog(String(n.tenantId), sync.entity, String(n._id), op, newVendor, sync.wide);
+      }
+      for (const d of sync.dependents?.(n) ?? []) await syncLog(String(n.tenantId), d.entity, d.id, "upsert", d.vendorId, d.wide);
+    }
+  }
+}
+
+function hasScopeFieldInSet(update: Document): boolean {
+  const set = (update as { $set?: Document }).$set;
+  return !!set && ("tenantId" in set || "vendorId" in set || "userId" in set);
+}
+
+function stripUndefined<T extends Document>(doc: T): T {
+  return Object.fromEntries(Object.entries(doc).filter(([, v]) => v !== undefined)) as T;
+}
+
+/** Tenant/vendor-scoped access for the current caller (the old vms_app role under RLS). */
+export function col<T extends Document = Doc>(name: string): ScopedCollection<T> {
+  collectionSpec(name);
+  return new ScopedCollection<T>(name, "scoped");
+}
+
+/** Unscoped access (the old table-owner / db.global() / worker role). Use only where the old code bypassed RLS. */
+export function sys<T extends Document = Doc>(name: string): ScopedCollection<T> {
+  collectionSpec(name);
+  return new ScopedCollection<T>(name, "system");
+}
+
+// ── Sync change log (port of sync_log()) ─────────────────────────────────────────────────────
+
+/** Append one change for a tenant. Sequence numbers are per tenant and increase in commit order within a transaction. */
+export async function syncLog(tenantId: string, entity: string, entityId: string, op: "upsert" | "delete", vendorId: string | null, tenantWide: boolean) {
+  const db = await database();
+  const session = ambient.getStore();
+  const counter = await db
+    .collection<{ _id: string; seq: number }>("sync_counters")
+    .findOneAndUpdate({ _id: tenantId }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after", ...(session ? { session } : {}) });
+  await db.collection("sync_change_log").insertOne(
+    { tenantId, seq: counter!.seq, entity, entityId, op, vendorId, tenantWide, changedAt: new Date() },
+    session ? { session } : {},
+  );
+}
+
+// ── Error helpers (port of common/pg-errors.ts) ──────────────────────────────────────────────
+
+/** Duplicate key on a unique index (old SQLSTATE 23505). */
+export function isUniqueViolation(err: unknown): boolean {
+  return err instanceof MongoServerError && err.code === 11000;
+}
+
+/** Name of the unique index that was violated, when reported. */
+export function constraintName(err: unknown): string | undefined {
+  if (!(err instanceof MongoServerError)) return undefined;
+  return err.message.match(/index: (\S+)/)?.[1];
+}
+
+export { Errors };

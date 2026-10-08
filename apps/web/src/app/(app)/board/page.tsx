@@ -1,0 +1,414 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { BOARD_STATUS_LABELS, BOARD_STATUSES, type BoardResponse, type BoardRow, type BoardStatus, type VehicleDetail } from "@vms/contracts";
+import { Clock, ExternalLink, FileUp, Fuel, HandCoins, MapPin, MoreHorizontal, Phone, RefreshCw, Search, Truck, UserRound, XCircle } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { NativeSelect, TextInput } from "@/components/common/field";
+import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { FilterChips, StatusPill } from "@/components/common/status";
+import { FuelDialog } from "@/components/fuel/fuel-ui";
+import { AdvanceRequestSheet, type AdvancePreset } from "@/components/operations/advance-ui";
+import { BOARD_STATUS, BoardDriverDialog, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import { timeAgo } from "@/components/trips/trip-ui";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatInt, formatMoney, formatPhone } from "@/lib/format";
+import { usePersistentState } from "@/lib/persist";
+import { cn } from "@/lib/utils";
+
+/**
+ * Daily board: every truck and where it is in the day — the screen that replaces the AppSheet
+ * "MRF Tracking" sheet. Each row offers the one next step (start, reached, unloaded, load) plus
+ * quick updates (place / KM, driver, advance), so the board stays current without opening trips.
+ */
+
+export default function BoardPage() {
+  return (
+    <Suspense>
+      <BoardScreen />
+    </Suspense>
+  );
+}
+
+function BoardScreen() {
+  const tenant = useTenantKey();
+  const router = useRouter();
+  const params = useSearchParams();
+  const can = useCan();
+  const vendors = useVendorOptions();
+  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
+  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
+  const [savedStatus, saveStatus] = usePersistentState<BoardStatus | "all">("board.status", "all");
+  // A link such as /board?status=no_driver (from the dashboard) wins over the remembered filter.
+  const urlStatus = params.get("status") as BoardStatus | null;
+  const status: BoardStatus | "all" = urlStatus && (BOARD_STATUSES as readonly string[]).includes(urlStatus) ? urlStatus : savedStatus;
+  const setStatus = (v: BoardStatus | "all") => {
+    saveStatus(v);
+    if (urlStatus) router.replace("/board");
+  };
+  const [search, setSearch] = useState("");
+  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
+
+  const q = useQuery({
+    queryKey: [tenant, "board", vendorId],
+    queryFn: () => api<BoardResponse>("/board", { query: vendorId ? { vendorId } : {} }),
+    enabled: fleet !== "default" || !vendors.isLoading,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
+  // Search and status filter run in the browser: the whole fleet is already here.
+  const rows = useMemo(() => {
+    const all = q.data?.rows ?? [];
+    const needle = search.toLowerCase().replace(/\s+/g, "");
+    const matched = needle
+      ? all.filter((r) =>
+          [r.registrationNumber, r.driver?.name, r.driver?.phone, r.trip?.lrNumber, r.trip?.code, r.trip?.origin, r.trip?.destination, r.trip?.customerName, r.location]
+            .filter(Boolean)
+            .some((f) => f!.toLowerCase().replace(/\s+/g, "").includes(needle)),
+        )
+      : all;
+    const counts = Object.fromEntries(BOARD_STATUSES.map((s) => [s, 0])) as Record<BoardStatus, number>;
+    for (const r of matched) counts[r.status]++;
+    return { counts, total: matched.length, list: status === "all" ? matched : matched.filter((r) => r.status === status) };
+  }, [q.data, search, status]);
+
+  const places = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of q.data?.rows ?? []) for (const p of [r.trip?.origin, r.trip?.destination, r.location]) if (p) s.add(p);
+    return [...s].sort();
+  }, [q.data]);
+
+  const [dialog, setDialog] = useState<
+    | { kind: "move"; row: BoardRow; move: TripMove }
+    | { kind: "position"; row: BoardRow }
+    | { kind: "load"; row: BoardRow }
+    | { kind: "driver"; vehicle: VehicleDetail }
+    | { kind: "advance"; preset: AdvancePreset }
+    | { kind: "fuel"; vehicleId: string }
+    | null
+  >(null);
+  const close = () => setDialog(null);
+  const openDriver = useMutation({
+    mutationFn: (id: string) => api<VehicleDetail>(`/vehicles/${id}`),
+    onSuccess: (vehicle) => setDialog({ kind: "driver", vehicle }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const actions = (r: BoardRow, compact = false) => {
+    const move = primaryMove(r);
+    const primary =
+      move && can(move === "start" ? "trip.start" : move === "dispatch" ? "trip.assign" : "trip.complete") ? (
+        <Button size="sm" className={cn(compact && "flex-1")} onClick={() => setDialog({ kind: "move", row: r, move })}>
+          {MOVE[move].label}
+        </Button>
+      ) : r.status === "available" && can("trip.create") ? (
+        <Button size="sm" variant="outline" className={cn(compact && "flex-1")} onClick={() => setDialog({ kind: "load", row: r })}>
+          <Truck aria-hidden /> Load
+        </Button>
+      ) : r.status === "no_driver" && can("vehicle.assign") ? (
+        <Button size="sm" variant="outline" className={cn(compact && "flex-1")} disabled={openDriver.isPending} onClick={() => openDriver.mutate(r.vehicleId)}>
+          <UserRound aria-hidden /> Assign driver
+        </Button>
+      ) : null;
+    return (
+      <div className={cn("flex items-center justify-end gap-1.5", compact && "w-full")}>
+        {primary}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8" aria-label={`More for ${r.registrationNumber}`} />}>
+            <MoreHorizontal aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {can("trip.update") && (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "position", row: r })}>
+                <MapPin aria-hidden /> Update place / KM
+              </DropdownMenuItem>
+            )}
+            {can("vehicle.assign") && (
+              <DropdownMenuItem onClick={() => openDriver.mutate(r.vehicleId)}>
+                <UserRound aria-hidden /> {r.driver ? "Change driver" : "Assign driver"}
+              </DropdownMenuItem>
+            )}
+            {can("advance.request") && (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "advance", preset: { driverId: r.driver?.id, vehicleId: r.vehicleId, tripId: r.trip?.id, type: r.status === "waiting_unloading" ? "unloading" : "trip" } })}>
+                <HandCoins aria-hidden /> Request advance
+              </DropdownMenuItem>
+            )}
+            {can("fuel.create") && (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "fuel", vehicleId: r.vehicleId })}>
+                <Fuel aria-hidden /> Record diesel
+              </DropdownMenuItem>
+            )}
+            {r.trip?.nextActions.includes("cancel") && can("trip.cancel") && (
+              <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "move", row: r, move: "cancel" })}>
+                <XCircle aria-hidden /> Cancel load
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            {r.trip && (
+              <DropdownMenuItem render={<Link href={`/trips/view?id=${r.trip.id}`} />}>
+                <ExternalLink aria-hidden /> Open trip {r.trip.code}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem render={<Link href={`/vehicles/view?id=${r.vehicleId}`} />}>
+              <Truck aria-hidden /> Vehicle 360
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
+
+  const fleetName = vendorId ? (vendors.data?.find((v) => v.id === vendorId)?.name ?? "Fleet") : "All fleets";
+
+  return (
+    <>
+      <PageHeader
+        title="Daily board"
+        description={q.data ? `${fleetName} · ${q.data.total} vehicles · updated ${timeAgo(q.data.generatedAt)}` : "Every truck and where it is in the day."}
+        actions={
+          <>
+            {can("advance.request") && (
+              <Button variant="outline" onClick={() => setDialog({ kind: "advance", preset: {} })}>
+                <HandCoins aria-hidden /> Request advance
+              </Button>
+            )}
+            {can("data.import") && (
+              <Button variant="outline" nativeButton={false} render={<Link href="/imports" />}>
+                <FileUp aria-hidden /> Import Excel
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" aria-label="Refresh" title="Refresh" onClick={() => void q.refetch()} disabled={q.isFetching}>
+              <RefreshCw className={cn(q.isFetching && "animate-spin")} aria-hidden />
+            </Button>
+          </>
+        }
+      />
+
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative sm:max-w-sm sm:flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+          <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        {(vendors.data?.length ?? 0) > 1 && (
+          <NativeSelect aria-label="Fleet" className="sm:w-56" value={fleet === "default" ? (mrfId ?? "") : fleet} onChange={(e) => setFleet(e.target.value)}>
+            <option value="">All fleets</option>
+            {vendors.data?.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+      </div>
+      <div className="-mx-4 mb-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        <FilterChips
+          scrollOnPhone
+          label="Board status"
+          value={status}
+          onChange={setStatus}
+          options={[{ value: "all" as const, label: "All", count: rows.total }, ...BOARD_STATUSES.map((s) => ({ value: s, label: BOARD_STATUS_LABELS[s], count: rows.counts[s] }))]}
+        />
+      </div>
+
+      {q.isError ? (
+        <div className="vms-card">
+          <EmptyState icon={RefreshCw} title="The board could not load" text={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>Try again</Button>} />
+        </div>
+      ) : q.isLoading || !q.data ? (
+        <div className="grid gap-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-16 rounded-[var(--radius)]" />
+          ))}
+        </div>
+      ) : !rows.list.length ? (
+        <div className="vms-card">
+          <EmptyState
+            icon={Truck}
+            title={q.data.total ? "No vehicle matches" : "No vehicles yet"}
+            text={q.data.total ? "Clear the search or pick another status." : "Import the truck list from Excel to fill the board."}
+            action={
+              q.data.total ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setStatus("all");
+                  }}
+                >
+                  Show all
+                </Button>
+              ) : can("data.import") ? (
+                <Button nativeButton={false} render={<Link href="/imports" />}>
+                  Import Excel
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
+        <>
+          {/* Phones: one card per truck, the next step as a full-width button */}
+          <ul className="grid gap-2 md:hidden">
+            {rows.list.map((r) => (
+              <li key={r.vehicleId} className="vms-card p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono text-[0.95rem] font-semibold tracking-wide">
+                      {r.registrationNumber}
+                    </Link>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {r.vendorName}
+                      {r.ownership === "market_hire" && " · market hire"}
+                    </p>
+                  </div>
+                  <StatusPill styles={BOARD_STATUS} value={r.status} />
+                </div>
+                {r.trip && (
+                  <p className="mt-2 text-sm font-medium">
+                    {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {[r.trip.customerName, r.trip.lrNumber && `LR ${r.trip.lrNumber}`, shortDate(r.trip.loadingAt) && `loaded ${shortDate(r.trip.loadingAt)}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  {r.driver ? (
+                    <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 text-foreground">
+                      <Phone className="size-3.5" aria-hidden /> {r.driver.name}
+                    </a>
+                  ) : (
+                    <span>No driver</span>
+                  )}
+                  {r.location && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="size-3.5" aria-hidden /> {r.location} · {timeAgo(r.locationAt)}
+                    </span>
+                  )}
+                  {r.odometerKm !== null && <span>{formatInt(r.odometerKm)} km</span>}
+                </div>
+                <div className="mt-3 flex gap-2">{actions(r, true)}</div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Tablets and desktops: dense table */}
+          <div className="vms-card hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-4 py-2 font-medium">Vehicle</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Driver</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Load</th>
+                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Loaded · reached</th>
+                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Place · KM</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Advances (month)</th>
+                    <th scope="col" className="px-4 py-2">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {rows.list.map((r) => (
+                    <tr key={r.vehicleId} className="align-top hover:bg-muted/40">
+                      <td className="px-4 py-2.5">
+                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono font-semibold tracking-wide hover:underline">
+                          {r.registrationNumber}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          {r.vendorName}
+                          {r.ownership === "market_hire" && " · market"}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <StatusPill styles={BOARD_STATUS} value={r.status} />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {r.driver ? (
+                          <>
+                            <p className="font-medium">{r.driver.name}</p>
+                            <a href={`tel:${r.driver.phone}`} className="text-xs text-muted-foreground hover:text-foreground">
+                              {formatPhone(r.driver.phone)}
+                            </a>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="max-w-64 px-3 py-2.5">
+                        {r.trip ? (
+                          <>
+                            <p className="font-medium">
+                              {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">No load</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                        {r.trip ? (
+                          <>
+                            <p>{shortDate(r.trip.loadingAt) ?? "—"}</p>
+                            <p className="text-muted-foreground">{r.trip.reachedAt ? `reached ${shortDate(r.trip.reachedAt)}` : r.trip.startedAt ? "on the way" : "not started"}</p>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs">
+                        {r.location ? (
+                          <>
+                            <p className="text-sm">{r.location}</p>
+                            <p className="text-muted-foreground">
+                              <Clock className="mr-1 inline size-3" aria-hidden />
+                              {timeAgo(r.locationAt)}
+                            </p>
+                          </>
+                        ) : can("trip.update") ? (
+                          <button type="button" className="whitespace-nowrap text-primary hover:underline" onClick={() => setDialog({ kind: "position", row: r })}>
+                            Add place
+                          </button>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                        {r.odometerKm !== null && <p className="text-muted-foreground">{formatInt(r.odometerKm)} km</p>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{Number(r.advancesThisMonth) > 0 ? formatMoney(r.advancesThisMonth) : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-4 py-2">{actions(r)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      <datalist id="board-places">
+        {places.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+
+      {dialog?.kind === "move" && <MoveDialog row={dialog.row} move={dialog.move} onClose={close} />}
+      {dialog?.kind === "position" && <PositionDialog row={dialog.row} onClose={close} />}
+      {dialog?.kind === "load" && <LoadDialog row={dialog.row} onClose={close} />}
+      {dialog?.kind === "driver" && <BoardDriverDialog vehicle={dialog.vehicle} onClose={close} />}
+      {dialog?.kind === "advance" && <AdvanceRequestSheet open onOpenChange={(o) => !o && close()} preset={dialog.preset} />}
+      {dialog?.kind === "fuel" && <FuelDialog vehicleId={dialog.vehicleId} onClose={close} />}
+    </>
+  );
+}

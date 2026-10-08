@@ -47,10 +47,12 @@ export const fuelTransactionInput = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   notes: optionalText(500),
+  /** Save even though the same truck has a fill of the same litres within 3 hours (a genuinely separate fill). */
+  allowDuplicate: z.boolean().optional(),
 });
 export type FuelTransactionInput = z.infer<typeof fuelTransactionInput>;
 
-export const fuelTransactionUpdate = fuelTransactionInput.omit({ id: true, vehicleId: true }).partial().extend(versioned);
+export const fuelTransactionUpdate = fuelTransactionInput.omit({ id: true, vehicleId: true, allowDuplicate: true }).partial().extend(versioned);
 export type FuelTransactionUpdate = z.infer<typeof fuelTransactionUpdate>;
 
 export const rejectFuelRequest = z.object({ reason: z.string().trim().min(3).max(300), ...versioned });

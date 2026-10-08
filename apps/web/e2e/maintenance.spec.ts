@@ -4,7 +4,7 @@ import { SHOTS, signIn } from "./helpers";
 test.describe("maintenance and compliance (Phase 8)", () => {
   test("service schedule, a work order from plan to completion, tyres, and the expiry calendar", async ({ page }) => {
     test.setTimeout(120_000);
-    await signIn(page, "fleet@vone.demo");
+    await signIn(page, "fleet@demo.smslogistics.in");
     await page.getByRole("link", { name: "Maintenance", exact: true }).click();
     await expect(page.getByTestId("maintenance-plans")).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/maintenance.png`, fullPage: true });

@@ -5,7 +5,7 @@ const API = process.env.E2E_API_URL ?? "http://localhost:4000/api/v1";
 const HEADERS = { "x-requested-with": "vms" };
 
 async function apiToken(request: APIRequestContext): Promise<string> {
-  const res = await request.post(`${API}/auth/login`, { data: { email: "admin@vone.demo", password: PASSWORD }, headers: HEADERS });
+  const res = await request.post(`${API}/auth/login`, { data: { email: "admin@demo.smslogistics.in", password: PASSWORD }, headers: HEADERS });
   expect(res.ok()).toBe(true);
   return (await res.json()).accessToken;
 }
@@ -17,7 +17,7 @@ async function apiVehicle(request: APIRequestContext, token: string, id: string)
 
 /** Sign in, wait until the data is on the device and the service worker controls the page. */
 async function prepareOffline(page: Page, vehicleIndex: number): Promise<string> {
-  await signIn(page, "admin@vone.demo");
+  await signIn(page, "admin@demo.smslogistics.in");
   await page.goto("/sync/");
   await expect(page.getByText("Available without a connection.")).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);

@@ -1,16 +1,22 @@
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 /**
- * The web app is a static, client-rendered build: all data comes from the VMS API.
- * This keeps it deployable to a CDN and packageable as a mobile app (Capacitor) later,
- * and is what the offline engine (Phase 3) builds on.
+ * Standalone app: the UI and the API (src/app/api/v1, backed by MongoDB) are served by one
+ * Next.js server. The pages stay client-rendered; data comes from /api/v1 like before.
  */
 const nextConfig: NextConfig = {
-  output: "export",
-  trailingSlash: true,
+  output: "standalone",
+  // Monorepo: trace workspace packages (@vms/*) from the repository root into the standalone output.
+  outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)),
   images: { unoptimized: true },
   reactStrictMode: true,
+  // Type checking runs as its own build step (`tsc --noEmit` in package.json) instead of inside next build,
+  // which would type-check the same code a second time and double peak memory.
+  typescript: { ignoreBuildErrors: true },
   poweredByHeader: false,
+  // argon2 is a native module: load it from node_modules at runtime instead of bundling it.
+  serverExternalPackages: ["argon2", "mongodb"],
 };
 
 export default nextConfig;

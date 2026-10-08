@@ -6,7 +6,7 @@ const HEADERS = { "x-requested-with": "vms" };
 
 /** Each run bills trips; cancel one unpaid invoice first so there are always trips to bill. */
 async function freeSomeTrips(request: APIRequestContext) {
-  const login = await request.post(`${API}/auth/login`, { data: { email: "finance@vone.demo", password: PASSWORD }, headers: HEADERS });
+  const login = await request.post(`${API}/auth/login`, { data: { email: "finance@demo.smslogistics.in", password: PASSWORD }, headers: HEADERS });
   const auth = { ...HEADERS, authorization: `Bearer ${(await login.json()).accessToken}` };
   const list = await (await request.get(`${API}/finance/invoices?status=issued&limit=100`, { headers: auth })).json();
   const unpaid = (list.items as { id: string; paid: string; version: number }[]).find((i) => Number(i.paid) === 0);
@@ -17,7 +17,7 @@ test.describe("finance (Phase 6)", () => {
   test("P&L, entry approval and posting, GST invoice and payment", async ({ page, request }) => {
     test.setTimeout(120_000);
     await freeSomeTrips(request);
-    await signIn(page, "finance@vone.demo");
+    await signIn(page, "finance@demo.smslogistics.in");
     await page.getByRole("link", { name: "Expenses & income" }).click();
     await expect(page.getByTestId("pnl-table").locator("tbody tr").first()).toBeVisible();
     await page.getByRole("radio", { name: "Vehicle" }).click();

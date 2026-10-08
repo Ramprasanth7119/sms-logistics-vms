@@ -4,7 +4,7 @@ import { SHOTS, signIn } from "./helpers";
 test.describe("alerts (Phase 7)", () => {
   test("bell, alert list and detail, rules, channels and the vehicle's alert settings", async ({ page }) => {
     test.setTimeout(120_000);
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
 
     // Notification bell with the user's in-app notifications.
     const bell = page.getByTestId("notification-bell");

@@ -64,5 +64,6 @@
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.0.3",
     "tsx": "^4.21.0"
-  }
+  },
+  "description": "DEPRECATED: replaced by the Next.js + MongoDB backend in apps/web/src/server. Kept for reference only."
 }

@@ -8,13 +8,13 @@ import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 const orgData = {
-  name: "V One Logistics Pvt Ltd",
+  name: "SMS Logistics",
   gstin: "27AABCV1234R1Z5",
   pan: "AABCV1234R",
   address: "Plot 45, MIDC Andheri East, Mumbai - 400093",
   phone: "+91 22 1234 5678",
-  email: "admin@vonelogistics.in",
-  website: "www.vonelogistics.in",
+  email: "admin@smslogistics.in",
+  website: "www.smslogistics.in",
   established: "2010",
   branches: 6,
   totalVehicles: 127,

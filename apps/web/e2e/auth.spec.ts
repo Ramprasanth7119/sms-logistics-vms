@@ -11,14 +11,14 @@ test.describe("sign-in", () => {
 
   test("shows a clear error for wrong credentials", async ({ page }) => {
     await page.goto("/login/");
-    await page.getByLabel("Work email").fill("admin@vone.demo");
+    await page.getByLabel("Work email").fill("admin@demo.smslogistics.in");
     await page.getByLabel("Password").fill("not-the-password");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "email or password is incorrect" })).toBeVisible();
   });
 
   test("signs in, keeps the session across a reload, and signs out", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Asha");
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard\/?$/);
@@ -32,7 +32,7 @@ test.describe("sign-in", () => {
 
 test.describe("dashboard and navigation", () => {
   test("tenant admin sees live figures, the activity chart and admin pages", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await expect(page.getByRole("main").getByText("Vendors", { exact: true })).toBeVisible();
     await expect(page.getByText("Organization activity")).toBeVisible();
     await expect(page.locator(".recharts-surface").first()).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("dashboard and navigation", () => {
   });
 
   test("vendor admin sees only what the role allows", async ({ page }) => {
-    await signIn(page, "mrf.admin@vone.demo");
+    await signIn(page, "mrf.admin@demo.smslogistics.in");
     await expect(page.getByRole("link", { name: "Users & access" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Audit log" })).toHaveCount(0);
     await page.getByRole("link", { name: "Users & access" }).click();

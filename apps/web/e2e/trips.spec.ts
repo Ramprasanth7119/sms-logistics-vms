@@ -4,7 +4,7 @@ import { PASSWORD, SHOTS, setAppearance, signIn } from "./helpers";
 const API = process.env.E2E_API_URL ?? "http://localhost:4000/api/v1";
 const HEADERS = { "x-requested-with": "vms" };
 
-async function token(request: APIRequestContext, email = "admin@vone.demo"): Promise<string> {
+async function token(request: APIRequestContext, email = "admin@demo.smslogistics.in"): Promise<string> {
   const res = await request.post(`${API}/auth/login`, { data: { email, password: PASSWORD }, headers: HEADERS });
   return (await res.json()).accessToken;
 }
@@ -35,7 +35,7 @@ async function choose(page: Page, label: string, text: RegExp | string) {
 
 test.describe("trips and tracking (Phase 4)", () => {
   test("trip board shows trips under way with progress and delays", async ({ page }) => {
-    await signIn(page, "ops@vone.demo");
+    await signIn(page, "ops@demo.smslogistics.in");
     await page.getByRole("link", { name: "Trips", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
     await expect(page.getByTestId("trip-row").first()).toBeVisible();
@@ -51,7 +51,7 @@ test.describe("trips and tracking (Phase 4)", () => {
 
   test("plans a trip and runs it from assignment to completion", async ({ page, request }) => {
     const { vehicle } = await crewedVehicle(request);
-    await signIn(page, "ops@vone.demo");
+    await signIn(page, "ops@demo.smslogistics.in");
     await page.goto("/trips/");
     await page.getByRole("button", { name: "New trip" }).click();
     const dialog = page.getByRole("dialog");
@@ -98,7 +98,7 @@ test.describe("trips and tracking (Phase 4)", () => {
   });
 
   test("live tracking shows the fleet on the map and a vehicle's details", async ({ page }) => {
-    await signIn(page, "ops@vone.demo");
+    await signIn(page, "ops@demo.smslogistics.in");
     await page.getByRole("link", { name: "Live tracking" }).click();
     await expect(page.getByTestId("live-vehicle").first()).toBeVisible();
     await expect(page.getByTestId("map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
@@ -119,7 +119,7 @@ test.describe("trips and tracking (Phase 4)", () => {
   });
 
   test("draws a circular geofence on the map", async ({ page }) => {
-    await signIn(page, "ops@vone.demo");
+    await signIn(page, "ops@demo.smslogistics.in");
     await page.goto("/geofences/");
     await page.getByRole("button", { name: "New geofence" }).click();
     const map = page.getByTestId("map");
@@ -135,7 +135,7 @@ test.describe("trips and tracking (Phase 4)", () => {
   });
 
   test("connects a GPS provider and shows the token once", async ({ page }) => {
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.goto("/settings/gps/");
     await expect(page.getByText("Reporting", { exact: true })).toBeVisible();
     await expect(page.getByTestId("gps-account").first()).toBeVisible();

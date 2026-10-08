@@ -1,0 +1,134 @@
+import "server-only";
+import {
+  assignTripRequest,
+  cursorPageQuery,
+  stopActionRequest,
+  swapVehicleRequest,
+  type TripActionName,
+  trackQuery,
+  tripActionRequest,
+  tripInput,
+  tripListQuery,
+  tripUpdate,
+} from "@vms/contracts";
+import { route } from "@/server/core/router";
+import { tripsService } from "./trips.service";
+
+// Port of apps/api/src/modules/trips/trips.controller.ts.
+
+route({
+  method: "GET",
+  path: "/trips",
+  access: { permissions: ["trip.read"] },
+  query: tripListQuery,
+  handler: ({ auth, query }) => tripsService.list(auth!, query),
+});
+
+route({
+  method: "GET",
+  path: "/trips/stats",
+  access: { permissions: ["trip.read"] },
+  handler: ({ auth }) => tripsService.stats(auth!),
+});
+
+route({
+  method: "GET",
+  path: "/trips/:id",
+  access: { permissions: ["trip.read"] },
+  uuidParams: ["id"],
+  handler: ({ auth, params }) => tripsService.get(auth!, params.id!),
+});
+
+route({
+  method: "GET",
+  path: "/trips/:id/track",
+  access: { permissions: ["trip.read"] },
+  uuidParams: ["id"],
+  query: trackQuery.pick({ maxPoints: true }),
+  handler: ({ auth, params, query }) => tripsService.track(auth!, params.id!, query.maxPoints),
+});
+
+route({
+  method: "GET",
+  path: "/vehicles/:id/trips",
+  access: { permissions: ["trip.read"] },
+  uuidParams: ["id"],
+  query: cursorPageQuery,
+  handler: ({ auth, params, query }) => tripsService.list(auth!, { ...query, view: "all", vehicleId: params.id! }),
+});
+
+route({
+  method: "POST",
+  path: "/trips",
+  access: { permissions: ["trip.create"] },
+  body: tripInput,
+  handler: ({ auth, body }) => tripsService.create(auth!, body),
+});
+
+route({
+  method: "PATCH",
+  path: "/trips/:id",
+  access: { permissions: ["trip.update"] },
+  uuidParams: ["id"],
+  body: tripUpdate,
+  handler: ({ auth, params, body }) => tripsService.update(auth!, params.id!, body),
+});
+
+route({
+  method: "POST",
+  path: "/trips/:id/assign",
+  access: { permissions: ["trip.assign"] },
+  uuidParams: ["id"],
+  status: 200,
+  body: assignTripRequest,
+  handler: ({ auth, params, body }) => tripsService.assign(auth!, params.id!, body),
+});
+
+const tripActionBody = tripActionRequest.omit({ action: true });
+
+/** Lifecycle action routes: POST /trips/:id/<action>, each with its own permission. */
+const ACTIONS: [TripActionName, "trip.update" | "trip.assign" | "trip.start" | "trip.complete" | "trip.cancel"][] = [
+  ["schedule", "trip.update"],
+  ["unassign", "trip.assign"],
+  ["dispatch", "trip.assign"],
+  ["start", "trip.start"],
+  ["arrive", "trip.complete"],
+  ["complete", "trip.complete"],
+  ["cancel", "trip.cancel"],
+  ["abort", "trip.cancel"],
+  ["hold", "trip.cancel"],
+  ["resume", "trip.cancel"],
+];
+
+for (const [action, permission] of ACTIONS) {
+  route({
+    method: "POST",
+    path: `/trips/:id/${action}`,
+    access: { permissions: [permission] },
+    uuidParams: ["id"],
+    status: 200,
+    body: tripActionBody,
+    handler: ({ auth, params, body }) => tripsService.act(auth!, params.id!, action, body),
+  });
+}
+
+route({
+  method: "POST",
+  path: "/trips/:id/swap-vehicle",
+  access: { permissions: ["trip.swap_vehicle"] },
+  uuidParams: ["id"],
+  status: 200,
+  body: swapVehicleRequest,
+  handler: ({ auth, params, body }) => tripsService.swapVehicle(auth!, params.id!, body),
+});
+
+/** Arrival / departure at a stop. Needs trip.start or trip.complete (checked by the service). */
+route({
+  method: "POST",
+  path: "/trips/:id/stops/:stopId",
+  access: { permissions: ["trip.read"] },
+  uuidParams: ["id", "stopId"],
+  status: 200,
+  body: stopActionRequest,
+  handler: ({ auth, params, body }) => tripsService.stopAction(auth!, params.id!, params.stopId!, body),
+});

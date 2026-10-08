@@ -1,14 +1,16 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ALERT_TYPE_LABELS, ALERT_TYPES, type CategoryItem, type Page, type ReportColumn, type ReportResult, REPORTS, type ReportKey } from "@vms/contracts";
 import { Download, FileBarChart, Loader2, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { type PrintFact, PrintFooter, PrintHeader, usePrintTitle } from "@/components/common/print";
+import { SheetExports } from "@/components/operations/sheet-exports";
 import { localDay } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { api, downloadFile, errorMessage } from "@/lib/api/client";
@@ -89,6 +91,24 @@ function cell(v: string | number | null | undefined, c: ReportColumn, tz?: strin
   }
 }
 
+/** Status words across all reports, by meaning: done, under way, waiting, stopped. */
+const STATUS_TONE: Record<string, string> = {
+  ...Object.fromEntries(["completed", "paid", "resolved", "valid", "received", "approved", "active"].map((k) => [k, "bg-status-good"])),
+  ...Object.fromEntries(["running", "dispatched", "arrived", "issued", "in_progress", "acknowledged", "in_transit"].map((k) => [k, "bg-[var(--series-1)]"])),
+  ...Object.fromEntries(["scheduled", "assigned", "draft", "open", "pending", "requested", "expiring_soon", "partially_paid"].map((k) => [k, "bg-status-warning"])),
+  ...Object.fromEntries(["cancelled", "rejected", "expired", "overdue", "critical"].map((k) => [k, "bg-status-critical"])),
+};
+
+function StatusCell({ value }: { value: string }) {
+  const label = value.replace(/_/g, " ");
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={cn("size-2 shrink-0 rounded-full", STATUS_TONE[value] ?? "bg-subtle")} aria-hidden />
+      {label[0]!.toUpperCase() + label.slice(1)}
+    </span>
+  );
+}
+
 function Options({ kind }: { kind: "customers" | "drivers" }) {
   const tenant = useTenantKey();
   const q = useQuery({ queryKey: [tenant, kind, "options"], queryFn: async () => (await api<Page<{ id: string; name: string }>>(`/${kind}`, { query: { limit: 200 } })).items, staleTime: 5 * 60_000 });
@@ -125,6 +145,8 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
   const can = useCan();
   const router = useRouter();
   const tz = useSession((s) => s.me?.tenant?.timezone);
+  const me = useSession((s) => s.me);
+  const qc = useQueryClient();
   const vendors = useVendorOptions();
   const cats = useQuery({ queryKey: [tenant, "finance", "categories"], queryFn: () => api<CategoryItem[]>("/finance/categories"), enabled: report.key === "expense_summary" || report.key === "income_summary" });
   const [exporting, setExporting] = useState(false);
@@ -140,6 +162,42 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
   const r = result.data;
   const statuses = STATUSES[report.key];
   const categories = report.key === "alert_history" ? ALERT_TYPES.map((t) => ({ value: t, label: ALERT_TYPE_LABELS[t] })) : (cats.data ?? []).filter((c) => c.kind === (report.key === "income_summary" ? "income" : "expense")).map((c) => ({ value: c.code, label: c.name }));
+  // More than seven columns do not fit a portrait A4 page.
+  const wide = (r?.columns.length ?? 0) > 7;
+  useEffect(() => {
+    document.documentElement.classList.toggle("vms-print-wide", wide);
+    return () => document.documentElement.classList.remove("vms-print-wide");
+  }, [wide]);
+  const period = r?.from && r.to ? `${formatDate(r.from)} – ${formatDate(r.to)}` : null;
+  usePrintTitle(r ? `${report.title}${r.from && r.to ? ` ${r.from} to ${r.to}` : ""} - SMS Logistics` : null);
+  // What the printed copy was filtered on, by name, so it explains itself on paper.
+  const optionName = (key: unknown[], id: string | undefined) => {
+    if (!id) return null;
+    const data = qc.getQueryData<{ id: string; name?: string; registrationNumber?: string }[] | Page<{ id: string; registrationNumber: string }>>(key);
+    const list = Array.isArray(data) ? data : (data?.items ?? []);
+    const hit = list.find((x) => x.id === id) as { name?: string; registrationNumber?: string } | undefined;
+    return hit ? (hit.name ?? formatRegistration(hit.registrationNumber ?? "")) : "Selected";
+  };
+  const facts: PrintFact[] = [
+    ...(period ? [{ label: "Period", value: period }] : []),
+    { label: "Vendor", value: vendors.data?.find((v) => v.id === filters.vendorId)?.name ?? "All vendors" },
+    ...(filters.vehicleId ? [{ label: "Vehicle", value: optionName([tenant, "vehicles", "list", { vendorId: filters.vendorId, picker: "reports" }], filters.vehicleId)! }] : []),
+    ...(filters.driverId ? [{ label: "Driver", value: optionName([tenant, "drivers", "options"], filters.driverId)! }] : []),
+    ...(filters.customerId ? [{ label: "Customer", value: optionName([tenant, "customers", "options"], filters.customerId)! }] : []),
+    ...(filters.status ? [{ label: report.key === "payments" ? "Direction" : "Status", value: statuses?.find((x) => x.value === filters.status)?.label ?? filters.status }] : []),
+    ...(filters.category ? [{ label: report.key === "alert_history" ? "Type" : "Category", value: categories.find((c) => c.value === filters.category)?.label ?? filters.category }] : []),
+    { label: "Rows", value: `${(r?.rows.length ?? 0).toLocaleString("en-IN")}${r?.truncated ? " (first 5,000)" : ""}` },
+    { label: "Printed", value: formatDateTime(new Date().toISOString(), tz) },
+    ...(me ? [{ label: "Printed by", value: me.user.name }] : []),
+  ];
+  // Totals worth a glance at the top: money first, then counts; at most four.
+  const highlights: PrintFact[] = r?.totals
+    ? r.columns
+        .filter((c) => r.totals![c.key] !== undefined && r.totals![c.key] !== null && ["money", "number", "km"].includes(c.type))
+        .sort((a, b) => Number(b.type === "money") - Number(a.type === "money"))
+        .slice(0, 4)
+        .map((c) => ({ label: c.label, value: cell(r.totals![c.key], c, tz) }))
+    : [];
   const exportCsv = async () => {
     setExporting(true);
     try {
@@ -278,13 +336,10 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
         )}
       </Panel>
 
-      <div className="mb-3 hidden print:block">
-        <h1 className="text-xl font-semibold">{report.title}</h1>
-        <p className="text-sm">
-          {r?.from && r.to ? `${formatDate(r.from)} – ${formatDate(r.to)} · ` : ""}Printed {formatDateTime(new Date().toISOString(), tz)}
-        </p>
+      <div className="mb-4">
+        <PrintHeader eyebrow={`${report.group} report`} title={report.title} facts={facts} highlights={highlights} />
       </div>
-      <section className="vms-card overflow-hidden print:border-0 print:shadow-none" aria-live="polite">
+      <section className="vms-card vms-report-sheet overflow-hidden" aria-live="polite">
         {needsVehicle ? (
           <EmptyState icon={FileBarChart} title="Choose a vehicle" text="GPS history is shown for one vehicle at a time, up to 7 days." />
         ) : result.isLoading ? (
@@ -304,7 +359,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
               {r.links.some(Boolean) && <span>Click a row to open it</span>}
             </div>
             <div className="max-h-[70vh] overflow-auto print:max-h-none print:overflow-visible">
-              <table className="w-full text-sm" data-testid="report-table">
+              <table className="vms-report-table w-full text-sm" data-testid="report-table">
                 <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
                   <tr>
                     {r.columns.map((c) => (
@@ -320,11 +375,13 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
                     return (
                       <tr key={i} className={cn("border-t border-border", link && "cursor-pointer hover:bg-muted/50")} onClick={() => link && router.push(link)}>
                         {r.columns.map((c, j) => (
-                          <td key={c.key} className={cn("px-3 py-1.5 whitespace-nowrap", c.type !== "text" && c.type !== "date" && c.type !== "datetime" && "text-right tabular-nums", c.key === "profit" && Number(row[c.key]) < 0 && "text-status-critical")}>
+                          <td key={c.key} data-wrap={j > 0 && c.type === "text" && c.key !== "vehicle" ? "" : undefined} className={cn("px-3 py-1.5 whitespace-nowrap", c.type !== "text" && c.type !== "date" && c.type !== "datetime" && "text-right tabular-nums", c.key === "profit" && Number(row[c.key]) < 0 && "text-status-critical")}>
                             {j === 0 && link ? (
                               <Link href={link} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                                 {cell(row[c.key], c, tz)}
                               </Link>
+                            ) : c.key === "status" && typeof row[c.key] === "string" && row[c.key] ? (
+                              <StatusCell value={row[c.key] as string} />
                             ) : (
                               cell(row[c.key], c, tz)
                             )}
@@ -347,6 +404,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
                 )}
               </table>
             </div>
+            <PrintFooter note={report.description} />
           </>
         )}
       </section>
@@ -380,6 +438,7 @@ function ReportsScreen() {
           }
         />
       </div>
+      <SheetExports />
       {catalog.isLoading ? (
         <Skeleton className="h-96" />
       ) : !catalog.data?.length ? (

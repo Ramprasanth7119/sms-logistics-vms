@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/common/brand";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
 import { startSync } from "@/lib/offline/engine";
+import { BottomNav } from "./bottom-nav";
 import { Sidebar, SidebarNav } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -81,11 +82,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
       <div className="vms-workspace flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={() => setMobileOpen(true)} />
-        <main id="main" className="min-w-0 flex-1 px-3 py-4 sm:px-5 lg:px-6">
+        {/* Bottom padding on phones keeps the last row clear of the tab bar. */}
+        <main id="main" className="min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 lg:px-6 lg:pb-4">
           {/* Wide screens get the room: the cap only stops lines growing unreadably long. */}
           <div className="mx-auto w-full max-w-[1920px]">{children}</div>
         </main>
       </div>
+      <BottomNav onOpenMenu={() => setMobileOpen(true)} />
     </div>
   );
 }

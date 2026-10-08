@@ -21,10 +21,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
-import { CONNECTIVITY_STATUS, DocAlertBadge, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
+import { CONNECTIVITY_STATUS, DocAlertBadge, EXPIRY_STATUS, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
 import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog } from "@/components/fuel/fuel-ui";
 import { VehicleFinancePanel } from "@/components/finance/finance-ui";
@@ -33,6 +33,8 @@ import { VehicleMaintenancePanel } from "@/components/maintenance/maintenance-vi
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
+import { VehicleControlCentre, useVehicleOverview } from "@/components/operations/vehicle-control";
+import { BOARD_STATUS } from "@/components/operations/board-ui";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -69,9 +71,11 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function Overview({ v }: { v: VehicleDetail }) {
+function Overview({ v, startLoad }: { v: VehicleDetail; startLoad?: boolean }) {
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid gap-3">
+      <VehicleControlCentre v={v} startLoad={startLoad} />
+      <div className="grid gap-3 lg:grid-cols-2">
       <Panel title="Specifications">
         <dl>
           <Detail label="Type" value={VEHICLE_TYPE_LABELS[v.vehicleType]} />
@@ -106,6 +110,7 @@ function Overview({ v }: { v: VehicleDetail }) {
           <p className="whitespace-pre-wrap text-sm">{v.notes}</p>
         </Panel>
       )}
+      </div>
     </div>
   );
 }
@@ -385,6 +390,36 @@ function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) 
   );
 }
 
+/** Documents badge: expired / expiring as before, and required documents not on file count too. */
+function VehicleDocsBadge({ v }: { v: VehicleDetail }) {
+  const o = useVehicleOverview(v.id);
+  const missing = o.data?.attention.find((a) => a.key === "docs_missing")?.count ?? 0;
+  if (!v.documentAlerts.expired && !v.documentAlerts.expiringSoon && missing) {
+    return <StatusPill styles={EXPIRY_STATUS} value="expiring_soon" label={`${missing} doc${missing === 1 ? "" : "s"} missing`} />;
+  }
+  return <DocAlertBadge {...v.documentAlerts} />;
+}
+
+/** Without a GPS tracker: the place last reported on the board. */
+function ReportedPlace({ v }: { v: VehicleDetail }) {
+  const o = useVehicleOverview(v.id);
+  const r = o.data?.board;
+  if (!r?.location) return <>Not reported</>;
+  return (
+    <span title={formatWhen(r.locationAt)}>
+      {r.location} · {timeAgo(r.locationAt)}
+    </span>
+  );
+}
+
+/** Where the vehicle is in the day (the daily board's status). */
+function TodayStatus({ v }: { v: VehicleDetail }) {
+  const o = useVehicleOverview(v.id);
+  const r = o.data?.board;
+  if (!r) return <>—</>;
+  return <StatusPill styles={BOARD_STATUS} value={r.status} />;
+}
+
 function FuelLevelValue({ v }: { v: VehicleDetail }) {
   const live = useLivePosition(v);
   if (!v.fuelSensor) return <>No sensor</>;
@@ -396,7 +431,7 @@ function FuelLevelValue({ v }: { v: VehicleDetail }) {
 
 function LocationValue({ v }: { v: VehicleDetail }) {
   const live = useLivePosition(v);
-  if (!v.gpsDevice) return <>No GPS</>;
+  if (!v.gpsDevice) return <ReportedPlace v={v} />;
   if (!live.data) return <>Waiting for GPS</>;
   const d = live.data;
   return (
@@ -413,8 +448,16 @@ function Vehicle360() {
   const can = useCan();
   const tz = useSession((s) => s.me?.tenant?.timezone);
   const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.key === params.get("tab") && !t.phase) ? (params.get("tab") as Tab) : "overview"));
-  const [editing, setEditing] = useState(false);
-  const [assigning, setAssigning] = useState(false);
+  // Quick actions from the fleet list arrive as ?action=edit|assign|load; read once, then drop it from the URL.
+  const [action] = useState(() => params.get("action"));
+  const [editing, setEditing] = useState(action === "edit");
+  const [assigning, setAssigning] = useState(action === "assign");
+  useEffect(() => {
+    if (!action) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("action");
+    window.history.replaceState(window.history.state, "", url);
+  }, [action]);
   const [lifecycle, setLifecycle] = useState<"active" | "inactive" | "archived" | null>(null);
   const q = useQuery({ queryKey: [tenant, "vehicle", id], queryFn: () => api<VehicleDetail>(`/vehicles/${id}`), enabled: !!id });
 
@@ -450,7 +493,7 @@ function Vehicle360() {
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
-              <DocAlertBadge {...v.documentAlerts} />
+              <VehicleDocsBadge v={v} />
             </div>
           </div>
           <div className="no-print flex gap-2">
@@ -493,10 +536,10 @@ function Vehicle360() {
         </div>
         <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            { icon: UserRound, label: "Driver", value: v.driver?.name ?? "Unassigned" },
+            { icon: UserRound, label: "Default driver", value: v.driver?.name ?? "Unassigned" },
             { icon: Gauge, label: "Odometer", value: formatKm(v.odometerKm) },
-            { icon: MapPinned, label: "Location", value: <LocationValue v={v} /> },
-            { icon: Fuel, label: "Fuel level", value: <FuelLevelValue v={v} /> },
+            { icon: MapPinned, label: v.gpsDevice ? "Location" : "Last place", value: <LocationValue v={v} /> },
+            v.fuelSensor ? { icon: Fuel, label: "Fuel level", value: <FuelLevelValue v={v} /> } : { icon: Route, label: "Today", value: <TodayStatus v={v} /> },
           ].map((m) => (
             <div key={m.label} className="rounded-xl bg-muted/60 px-4 py-3">
               <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -532,7 +575,7 @@ function Vehicle360() {
       </div>
 
       <div role="tabpanel">
-        {tab === "overview" && <Overview v={v} />}
+        {tab === "overview" && <Overview v={v} startLoad={action === "load"} />}
         {tab === "driver" && <DriverTab v={v} canAssign={can("vehicle.assign")} onAssign={() => setAssigning(true)} />}
         {tab === "documents" && (
           <Panel title="Documents" description="Current documents, missing required ones and renewal history.">

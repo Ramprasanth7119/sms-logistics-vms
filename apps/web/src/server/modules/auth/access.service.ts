@@ -1,0 +1,114 @@
+import "server-only";
+import { isPermission, type Permission, PLATFORM_PERMISSIONS, type ScopeType } from "@vms/permissions";
+import { sys } from "@/server/core/mongo";
+import { TtlCache } from "./cache";
+
+// Port of apps/api/src/modules/auth/access.service.ts (Redis cache → per-process TTL cache).
+
+export interface MembershipAccess {
+  membershipId: string;
+  userId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  tenantStatus: string;
+  status: string;
+  roleKey: string;
+  roleName: string;
+  scope: ScopeType;
+  vendorIds: string[];
+  permissions: Permission[];
+}
+
+export interface TenantChoice {
+  membershipId: string;
+  tenantId: string;
+  name: string;
+  slug: string;
+  roleName: string;
+}
+
+const ACCESS_CACHE_TTL_SECONDS = 60;
+/** Roles that must use MFA when MFA enforcement is on. */
+export const MFA_REQUIRED_ROLES = new Set(["tenant_admin", "finance_manager"]);
+
+const cache = new TtlCache<MembershipAccess>("access", ACCESS_CACHE_TTL_SECONDS * 1000);
+
+/**
+ * Resolves what a membership may do: role permissions and vendor scope. Cached briefly
+ * and invalidated whenever a membership changes, so role changes apply within seconds.
+ */
+export class AccessService {
+  async getMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
+    const cached = cache.get(membershipId);
+    if (cached && cached.userId === userId) return cached;
+
+    const access = await this.loadMembershipAccess(membershipId, userId);
+    if (access) cache.set(membershipId, access);
+    return access;
+  }
+
+  async invalidate(membershipId: string): Promise<void> {
+    cache.delete(membershipId);
+  }
+
+  /** Active memberships of a user in active tenants, alphabetically by tenant. */
+  async listTenantChoices(userId: string): Promise<TenantChoice[]> {
+    const memberships = await sys("memberships").find({ userId, status: "active" }).toArray();
+    if (memberships.length === 0) return [];
+    const tenants = await sys("tenants")
+      .find({ _id: { $in: memberships.map((m) => m.tenantId as string) }, status: "active" })
+      .toArray();
+    // Before a tenant is chosen only system roles are visible (roles_select: tenant_id IS NULL).
+    const roles = await sys("roles")
+      .find({ _id: { $in: memberships.map((m) => m.roleId as string) }, tenantId: null })
+      .toArray();
+    const tenantById = new Map(tenants.map((t) => [t._id, t]));
+    const roleById = new Map(roles.map((r) => [r._id, r]));
+    const choices: TenantChoice[] = [];
+    for (const m of memberships) {
+      const t = tenantById.get(m.tenantId as string);
+      const r = roleById.get(m.roleId as string);
+      if (!t || !r) continue;
+      choices.push({ membershipId: m._id, tenantId: t._id, name: t.name as string, slug: t.slug as string, roleName: r.name as string });
+    }
+    return choices.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  static platformPermissions(): Permission[] {
+    return [...PLATFORM_PERMISSIONS];
+  }
+
+  private async loadMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
+    // Memberships of the user are visible before a tenant is chosen (user_id = app.user_id).
+    const m = await sys("memberships").findOne({ _id: membershipId, userId });
+    if (!m) return null;
+    const [tenant, role] = await Promise.all([
+      sys("tenants").findOne({ _id: m.tenantId as string }),
+      sys("roles").findOne({ _id: m.roleId as string, tenantId: null }),
+    ]);
+    if (!tenant || !role) return null;
+
+    const perms = await sys("role_permissions").find({ roleId: role._id }, { projection: { permissionKey: 1 } }).toArray();
+    // auth_membership_vendor_ids(): vendor ids of one of the caller's own memberships, sorted.
+    const links = await sys("membership_vendors").find({ membershipId }, { projection: { vendorId: 1 } }).toArray();
+    const vendorIds = links.map((l) => l.vendorId as string).sort();
+
+    return {
+      membershipId: m._id,
+      userId: m.userId as string,
+      tenantId: m.tenantId as string,
+      tenantName: tenant.name as string,
+      tenantSlug: tenant.slug as string,
+      tenantStatus: tenant.status as string,
+      status: m.status as string,
+      roleKey: role.key as string,
+      roleName: role.name as string,
+      scope: m.scopeType as ScopeType,
+      vendorIds,
+      permissions: perms.map((p) => p.permissionKey as string).filter(isPermission),
+    };
+  }
+}
+
+export const accessService = new AccessService();

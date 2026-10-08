@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { SHOTS, setAppearance, signIn } from "./helpers";
 
 test("appearance choices apply instantly and persist", async ({ page }) => {
-  await signIn(page, "admin@vone.demo");
+  await signIn(page, "admin@demo.smslogistics.in");
   await page.goto("/settings/appearance/");
   await page.getByRole("radio", { name: "Teal" }).click();
   await page.getByRole("radio", { name: "Glow" }).click();
@@ -26,7 +26,7 @@ test("appearance choices apply instantly and persist", async ({ page }) => {
 test("light sidebar and compact density", async ({ page }) => {
   await page.goto("/login/");
   await setAppearance(page, { accent: "indigo", effects: "subtle", sidebar: "light", density: "compact" }, "light");
-  await signIn(page, "admin@vone.demo");
+  await signIn(page, "admin@demo.smslogistics.in");
   await expect(page.locator("html")).toHaveAttribute("data-sidebar", "light");
   await page.screenshot({ path: `${SHOTS}/dashboard-light-indigo-lightsidebar.png`, fullPage: true });
   await setAppearance(page, { accent: "navy", effects: "subtle", sidebar: "brand", density: "comfortable" }, "light");

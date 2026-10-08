@@ -51,6 +51,9 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  /** The server thinks this is the same fill as one already recorded; the person can confirm it is not. */
+  const [possibleDuplicate, setPossibleDuplicate] = useState(false);
+  const [separateFill, setSeparateFill] = useState(false);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const vehicles = useQuery({
     queryKey: [tenant, "vehicles", "list", { lifecycle: "active", picker: "fuel" }],
@@ -83,6 +86,7 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           paymentMode: v.paymentMode,
           billNumber: orNull(v.billNumber),
           notes: orNull(v.notes),
+          ...(separateFill ? { allowDuplicate: true } : {}),
           ...(receiptFileId ? { receiptFileId, source: "bill" } : {}),
         },
         idempotencyKey: crypto.randomUUID(),
@@ -97,6 +101,7 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
       const fields = (err as { fieldErrors?: () => Record<string, string> }).fieldErrors?.();
       if (fields && Object.keys(fields).length) setErrors(fields);
       else setError(errorMessage(err));
+      if ((err as { status?: number }).status === 409) setPossibleDuplicate(true);
     },
   });
   return (
@@ -164,6 +169,12 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
             <p className="text-sm text-status-critical sm:col-span-2" role="alert">
               {error}
             </p>
+          )}
+          {possibleDuplicate && (
+            <label className="flex items-start gap-2 rounded-lg bg-status-warning/10 px-3 py-2 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 size-4" checked={separateFill} onChange={(e) => setSeparateFill(e.target.checked)} />
+              <span>Separate fill — this is not the one already recorded</span>
+            </label>
           )}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>

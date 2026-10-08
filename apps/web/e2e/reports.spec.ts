@@ -4,7 +4,7 @@ import { SHOTS, signIn } from "./helpers";
 test.describe("reports and analytics (Phase 9)", () => {
   test("runs a report, drills down, exports to Excel, and shows the analytics dashboard", async ({ page }) => {
     test.setTimeout(120_000);
-    await signIn(page, "admin@vone.demo");
+    await signIn(page, "admin@demo.smslogistics.in");
     await page.getByRole("link", { name: "Reports", exact: true }).click();
     await expect(page.getByTestId("report-catalog")).toBeVisible();
     await expect(page.getByTestId("report-table")).toBeVisible();

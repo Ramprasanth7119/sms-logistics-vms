@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useEffect, useState } from "react";
+import { usePrintInLightTheme } from "@/components/common/print";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
@@ -25,6 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+  usePrintInLightTheme();
   const bootstrap = useSession((s) => s.bootstrap);
   useEffect(() => {
     void bootstrap();

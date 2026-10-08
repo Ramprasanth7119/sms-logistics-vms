@@ -1,0 +1,102 @@
+// Module "imports": the daily Excel feed (Today Booking, Indent sheet, truck list) uploaded in the app.
+import "server-only";
+import { type ImportResult, type ImportSheet, importRequest } from "@vms/contracts";
+import { uuidv7 } from "@vms/domain";
+import { auditService } from "../../core/audit";
+import type { AuthContext } from "../../core/context";
+import { Errors } from "../../core/errors";
+import { col, dbNameFor, defineCollection, mongoClient } from "../../core/mongo";
+import { route } from "../../core/router";
+import { SeedDb } from "../../seed/db";
+import { importSheets } from "../../seed/excel-import";
+import { backfillSyncLog } from "../../seed/sync-backfill";
+import { ratesService } from "../rates/rates.service";
+
+/**
+ * Upload → preview (nothing saved; every row's outcome is listed) → confirm (saved in one
+ * transaction). The importer recognises rows it has seen before, so uploading the same day's
+ * sheet again only adds what is new. Only tenant-wide users can import: a sheet can create
+ * vendors, customers and vehicles for any fleet.
+ */
+
+defineCollection("import_runs", {
+  policy: { kind: "tenant" },
+  timestamps: true,
+  defaults: () => ({ version: 1 }),
+  indexes: [{ key: { tenantId: 1, createdAt: -1 }, name: "import_runs_recent" }],
+});
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const SHEET_KEY: Record<Exclude<ImportSheet, "rates">, "bookings" | "indents" | "trucks"> = { bookings: "bookings", indents: "indents", trucks: "trucks" };
+
+async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileName: string; contentBase64: string; dryRun: boolean; customerId?: string; effectiveFrom?: string }): Promise<ImportResult> {
+  if (actor.scope !== "tenant" || !actor.tenantId) throw Errors.forbidden();
+  const buffer = Buffer.from(input.contentBase64, "base64");
+  if (!buffer.length) throw Errors.validation([{ path: "contentBase64", message: "The file is empty" }]);
+  if (buffer.length > MAX_BYTES) throw Errors.validation([{ path: "contentBase64", message: "The file is larger than 5 MB" }]);
+  if (buffer.subarray(0, 2).toString("latin1") !== "PK") throw Errors.validation([{ path: "fileName", message: "Upload the Excel file itself (.xlsx). Older .xls and CSV files are not supported." }]);
+
+  if (input.sheet === "rates") {
+    if (!actor.permissions.has("rate.manage" as never)) throw Errors.forbidden();
+    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const rows = await ratesService.importSheet(actor, buffer, { dryRun: input.dryRun, customerId: input.customerId ?? null, effectiveFrom: input.effectiveFrom ?? `${today.slice(0, 8)}01` });
+    const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
+    for (const r of rows) counts[r.outcome]++;
+    if (!input.dryRun && counts.created + counts.updated > 0) {
+      const id = uuidv7();
+      await col("import_runs").insertOne({ _id: id, id, tenantId: actor.tenantId, sheet: input.sheet, fileName: input.fileName, counts, importedBy: actor.userId });
+    }
+    return { sheet: input.sheet, fileName: input.fileName, dryRun: input.dryRun, referenceDate: today, counts, rows };
+  }
+
+  const client = await mongoClient();
+  const db = new SeedDb(client, client.db(dbNameFor("live")));
+  let report;
+  try {
+    report = await importSheets(db, actor.tenantId, { [SHEET_KEY[input.sheet]]: buffer }, { actorId: actor.userId, dryRun: input.dryRun });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/header row|no sheets|Excel|zip|end of central directory/i.test(message)) throw Errors.validation([{ path: "fileName", message }]);
+    throw err;
+  }
+  const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
+  for (const r of report.rows) counts[r.outcome]++;
+  if (!input.dryRun && counts.created + counts.updated > 0) {
+    await backfillSyncLog(db, actor.tenantId, db.now);
+    const id = uuidv7();
+    await col("import_runs").insertOne({ _id: id, id, tenantId: actor.tenantId, sheet: input.sheet, fileName: input.fileName, counts, trips: report.trips, advances: report.advances, importedBy: actor.userId });
+    await auditService.record({ action: "data.imported", entityType: "import", entityId: id, after: { sheet: input.sheet, fileName: input.fileName, counts } });
+  }
+  return { sheet: input.sheet, fileName: input.fileName, dryRun: input.dryRun, referenceDate: report.referenceDate, counts, rows: report.rows };
+}
+
+route({
+  method: "POST",
+  path: "/imports",
+  access: { permissions: ["data.import"] },
+  status: 200,
+  bodyLimit: 8_000_000,
+  body: importRequest,
+  handler: ({ auth, body }) => runImport(auth!, body),
+});
+
+route({
+  method: "GET",
+  path: "/imports",
+  access: { permissions: ["data.import"] },
+  handler: async () => {
+    const runs = await col("import_runs").find({}, { sort: { createdAt: -1 }, limit: 30 }).toArray();
+    const users = await col("users").find({ _id: { $in: [...new Set(runs.map((r) => r.importedBy as string))] } }, { projection: { name: 1 } }).toArray().catch(() => []);
+    const name = new Map(users.map((u) => [u._id, u.name as string]));
+    return {
+      items: runs.map((r) => ({
+        id: r._id,
+        sheet: r.sheet,
+        fileName: r.fileName,
+        counts: r.counts,
+        importedBy: name.get(r.importedBy as string) ?? null,
+        importedAt: (r.createdAt as Date).toISOString(),
+      })),
+    };
+  },
+});

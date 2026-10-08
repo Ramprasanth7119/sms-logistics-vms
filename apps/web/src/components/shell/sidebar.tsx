@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronsLeft, ChevronsRight } from "lucide-react";
+import { ChevronDown, ChevronsLeft, ChevronsRight, Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/common/brand";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan, useSession } from "@/lib/auth/session";
+import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
 import { type NavItem, visibleNav } from "./nav";
 
@@ -58,23 +59,53 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
 export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const can = useCan();
   const me = useSession((s) => s.me);
+  const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = usePersistentState("sidebar.more", false);
   const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant);
+  const isActive = (item: NavItem) => pathname === item.href || pathname.startsWith(`${item.href}/`);
   return (
     <nav aria-label="Main" className="grid gap-5">
-      {sections.map((section) => (
-        <div key={section.title}>
-          {!collapsed && (
-            <p className="mb-1.5 px-2.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)]">{section.title}</p>
-          )}
-          <ul className="grid gap-0.5">
-            {section.items.map((item) => (
-              <li key={item.href}>
-                <NavLink item={item} collapsed={collapsed} onNavigate={onNavigate} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      {sections.map((section) => {
+        // "More": folded until opened, and always open while one of its pages is showing.
+        const open = !section.secondary || moreOpen || section.items.some(isActive);
+        return (
+          <div key={section.title}>
+            {section.secondary ? (
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setMoreOpen(!moreOpen)}
+                title={collapsed ? (open ? "Fewer options" : "More options") : undefined}
+                className={cn(
+                  "mb-1.5 flex w-full items-center gap-2 rounded-md px-2.5 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)] hover:text-[var(--sb-fg-strong)]",
+                  collapsed && "justify-center px-0",
+                )}
+              >
+                {collapsed ? (
+                  <Ellipsis className="size-[18px]" aria-label={open ? "Fewer options" : "More options"} />
+                ) : (
+                  <>
+                    {section.title}
+                    <span className="normal-case tracking-normal font-normal">({section.items.length})</span>
+                    <ChevronDown className={cn("ml-auto size-3.5 transition-transform", open && "rotate-180")} aria-hidden />
+                  </>
+                )}
+              </button>
+            ) : (
+              !collapsed && <p className="mb-1.5 px-2.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)]">{section.title}</p>
+            )}
+            {open && (
+              <ul className="grid gap-0.5">
+                {section.items.map((item) => (
+                  <li key={item.href}>
+                    <NavLink item={item} collapsed={collapsed} onNavigate={onNavigate} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }

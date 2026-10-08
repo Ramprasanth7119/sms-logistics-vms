@@ -1,6 +1,9 @@
 import { type AuthTokensResponse, CSRF_HEADER, CSRF_HEADER_VALUE, type ProblemDetails } from "@vms/contracts";
 
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1").replace(/\/$/, "");
+/** Same-origin API served by this app (src/app/api/v1). Override only to point at another deployment. */
+const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_URL ?? "/api/v1").replace(/\/$/, "");
+/** Absolute in the browser: request code builds URLs with `new URL()`, which rejects a bare path. */
+export const API_BASE = /^https?:\/\//.test(CONFIGURED_API) || typeof window === "undefined" ? CONFIGURED_API : `${window.location.origin}${CONFIGURED_API}`;
 
 /** An API error in RFC 9457 problem form, with the stable `code` for branching in the UI. */
 export class ApiError extends Error {

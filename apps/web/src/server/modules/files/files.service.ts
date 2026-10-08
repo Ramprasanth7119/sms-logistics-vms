@@ -1,0 +1,160 @@
+import "server-only";
+import type { CreateUploadRequest, CreateUploadResponse, DownloadUrlResponse, FileItem } from "@vms/contracts";
+import { uuidv7 } from "@vms/domain";
+import type { Document } from "mongodb";
+import { auditService } from "../../core/audit";
+import type { AuthContext } from "../../core/context";
+import { Errors } from "../../core/errors";
+import { eventsService } from "../../core/events";
+import { col, tx } from "../../core/mongo";
+import { DOWNLOAD_URL_TTL_SECONDS, storageService, UPLOAD_URL_TTL_SECONDS } from "../../infra/storage";
+
+// Port of apps/api/src/modules/files/files.service.ts (S3 presigned URLs → GridFS + HMAC-signed URLs).
+
+/** Owner types whose entities exist in this phase. Others are enabled as their modules ship. */
+const SUPPORTED_OWNERS = new Set(["tenant", "vendor", "user", "vehicle", "driver"]);
+
+/**
+ * Direct uploads: the API issues a short-lived signed PUT URL, the client uploads,
+ * then calls `complete` so the API can verify size and type before the file becomes usable.
+ */
+export class FilesService {
+  async createUpload(actor: AuthContext, input: CreateUploadRequest): Promise<CreateUploadResponse> {
+    if (!SUPPORTED_OWNERS.has(input.ownerType)) {
+      throw Errors.validation([{ path: "ownerType", message: `Attachments for ${input.ownerType} are not available yet` }]);
+    }
+    const tenantId = actor.tenantId!;
+    const id = uuidv7();
+    const storageKey = `tenant/${tenantId}/${input.ownerType}/${input.ownerId}/${id}/${sanitizeFileName(input.fileName)}`;
+
+    await tx(async () => {
+      const vendorId = await this.resolveOwner(actor, input.ownerType, input.ownerId);
+      await col("files").insertOne({
+        id,
+        tenantId,
+        vendorId,
+        ownerType: input.ownerType,
+        ownerId: input.ownerId,
+        storageKey,
+        fileName: input.fileName,
+        contentType: input.contentType,
+        sizeBytes: input.sizeBytes,
+        status: "pending",
+        createdBy: actor.userId,
+        updatedBy: actor.userId,
+      });
+    });
+
+    return {
+      fileId: id,
+      uploadUrl: await storageService.presignUpload(storageKey, input.contentType),
+      method: "PUT",
+      headers: { "Content-Type": input.contentType },
+      expiresAt: new Date(Date.now() + UPLOAD_URL_TTL_SECONDS * 1000).toISOString(),
+    };
+  }
+
+  /** Verify the uploaded object matches what was declared; reject (and delete) it otherwise. */
+  async complete(actor: AuthContext, fileId: string): Promise<FileItem> {
+    const file = await this.find(fileId);
+    if (file.status === "uploaded") return toItem(file);
+    if (file.status === "rejected") throw Errors.conflict("This upload was rejected. Upload the file again.");
+
+    const stored = await storageService.head(file.storageKey);
+    if (!stored) throw Errors.conflict("The file has not been uploaded yet.");
+    const matches = stored.sizeBytes === file.sizeBytes && (stored.contentType ?? "").split(";")[0] === file.contentType;
+    if (!matches) await storageService.delete(file.storageKey);
+
+    const status = matches ? "uploaded" : "rejected";
+    const updated = await tx(async () => {
+      const row = (await col("files").findOneAndUpdate({ _id: fileId }, { $set: { status, updatedBy: actor.userId, version: file.version + 1 } }))!;
+      await auditService.record({
+        action: matches ? "file.uploaded" : "file.rejected",
+        entityType: "file",
+        entityId: fileId,
+        after: { ownerType: row.ownerType, ownerId: row.ownerId, fileName: row.fileName, sizeBytes: row.sizeBytes },
+      });
+      if (matches) {
+        await eventsService.emit({
+          type: "file.uploaded",
+          aggregateType: "file",
+          aggregateId: fileId,
+          vendorId: row.vendorId,
+          payload: { fileId, ownerType: row.ownerType, ownerId: row.ownerId, contentType: row.contentType },
+        });
+      }
+      return row;
+    });
+    if (!matches) throw Errors.unsupportedMediaType("The uploaded file does not match the declared size or type.");
+    return toItem(updated);
+  }
+
+  async get(fileId: string): Promise<FileItem> {
+    return toItem(await this.find(fileId));
+  }
+
+  async downloadUrl(fileId: string): Promise<DownloadUrlResponse> {
+    const file = await this.find(fileId);
+    if (file.status !== "uploaded") throw Errors.notFound("File");
+    return {
+      url: await storageService.presignDownload(file.storageKey, file.fileName),
+      expiresAt: new Date(Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000).toISOString(),
+    };
+  }
+
+  private async find(fileId: string): Promise<Document> {
+    const row = await col("files").findOne({ _id: fileId, deletedAt: null });
+    if (!row) throw Errors.notFound("File");
+    return row;
+  }
+
+  /** Checks the owner exists and is visible to the caller; returns the vendor that scopes the file. */
+  private async resolveOwner(actor: AuthContext, ownerType: string, ownerId: string): Promise<string | null> {
+    switch (ownerType) {
+      case "tenant":
+        if (ownerId !== actor.tenantId || actor.scope !== "tenant") throw Errors.notFound("Owner");
+        return null;
+      case "user":
+        if (ownerId !== actor.userId) throw Errors.forbidden("You can only attach files to your own profile.");
+        return actor.scope === "tenant" ? null : (actor.vendorIds[0] ?? null);
+      case "vehicle": {
+        const v = await col("vehicles").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
+        if (!v) throw Errors.notFound("Owner");
+        return v.vendorId;
+      }
+      case "driver": {
+        const d = await col("drivers").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
+        if (!d) throw Errors.notFound("Owner");
+        return d.vendorId;
+      }
+      case "vendor": {
+        const vendor = await col("vendors").findOne({ _id: ownerId }, { projection: { _id: 1 } });
+        if (!vendor) throw Errors.notFound("Owner");
+        return String(vendor._id);
+      }
+      default:
+        throw Errors.notFound("Owner");
+    }
+  }
+}
+
+function toItem(f: Document): FileItem {
+  return {
+    id: String(f._id),
+    ownerType: f.ownerType as FileItem["ownerType"],
+    ownerId: f.ownerId,
+    fileName: f.fileName,
+    contentType: f.contentType,
+    sizeBytes: f.sizeBytes,
+    status: f.status as FileItem["status"],
+    createdAt: (f.createdAt as Date).toISOString(),
+  };
+}
+
+/** Storage-key-safe file name (the original name is kept in the database for downloads). */
+export function sanitizeFileName(name: string): string {
+  const cleaned = name.normalize("NFKD").replace(/[^\w.-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
+  return (cleaned || "file").slice(-120);
+}
+
+export const filesService = new FilesService();

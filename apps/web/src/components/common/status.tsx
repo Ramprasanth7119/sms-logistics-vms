@@ -85,14 +85,17 @@ export function FilterChips<T extends string>({
   value,
   onChange,
   label,
+  scrollOnPhone,
 }: {
   options: { value: T; label: string; count?: number }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  /** Phones: one sideways-scrolling row instead of several wrapped rows (put it in an overflow-x-auto box). */
+  scrollOnPhone?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-1.5", scrollOnPhone && "max-sm:w-max max-sm:flex-nowrap")}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -101,7 +104,7 @@ export function FilterChips<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
             value === o.value && "border-primary bg-primary text-primary-foreground hover:text-primary-foreground",
           )}
         >

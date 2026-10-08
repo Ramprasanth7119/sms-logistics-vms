@@ -4,7 +4,7 @@ import { optionalText, versioned } from "./fleet";
 import { decimalString, isoDate } from "./master-data";
 
 export const ENTRY_STATUSES = ["draft", "submitted", "approved", "posted", "rejected"] as const;
-export const ENTRY_SOURCES = ["manual", "trip", "fuel", "bill", "maintenance"] as const;
+export const ENTRY_SOURCES = ["manual", "trip", "fuel", "bill", "maintenance", "advance"] as const;
 export const ENTRY_KINDS = ["income", "expense"] as const;
 export const PAYMENT_METHODS = ["bank_transfer", "upi", "cheque", "cash", "card"] as const;
 export const PAYMENT_METHOD_LABELS: Record<(typeof PAYMENT_METHODS)[number], string> = { bank_transfer: "Bank transfer (NEFT/RTGS/IMPS)", upi: "UPI", cheque: "Cheque", cash: "Cash", card: "Card" };

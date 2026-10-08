@@ -235,20 +235,23 @@ function UserMenu() {
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-md sm:px-6">
+    <header className="vms-topbar sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur-md sm:gap-3 sm:px-6">
       <Button variant="ghost" size="icon" className="size-9 lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>
-      <p className="text-[0.95rem] font-semibold tracking-tight lg:hidden">{titleFor(pathname)}</p>
+      <p className="min-w-0 truncate text-[0.95rem] font-semibold tracking-tight lg:hidden">{titleFor(pathname)}</p>
       <TenantSwitcher />
-      <div className="mx-auto flex w-full max-w-md justify-center px-2">
+      <div className="mx-auto flex justify-end px-1 md:w-full md:max-w-md md:justify-center md:px-2">
         <GlobalSearch />
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         <SyncIndicator />
         <NotificationBell />
-        <RefreshButton />
-        <ThemeMenu />
+        {/* Phones: refresh is pull-to-refresh / automatic, theme lives in the user menu. */}
+        <span className="hidden sm:contents">
+          <RefreshButton />
+          <ThemeMenu />
+        </span>
         <UserMenu />
       </div>
     </header>

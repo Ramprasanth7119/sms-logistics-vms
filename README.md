@@ -59,16 +59,16 @@ All email accounts use the password in `SEED_PASSWORD` (default `Vms@Demo2026!`)
 
 | Email / phone | Role | Access |
 |---|---|---|
-| `admin@vone.demo` | Tenant Admin | whole organization |
-| `ops@vone.demo` | Operations Manager | whole organization |
-| `fleet@vone.demo` | Fleet Manager | whole organization |
-| `finance@vone.demo` | Finance Manager | whole organization |
-| `viewer@vone.demo` | Viewer | read-only |
-| `mrf.admin@vone.demo` | Vendor Admin | MRF only |
-| `mrf.ops@vone.demo` | Vendor Operator | MRF only |
-| `milk.admin@vone.demo` | Vendor Admin | Milk only |
+| `admin@demo.smslogistics.in` | Tenant Admin | whole organization |
+| `ops@demo.smslogistics.in` | Operations Manager | whole organization |
+| `fleet@demo.smslogistics.in` | Fleet Manager | whole organization |
+| `finance@demo.smslogistics.in` | Finance Manager | whole organization |
+| `viewer@demo.smslogistics.in` | Viewer | read-only |
+| `mrf.admin@demo.smslogistics.in` | Vendor Admin | MRF only |
+| `mrf.ops@demo.smslogistics.in` | Vendor Operator | MRF only |
+| `milk.admin@demo.smslogistics.in` | Vendor Admin | Milk only |
 | `+919800000001` | Driver (OTP sign-in) | own records, MRF |
-| `platform@vone.demo` | Platform Admin | tenant onboarding only |
+| `platform@demo.smslogistics.in` | Platform Admin | tenant onboarding only |
 
 `MFA_ENFORCEMENT=false` in the development `.env` so demo admins can sign in without an
 authenticator app. It must be `true` in staging and production (the API refuses to start otherwise).

@@ -28,7 +28,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             ))}
           </ul>
         </div>
-        <p className="text-xs text-white/50">© {new Date().getFullYear()} VMS</p>
+        <p className="text-xs text-white/50">© {new Date().getFullYear()} SMS Logistics · Vehicle Management System</p>
       </aside>
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">

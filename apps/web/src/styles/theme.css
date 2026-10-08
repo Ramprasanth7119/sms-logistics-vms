@@ -348,10 +348,72 @@
   box-shadow: 0 0 0 1px rgb(var(--kpi) / 0.35), 0 14px 36px -14px rgb(var(--kpi) / 0.6);
 }
 
-/* Printable records (Vehicle 360 report) */
+/* ── Print / Save as PDF ──────────────────────────────────────────────────────
+   The light theme is forced while printing (usePrintInLightTheme). Colours are kept
+   (print-color-adjust) so table headers, totals and highlights print as on screen. */
+@page {
+  size: A4;
+  margin: 12mm 11mm 14mm;
+  @bottom-left { content: "SMS Logistics · Vehicle Management System"; font: 8pt system-ui, sans-serif; color: #7a8496; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #7a8496; }
+}
+/* Wide reports (many columns) go on landscape pages. */
+@page landscape { size: A4 landscape; }
+
 @media print {
-  .vms-sidebar, header, .no-print { display: none !important; }
-  .vms-workspace { background: #fff !important; }
-  .vms-card { box-shadow: none !important; border-color: #ccc !important; break-inside: avoid; }
-  body { background: #fff !important; color: #000 !important; }
+  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body, .vms-workspace, main { background: #fff !important; color: var(--foreground) !important; }
+  .vms-sidebar, .vms-topbar, .no-print, nextjs-portal { display: none !important; }
+  main { padding: 0 !important; }
+  .vms-card { box-shadow: none !important; border-color: var(--border) !important; break-inside: avoid; }
+  /* Set on <html> by a report with many columns; on body so no stray box starts a portrait page. */
+  .vms-print-wide body { page: landscape; }
+  .vms-report-sheet { border: 0 !important; border-radius: 0 !important; background: transparent !important; break-inside: auto !important; overflow: visible !important; }
+
+  /* Report tables: brand header row repeated on every page, zebra rows, totals band. */
+  .vms-report-table { border-collapse: separate; border-spacing: 0; font-size: 9pt; }
+  .vms-report-table thead { position: static !important; display: table-header-group; }
+  .vms-report-table thead th {
+    background: var(--primary) !important;
+    color: var(--primary-foreground) !important;
+    font-weight: 600;
+    padding: 6px 7px;
+  }
+  .vms-report-table thead th:first-child { border-top-left-radius: 6px; }
+  .vms-report-table thead th:last-child { border-top-right-radius: 6px; }
+  .vms-report-table tbody tr { break-inside: avoid; border: 0 !important; }
+  /* Codes, numbers, dates and registrations stay on one line; only free text (names, routes) wraps. */
+  .vms-report-table tbody td { padding: 4px 7px; border-bottom: 1px solid var(--border); }
+  .vms-report-table tbody td[data-wrap] { white-space: normal !important; }
+  .vms-report-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--primary) 5%, #fff); }
+  .vms-report-table a { color: inherit !important; text-decoration: none !important; }
+  /* Totals print once, at the end, not at the foot of every page. */
+  .vms-report-table tfoot { position: static !important; display: table-row-group; }
+  .vms-report-table tfoot td {
+    background: color-mix(in srgb, var(--primary) 12%, #fff) !important;
+    border-top: 2px solid var(--primary) !important;
+    padding: 7px 8px;
+    font-weight: 700;
+  }
+}
+
+/* ── Fleet intelligence dashboard ─────────────────────────────────────────────
+   Three weights: hero sections (money, fleet) are lifted with a faint accent wash,
+   default sections are plain cards, quiet ones (health, activity) recede. */
+.dash-hero {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--card)) 0%, var(--card) 42%);
+  border-color: color-mix(in srgb, var(--primary) 16%, var(--border));
+}
+.dark .dash-hero {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 10%, var(--card)) 0%, var(--card) 48%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 30px -18px rgb(0 0 0 / 0.6);
+}
+.dash-quiet { background: color-mix(in srgb, var(--card) 72%, var(--background)); box-shadow: none; }
+.dash-kpi { box-shadow: var(--shadow-card); }
+.dark .dash-kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 8%, var(--card)), var(--card) 70%); }
+@keyframes dash-in { from { opacity: 0; transform: translateY(6px); } }
+.dash-card, .dash-kpi { animation: dash-in 420ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .dash-card, .dash-kpi { animation: none; }
+  .dash-card *, .dash-kpi * { transition: none !important; }
 }

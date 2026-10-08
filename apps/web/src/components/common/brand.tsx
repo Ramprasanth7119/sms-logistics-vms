@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * VMS wordmark: a route mark plus the product name.
+ * SMS Logistics VMS wordmark: a route mark plus the product name.
  * - default: on page backgrounds (primary-coloured mark, foreground text)
  * - sidebar: follows the sidebar's own colours, so it reads on the brand and the light sidebar
  * - inverted: on dark brand panels (sign-in page)
@@ -31,7 +31,12 @@ export function BrandMark({ className, variant = "default", hideLabel = false }:
           <path d="M8 18h5.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7H16" />
         </svg>
       </span>
-      {!hideLabel && <span className="text-[1.05rem] leading-none">VMS</span>}
+      {!hideLabel && (
+        <span className="grid leading-none">
+          <span className="text-[1.05rem]">SMS Logistics</span>
+          <span className="mt-0.5 text-[0.62rem] font-medium uppercase tracking-[0.14em] opacity-70">Vehicle Management</span>
+        </span>
+      )}
     </span>
   );
 }

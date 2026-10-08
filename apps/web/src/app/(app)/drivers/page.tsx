@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AssignmentItem, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
+import type { AssignmentItem, DriverBankAccount, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
 import { AlertTriangle, CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/pag
 import { DRIVER_STATUS, EXPIRY_STATUS, StatusPill } from "@/components/common/status";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { DriverForm } from "@/components/fleet/driver-form";
+import { DriverBankEditor } from "@/components/operations/advance-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
@@ -30,6 +31,8 @@ function DriverProfile({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: [tenant, "drivers", "detail", id], queryFn: () => api<DriverDetail>(`/drivers/${id}`) });
   const history = useQuery({ queryKey: [tenant, "drivers", "assignments", id], queryFn: () => api<AssignmentItem[]>(`/drivers/${id}/assignments`) });
+  const bankKey = [tenant, "drivers", "bank", id];
+  const bank = useQuery({ queryKey: bankKey, queryFn: () => api<DriverBankAccount | null>(`/drivers/${id}/bank`), enabled: can("advance.read") });
   const access = useMutation({
     mutationFn: (grant: boolean) => api<DriverDetail>(`/drivers/${id}/app-access`, { method: grant ? "POST" : "DELETE" }),
     onSuccess: (d) => {
@@ -67,11 +70,18 @@ function DriverProfile({ id }: { id: string }) {
               )}
             </div>
           </div>
-          {can("driver.update") && (
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden /> Edit
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {can("advance.read") && (
+              <Button variant="outline" nativeButton={false} render={<Link href={`/advances?tab=month&driver=${d.id}`} />}>
+                Month statement
+              </Button>
+            )}
+            {can("driver.update") && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden /> Edit
+              </Button>
+            )}
+          </div>
         </div>
         <dl className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
@@ -91,11 +101,35 @@ function DriverProfile({ id }: { id: string }) {
         <p className="mt-3 text-xs text-muted-foreground">Trips, on-time arrivals and safety events per driver are in the Driver performance report and the Analytics driver ranking.</p>
       </section>
 
-      <div className="grid gap-3 xl:grid-cols-2">
-        <Panel title="Documents & compliance">
-          <DocumentsPanel ownerType="driver" ownerId={d.id} canManage={can("document.manage")} />
-        </Panel>
-        <div className="grid content-start gap-4">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <div className="grid content-start gap-3">
+          <Panel title="Documents & compliance">
+            <DocumentsPanel ownerType="driver" ownerId={d.id} canManage={can("document.manage")} />
+          </Panel>
+          {can("advance.read") && (
+            <Panel title="Bank account" description="Advances and settlements are paid to this account.">
+              {bank.isLoading ? (
+                <Skeleton className="h-24" />
+              ) : bank.isError ? (
+                <p className="text-sm text-status-critical">{errorMessage(bank.error)}</p>
+              ) : (
+                <DriverBankEditor
+                  key={bank.dataUpdatedAt}
+                  driverId={d.id}
+                  driverName={d.name}
+                  bank={bank.data ?? null}
+                  openWhenMissing={false}
+                  canEdit={(["driver.update", "advance.request", "advance.pay"] as const).some((p) => can(p))}
+                  onSaved={(b) => {
+                    qc.setQueryData(bankKey, b);
+                    void qc.invalidateQueries({ queryKey: [tenant, "advances"] });
+                  }}
+                />
+              )}
+            </Panel>
+          )}
+        </div>
+        <div className="grid content-start gap-3">
           <Panel
             title="Driver app"
             description="Sign-in with a one-time code sent to the driver's mobile."
@@ -159,6 +193,7 @@ function DriversScreen() {
   const [vendorId, setVendorId] = useState("");
   const [licence, setLicence] = useState<LicenceFilter>("");
   const [status, setStatus] = useState("");
+  const [assignment, setAssignment] = useState<"" | "assigned" | "unassigned">("");
   const [adding, setAdding] = useState(false);
   const vendors = useVendorOptions();
   useEffect(() => {
@@ -167,7 +202,7 @@ function DriversScreen() {
   }, [search]);
 
   const stats = useQuery({ queryKey: [tenant, "drivers", "stats"], queryFn: () => api<DriverStats>("/drivers/stats") });
-  const filters = { search: q, vendorId, licence, status };
+  const filters = { search: q, vendorId, licence, status, assignment };
   const list = useInfiniteQuery({
     queryKey: [tenant, "drivers", "list", filters],
     queryFn: ({ pageParam }) => api<Page<DriverListItem>>("/drivers", { query: { ...filters, limit: 50, cursor: pageParam } }),
@@ -183,6 +218,13 @@ function DriversScreen() {
   }, [items[0]?.id]);
 
   const st = stats.data;
+  /** The summary tiles are quick filters: each sets one filter and clears the others. */
+  const tile = (f: { status?: string; licence?: LicenceFilter; assignment?: "assigned" | "unassigned" }) => {
+    setStatus(f.status ?? "");
+    setLicence(f.licence ?? "");
+    setAssignment(f.assignment ?? "");
+  };
+  const filterLabel = assignment === "assigned" ? "assigned to a vehicle" : status === "active" ? "active" : status === "on_leave" ? "on leave" : licence === "expired" ? "licence expired" : licence === "expiring_soon" ? "licence expiring in 30 days" : null;
   return (
     <>
       <PageHeader
@@ -198,23 +240,31 @@ function DriversScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Total drivers", value: st?.total ?? "—", icon: Users, tone: "blue", onClick: () => { setStatus(""); setLicence(""); }, active: !status && !licence },
-          { label: "Assigned to a vehicle", value: st?.assigned ?? "—", icon: Truck, tone: "violet" },
-          { label: "Active", value: st?.active ?? "—", icon: UserRound, tone: "emerald", onClick: () => setStatus("active"), active: status === "active" },
-          { label: "On leave", value: st?.onLeave ?? "—", icon: CalendarClock, tone: "amber", onClick: () => setStatus("on_leave"), active: status === "on_leave" },
+          { label: "Total drivers", value: st?.total ?? "—", icon: Users, tone: "blue", onClick: () => tile({}), active: !status && !licence && !assignment },
+          {
+            label: "Assigned to a vehicle",
+            value: st?.assigned ?? "—",
+            icon: Truck,
+            tone: "violet",
+            onClick: () => tile(assignment === "assigned" ? {} : { assignment: "assigned" }),
+            active: assignment === "assigned",
+          },
+          { label: "Active", value: st?.active ?? "—", icon: UserRound, tone: "emerald", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
+          { label: "On leave", value: st?.onLeave ?? "—", icon: CalendarClock, tone: "amber", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
           {
             label: "Licence expired / expiring",
             value: st ? `${st.licenceExpired} / ${st.licenceExpiringSoon}` : "—",
             icon: AlertTriangle,
             tone: "red",
-            onClick: () => setLicence(licence === "expired" ? "expiring_soon" : "expired"),
+            // expired → expiring in 30 days → all
+            onClick: () => tile(licence === "expired" ? { licence: "expiring_soon" } : licence === "expiring_soon" ? {} : { licence: "expired" }),
             active: !!licence,
           },
         ]}
       />
 
       <div className="grid gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
-        <div className={cn("vms-card flex min-h-0 flex-col", selected && "hidden lg:flex")}>
+        <div className={cn("vms-card flex min-h-0 flex-col lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start", selected && "hidden lg:flex")}>
           <div className="grid gap-2 border-b border-border p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
@@ -238,7 +288,18 @@ function DriversScreen() {
               </NativeSelect>
             </div>
           </div>
-          <ul className="max-h-[calc(100dvh-22rem)] min-h-[300px] divide-y divide-border overflow-y-auto">
+          {filterLabel && (
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-brand-soft px-4 py-2 text-xs">
+              <span>
+                Showing drivers {filterLabel}
+                {items.length ? ` · ${items.length}${list.hasNextPage ? "+" : ""}` : ""}
+              </span>
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => tile({})}>
+                Show all
+              </button>
+            </div>
+          )}
+          <ul className="max-h-[60dvh] min-h-[300px] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none lg:min-h-0">
             {list.isLoading &&
               Array.from({ length: 8 }, (_, i) => (
                 <li key={i} className="p-3">

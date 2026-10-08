@@ -45,5 +45,6 @@
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3"
-  }
+  },
+  "description": "DEPRECATED: PostgreSQL schema of the old API, kept for reference (the MongoDB schema lives in apps/web/src/server)."
 }

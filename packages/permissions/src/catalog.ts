@@ -68,6 +68,11 @@ export const PERMISSIONS = {
   "finance.period_close": { module: "finance", description: "Close and reopen accounting periods" },
   "invoice.manage": { module: "finance", description: "Create and issue invoices" },
   "payment.manage": { module: "finance", description: "Record payments and receipts" },
+  "advance.read": { module: "advance", description: "View driver advances and driver advance statements" },
+  "advance.request": { module: "advance", description: "Raise driver advance requests" },
+  "advance.pay": { module: "advance", description: "Pay or reject driver advance requests (accounts)" },
+  "data.import": { module: "settings", description: "Import bookings, indents and trucks from Excel" },
+  "rate.manage": { module: "finance", description: "Maintain the lane rate card (freight, loading, unloading per lane)" },
 
   // Alerts, reports
   "alert.read": { module: "alert", description: "View alerts" },
