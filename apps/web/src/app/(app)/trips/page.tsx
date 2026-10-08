@@ -244,7 +244,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               )}
             </p>
             <div
-              className="relative mt-1 h-1.5 rounded-full bg-muted"
+              className="relative mt-1.5 h-[3px] rounded-full bg-muted"
               role="progressbar"
               aria-valuenow={pct ?? undefined}
               aria-valuemin={0}
@@ -266,7 +266,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
                   />
                   <span
                     className={cn(
-                      "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
+                      "absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
                       near
                         ? "bg-status-warning"
                         : arrived
