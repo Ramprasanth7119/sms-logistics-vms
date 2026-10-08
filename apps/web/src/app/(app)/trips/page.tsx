@@ -51,10 +51,9 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-/** Board columns (shared by the header and every row). */
-/** Under 1440 px, LR/vehicle fold into the trip cell and departure into the ETA cell. */
+/** Board columns (shared by the header and every row). Under 1440 px, departure folds into the ETA cell. */
 const BOARD_COLS =
-  "lg:max-[1439px]:grid-cols-[10rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(9.5rem,11rem)] min-[1440px]:grid-cols-[9.5rem_10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(10rem,12rem)]";
+  "lg:max-[1439px]:grid-cols-[10.5rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(8.5rem,10rem)] min-[1440px]:grid-cols-[10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(8.5rem,10.5rem)]";
 const WIDE = "hidden min-[1440px]:block";
 const COMPACT = "min-[1440px]:hidden";
 
@@ -121,56 +120,22 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         rowTone(t),
       )}
     >
-      {/* Trip */}
+      {/* LR / vehicle (the trip number is on the trip page) */}
       <div className="min-w-0">
-        <p className="font-semibold whitespace-nowrap tabular-nums">{t.code}</p>
-        <p className="mt-0.5 hidden items-center gap-1 text-xs text-muted-foreground min-[1440px]:flex">
-          <Truck className="size-3.5" aria-hidden />
-          {t.vendor.name}
-          {t.swapped && (
-            <span title="Vehicle swapped during the trip">· swapped</span>
-          )}
-        </p>
-        {/* Compact: LR and vehicle under the trip code. */}
-        <div className={cn("min-w-0 text-xs", COMPACT)}>
-          <p className="truncate font-medium">{t.lrNumber ?? "No LR yet"}</p>
-          <p className="truncate text-muted-foreground">
-            {t.vehicle
-              ? formatRegistration(t.vehicle.registrationNumber)
-              : "No vehicle"}{" "}
-            · {t.vendor.name}
-          </p>
-          {alertsOpen > 0 && (
-            <p className="flex items-center gap-1 font-medium text-status-warning">
-              <AlertTriangle className="size-3.5" aria-hidden />
-              {alertsOpen} alert{alertsOpen === 1 ? "" : "s"}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Status first on phones */}
-      <div
-        className={cn(
-          "flex items-center justify-end gap-1.5 text-sm font-medium lg:hidden",
-          statusText,
-        )}
-      >
-        <StatusIcon className="size-4" aria-hidden />
-        {near ? "Near destination" : s.label}
-      </div>
-
-      {/* LR / vehicle */}
-      <div className={cn("min-w-0", WIDE)}>
         <p className="truncate text-sm font-semibold">
           {t.lrNumber ?? (
             <span className="font-normal text-muted-foreground">No LR yet</span>
           )}
         </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {t.vehicle
-            ? formatRegistration(t.vehicle.registrationNumber)
-            : "No vehicle"}
+        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <Truck className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">
+            {t.vehicle
+              ? formatRegistration(t.vehicle.registrationNumber)
+              : "No vehicle"}{" "}
+            · {t.vendor.name}
+            {t.swapped && " · swapped"}
+          </span>
         </p>
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
@@ -178,6 +143,17 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             {alertsOpen} alert{alertsOpen === 1 ? "" : "s"}
           </p>
         )}
+      </div>
+
+      {/* Status first on phones */}
+      <div
+        className={cn(
+          "flex items-center justify-end gap-1.5 text-xs font-medium lg:hidden",
+          statusText,
+        )}
+      >
+        <StatusIcon className="size-3.5" aria-hidden />
+        {near ? "Near destination" : s.label}
       </div>
 
       {/* Route: short names, full ones on hover */}
@@ -315,15 +291,19 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span className="font-medium text-foreground">{t.driver.name}</span>
-          {t.driver.phone && <span className="tabular-nums">· {formatPhone(t.driver.phone)}</span>}
+          {t.driver.phone && (
+            <span className="tabular-nums">
+              · {formatPhone(t.driver.phone)}
+            </span>
+          )}
         </p>
       )}
 
-      {/* Status, cargo, driver */}
+      {/* Status, then the driver: name and phone */}
       <div className="hidden min-w-0 lg:block">
         <p
           className={cn(
-            "flex items-center gap-1.5 text-sm font-medium",
+            "flex items-center gap-1 text-xs font-medium",
             statusText,
           )}
         >
@@ -331,20 +311,14 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             className="size-1.5 shrink-0 rounded-full bg-current"
             aria-hidden
           />
-          <StatusIcon className="size-4 shrink-0" aria-hidden />
+          <StatusIcon className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">
             {near ? "Near destination" : s.label}
           </span>
         </p>
-        <p
-          className="truncate text-xs text-muted-foreground"
-          title={t.cargoDescription ?? undefined}
-        >
-          {t.cargoDescription ?? "—"}
-        </p>
         {t.driver ? (
           <>
-            <p className="mt-1 flex items-center gap-1.5 truncate text-xs font-medium text-foreground">
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-foreground">
               <UserRound
                 className="size-3.5 shrink-0 text-muted-foreground"
                 aria-hidden
@@ -359,7 +333,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             )}
           </>
         ) : (
-          <p className="mt-1 text-xs text-muted-foreground">No driver</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">No driver</p>
         )}
       </div>
     </Link>
@@ -544,8 +518,7 @@ function TripsScreen() {
           BOARD_COLS,
         )}
       >
-        <span>Trip</span>
-        <span className={WIDE}>LR / vehicle</span>
+        <span>LR / vehicle</span>
         <span>Route</span>
         <span className={cn("text-center", WIDE)}>Dep</span>
         <span className="text-center">
