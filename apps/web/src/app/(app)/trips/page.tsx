@@ -1,22 +1,43 @@
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import type { Page, TripListItem, TripStats } from "@vms/contracts";
-import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, Loader2, Navigation, PauseCircle, Plus, Route, Search, Send } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  Navigation,
+  PauseCircle,
+  Phone,
+  Plus,
+  Route,
+  Search,
+  Send,
+  Timer,
+  Truck,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
-import { FilterChips, StatusPill, TRIP_STATUS } from "@/components/common/status";
+import { FilterChips, TRIP_STATUS } from "@/components/common/status";
 import { TripForm } from "@/components/trips/trip-form";
-import { DelayBadge, formatWhen, ProgressBar } from "@/components/trips/trip-ui";
+import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatMoney, formatRegistration } from "@/lib/format";
+import { formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type View = "active" | "upcoming" | "history";
@@ -30,81 +51,317 @@ function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-function Route2({ t }: { t: TripListItem }) {
+/** Board columns (shared by the header and every row). */
+/** Under 1440 px, LR/vehicle fold into the trip cell and departure into the ETA cell. */
+const BOARD_COLS =
+  "lg:max-[1439px]:grid-cols-[10rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(9.5rem,11rem)] min-[1440px]:grid-cols-[9.5rem_10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(10rem,12rem)]";
+const WIDE = "hidden min-[1440px]:block";
+const COMPACT = "min-[1440px]:hidden";
+
+/** "Near destination" when a running trip has covered 90 % or has under 25 km to go. */
+const nearDestination = (t: TripListItem) =>
+  t.status === "running" &&
+  ((t.progressPct ?? 0) >= 90 ||
+    (t.remainingKm !== null && t.remainingKm <= 25));
+
+/** Row tint by state: in transit (blue), near destination (amber), delivered (green), late (red edge). */
+function rowTone(t: TripListItem): string {
+  // "!" so the tint wins over the card surface style.
+  if (nearDestination(t))
+    return "border-status-warning/60! bg-status-warning/[0.08]!";
+  if (t.status === "running")
+    return "border-[var(--series-1)]/35! bg-[var(--series-1)]/[0.07]!";
+  if (t.status === "arrived" || t.status === "completed")
+    return "border-status-good/35! bg-status-good/[0.07]!";
+  if (t.status === "on_hold" || t.status === "aborted")
+    return "border-status-critical/40! bg-status-critical/[0.06]!";
+  return "";
+}
+
+function Place({ name, full }: { name: string; full: string }) {
   return (
-    <div className="min-w-0">
-      <p className="flex items-center gap-1.5 truncate text-sm font-medium">
-        <span className="truncate">{t.origin.name}</span>
-        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="truncate">{t.destination.name}</span>
-      </p>
-      <p className="truncate text-xs text-muted-foreground">
-        {[t.customer?.name, t.stopCount > 2 ? `${t.stopCount - 2} stop${t.stopCount > 3 ? "s" : ""} on the way` : null, t.cargoDescription].filter(Boolean).join(" · ") || "—"}
-      </p>
-    </div>
+    <span className="inline-flex min-w-0 items-center gap-1" title={full}>
+      <MapPin
+        className="size-3.5 shrink-0 text-[var(--series-1)]"
+        aria-hidden
+      />
+      <span className="truncate">{name}</span>
+    </span>
   );
 }
 
 /** One row of the board: departures and arrivals at a glance. */
 function BoardRow({ t, view }: { t: TripListItem; view: View }) {
-  const eta = t.status === "running" ? t.etaAt : t.arrivedAt ?? t.expectedArrivalAt;
+  const near = nearDestination(t);
+  const s = TRIP_STATUS[t.status]!;
+  const StatusIcon = near ? Timer : s.icon;
+  const statusText = near
+    ? "text-status-warning"
+    : (s.cls.split(" ").find((c) => c.startsWith("text-")) ??
+      "text-foreground");
+  const arrived =
+    t.arrivedAt ?? (t.status === "completed" ? t.completedAt : null);
+  const eta =
+    t.status === "running"
+      ? (t.etaAt ?? t.expectedArrivalAt)
+      : (arrived ?? t.expectedArrivalAt);
+  const late = t.delayMinutes > 0;
+  const totalKm =
+    Number(t.actualDistanceKm ?? t.estimatedDistanceKm ?? 0) || null;
+  const pct =
+    t.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
+  const alertsOpen = t.openAlerts ?? 0;
   return (
     <Link
       href={`/trips/view?id=${t.id}`}
       data-testid="trip-row"
       className={cn(
-        "vms-card vms-interactive grid gap-x-4 gap-y-1.5 px-4 py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-primary/30",
-        "grid-cols-[1fr_auto] lg:grid-cols-[10rem_10rem_minmax(0,1fr)_5rem_5rem_9rem_8.5rem] lg:items-center",
-        t.delayMinutes >= 60 && "ring-1 ring-status-critical/40",
+        "vms-card vms-interactive grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 outline-none focus-visible:ring-3 focus-visible:ring-primary/30",
+        BOARD_COLS,
+        rowTone(t),
       )}
     >
+      {/* Trip */}
       <div className="min-w-0">
         <p className="font-semibold whitespace-nowrap tabular-nums">{t.code}</p>
-        <p className="truncate text-xs text-muted-foreground">{t.lrNumber ?? "No LR yet"}</p>
-      </div>
-      <div className="flex justify-end lg:hidden">
-        <StatusPill styles={TRIP_STATUS} value={t.status} />
-      </div>
-      <div className="col-span-2 min-w-0 lg:col-span-1">
-        <p className="truncate text-sm font-medium tracking-wide">{t.vehicle ? formatRegistration(t.vehicle.registrationNumber) : "No vehicle"}</p>
-        <p className="truncate text-xs text-muted-foreground">{t.driver?.name ?? t.vendor.name}</p>
-      </div>
-      <div className="col-span-2 lg:col-span-1">
-        <Route2 t={t} />
-      </div>
-      <div className="text-sm tabular-nums">
-        <p className="text-[0.7rem] text-muted-foreground uppercase lg:hidden">Departure</p>
-        <p className={cn(t.startedAt && "font-medium")}>{formatWhen(t.startedAt ?? t.plannedDepartureAt)}</p>
-        {t.startedAt && t.plannedDepartureAt && <p className="text-xs text-muted-foreground">plan {formatWhen(t.plannedDepartureAt)}</p>}
-      </div>
-      <div className="text-sm tabular-nums">
-        <p className="text-[0.7rem] text-muted-foreground uppercase lg:hidden">{t.status === "running" ? "ETA" : "Arrival"}</p>
-        <p className="font-medium">{formatWhen(eta)}</p>
-        {t.remainingKm !== null && t.status === "running" && <p className="text-xs text-muted-foreground">{Math.round(t.remainingKm)} km to go</p>}
-      </div>
-      <div className="col-span-2 lg:col-span-1">
-        {view === "history" ? (
-          <p className="text-sm tabular-nums">
-            {t.actualDistanceKm ? `${Number(t.actualDistanceKm).toFixed(0)} km` : "—"}
-            <span className="text-muted-foreground"> · {formatMoney(t.incomeAmount)}</span>
+        <p className="mt-0.5 hidden items-center gap-1 text-xs text-muted-foreground min-[1440px]:flex">
+          <Truck className="size-3.5" aria-hidden />
+          {t.vendor.name}
+          {t.swapped && (
+            <span title="Vehicle swapped during the trip">· swapped</span>
+          )}
+        </p>
+        {/* Compact: LR and vehicle under the trip code. */}
+        <div className={cn("min-w-0 text-xs", COMPACT)}>
+          <p className="truncate font-medium">{t.lrNumber ?? "No LR yet"}</p>
+          <p className="truncate text-muted-foreground">
+            {t.vehicle
+              ? formatRegistration(t.vehicle.registrationNumber)
+              : "No vehicle"}{" "}
+            · {t.vendor.name}
           </p>
-        ) : (
-          <div className="flex items-center gap-2">
-            <ProgressBar value={t.progressPct ?? (t.status === "arrived" ? 100 : null)} />
-            <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{t.progressPct !== null ? `${t.progressPct}%` : ""}</span>
-          </div>
+          {alertsOpen > 0 && (
+            <p className="flex items-center gap-1 font-medium text-status-warning">
+              <AlertTriangle className="size-3.5" aria-hidden />
+              {alertsOpen} alert{alertsOpen === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Status first on phones */}
+      <div
+        className={cn(
+          "flex items-center justify-end gap-1.5 text-sm font-medium lg:hidden",
+          statusText,
+        )}
+      >
+        <StatusIcon className="size-4" aria-hidden />
+        {near ? "Near destination" : s.label}
+      </div>
+
+      {/* LR / vehicle */}
+      <div className={cn("min-w-0", WIDE)}>
+        <p className="truncate text-sm font-semibold">
+          {t.lrNumber ?? (
+            <span className="font-normal text-muted-foreground">No LR yet</span>
+          )}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {t.vehicle
+            ? formatRegistration(t.vehicle.registrationNumber)
+            : "No vehicle"}
+        </p>
+        {alertsOpen > 0 && (
+          <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
+            <AlertTriangle className="size-3.5" aria-hidden />
+            {alertsOpen} alert{alertsOpen === 1 ? "" : "s"}
+          </p>
         )}
       </div>
-      <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
-        <StatusPill styles={TRIP_STATUS} value={t.status} />
-        {t.swapped && <span className="text-xs text-muted-foreground">swapped</span>}
-        <DelayBadge minutes={t.delayMinutes} />
+
+      {/* Route: short names, full ones on hover */}
+      <div className="min-w-0 max-lg:col-span-2">
+        <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <Place name={t.origin.short ?? t.origin.name} full={t.origin.name} />
+          <ArrowRight
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+          <Place
+            name={t.destination.short ?? t.destination.name}
+            full={t.destination.name}
+          />
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {[
+            t.customer?.name,
+            t.stopCount > 2
+              ? `${t.stopCount - 2} stop${t.stopCount > 3 ? "s" : ""} on the way`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "—"}
+        </p>
       </div>
-      {t.delayMinutes > 0 && (
-        <div className="col-span-2 lg:hidden">
-          <DelayBadge minutes={t.delayMinutes} />
-        </div>
+
+      {/* Departure */}
+      <div className={cn("text-sm tabular-nums lg:text-center", WIDE)}>
+        <p className="font-semibold">
+          {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t.startedAt ? "Dep" : "Plan"}
+        </p>
+      </div>
+
+      {/* ETA / arrival */}
+      <div className="text-sm tabular-nums max-lg:text-right lg:text-center">
+        <p
+          className={cn(
+            "font-semibold",
+            late && !arrived
+              ? t.delayMinutes >= 60
+                ? "text-status-critical"
+                : "text-status-warning"
+              : near && "text-status-warning",
+          )}
+        >
+          {formatWhen(eta)}
+        </p>
+        <p
+          className={cn(
+            "text-xs",
+            late ? "text-status-warning" : "text-muted-foreground",
+          )}
+        >
+          {late
+            ? `+${t.delayMinutes >= 60 ? `${Math.floor(t.delayMinutes / 60)} h ${t.delayMinutes % 60}` : t.delayMinutes} min`
+            : arrived
+              ? "Arrived"
+              : "ETA"}
+        </p>
+        <p className={cn("text-xs text-muted-foreground", COMPACT)}>
+          {t.startedAt ? "Dep" : "Plan"}{" "}
+          {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
+        </p>
+      </div>
+
+      {/* Progress / history figures */}
+      <div className="min-w-0 max-lg:col-span-2">
+        {view === "history" ? (
+          <p className="text-sm tabular-nums">
+            {t.actualDistanceKm
+              ? `${Number(t.actualDistanceKm).toFixed(0)} km`
+              : "—"}
+            <span className="text-muted-foreground">
+              {" "}
+              · {formatMoney(t.incomeAmount)}
+            </span>
+          </p>
+        ) : (
+          <>
+            <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
+              <span>{pct !== null ? `${pct}%` : "No GPS"}</span>
+              {t.remainingKm !== null && t.status === "running" && (
+                <span>{Math.round(t.remainingKm)} km</span>
+              )}
+            </p>
+            <div
+              className="relative mt-1 h-1.5 rounded-full bg-muted"
+              role="progressbar"
+              aria-valuenow={pct ?? undefined}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Route covered"
+            >
+              {pct !== null && pct > 0 && (
+                <>
+                  <div
+                    className={cn(
+                      "h-full rounded-full",
+                      near
+                        ? "bg-status-warning"
+                        : arrived
+                          ? "bg-status-good"
+                          : "bg-[var(--series-1)]",
+                    )}
+                    style={{ width: `${Math.min(100, pct)}%` }}
+                  />
+                  <span
+                    className={cn(
+                      "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
+                      near
+                        ? "bg-status-warning"
+                        : arrived
+                          ? "bg-status-good"
+                          : "bg-[var(--series-1)]",
+                    )}
+                    style={{ left: `${Math.min(100, pct)}%` }}
+                    aria-hidden
+                  />
+                </>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {totalKm ? `${Math.round(totalKm)} km` : "—"}
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* Phones: driver under the progress (the status column is hidden there). */}
+      {t.driver && (
+        <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+          <UserRound className="size-3.5 shrink-0" aria-hidden />
+          <span className="font-medium text-foreground">{t.driver.name}</span>
+          {t.driver.phone && <span className="tabular-nums">· {formatPhone(t.driver.phone)}</span>}
+        </p>
       )}
+
+      {/* Status, cargo, driver */}
+      <div className="hidden min-w-0 lg:block">
+        <p
+          className={cn(
+            "flex items-center gap-1.5 text-sm font-medium",
+            statusText,
+          )}
+        >
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-current"
+            aria-hidden
+          />
+          <StatusIcon className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">
+            {near ? "Near destination" : s.label}
+          </span>
+        </p>
+        <p
+          className="truncate text-xs text-muted-foreground"
+          title={t.cargoDescription ?? undefined}
+        >
+          {t.cargoDescription ?? "—"}
+        </p>
+        {t.driver ? (
+          <>
+            <p className="mt-1 flex items-center gap-1.5 truncate text-xs font-medium text-foreground">
+              <UserRound
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+              <span className="truncate">{t.driver.name}</span>
+            </p>
+            {t.driver.phone && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                <Phone className="size-3.5 shrink-0" aria-hidden />
+                {formatPhone(t.driver.phone)}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">No driver</p>
+        )}
+      </div>
     </Link>
   );
 }
@@ -123,21 +380,43 @@ function TripsScreen() {
   const q = useDebounced(search);
   const vendors = useVendorOptions();
 
-  const stats = useQuery({ queryKey: [tenant, "trips", "stats"], queryFn: () => api<TripStats>("/trips/stats"), refetchInterval: 30_000 });
-  const query = { view, search: q, vendorId, delayed: delayed ? "true" : undefined };
+  const stats = useQuery({
+    queryKey: [tenant, "trips", "stats"],
+    queryFn: () => api<TripStats>("/trips/stats"),
+    refetchInterval: 30_000,
+  });
+  const query = {
+    view,
+    search: q,
+    vendorId,
+    delayed: delayed ? "true" : undefined,
+  };
   const list = useInfiniteQuery({
     queryKey: [tenant, "trips", "list", query],
-    queryFn: ({ pageParam }) => api<Page<TripListItem>>("/trips", { query: { ...query, limit: 40, cursor: pageParam } }),
+    queryFn: ({ pageParam }) =>
+      api<Page<TripListItem>>("/trips", {
+        query: { ...query, limit: 40, cursor: pageParam },
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
     refetchInterval: view === "active" ? 30_000 : false,
   });
-  const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
+  const items = useMemo(
+    () => list.data?.pages.flatMap((p) => p.items) ?? [],
+    [list.data],
+  );
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!sentinel.current) return;
-    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && list.hasNextPage && !list.isFetchingNextPage && void list.fetchNextPage(), { rootMargin: "400px" });
+    const io = new IntersectionObserver(
+      (e) =>
+        e[0]?.isIntersecting &&
+        list.hasNextPage &&
+        !list.isFetchingNextPage &&
+        void list.fetchNextPage(),
+      { rootMargin: "400px" },
+    );
     io.observe(sentinel.current);
     return () => io.disconnect();
   });
@@ -147,7 +426,11 @@ function TripsScreen() {
     <>
       <PageHeader
         title="Trips"
-        description={s ? `${s.running} in transit · ${s.completedToday} completed today · ${formatMoney(s.incomeToday)} earned today` : "Departures and arrivals"}
+        description={
+          s
+            ? `${s.running} in transit · ${s.completedToday} completed today · ${formatMoney(s.incomeToday)} earned today`
+            : "Departures and arrivals"
+        }
         actions={
           can("trip.create") && (
             <Button onClick={() => setAdding(true)} className="vms-shine">
@@ -158,12 +441,50 @@ function TripsScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "In transit", value: s?.running ?? "—", icon: Navigation, tone: "blue", onClick: () => setView("active"), active: view === "active" && !delayed },
-          { label: "Dispatched", value: s?.dispatched ?? "—", icon: Send, tone: "violet" },
-          { label: "Delayed", value: s?.delayed ?? "—", icon: AlertTriangle, tone: "red", onClick: () => setDelayed(true), active: delayed },
-          { label: "On hold", value: s?.onHold ?? "—", icon: PauseCircle, tone: "amber" },
-          { label: "Upcoming", value: s ? s.draft + s.scheduled + s.assigned : "—", icon: CalendarClock, tone: "slate", onClick: () => setView("upcoming"), active: view === "upcoming" },
-          { label: "Completed today", value: s?.completedToday ?? "—", icon: CheckCircle2, tone: "emerald", onClick: () => setView("history"), active: view === "history" },
+          {
+            label: "In transit",
+            value: s?.running ?? "—",
+            icon: Navigation,
+            tone: "blue",
+            onClick: () => setView("active"),
+            active: view === "active" && !delayed,
+          },
+          {
+            label: "Dispatched",
+            value: s?.dispatched ?? "—",
+            icon: Send,
+            tone: "violet",
+          },
+          {
+            label: "Delayed",
+            value: s?.delayed ?? "—",
+            icon: AlertTriangle,
+            tone: "red",
+            onClick: () => setDelayed(true),
+            active: delayed,
+          },
+          {
+            label: "On hold",
+            value: s?.onHold ?? "—",
+            icon: PauseCircle,
+            tone: "amber",
+          },
+          {
+            label: "Upcoming",
+            value: s ? s.draft + s.scheduled + s.assigned : "—",
+            icon: CalendarClock,
+            tone: "slate",
+            onClick: () => setView("upcoming"),
+            active: view === "upcoming",
+          },
+          {
+            label: "Completed today",
+            value: s?.completedToday ?? "—",
+            icon: CheckCircle2,
+            tone: "emerald",
+            onClick: () => setView("history"),
+            active: view === "history",
+          },
         ]}
       />
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
@@ -187,11 +508,25 @@ function TripsScreen() {
         )}
         <div className="flex gap-2 xl:ml-auto">
           <div className="relative w-full xl:w-64">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-            <TextInput aria-label="Search trips" placeholder="Trip or LR number" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle"
+              aria-hidden
+            />
+            <TextInput
+              aria-label="Search trips"
+              placeholder="Trip or LR number"
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
           {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
+            <NativeSelect
+              aria-label="Vendor"
+              value={vendorId}
+              onChange={(e) => setVendorId(e.target.value)}
+              className="w-40"
+            >
               <option value="">All vendors</option>
               {vendors.data!.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -203,12 +538,19 @@ function TripsScreen() {
         </div>
       </div>
 
-      <div className="mb-2 hidden grid-cols-[10rem_10rem_minmax(0,1fr)_5rem_5rem_9rem_8.5rem] gap-x-4 px-4 text-[0.7rem] font-medium tracking-wider text-muted-foreground uppercase lg:grid">
-        <span>Trip / LR</span>
-        <span>Vehicle / driver</span>
+      <div
+        className={cn(
+          "mb-2 hidden gap-x-4 px-4 text-[0.7rem] font-medium tracking-wider text-muted-foreground uppercase lg:grid",
+          BOARD_COLS,
+        )}
+      >
+        <span>Trip</span>
+        <span className={WIDE}>LR / vehicle</span>
         <span>Route</span>
-        <span>Departure</span>
-        <span>{view === "history" ? "Arrival" : "ETA"}</span>
+        <span className={cn("text-center", WIDE)}>Dep</span>
+        <span className="text-center">
+          {view === "history" ? "Arrival" : "ETA"}
+        </span>
         <span>{view === "history" ? "Distance · income" : "Progress"}</span>
         <span>Status</span>
       </div>
@@ -220,7 +562,17 @@ function TripsScreen() {
         </div>
       ) : items.length === 0 ? (
         <div className="vms-card">
-          <EmptyState icon={Route} title="No trips here" text={view === "active" ? "No trip is under way right now." : q || vendorId || delayed ? "Try different filters." : "Trips you plan appear here."} />
+          <EmptyState
+            icon={Route}
+            title="No trips here"
+            text={
+              view === "active"
+                ? "No trip is under way right now."
+                : q || vendorId || delayed
+                  ? "Try different filters."
+                  : "Trips you plan appear here."
+            }
+          />
         </div>
       ) : (
         <div className="grid gap-2">
@@ -228,11 +580,15 @@ function TripsScreen() {
             <BoardRow key={t.id} t={t} view={view} />
           ))}
           <div ref={sentinel} className="flex justify-center py-4" aria-hidden>
-            {list.isFetchingNextPage && <Loader2 className="size-5 animate-spin text-muted-foreground" />}
+            {list.isFetchingNextPage && (
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            )}
           </div>
         </div>
       )}
-      {can("trip.create") && adding && <TripForm open={adding} onOpenChange={setAdding} />}
+      {can("trip.create") && adding && (
+        <TripForm open={adding} onOpenChange={setAdding} />
+      )}
     </>
   );
 }

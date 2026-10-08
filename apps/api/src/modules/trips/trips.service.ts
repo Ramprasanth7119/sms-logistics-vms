@@ -15,6 +15,7 @@ import type {
   TripUpdate,
 } from "@vms/contracts";
 import {
+  alerts,
   branches,
   customerSites,
   customers,
@@ -38,6 +39,7 @@ import {
   nextTripStatus,
   pathLengthKm,
   ROAD_FACTOR,
+  shortPlaceName,
   type RateType,
   type TripAction,
   type TripStatus,
@@ -764,14 +766,15 @@ export class TripsService {
     const ids = rows.map((r) => r.id);
     const none = "00000000-0000-0000-0000-000000000000";
     const pick = (f: (r: TripRow) => string | null) => [...new Set(rows.map(f).filter((x): x is string => !!x)), none];
-    const [vendorRows, customerRows, vehicleRows, driverRows, stopRows, segCounts, states] = await inOrder([
+    const [vendorRows, customerRows, vehicleRows, driverRows, stopRows, segCounts, states, alertCounts] = await inOrder([
       tx.select({ id: vendors.id, name: vendors.name }).from(vendors).where(inArray(vendors.id, pick((r) => r.vendorId))),
       tx.select({ id: customers.id, name: customers.name }).from(customers).where(inArray(customers.id, pick((r) => r.customerId))),
       tx.select({ id: vehicles.id, reg: vehicles.registrationNumber }).from(vehicles).where(inArray(vehicles.id, pick((r) => r.vehicleId))),
-      tx.select({ id: drivers.id, name: drivers.name }).from(drivers).where(inArray(drivers.id, pick((r) => r.driverId))),
+      tx.select({ id: drivers.id, name: drivers.name, phone: drivers.phone }).from(drivers).where(inArray(drivers.id, pick((r) => r.driverId))),
       tx
-        .select({ tripId: tripStops.tripId, seq: tripStops.seq, kind: tripStops.kind, name: tripStops.name, latitude: tripStops.latitude, longitude: tripStops.longitude })
+        .select({ tripId: tripStops.tripId, seq: tripStops.seq, kind: tripStops.kind, name: tripStops.name, latitude: tripStops.latitude, longitude: tripStops.longitude, city: sql<string | null>`${customerSites.address} ->> 'city'` })
         .from(tripStops)
+        .leftJoin(customerSites, eq(customerSites.id, tripStops.customerSiteId))
         .where(inArray(tripStops.tripId, ids))
         .orderBy(asc(tripStops.seq)),
       tx
@@ -783,6 +786,11 @@ export class TripsService {
         .select({ vehicleId: vehicleStates.vehicleId, latitude: vehicleStates.latitude, longitude: vehicleStates.longitude })
         .from(vehicleStates)
         .where(inArray(vehicleStates.vehicleId, pick((r) => (r.status === "running" ? r.vehicleId : null)))),
+      tx
+        .select({ tripId: alerts.tripId, n: sql<number>`count(*)::int` })
+        .from(alerts)
+        .where(and(inArray(alerts.tripId, ids), ne(alerts.status, "resolved")))
+        .groupBy(alerts.tripId),
     ]);
     const now = new Date();
     return rows.map((t) => {
@@ -806,7 +814,7 @@ export class TripsService {
         },
         now,
       );
-      const place = (s: typeof origin) => ({ name: s?.name ?? "—", latitude: s?.latitude ?? null, longitude: s?.longitude ?? null });
+      const place = (s: typeof origin) => ({ name: s?.name ?? "—", short: s ? shortPlaceName(s.name, s.city) : "—", latitude: s?.latitude ?? null, longitude: s?.longitude ?? null });
       return {
         id: t.id,
         code: t.code,
@@ -816,7 +824,7 @@ export class TripsService {
         vendor: { id: t.vendorId, name: vendorRows.find((v) => v.id === t.vendorId)?.name ?? "—" },
         customer: customer ? { id: customer.id, name: customer.name } : null,
         vehicle: vehicle ? { id: vehicle.id, registrationNumber: vehicle.reg } : null,
-        driver: driver ? { id: driver.id, name: driver.name } : null,
+        driver: driver ? { id: driver.id, name: driver.name, phone: driver.phone ?? null } : null,
         origin: place(origin),
         destination: place(destination),
         stopCount: stops.length,
@@ -835,6 +843,7 @@ export class TripsService {
         incomeAmount: t.incomeAmount,
         currency: t.currency,
         swapped: (segCounts.find((s) => s.tripId === t.id)?.n ?? 0) > 1,
+        openAlerts: alertCounts.find((a) => a.tripId === t.id)?.n ?? 0,
         version: t.version,
       };
     });

@@ -153,7 +153,8 @@ export const tripListQuery = cursorPageQuery.extend({
 export type TripListQuery = z.infer<typeof tripListQuery>;
 
 const ref = z.object({ id: uuid, name: z.string() });
-const place = z.object({ name: z.string(), latitude: z.number().nullable(), longitude: z.number().nullable() });
+/** `short`: the city or locality for boards ("Pune"); `name` is the full site name. */
+const place = z.object({ name: z.string(), short: z.string(), latitude: z.number().nullable(), longitude: z.number().nullable() });
 
 export const tripListItem = z.object({
   id: uuid,
@@ -164,7 +165,7 @@ export const tripListItem = z.object({
   vendor: ref,
   customer: ref.nullable(),
   vehicle: z.object({ id: uuid, registrationNumber: z.string() }).nullable(),
-  driver: ref.nullable(),
+  driver: z.object({ id: uuid, name: z.string(), phone: z.string().nullable() }).nullable(),
   origin: place,
   destination: place,
   stopCount: z.number().int(),
@@ -184,6 +185,8 @@ export const tripListItem = z.object({
   incomeAmount: z.string().nullable(),
   currency: z.string(),
   swapped: z.boolean(),
+  /** Alerts on this trip not yet resolved. */
+  openAlerts: z.number().int(),
   version: z.number().int(),
 });
 export type TripListItem = z.infer<typeof tripListItem>;

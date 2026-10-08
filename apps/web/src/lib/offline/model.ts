@@ -22,6 +22,7 @@ import {
   type TripStatus,
   type VehicleLifecycle,
   type VehicleOperational,
+  shortPlaceName,
 } from "@vms/domain";
 import type { LocalRecord, OutboxItem } from "./db";
 
@@ -237,7 +238,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
   if (m.command === "trip.create") {
     const stops = (p.stops as { kind: string; name: string; latitude?: number | null; longitude?: number | null }[] | undefined) ?? [];
     const vendor = s.vendor.get(String(p.vendorId));
-    const place = (x?: (typeof stops)[number]) => ({ name: x?.name ?? "—", latitude: x?.latitude ?? null, longitude: x?.longitude ?? null });
+    const place = (x?: (typeof stops)[number]) => ({ name: x?.name ?? "—", short: x?.name ? shortPlaceName(x.name) : "—", latitude: x?.latitude ?? null, longitude: x?.longitude ?? null });
     s.trip.set(m.entityId, {
       id: m.entityId,
       code: "New (offline)",
@@ -266,6 +267,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
       incomeAmount: null,
       currency: "INR",
       swapped: false,
+      openAlerts: 0,
       version: 1,
       branch: null,
       ewayBillNumber: (p.ewayBillNumber as string | null) ?? null,

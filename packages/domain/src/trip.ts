@@ -169,3 +169,21 @@ export function tripIncome(rateType: RateType | null, rateAmount: string | null,
       return times(weightTonnes);
   }
 }
+
+/** Words that describe a facility rather than the place (dropped from the end of a stop name). */
+const FACILITY_WORDS = new Set(
+  "centre center dc depot plant hub warehouse gate yard terminal market factory godown office site store unit distribution chilling dairy pharma apmc spice textile textiles electronics cold storage logistics park facility point".split(" "),
+);
+
+/**
+ * A short place label for boards and maps: the site's city when known, else the locality of the
+ * stop name — "MRF Plant, Sriperumbudur" → "Sriperumbudur", "Chakan Chilling Centre" → "Chakan".
+ */
+export function shortPlaceName(name: string, city?: string | null): string {
+  if (city?.trim()) return city.trim();
+  const afterComma = name.split(",").map((p) => p.trim()).filter(Boolean);
+  const base = afterComma.length > 1 ? afterComma[afterComma.length - 1]! : (afterComma[0] ?? name.trim());
+  const words = base.split(/\s+/);
+  while (words.length > 1 && FACILITY_WORDS.has(words[words.length - 1]!.toLowerCase())) words.pop();
+  return words.join(" ") || name.trim();
+}

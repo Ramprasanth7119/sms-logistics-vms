@@ -13,7 +13,8 @@ test("main screens render without console errors", async ({ page }) => {
   // wait instead until no API request (other than streams) has been in flight for half a second.
   // Requests of the page that is on screen (ones cut off by a navigation may never report back).
   const inFlight = new Map<string, string>();
-  const tracked = (url: string) => url.includes("/api/v1/") && !url.includes("/stream");
+  // Live streams and background offline sync are not page loading.
+  const tracked = (url: string) => url.includes("/api/v1/") && !url.includes("/stream") && !url.includes("/sync/");
   const pathOf = (url: string) => new URL(url).pathname;
   page.on("request", (r) => {
     if (tracked(r.url())) inFlight.set(r.url() + r.method(), pathOf(page.url()));
