@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3000",
-    "build": "next build && node scripts/flatten-segments.mjs && node scripts/build-sw.mjs",
+    "dev": "node scripts/copy-maplibre-worker.mjs && next dev --port 3000",
+    "build": "node scripts/copy-maplibre-worker.mjs && next build && node scripts/flatten-segments.mjs && node scripts/build-sw.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
@@ -43,6 +43,7 @@
     "dexie": "^4.4.6",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.14.0",
+    "maplibre-gl": "^6.13.0",
     "next": "16.4.0",
     "next-themes": "^0.4.6",
     "qrcode": "^1.5.4",

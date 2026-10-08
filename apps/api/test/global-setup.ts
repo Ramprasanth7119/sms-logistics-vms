@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
-import { createDb, createPool, ensureLoginRoles, linkDemoDriver, runMigrations, seedBranches, seedDemo, seedFleet } from "@vms/db";
+import { createDb, createPool, ensureLoginRoles, linkDemoDriver, runMigrations, seedBranches, seedDemo, seedFleet, seedTracking } from "@vms/db";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import type { TestProject } from "vitest/node";
 
@@ -63,6 +63,7 @@ export default async function setup(project: TestProject) {
     await seedFleet(db, tenant.tenantId);
     await seedBranches(db, tenant.tenantId);
     await linkDemoDriver(db, tenant.tenantId, phone);
+    await seedTracking(db, tenant.tenantId, { simulatorToken: `test-simulator-${tenant.tenantId}`, historyDays: 2 });
   }
   await pool.end();
 
@@ -91,6 +92,7 @@ export default async function setup(project: TestProject) {
     OUTBOX_RELAY_DISABLED: "true",
     EVENT_CONSUMER_DISABLED: "true",
     HOUSEKEEPING_DISABLED: "true",
+    TELEMETRY_CONSUMER_DISABLED: "true",
   };
 
   project.provide("testEnv", testEnv);

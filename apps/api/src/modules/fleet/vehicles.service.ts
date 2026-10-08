@@ -10,7 +10,7 @@ import type {
   VehicleListQuery,
   VehicleUpdate,
 } from "@vms/contracts";
-import { branches, deviceAssignments, devices, documents, drivers, type Transaction, users, vehicleDriverAssignments, vehicles, vendors } from "@vms/db";
+import { branches, deviceAssignments, devices, documents, drivers, type Transaction, users, vehicleDriverAssignments, vehicleStates, vehicles, vendors } from "@vms/db";
 import {
   EXPIRING_SOON_DAYS,
   normalizeRegistration,
@@ -32,22 +32,34 @@ import { EventsService } from "../events/events.service";
 
 type VehicleRow = typeof vehicles.$inferSelect;
 
-/** SQL condition for a display status (telemetry arrives in Phase 4, so it is not considered yet). */
+type Telemetry = "running" | "idle" | "offline" | null;
+
+/** Telemetry as the display status uses it (null without GPS). */
+function telemetryOf(state: { connectivity: string; motion: string } | null | undefined): Telemetry {
+  if (!state) return null;
+  if (state.connectivity === "offline") return "offline";
+  return state.motion === "moving" ? "running" : "idle";
+}
+
+/** SQL condition for a display status, mirroring vehicleDisplayStatus() (vehicle_states is left-joined). */
 function displayStatusFilter(status: NonNullable<VehicleListQuery["status"]>): SQL {
+  const active = eq(vehicles.lifecycleStatus, "active");
+  const notOffline = sql`coalesce(${vehicleStates.connectivity}, 'online') <> 'offline'`;
   switch (status) {
     case "inactive":
       return ne(vehicles.lifecycleStatus, "active");
     case "maintenance":
-      return and(eq(vehicles.lifecycleStatus, "active"), eq(vehicles.operationalStatus, "maintenance"))!;
-    case "running":
-    case "idle":
-      return and(eq(vehicles.lifecycleStatus, "active"), eq(vehicles.operationalStatus, "on_trip"))!;
+      return and(active, eq(vehicles.operationalStatus, "maintenance"))!;
     case "offline":
-      return sql`false`;
+      return and(active, ne(vehicles.operationalStatus, "maintenance"), eq(vehicleStates.connectivity, "offline"))!;
+    case "running":
+      return and(active, eq(vehicles.operationalStatus, "on_trip"), notOffline, sql`coalesce(${vehicleStates.motion}, 'moving') = 'moving'`)!;
+    case "idle":
+      return and(active, eq(vehicles.operationalStatus, "on_trip"), notOffline, sql`${vehicleStates.motion} in ('idle', 'stopped')`)!;
     case "assigned":
-      return and(eq(vehicles.lifecycleStatus, "active"), eq(vehicles.operationalStatus, "assigned"))!;
+      return and(active, eq(vehicles.operationalStatus, "assigned"), notOffline)!;
     case "available":
-      return and(eq(vehicles.lifecycleStatus, "active"), eq(vehicles.operationalStatus, "available"))!;
+      return and(active, eq(vehicles.operationalStatus, "available"), notOffline)!;
   }
 }
 
@@ -85,6 +97,7 @@ export class VehiclesService {
         .from(vehicles)
         .innerJoin(vendors, eq(vendors.id, vehicles.vendorId))
         .leftJoin(branches, eq(branches.id, vehicles.branchId))
+        .leftJoin(vehicleStates, eq(vehicleStates.vehicleId, vehicles.id))
         .where(and(...filters))
         .orderBy(asc(vehicles.registrationNumber))
         .limit(query.limit + 1);
@@ -104,13 +117,21 @@ export class VehiclesService {
       const settings = await tenantSettings(tx);
       const soon = addDays(settings.today, EXPIRING_SOON_DAYS);
       const rows = await tx
-        .select({ lifecycle: vehicles.lifecycleStatus, operational: vehicles.operationalStatus, n: sql<number>`count(*)::int` })
+        .select({
+          lifecycle: vehicles.lifecycleStatus,
+          operational: vehicles.operationalStatus,
+          connectivity: vehicleStates.connectivity,
+          motion: vehicleStates.motion,
+          n: sql<number>`count(*)::int`,
+        })
         .from(vehicles)
+        .leftJoin(vehicleStates, eq(vehicleStates.vehicleId, vehicles.id))
         .where(and(isNull(vehicles.deletedAt), ne(vehicles.lifecycleStatus, "archived")))
-        .groupBy(vehicles.lifecycleStatus, vehicles.operationalStatus);
+        .groupBy(vehicles.lifecycleStatus, vehicles.operationalStatus, vehicleStates.connectivity, vehicleStates.motion);
       const byStatus: VehicleStats["byStatus"] = { available: 0, assigned: 0, running: 0, idle: 0, maintenance: 0, offline: 0, inactive: 0 };
       for (const r of rows) {
-        byStatus[vehicleDisplayStatus({ lifecycle: r.lifecycle as VehicleLifecycle, operational: r.operational as VehicleOperational, telemetry: null })] += r.n;
+        const telemetry = telemetryOf(r.connectivity && r.motion ? { connectivity: r.connectivity, motion: r.motion } : null);
+        byStatus[vehicleDisplayStatus({ lifecycle: r.lifecycle as VehicleLifecycle, operational: r.operational as VehicleOperational, telemetry })] += r.n;
       }
       const [noGps] = await tx.execute<{ n: number }>(sql`
         select count(*)::int as n from ${vehicles} v
@@ -200,6 +221,7 @@ export class VehiclesService {
         await this.assertVendorUsable(tx, vendorId);
         const assigned = await this.currentAssignment(tx, id);
         if (assigned) throw Errors.conflict("End the current driver assignment before moving the vehicle to another vendor.");
+        if (current.operationalStatus === "on_trip") throw Errors.conflict("The vehicle is on a trip. Complete the trip before moving it to another vendor.");
         patch.vendorId = vendorId;
       }
 
@@ -549,6 +571,10 @@ export class VehiclesService {
         ),
       )
       .groupBy(documents.ownerId);
+    const states = await tx
+      .select({ vehicleId: vehicleStates.vehicleId, connectivity: vehicleStates.connectivity, motion: vehicleStates.motion })
+      .from(vehicleStates)
+      .where(inArray(vehicleStates.vehicleId, ids));
 
     return rows.map(({ v, vendorName, branchName }) => {
       const a = assignments.find((x) => x.vehicleId === v.id);
@@ -567,7 +593,7 @@ export class VehiclesService {
         displayStatus: vehicleDisplayStatus({
           lifecycle: v.lifecycleStatus as VehicleLifecycle,
           operational: v.operationalStatus as VehicleOperational,
-          telemetry: null,
+          telemetry: telemetryOf(states.find((x) => x.vehicleId === v.id)),
         }),
         odometerKm: v.odometerKm,
         hasGps: deviceKinds.some((d) => d.vehicleId === v.id && d.kind === "gps"),

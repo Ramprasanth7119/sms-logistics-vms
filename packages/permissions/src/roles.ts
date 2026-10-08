@@ -169,6 +169,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       "trip.complete",
       "tracking.read",
       "geofence.read",
+      "geofence.manage",
       "fuel.read",
       "fuel.create",
       "maintenance.read",

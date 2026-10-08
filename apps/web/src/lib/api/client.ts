@@ -120,6 +120,43 @@ export function setOfflineHandler(handler: OfflineHandler | null): void {
   offline = handler;
 }
 
+/**
+ * Server-sent events with the access token (EventSource cannot send headers). Calls `onEvent`
+ * for each event until `signal` aborts; resolves when the stream ends, rejects on errors.
+ */
+export async function streamEvents(path: string, onEvent: (type: string, data: unknown) => void, signal: AbortSignal): Promise<void> {
+  let res = await fetch(`${API_BASE}${path}`, { headers: { accept: "text/event-stream", ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) }, signal, credentials: "include" });
+  if (res.status === 401 && (await refreshSession())) {
+    res = await fetch(`${API_BASE}${path}`, { headers: { accept: "text/event-stream", authorization: `Bearer ${accessToken}` }, signal, credentials: "include" });
+  }
+  if (!res.ok || !res.body) throw await parseError(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let type = "message";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) type = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
+      }
+      if (!data) continue;
+      try {
+        onEvent(type, JSON.parse(data));
+      } catch {
+        // ignore malformed events
+      }
+    }
+  }
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;

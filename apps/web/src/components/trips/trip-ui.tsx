@@ -1,0 +1,314 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { DriverListItem, Page, TripActionName, TripDetail, VehicleListItem } from "@vms/contracts";
+import { Clock, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey } from "@/lib/api/queries";
+import { formatRegistration } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/** "14:05" (today) or "8 Oct, 14:05". */
+export function formatWhen(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString("en-IN", today ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** "2 h 05 min" */
+export function formatDuration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
+/** "3 min ago", "2 h ago", or the date. */
+export function timeAgo(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
+  return formatWhen(iso);
+}
+
+export function DelayBadge({ minutes, className }: { minutes: number; className?: string }) {
+  if (minutes <= 0) return null;
+  const serious = minutes >= 60;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+        serious ? "bg-status-critical/12 text-status-critical" : "bg-status-warning/15 text-status-warning",
+        className,
+      )}
+    >
+      <Clock className="size-3.5" aria-hidden />
+      {formatDuration(minutes)} late
+    </span>
+  );
+}
+
+export function ProgressBar({ value, className }: { value: number | null; className?: string }) {
+  return (
+    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-valuenow={value ?? undefined} aria-valuemin={0} aria-valuemax={100}>
+      {value !== null && <div className="h-full rounded-full bg-[var(--series-1)] transition-[width] duration-700" style={{ width: `${Math.max(2, value)}%` }} />}
+    </div>
+  );
+}
+
+/** Refresh every trip-related view after a change. */
+export function useInvalidateTrips() {
+  const qc = useQueryClient();
+  const tenant = useTenantKey();
+  return () => {
+    void qc.invalidateQueries({ queryKey: [tenant, "trips"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "trip"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "vehicles"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "vehicle"] });
+    void qc.invalidateQueries({ queryKey: ["live"] });
+  };
+}
+
+const DONE: Record<TripActionName, string> = {
+  schedule: "Trip scheduled",
+  unassign: "Vehicle unassigned",
+  dispatch: "Trip dispatched",
+  start: "Trip started",
+  arrive: "Arrival recorded",
+  complete: "Trip completed",
+  cancel: "Trip cancelled",
+  abort: "Trip aborted",
+  hold: "Trip put on hold",
+  resume: "Trip resumed",
+};
+
+/** POST a lifecycle action with the trip's current version. */
+export function useTripAction(trip: Pick<TripDetail, "id" | "version">) {
+  const invalidate = useInvalidateTrips();
+  const qc = useQueryClient();
+  const tenant = useTenantKey();
+  return useMutation({
+    mutationFn: ({ action, reason, odometerKm }: { action: TripActionName; reason?: string; odometerKm?: string }) =>
+      api<TripDetail>(`/trips/${trip.id}/${action}`, { method: "POST", body: { version: trip.version, ...(reason ? { reason } : {}), ...(odometerKm ? { odometerKm } : {}) } }),
+    onSuccess: (saved, { action }) => {
+      qc.setQueryData([tenant, "trip", saved.id], saved);
+      invalidate();
+      toast.success(DONE[action]);
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+}
+
+/** Cancel, abort or hold: needs a reason. */
+export function ReasonDialog({ trip, action, onClose }: { trip: TripDetail; action: "cancel" | "abort" | "hold"; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  const m = useTripAction(trip);
+  const title = { cancel: "Cancel trip", abort: "Abort trip", hold: "Put trip on hold" }[action];
+  const help = {
+    cancel: "The trip has not started. It is closed and kept in the history.",
+    abort: "The trip started but will not be completed (breakdown, accident, refused load). Distance driven so far is recorded.",
+    hold: "Pause the trip (waiting, road closure). Resume it later from where it was.",
+  }[action];
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {title} {trip.code}
+          </DialogTitle>
+          <DialogDescription>{help}</DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            m.mutate({ action, reason }, { onSuccess: onClose });
+          }}
+        >
+          <Field label="Reason">
+            {(id, d) => (
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                autoFocus
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={300}
+                required
+                placeholder={action === "hold" ? "Waiting at the weighbridge" : "Customer postponed the load"}
+              />
+            )}
+          </Field>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Back
+            </Button>
+            <Button type="submit" variant={action === "hold" ? "default" : "destructive"} disabled={m.isPending || reason.trim().length < 3}>
+              {m.isPending && <Loader2 className="animate-spin" aria-hidden />}
+              {title}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Start or complete with an optional odometer reading (when the vehicle has no GPS odometer). */
+export function OdometerDialog({ trip, action, onClose }: { trip: TripDetail; action: "start" | "complete"; onClose: () => void }) {
+  const [odometer, setOdometer] = useState("");
+  const m = useTripAction(trip);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {action === "start" ? "Start" : "Complete"} {trip.code}
+          </DialogTitle>
+          <DialogDescription>
+            {action === "start" ? "The trip starts now; the pickup is marked as done." : "The trip is closed and its distance and income are finalised."} Enter the odometer reading if GPS does not
+            report it.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            m.mutate({ action, odometerKm: odometer.trim() || undefined }, { onSuccess: onClose });
+          }}
+        >
+          <Field label="Odometer (km)" hint="Optional">
+            {(id, d) => (
+              <TextInput id={id} aria-describedby={d} inputMode="decimal" value={odometer} onChange={(e) => setOdometer(e.target.value)} placeholder={trip.startOdometerKm ?? "e.g. 125430.5"} />
+            )}
+          </Field>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Back
+            </Button>
+            <Button type="submit" disabled={m.isPending}>
+              {m.isPending && <Loader2 className="animate-spin" aria-hidden />}
+              {action === "start" ? "Start trip" : "Complete trip"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Choose the vehicle (and driver) for a trip, or the replacement in a vehicle swap. */
+export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode: "assign" | "swap"; onClose: () => void }) {
+  const tenant = useTenantKey();
+  const invalidate = useInvalidateTrips();
+  const [vehicleId, setVehicleId] = useState("");
+  const [driverId, setDriverId] = useState("");
+  const [reason, setReason] = useState("");
+  const [maintenance, setMaintenance] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const vehicles = useQuery({
+    queryKey: [tenant, "vehicles", "list", { vendorId: trip.vendor.id, lifecycle: "active", picker: true }],
+    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { vendorId: trip.vendor.id, lifecycle: "active", limit: 200 } }),
+  });
+  const drivers = useQuery({
+    queryKey: [tenant, "drivers", "list", { vendorId: trip.vendor.id, status: "active", picker: true }],
+    queryFn: () => api<Page<DriverListItem>>("/drivers", { query: { vendorId: trip.vendor.id, status: "active", limit: 200 } }),
+  });
+  const options = (vehicles.data?.items ?? []).filter((v) => v.id !== trip.vehicle?.id && v.operationalStatus !== "maintenance" && (mode === "assign" || v.operationalStatus !== "on_trip"));
+  const chosen = options.find((v) => v.id === vehicleId);
+  const m = useMutation({
+    mutationFn: () =>
+      mode === "assign"
+        ? api<TripDetail>(`/trips/${trip.id}/assign`, { method: "POST", body: { vehicleId, driverId: driverId || null, version: trip.version } })
+        : api<TripDetail>(`/trips/${trip.id}/swap-vehicle`, { method: "POST", body: { vehicleId, driverId: driverId || null, reason, sendToMaintenance: maintenance, version: trip.version } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success(mode === "assign" ? "Vehicle assigned" : "Vehicle swapped");
+      onClose();
+    },
+    onError: (err) => setError(errorMessage(err)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{mode === "assign" ? `Assign a vehicle to ${trip.code}` : `Swap the vehicle on ${trip.code}`}</DialogTitle>
+          <DialogDescription>
+            {mode === "assign"
+              ? `Vehicles of ${trip.vendor.name}. The driver defaults to the vehicle's driver.`
+              : "The current vehicle's part of the trip ends now; the replacement continues. The history keeps both."}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(null);
+            m.mutate();
+          }}
+        >
+          <Field label={mode === "assign" ? "Vehicle" : "Replacement vehicle"}>
+            {(id, d) => (
+              <NativeSelect id={id} aria-describedby={d} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
+                <option value="">Choose…</option>
+                {options.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {formatRegistration(v.registrationNumber)} · {v.driver?.name ?? "no driver"}
+                    {v.operationalStatus === "on_trip" ? " · on a trip" : ""}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
+          <Field
+            label="Driver"
+            hint={chosen?.driver ? `Default: ${chosen.driver.name}` : mode === "swap" ? `Default: keep ${trip.driver?.name ?? "the current driver"}` : "Required: the vehicle has no driver"}
+          >
+            {(id, d) => (
+              <NativeSelect id={id} aria-describedby={d} value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+                <option value="">{mode === "swap" ? "Keep the current driver" : "Vehicle's driver"}</option>
+                {drivers.data?.items.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code}){d.vehicle ? ` · ${formatRegistration(d.vehicle.registrationNumber)}` : ""}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
+          {mode === "swap" && (
+            <>
+              <Field label="Reason">
+                {(id, d) => (
+                  <TextInput id={id} aria-describedby={d} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} placeholder="Breakdown: clutch failure near Talegaon" />
+                )}
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={maintenance} onChange={(e) => setMaintenance(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+                Send the replaced vehicle to maintenance
+              </label>
+            </>
+          )}
+          {error && (
+            <p className="text-sm text-status-critical" role="alert">
+              {error}
+            </p>
+          )}
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={m.isPending || !vehicleId}>
+              {m.isPending && <Loader2 className="animate-spin" aria-hidden />}
+              {mode === "assign" ? "Assign" : "Swap vehicle"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

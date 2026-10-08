@@ -27,6 +27,8 @@ export function configureApp(app: INestApplication): void {
     }),
   );
   app.use(cookieParser());
+  // GPS provider webhooks send batches of up to 500 positions.
+  (app as INestApplication & { useBodyParser?: (type: string, options: { limit: string }) => void }).useBodyParser?.("json", { limit: "1mb" });
   app.enableCors({
     origin: env.WEB_ORIGINS,
     credentials: true,

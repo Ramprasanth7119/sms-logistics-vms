@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleDot, CircleOff, Clock, Navigation, PauseCircle, Wrench, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, CircleDot, CircleOff, Clock, MapPinCheck, Navigation, OctagonX, PauseCircle, Send, UserCheck, Wrench, XCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,28 @@ export const DEVICE_STATUS: Record<string, StatusStyle> = {
   in_stock: { label: "In stock", icon: CircleDot, cls: "bg-muted text-muted-foreground" },
   faulty: { label: "Faulty", icon: AlertTriangle, cls: "bg-status-critical/12 text-status-critical" },
   retired: { label: "Retired", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+};
+
+/** Trip lifecycle status. */
+export const TRIP_STATUS: Record<string, StatusStyle> = {
+  draft: { label: "Draft", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  scheduled: { label: "Scheduled", icon: CalendarClock, cls: "bg-muted text-foreground" },
+  assigned: { label: "Assigned", icon: UserCheck, cls: "bg-[var(--series-7)]/12 text-[var(--series-7)]" },
+  dispatched: { label: "Dispatched", icon: Send, cls: "bg-[var(--series-7)]/15 text-[var(--series-7)]" },
+  running: { label: "In transit", icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
+  arrived: { label: "Arrived", icon: MapPinCheck, cls: "bg-status-good/12 text-status-good" },
+  completed: { label: "Completed", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
+  cancelled: { label: "Cancelled", icon: XCircle, cls: "bg-muted text-muted-foreground" },
+  aborted: { label: "Aborted", icon: OctagonX, cls: "bg-status-critical/12 text-status-critical" },
+  on_hold: { label: "On hold", icon: PauseCircle, cls: "bg-status-warning/15 text-status-warning" },
+};
+
+/** Live connectivity of a GPS device. */
+export const CONNECTIVITY_STATUS: Record<string, StatusStyle> = {
+  online: { label: "Online", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
+  stale: { label: "Stale", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
+  offline: { label: "Offline", icon: CircleOff, cls: "bg-status-critical/12 text-status-critical" },
+  never: { label: "No data yet", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
 };
 
 export function StatusPill({ styles, value, label, className }: { styles: Record<string, StatusStyle>; value: string; label?: string; className?: string }) {

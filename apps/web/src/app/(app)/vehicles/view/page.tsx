@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type AssignmentItem, OWNERSHIP_LABELS, VEHICLE_TYPE_LABELS, type VehicleDetail } from "@vms/contracts";
+import { type AssignmentItem, OWNERSHIP_LABELS, type Page, type TripListItem, VEHICLE_TYPE_LABELS, type VehicleDetail, type VehicleLive } from "@vms/contracts";
 import {
   ArrowLeft,
   Bell,
@@ -24,7 +24,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
-import { DocAlertBadge, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
+import { CONNECTIVITY_STATUS, DocAlertBadge, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
+import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
@@ -48,7 +49,7 @@ const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number }[] = 
   { key: "driver", label: "Driver", icon: UserRound },
   { key: "documents", label: "Documents", icon: History },
   { key: "devices", label: "Devices", icon: Radio },
-  { key: "trips", label: "Trips", icon: Route, phase: 4 },
+  { key: "trips", label: "Trips", icon: Route },
   { key: "fuel", label: "Fuel", icon: Fuel, phase: 5 },
   { key: "finance", label: "Finance & P&L", icon: IndianRupee, phase: 6 },
   { key: "maintenance", label: "Maintenance", icon: Wrench, phase: 8 },
@@ -176,7 +177,76 @@ function DriverTab({ v, canAssign, onAssign }: { v: VehicleDetail; canAssign: bo
   );
 }
 
+/** Last GPS position of the vehicle (null without GPS or permission). */
+function useLivePosition(v: VehicleDetail) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  return useQuery({
+    queryKey: ["live", tenant, "vehicle", v.id],
+    queryFn: () => api<VehicleLive>(`/gps/vehicles/${v.id}/current`),
+    enabled: !!v.gpsDevice && can("tracking.read"),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+function TripsTab({ v }: { v: VehicleDetail }) {
+  const tenant = useTenantKey();
+  const trips = useQuery({ queryKey: [tenant, "trips", "vehicle", v.id], queryFn: () => api<Page<TripListItem>>(`/vehicles/${v.id}/trips`, { query: { limit: 50 } }) });
+  if (trips.isLoading) return <Skeleton className="h-40 rounded-[var(--radius)]" />;
+  const items = trips.data?.items ?? [];
+  if (!items.length)
+    return (
+      <Panel title="Trips">
+        <EmptyState icon={Route} title="No trips yet" text="Trips run with this vehicle appear here." />
+      </Panel>
+    );
+  return (
+    <Panel title="Trips" description="Latest first, including trips where this vehicle was swapped in or out.">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="py-2 pr-3 font-medium">Trip</th>
+              <th className="py-2 pr-3 font-medium">Route</th>
+              <th className="py-2 pr-3 font-medium">Departure</th>
+              <th className="py-2 pr-3 font-medium">Status</th>
+              <th className="py-2 pr-3 text-right font-medium">Distance</th>
+              <th className="py-2 text-right font-medium">Income</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((t) => (
+              <tr key={t.id} className="border-t border-border">
+                <td className="py-2 pr-3 whitespace-nowrap">
+                  <Link href={`/trips/view?id=${t.id}`} className="font-medium hover:underline">
+                    {t.code}
+                  </Link>
+                  <span className="block text-xs text-muted-foreground">{t.driver?.name ?? "—"}</span>
+                </td>
+                <td className="py-2 pr-3">
+                  {t.origin.name} → {t.destination.name}
+                </td>
+                <td className="py-2 pr-3 whitespace-nowrap tabular-nums">{formatWhen(t.startedAt ?? t.plannedDepartureAt)}</td>
+                <td className="py-2 pr-3">
+                  <span className="inline-flex flex-wrap gap-1">
+                    <StatusPill styles={TRIP_STATUS} value={t.status} />
+                    <DelayBadge minutes={t.delayMinutes} />
+                  </span>
+                </td>
+                <td className="py-2 pr-3 text-right tabular-nums">{t.actualDistanceKm ?? t.estimatedDistanceKm ?? "—"} km</td>
+                <td className="py-2 text-right tabular-nums">{formatMoney(t.incomeAmount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
 function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) {
+  const live = useLivePosition(v);
   const tenant = useTenantKey();
   const qc = useQueryClient();
   const [installing, setInstalling] = useState<"gps" | "fuel_sensor" | null>(null);
@@ -190,7 +260,11 @@ function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) 
     onError: (err) => toast.error(errorMessage(err)),
   });
   const card = (kind: "gps" | "fuel_sensor", device: VehicleDetail["gpsDevice"]) => (
-    <Panel title={kind === "gps" ? "GPS tracker" : "Fuel sensor"} description={kind === "gps" ? "Live location arrives in Phase 4" : "Fuel levels and theft detection arrive in Phase 5"}>
+    <Panel
+      title={kind === "gps" ? "GPS tracker" : "Fuel sensor"}
+      description={kind === "gps" ? (live.data ? `Last position ${timeAgo(live.data.lastAt)}` : device ? "Waiting for the first position" : undefined) : "Fuel levels and theft detection arrive in Phase 5"}
+      actions={kind === "gps" && live.data ? <StatusPill styles={CONNECTIVITY_STATUS} value={live.data.connectivity} /> : undefined}
+    >
       {device ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm">
@@ -223,6 +297,18 @@ function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) 
       {card("fuel_sensor", v.fuelSensor)}
       {installing && <InstallDeviceDialog vehicle={v} kind={installing} onClose={() => setInstalling(null)} />}
     </div>
+  );
+}
+
+function LocationValue({ v }: { v: VehicleDetail }) {
+  const live = useLivePosition(v);
+  if (!v.gpsDevice) return <>No GPS</>;
+  if (!live.data) return <>Waiting for GPS</>;
+  const d = live.data;
+  return (
+    <Link href={`/tracking?vehicle=${v.id}`} className="hover:underline" title={formatWhen(d.lastAt)}>
+      {d.connectivity === "offline" ? "Offline" : d.motion === "moving" ? `Moving ${Math.round(d.speedKph ?? 0)} km/h` : d.motion === "idle" ? "Idling" : "Parked"} · {timeAgo(d.lastAt)}
+    </Link>
   );
 }
 
@@ -315,7 +401,7 @@ function Vehicle360() {
           {[
             { icon: UserRound, label: "Driver", value: v.driver?.name ?? "Unassigned" },
             { icon: Gauge, label: "Odometer", value: formatKm(v.odometerKm) },
-            { icon: MapPinned, label: "Location", value: v.gpsDevice ? "Live in Phase 4" : "No GPS" },
+            { icon: MapPinned, label: "Location", value: <LocationValue v={v} /> },
             { icon: Fuel, label: "Fuel level", value: v.fuelSensor ? "Live in Phase 5" : "No sensor" },
           ].map((m) => (
             <div key={m.label} className="rounded-xl bg-muted/60 px-4 py-3">
@@ -360,6 +446,7 @@ function Vehicle360() {
           </Panel>
         )}
         {tab === "devices" && <DevicesTab v={v} canManage={can("device.manage")} />}
+        {tab === "trips" && <TripsTab v={v} />}
       </div>
 
       {/* Print-only extras: documents are always included in the printed report. */}

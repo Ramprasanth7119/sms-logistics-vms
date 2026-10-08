@@ -35,6 +35,11 @@ import { SuppliersService } from "./modules/master-data/suppliers.service";
 import { VendorsService } from "./modules/master-data/vendors.service";
 import { SearchController } from "./modules/search/search.controller";
 import { SyncController } from "./modules/sync/sync.controller";
+import { GeofencesService } from "./modules/tracking/geofences.service";
+import { TelemetryIngest } from "./modules/tracking/telemetry.service";
+import { TrackingCoreModule } from "./modules/tracking/tracking-core.module";
+import { GeofencesController, GpsController } from "./modules/tracking/tracking.controller";
+import { TripsController } from "./modules/trips/trips.controller";
 import { SyncService } from "./modules/sync/sync.service";
 
 const env = loadEnv();
@@ -79,6 +84,7 @@ const env = loadEnv();
     }),
     PlatformCoreModule,
     AuthModule,
+    TrackingCoreModule,
   ],
   controllers: [
     HealthController,
@@ -98,6 +104,9 @@ const env = loadEnv();
     AuditController,
     OverviewController,
     SyncController,
+    TripsController,
+    GpsController,
+    GeofencesController,
   ],
   providers: [
     UsersService,
@@ -111,6 +120,8 @@ const env = loadEnv();
     DevicesService,
     DocumentsService,
     SyncService,
+    GeofencesService,
+    TelemetryIngest,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

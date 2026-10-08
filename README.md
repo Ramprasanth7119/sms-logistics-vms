@@ -3,14 +3,15 @@
 Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
 finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
 
-**Current status:** Phases 1–3.
+**Current status:** Phases 1–4.
 - **Phase 1:** sign-in, organizations, roles and permissions, tenant/vendor isolation, audit trail, user management, theming and CI.
 - **Phase 2:** vendors, customers, suppliers, branches, vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
-- **Phase 3, offline work:**
-  - Data is kept on the device, so screens work without a connection.
-  - Edits, assignments and documents are queued and synced exactly once.
-  - Conflicts are resolved in the Sync Center.
-  - The app shell loads offline (service worker; production build only).
+- **Phase 3:** offline work (data on the device, queued changes synced exactly once, Sync Center, offline app shell).
+- **Phase 4:** trips:
+  - Trip board, full lifecycle, vehicle swap with history, printable trip sheet.
+  - GPS provider webhooks (generic JSON, Traccar) with validation.
+  - Live tracking map with live updates, geofences with entry/exit/dwell events, automatic trip start and arrival from GPS, GPS health.
+
 The demo seed creates the specification's fleet: MRF 40, Milk 30, Apollo 25 and Saint Tobin 15 vehicles.
 
 ## Running locally
@@ -27,7 +28,8 @@ npm run db:seed                # demo tenant (MRF, Milk, Apollo, Saint Tobin)
 
 npm run dev --workspace @vms/api      # API  http://localhost:4000/api/v1  (docs: /api/v1/docs)
 npm run dev --workspace @vms/web      # Web  http://localhost:3000
-npm run dev:worker --workspace @vms/api   # optional: outbox relay and housekeeping
+npm run dev:worker --workspace @vms/api   # worker: GPS processing, outbox relay, housekeeping
+npm run gps:simulate --workspace @vms/api  # optional: demo vehicles move (SIMULATOR_SPEEDUP=10 for speed)
 ```
 
 Emails (invitations, password resets) appear in Mailpit at http://localhost:8026.

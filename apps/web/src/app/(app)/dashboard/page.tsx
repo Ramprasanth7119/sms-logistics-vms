@@ -1,15 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { ActivityResponse, AuditLogItem, OverviewResponse, Page } from "@vms/contracts";
+import type { ActivityResponse, AuditLogItem, OverviewResponse, Page, TripListItem, TripStats } from "@vms/contracts";
 import { formatDistanceToNow } from "date-fns";
-import { Activity, AlertTriangle, CheckCircle2, Circle, Handshake, KeyRound, ShieldCheck, Truck, Users, UserSquare2 } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Circle, Handshake, KeyRound, Navigation, ShieldCheck, Truck, Users, UserSquare2 } from "lucide-react";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { KpiCard } from "@/components/common/kpi";
 import Link from "next/link";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { StatusPill, TRIP_STATUS } from "@/components/common/status";
+import { DelayBadge, formatWhen, ProgressBar } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
+import { formatMoney, formatRegistration } from "@/lib/format";
 import { api } from "@/lib/api/client";
 import { describeAction } from "@/lib/audit-labels";
 import { useCan, useSession } from "@/lib/auth/session";
@@ -24,7 +27,7 @@ const ROADMAP = [
   { phase: 7, title: "Alerts", text: "In-app, Telegram, WhatsApp, email" },
 ];
 
-const CURRENT_PHASE = 2;
+const CURRENT_PHASE = 4;
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -46,6 +49,15 @@ export default function DashboardPage() {
     enabled: can("audit.read"),
   });
 
+  const tripStats = useQuery({ queryKey: [me.tenant?.id, "trips", "stats"], queryFn: () => api<TripStats>("/trips/stats"), enabled: can("trip.read"), refetchInterval: 60_000 });
+  const underway = useQuery({
+    queryKey: [me.tenant?.id, "trips", "list", { view: "active", dashboard: true }],
+    queryFn: () => api<Page<TripListItem>>("/trips", { query: { view: "active", limit: 8 } }),
+    enabled: can("trip.read"),
+    refetchInterval: 60_000,
+  });
+  const ts = tripStats.data;
+
   const o = overview.data;
   const f = o?.fleet;
   const tiles = [
@@ -57,6 +69,15 @@ export default function DashboardPage() {
       icon: Truck,
       tone: "blue" as const,
       href: "/vehicles",
+    },
+    ts && {
+      label: "Trips in transit",
+      value: ts.running,
+      sub: `${ts.delayed} delayed · ${ts.dispatched} dispatched`,
+      foot: `${ts.completedToday} completed today · ${formatMoney(ts.incomeToday)}`,
+      icon: Navigation,
+      tone: "cyan" as const,
+      href: "/trips",
     },
     f && { label: "Drivers", value: f.drivers, sub: "Across all vendors you can see", icon: UserSquare2, tone: "violet" as const, href: "/drivers" },
     f && {
@@ -165,10 +186,10 @@ export default function DashboardPage() {
               centerLabel="vehicles"
               summary="Fleet status split"
               slices={[
-                { key: "assigned", label: "Assigned", value: (f.byStatus.assigned ?? 0) + (f.byStatus.running ?? 0) + (f.byStatus.idle ?? 0), slot: 1 },
+                { key: "trip", label: "On a trip", value: (f.byStatus.running ?? 0) + (f.byStatus.idle ?? 0), slot: 1 },
                 { key: "maintenance", label: "Maintenance", value: f.byStatus.maintenance ?? 0, slot: 2 },
-                { key: "available", label: "Available", value: f.byStatus.available ?? 0, slot: 3 },
-                { key: "inactive", label: "Inactive", value: f.byStatus.inactive ?? 0, slot: 4 },
+                { key: "ready", label: "Ready", value: (f.byStatus.available ?? 0) + (f.byStatus.assigned ?? 0), slot: 3 },
+                { key: "offline", label: "Offline or inactive", value: (f.byStatus.offline ?? 0) + (f.byStatus.inactive ?? 0), slot: 4 },
               ]}
             />
           </Panel>
@@ -198,6 +219,48 @@ export default function DashboardPage() {
         </Panel>
         </div>
       </div>
+
+      {can("trip.read") && (
+        <Panel
+          className="mt-4"
+          title="Trips under way"
+          description={ts ? `${ts.running} in transit · ${ts.arrived} arrived · ${ts.onHold} on hold` : undefined}
+          actions={
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/trips" />}>
+              Trip board
+            </Button>
+          }
+          bodyClassName="p-0"
+        >
+          {underway.data?.items.length ? (
+            <ul className="divide-y divide-border">
+              {underway.data.items.map((t) => (
+                <li key={t.id}>
+                  <Link href={`/trips/view?id=${t.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-5 py-3 text-sm hover:bg-muted/40 md:grid-cols-[120px_minmax(0,1fr)_120px_160px_auto]">
+                    <span className="font-medium tabular-nums">{t.code}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 max-md:order-3 max-md:col-span-2">
+                      <span className="truncate">{t.origin.name}</span>
+                      <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="truncate">{t.destination.name}</span>
+                    </span>
+                    <span className="truncate text-muted-foreground max-md:hidden">{t.vehicle ? formatRegistration(t.vehicle.registrationNumber) : "—"}</span>
+                    <span className="flex items-center gap-2 max-md:hidden">
+                      <ProgressBar value={t.progressPct} />
+                      <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums">{formatWhen(t.etaAt ?? t.expectedArrivalAt)}</span>
+                    </span>
+                    <span className="flex justify-end gap-1.5">
+                      <DelayBadge minutes={t.delayMinutes} />
+                      <StatusPill styles={TRIP_STATUS} value={t.status} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={Navigation} title="No trip under way" text="Dispatched and running trips appear here." />
+          )}
+        </Panel>
+      )}
 
       {can("audit.read") && (
         <Panel

@@ -34,7 +34,7 @@ test.describe("fleet (Phase 2)", () => {
 
     await page.getByRole("tab", { name: "Driver" }).click();
     await expect(page.getByText("Assignment history")).toBeVisible();
-    await expect(page.getByRole("tab", { name: /Trips/ })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("tab", { name: /Fuel/ })).toHaveAttribute("aria-disabled", "true");
   });
 
   test("adds a vehicle with registration validation", async ({ page }) => {

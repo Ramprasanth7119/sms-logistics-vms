@@ -1,0 +1,295 @@
+import { z } from "zod";
+import { cursorPageQuery, isoDateTime, uuid } from "./common";
+import { optionalText, versioned } from "./fleet";
+import { decimalString } from "./master-data";
+
+export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
+export type TripStatusValue = (typeof TRIP_STATUSES)[number];
+
+export const TRIP_STATUS_LABELS: Record<TripStatusValue, string> = {
+  draft: "Draft",
+  scheduled: "Scheduled",
+  assigned: "Assigned",
+  dispatched: "Dispatched",
+  running: "In transit",
+  arrived: "Arrived",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  aborted: "Aborted",
+  on_hold: "On hold",
+};
+
+/** Lifecycle actions taken with POST /trips/:id/actions. Assignment and vehicle swap have their own endpoints. */
+export const TRIP_ACTION_NAMES = ["schedule", "unassign", "dispatch", "start", "arrive", "complete", "cancel", "abort", "hold", "resume"] as const;
+export type TripActionName = (typeof TRIP_ACTION_NAMES)[number];
+
+export const STOP_KINDS = ["pickup", "waypoint", "drop"] as const;
+export const RATE_TYPES = ["fixed", "per_km", "per_tonne"] as const;
+export const RATE_TYPE_LABELS: Record<(typeof RATE_TYPES)[number], string> = { fixed: "Fixed amount", per_km: "Per km", per_tonne: "Per tonne" };
+
+/** Board views: what dispatchers look at. */
+export const TRIP_VIEWS = ["active", "upcoming", "history", "all"] as const;
+
+const latitude = z.number().min(-90).max(90);
+const longitude = z.number().min(-180).max(180);
+
+export const tripStopInput = z
+  .object({
+    kind: z.enum(STOP_KINDS),
+    name: z.string().trim().min(2).max(120),
+    address: optionalText(300),
+    latitude: latitude.nullable().optional(),
+    longitude: longitude.nullable().optional(),
+    customerSiteId: uuid.nullable().optional(),
+    geofenceId: uuid.nullable().optional(),
+    radiusM: z.number().int().min(50).max(20000).optional(),
+    plannedAt: isoDateTime.nullable().optional(),
+  })
+  .refine((s) => (s.latitude == null) === (s.longitude == null), { message: "Give both latitude and longitude", path: ["latitude"] });
+export type TripStopInput = z.infer<typeof tripStopInput>;
+
+const tripFields = {
+  vendorId: uuid,
+  branchId: uuid.nullable().optional(),
+  customerId: uuid.nullable().optional(),
+  lrNumber: optionalText(40),
+  ewayBillNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{12}$/, "An e-way bill number has 12 digits")
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
+  plannedDepartureAt: isoDateTime.nullable().optional(),
+  expectedArrivalAt: isoDateTime.nullable().optional(),
+  stops: z.array(tripStopInput).min(2).max(25),
+  cargoDescription: optionalText(300),
+  cargoWeightTonnes: decimalString(2).nullable().optional(),
+  packages: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  estimatedDistanceKm: decimalString(1).nullable().optional(),
+  rateType: z.enum(RATE_TYPES).nullable().optional(),
+  rateAmount: decimalString(2).nullable().optional(),
+  notes: optionalText(2000),
+};
+
+function checkTrip(t: { stops?: TripStopInput[]; plannedDepartureAt?: string | null; expectedArrivalAt?: string | null; rateType?: string | null; rateAmount?: string | null }, ctx: z.RefinementCtx) {
+  if (t.stops) {
+    if (t.stops[0]?.kind !== "pickup") ctx.addIssue({ code: "custom", message: "The first stop is the pickup", path: ["stops", 0, "kind"] });
+    if (t.stops[t.stops.length - 1]?.kind !== "drop") ctx.addIssue({ code: "custom", message: "The last stop is the drop", path: ["stops", t.stops.length - 1, "kind"] });
+    t.stops.slice(1, -1).forEach((s, i) => {
+      if (s.kind !== "waypoint") ctx.addIssue({ code: "custom", message: "Stops between pickup and drop are waypoints", path: ["stops", i + 1, "kind"] });
+    });
+  }
+  if (t.plannedDepartureAt && t.expectedArrivalAt && t.expectedArrivalAt <= t.plannedDepartureAt) {
+    ctx.addIssue({ code: "custom", message: "Arrival must be after departure", path: ["expectedArrivalAt"] });
+  }
+  if (t.rateType && !t.rateAmount) ctx.addIssue({ code: "custom", message: "Enter the rate", path: ["rateAmount"] });
+}
+
+export const tripInput = z
+  .object({
+    /** Client-generated id (trips created offline). */
+    id: uuid.optional(),
+    ...tripFields,
+    vehicleId: uuid.nullable().optional(),
+    driverId: uuid.nullable().optional(),
+    /** Keep as a draft instead of scheduling (scheduling needs a planned departure). */
+    draft: z.boolean().optional(),
+  })
+  .superRefine(checkTrip);
+export type TripInput = z.infer<typeof tripInput>;
+
+/** Plan changes; route and vendor can change until the trip is dispatched. */
+export const tripUpdate = z.object(tripFields).partial().extend(versioned).superRefine(checkTrip);
+export type TripUpdate = z.infer<typeof tripUpdate>;
+
+export const tripActionRequest = z.object({
+  action: z.enum(TRIP_ACTION_NAMES),
+  reason: optionalText(300),
+  /** When it happened (offline actions); defaults to now. */
+  at: isoDateTime.optional(),
+  /** Odometer reading entered by the driver (start / complete), when GPS has none. */
+  odometerKm: decimalString(1).nullable().optional(),
+  ...versioned,
+});
+export type TripActionRequest = z.infer<typeof tripActionRequest>;
+
+export const assignTripRequest = z.object({
+  vehicleId: uuid,
+  /** Defaults to the vehicle's current driver. */
+  driverId: uuid.nullable().optional(),
+  ...versioned,
+});
+export type AssignTripRequest = z.infer<typeof assignTripRequest>;
+
+export const swapVehicleRequest = z.object({
+  vehicleId: uuid,
+  driverId: uuid.nullable().optional(),
+  reason: z.string().trim().min(3).max(300),
+  /** Odometer of the vehicle being replaced, when GPS has none. */
+  odometerKm: decimalString(1).nullable().optional(),
+  /** Send the replaced vehicle to maintenance (breakdown). */
+  sendToMaintenance: z.boolean().default(false),
+  at: isoDateTime.optional(),
+  ...versioned,
+});
+export type SwapVehicleRequest = z.infer<typeof swapVehicleRequest>;
+
+export const stopActionRequest = z.object({ action: z.enum(["arrive", "depart"]), at: isoDateTime.optional() });
+export type StopActionRequest = z.infer<typeof stopActionRequest>;
+
+export const tripListQuery = cursorPageQuery.extend({
+  view: z.enum(TRIP_VIEWS).default("active"),
+  status: z.enum(TRIP_STATUSES).optional(),
+  vendorId: uuid.optional(),
+  vehicleId: uuid.optional(),
+  driverId: uuid.optional(),
+  customerId: uuid.optional(),
+  search: z.string().trim().max(60).optional(),
+  from: isoDateTime.optional(),
+  to: isoDateTime.optional(),
+  delayed: z.enum(["true", "false"]).optional(),
+});
+export type TripListQuery = z.infer<typeof tripListQuery>;
+
+const ref = z.object({ id: uuid, name: z.string() });
+const place = z.object({ name: z.string(), latitude: z.number().nullable(), longitude: z.number().nullable() });
+
+export const tripListItem = z.object({
+  id: uuid,
+  code: z.string(),
+  lrNumber: z.string().nullable(),
+  status: z.enum(TRIP_STATUSES),
+  heldFromStatus: z.enum(TRIP_STATUSES).nullable(),
+  vendor: ref,
+  customer: ref.nullable(),
+  vehicle: z.object({ id: uuid, registrationNumber: z.string() }).nullable(),
+  driver: ref.nullable(),
+  origin: place,
+  destination: place,
+  stopCount: z.number().int(),
+  plannedDepartureAt: isoDateTime.nullable(),
+  expectedArrivalAt: isoDateTime.nullable(),
+  startedAt: isoDateTime.nullable(),
+  arrivedAt: isoDateTime.nullable(),
+  completedAt: isoDateTime.nullable(),
+  /** Running trips with GPS: share of the route covered, estimated arrival, kilometres to go. */
+  progressPct: z.number().nullable(),
+  etaAt: isoDateTime.nullable(),
+  remainingKm: z.number().nullable(),
+  delayMinutes: z.number().int(),
+  estimatedDistanceKm: z.string().nullable(),
+  actualDistanceKm: z.string().nullable(),
+  cargoDescription: z.string().nullable(),
+  incomeAmount: z.string().nullable(),
+  currency: z.string(),
+  swapped: z.boolean(),
+  version: z.number().int(),
+});
+export type TripListItem = z.infer<typeof tripListItem>;
+
+export const tripStopItem = z.object({
+  id: uuid,
+  seq: z.number().int(),
+  kind: z.enum(STOP_KINDS),
+  name: z.string(),
+  address: z.string().nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+  customerSiteId: uuid.nullable(),
+  geofenceId: uuid.nullable(),
+  radiusM: z.number().int(),
+  plannedAt: isoDateTime.nullable(),
+  arrivedAt: isoDateTime.nullable(),
+  departedAt: isoDateTime.nullable(),
+  arrivalSource: z.enum(["manual", "gps"]).nullable(),
+});
+export type TripStopItem = z.infer<typeof tripStopItem>;
+
+export const tripSegmentItem = z.object({
+  id: uuid,
+  vehicle: z.object({ id: uuid, registrationNumber: z.string() }),
+  driver: ref.nullable(),
+  startsAt: isoDateTime,
+  endsAt: isoDateTime.nullable(),
+  startOdometerKm: z.string().nullable(),
+  endOdometerKm: z.string().nullable(),
+  gpsDistanceKm: z.string().nullable(),
+  endReason: z.string().nullable(),
+});
+export type TripSegmentItem = z.infer<typeof tripSegmentItem>;
+
+export const tripEventItem = z.object({
+  id: uuid,
+  type: z.string(),
+  at: isoDateTime,
+  source: z.enum(["user", "gps", "system"]),
+  actorName: z.string().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+});
+export type TripEventItem = z.infer<typeof tripEventItem>;
+
+export const tripDetail = tripListItem.extend({
+  branch: ref.nullable(),
+  ewayBillNumber: z.string().nullable(),
+  cargoWeightTonnes: z.string().nullable(),
+  packages: z.number().int().nullable(),
+  rateType: z.enum(RATE_TYPES).nullable(),
+  rateAmount: z.string().nullable(),
+  distanceSource: z.enum(["gps", "odometer"]).nullable(),
+  startOdometerKm: z.string().nullable(),
+  endOdometerKm: z.string().nullable(),
+  closeReason: z.string().nullable(),
+  notes: z.string().nullable(),
+  stops: z.array(tripStopItem),
+  segments: z.array(tripSegmentItem),
+  events: z.array(tripEventItem),
+  /** Current position of the trip's vehicle (running trips). */
+  live: z
+    .object({
+      latitude: z.number(),
+      longitude: z.number(),
+      speedKph: z.number().nullable(),
+      heading: z.number().nullable(),
+      lastAt: isoDateTime,
+      connectivity: z.enum(["online", "stale", "offline"]),
+    })
+    .nullable(),
+  createdAt: isoDateTime,
+  updatedAt: isoDateTime,
+});
+export type TripDetail = z.infer<typeof tripDetail>;
+
+export const tripStats = z.object({
+  draft: z.number().int(),
+  scheduled: z.number().int(),
+  assigned: z.number().int(),
+  dispatched: z.number().int(),
+  running: z.number().int(),
+  arrived: z.number().int(),
+  onHold: z.number().int(),
+  delayed: z.number().int(),
+  completedToday: z.number().int(),
+  /** Completed today: total income and distance. */
+  incomeToday: z.string(),
+  distanceTodayKm: z.string(),
+});
+export type TripStats = z.infer<typeof tripStats>;
+
+export const trackPoint = z.object({
+  ts: isoDateTime,
+  latitude: z.number(),
+  longitude: z.number(),
+  speedKph: z.number().nullable(),
+  ignition: z.boolean().nullable(),
+});
+export type TrackPoint = z.infer<typeof trackPoint>;
+
+export const trackResponse = z.object({
+  points: z.array(trackPoint),
+  /** Validated driven distance over the returned period. */
+  distanceKm: z.number(),
+  /** Points were thinned to keep the response small. */
+  sampled: z.boolean(),
+});
+export type TrackResponse = z.infer<typeof trackResponse>;

@@ -6,6 +6,7 @@ import type {
   DriverDetail,
   SupplierDetail,
   SyncEntity,
+  TripDetail,
   VehicleDetail,
   VendorDetail,
 } from "@vms/contracts";
@@ -15,6 +16,9 @@ import {
   EXPIRING_SOON_DAYS,
   normalizeRegistration,
   vehicleDisplayStatus,
+  nextTripStatus,
+  type TripAction,
+  type TripStatus,
   type VehicleLifecycle,
   type VehicleOperational,
 } from "@vms/domain";
@@ -30,6 +34,7 @@ export interface Snapshot {
   customer: Map<string, CustomerDetail>;
   supplier: Map<string, SupplierDetail>;
   device: Map<string, DeviceItem>;
+  trip: Map<string, TripDetail>;
 }
 
 export function emptySnapshot(): Snapshot {
@@ -42,6 +47,7 @@ export function emptySnapshot(): Snapshot {
     customer: new Map(),
     supplier: new Map(),
     device: new Map(),
+    trip: new Map(),
   };
 }
 
@@ -100,6 +106,7 @@ function detach(s: Snapshot, vehicle: VehicleDetail | undefined, driverId: strin
 
 function applyOne(s: Snapshot, m: OutboxItem): void {
   const p = m.payload;
+  if (m.command.startsWith("trip.")) return applyTrip(s, m);
   switch (m.command) {
     case "vehicle.update": {
       const v = s.vehicle.get(m.entityId);
@@ -187,6 +194,129 @@ function applyOne(s: Snapshot, m: OutboxItem): void {
   }
 }
 
+/** Trip changes made offline: the lifecycle step, its time, and a timeline entry. */
+function applyTrip(s: Snapshot, m: OutboxItem): void {
+  const p = m.payload;
+  if (m.command === "trip.create") {
+    const stops = (p.stops as { kind: string; name: string; latitude?: number | null; longitude?: number | null }[] | undefined) ?? [];
+    const vendor = s.vendor.get(String(p.vendorId));
+    const place = (x?: (typeof stops)[number]) => ({ name: x?.name ?? "—", latitude: x?.latitude ?? null, longitude: x?.longitude ?? null });
+    s.trip.set(m.entityId, {
+      id: m.entityId,
+      code: "New (offline)",
+      lrNumber: (p.lrNumber as string | null) ?? null,
+      status: p.draft || !p.plannedDepartureAt ? "draft" : "scheduled",
+      heldFromStatus: null,
+      vendor: { id: String(p.vendorId), name: vendor?.name ?? "—" },
+      customer: null,
+      vehicle: null,
+      driver: null,
+      origin: place(stops[0]),
+      destination: place(stops[stops.length - 1]),
+      stopCount: stops.length,
+      plannedDepartureAt: (p.plannedDepartureAt as string | null) ?? null,
+      expectedArrivalAt: (p.expectedArrivalAt as string | null) ?? null,
+      startedAt: null,
+      arrivedAt: null,
+      completedAt: null,
+      progressPct: null,
+      etaAt: null,
+      remainingKm: null,
+      delayMinutes: 0,
+      estimatedDistanceKm: (p.estimatedDistanceKm as string | null) ?? null,
+      actualDistanceKm: null,
+      cargoDescription: (p.cargoDescription as string | null) ?? null,
+      incomeAmount: null,
+      currency: "INR",
+      swapped: false,
+      version: 1,
+      branch: null,
+      ewayBillNumber: (p.ewayBillNumber as string | null) ?? null,
+      cargoWeightTonnes: (p.cargoWeightTonnes as string | null) ?? null,
+      packages: (p.packages as number | null) ?? null,
+      rateType: (p.rateType as TripDetail["rateType"]) ?? null,
+      rateAmount: (p.rateAmount as string | null) ?? null,
+      distanceSource: null,
+      startOdometerKm: null,
+      endOdometerKm: null,
+      closeReason: null,
+      notes: (p.notes as string | null) ?? null,
+      stops: stops.map((x, i) => ({
+        id: `${m.entityId}-${i}`,
+        seq: i,
+        kind: x.kind as "pickup" | "waypoint" | "drop",
+        name: x.name,
+        address: null,
+        latitude: x.latitude ?? null,
+        longitude: x.longitude ?? null,
+        customerSiteId: null,
+        geofenceId: null,
+        radiusM: 500,
+        plannedAt: null,
+        arrivedAt: null,
+        departedAt: null,
+        arrivalSource: null,
+      })),
+      segments: [],
+      events: [{ id: m.mutationId, type: "created", at: m.occurredAt, source: "user", actorName: null, payload: {} }],
+      live: null,
+      createdAt: m.occurredAt,
+      updatedAt: m.occurredAt,
+    });
+    return;
+  }
+  const t = s.trip.get(m.entityId);
+  if (!t) return;
+  const at = (p.at as string | undefined) ?? m.occurredAt;
+  if (m.command === "trip.update") {
+    for (const k of ["lrNumber", "ewayBillNumber", "notes", "cargoDescription", "cargoWeightTonnes", "packages", "expectedArrivalAt", "plannedDepartureAt"] as const) {
+      if (k in p) (t as unknown as Record<string, unknown>)[k] = p[k] ?? null;
+    }
+    return;
+  }
+  if (m.command === "trip.stop") {
+    const stop = t.stops.find((x) => x.id === p.stopId);
+    if (stop && p.action === "arrive") stop.arrivedAt ??= at;
+    if (stop && p.action === "depart") {
+      stop.arrivedAt ??= at;
+      stop.departedAt ??= at;
+    }
+    t.events.push({ id: m.mutationId, type: p.action === "depart" ? "stop_departed" : "stop_arrived", at, source: "user", actorName: null, payload: { stop: stop?.name } });
+    return;
+  }
+  const action = String(p.action) as TripAction;
+  let next: TripStatus;
+  try {
+    next = nextTripStatus(t.status as TripStatus, action, (t.heldFromStatus as TripStatus | null) ?? null);
+  } catch {
+    return; // not possible from here: the server reports the conflict
+  }
+  const from = t.status;
+  t.status = next;
+  if (action === "start") {
+    t.startedAt = at;
+    const pickup = t.stops[0];
+    if (pickup) pickup.departedAt ??= at;
+  }
+  if (action === "arrive") {
+    t.arrivedAt = at;
+    const drop = t.stops[t.stops.length - 1];
+    if (drop) drop.arrivedAt ??= at;
+  }
+  if (action === "complete") t.completedAt = at;
+  if (action === "cancel" || action === "abort" || action === "hold") t.closeReason = (p.reason as string | null) ?? null;
+  if (action === "hold") t.heldFromStatus = from;
+  if (action === "resume") {
+    t.heldFromStatus = null;
+    t.closeReason = null;
+  }
+  if (action === "unassign") {
+    t.vehicle = null;
+    t.driver = null;
+  }
+  t.events.push({ id: m.mutationId, type: action, at, source: "user", actorName: null, payload: { from, to: next, ...(p.reason ? { reason: p.reason } : {}) } });
+}
+
 /** A driving licence document also updates the licence on the driver record (as the server does). */
 function licence(s: Snapshot, ownerType: string, ownerId: string, docType: string, p: Record<string, unknown>): void {
   if (ownerType !== "driver" || docType !== "licence") return;
@@ -240,4 +370,5 @@ export const ENTITY_LABELS: Record<SyncEntity, string> = {
   customer: "Customer",
   supplier: "Supplier",
   device: "Device",
+  trip: "Trip",
 };

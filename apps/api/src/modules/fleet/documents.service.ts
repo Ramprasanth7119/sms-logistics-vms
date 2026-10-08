@@ -16,7 +16,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, type SQL, sq
 import type { AuthContext } from "../../common/context/request-context";
 import { Errors } from "../../common/errors";
 import { isUniqueViolation } from "../../common/pg-errors";
-import { assertVersion, bumpVersion, changes, definedOnly, found } from "../../common/query";
+import { assertVersion, bumpVersion, changes, definedOnly, found, inOrder } from "../../common/query";
 import { addDays, tenantSettings } from "../../common/tenant-settings";
 import { DatabaseService } from "../../infra/database/database.service";
 import { AuditService } from "../audit/audit.service";
@@ -305,7 +305,7 @@ export class DocumentsService {
   private async enrich(tx: Transaction, rows: DocumentRow[], today: string): Promise<DocumentItem[]> {
     if (!rows.length) return [];
     const idsOf = (t: string) => [...new Set(rows.filter((r) => r.ownerType === t).map((r) => r.ownerId))];
-    const [vehicleLabels, driverLabels, vendorLabels, fileRows] = await Promise.all([
+    const [vehicleLabels, driverLabels, vendorLabels, fileRows] = await inOrder([
       idsOf("vehicle").length ? tx.select({ id: vehicles.id, label: vehicles.registrationNumber }).from(vehicles).where(inArray(vehicles.id, idsOf("vehicle"))) : [],
       idsOf("driver").length ? tx.select({ id: drivers.id, label: drivers.name }).from(drivers).where(inArray(drivers.id, idsOf("driver"))) : [],
       idsOf("vendor").length ? tx.select({ id: vendors.id, label: vendors.name }).from(vendors).where(inArray(vendors.id, idsOf("vendor"))) : [],

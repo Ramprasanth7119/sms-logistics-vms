@@ -15,6 +15,8 @@ export interface AuthContext {
   scope: ScopeType | null;
   vendorIds: string[];
   permissions: ReadonlySet<Permission>;
+  /** Background processing on behalf of the tenant (GPS engine): audited as "system", no user row. */
+  system?: boolean;
 }
 
 export interface RequestContext {

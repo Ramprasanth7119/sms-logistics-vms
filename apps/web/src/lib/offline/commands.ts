@@ -12,7 +12,9 @@ export interface CommandRequest {
 }
 
 const UUID = "[0-9a-f-]{36}";
-const ROUTES: { method: string; pattern: RegExp; build: (id: string, body: Record<string, unknown>) => CommandRequest }[] = [
+const TRIP_ACTIONS = "schedule|unassign|dispatch|start|arrive|complete|cancel|abort|hold|resume";
+
+const ROUTES: { method: string; pattern: RegExp; build: (id: string, body: Record<string, unknown>, match: RegExpExecArray) => CommandRequest }[] = [
   {
     method: "PATCH",
     pattern: new RegExp(`^/vehicles/(${UUID})$`),
@@ -57,6 +59,29 @@ const ROUTES: { method: string; pattern: RegExp; build: (id: string, body: Recor
       payload: { ...rest, documentId: id },
     }),
   },
+  {
+    method: "POST",
+    pattern: /^\/trips$/,
+    build: (_, { id, ...payload }) => {
+      const tripId = typeof id === "string" ? id : crypto.randomUUID();
+      return { command: "trip.create", entity: "trip", entityId: tripId, chainKey: tripId, payload };
+    },
+  },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^/trips/(${UUID})$`),
+    build: (id, body) => ({ command: "trip.update", entity: "trip", entityId: id, chainKey: id, payload: body }),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/trips/(${UUID})/(${TRIP_ACTIONS})$`),
+    build: (id, body, m) => ({ command: "trip.action", entity: "trip", entityId: id, chainKey: id, payload: { ...body, action: m[2] } }),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/trips/(${UUID})/stops/(${UUID})$`),
+    build: (id, body, m) => ({ command: "trip.stop", entity: "trip", entityId: id, chainKey: id, payload: { ...body, stopId: m[2] } }),
+  },
 ];
 
 /** The sync command for a REST write, or null when the write needs the server (create vehicle, invite user…). */
@@ -64,14 +89,28 @@ export function toCommand(method: string, path: string, body: unknown): CommandR
   for (const r of ROUTES) {
     if (r.method !== method) continue;
     const match = r.pattern.exec(path);
-    if (match) return r.build(match[1] ?? "", { ...((body as Record<string, unknown> | undefined) ?? {}) });
+    if (match) return r.build(match[1] ?? "", { ...((body as Record<string, unknown> | undefined) ?? {}) }, match);
   }
   return null;
 }
 
+const ACTION_LABELS: Record<string, string> = {
+  schedule: "Schedule",
+  unassign: "Unassign",
+  dispatch: "Dispatch",
+  start: "Start",
+  arrive: "Arrive",
+  complete: "Complete",
+  cancel: "Cancel",
+  abort: "Abort",
+  hold: "Hold",
+  resume: "Resume",
+};
+
 /** Human description for the Sync Center, e.g. "Edit vehicle TN01AB1234". */
 export function describe(c: CommandRequest, s: Snapshot): string {
   const vehicle = () => s.vehicle.get(c.entityId)?.registrationNumber ?? "vehicle";
+  const trip = () => s.trip.get(c.entityId)?.code ?? "";
   const driver = (id: string) => s.driver.get(id)?.name ?? "driver";
   const doc = (id: string) => {
     const d = s.document.get(id);
@@ -95,5 +134,13 @@ export function describe(c: CommandRequest, s: Snapshot): string {
       return `Edit ${doc(c.entityId)}`;
     case "document.renew":
       return `Renew ${doc(String(c.payload.documentId))}`;
+    case "trip.create":
+      return `New trip to ${String((c.payload.stops as { name?: string }[] | undefined)?.at(-1)?.name ?? "—")}`;
+    case "trip.update":
+      return `Edit trip ${trip()}`;
+    case "trip.action":
+      return `${ACTION_LABELS[String(c.payload.action)] ?? "Update"} trip ${trip()}`;
+    case "trip.stop":
+      return `${c.payload.action === "depart" ? "Left" : "Reached"} a stop on trip ${trip()}`;
   }
 }

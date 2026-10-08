@@ -7,6 +7,10 @@ import {
   driverUpdate,
   endAssignmentRequest,
   renewDocumentRequest,
+  stopActionRequest,
+  tripActionRequest,
+  tripInput,
+  tripUpdate,
   SYNC_ENTITIES,
   type SyncChange,
   type SyncCommand,
@@ -34,6 +38,7 @@ import { BranchesService } from "../master-data/branches.service";
 import { CustomersService } from "../master-data/customers.service";
 import { SuppliersService } from "../master-data/suppliers.service";
 import { VendorsService } from "../master-data/vendors.service";
+import { TripsService } from "../trips/trips.service";
 
 /** Permission needed to receive each record type; null = every user of the tenant. */
 const READ_PERMISSION: Record<SyncEntity, Permission | null> = {
@@ -45,6 +50,7 @@ const READ_PERMISSION: Record<SyncEntity, Permission | null> = {
   driver: "driver.read",
   device: "device.read",
   document: "document.read",
+  trip: "trip.read",
 };
 
 interface CommandSpec {
@@ -77,6 +83,7 @@ export class SyncService {
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
     private readonly branches: BranchesService,
+    private readonly trips: TripsService,
   ) {
     const self = (m: SyncMutation) => m.entityId;
     this.commands = {
@@ -128,6 +135,38 @@ export class SyncService {
         entity: "document",
         target: (m) => renewTarget(m),
         run: (actor, m) => this.documents.renew(actor, renewTarget(m), { ...renewDocumentRequest.parse(m.payload), newId: m.entityId }),
+      },
+      "trip.create": {
+        permission: "trip.create",
+        entity: "trip",
+        target: () => null,
+        run: (actor, m) => this.trips.create(actor, { ...tripInput.parse(m.payload), id: m.entityId }),
+      },
+      "trip.update": {
+        permission: "trip.update",
+        entity: "trip",
+        target: self,
+        run: (actor, m) => this.trips.update(actor, m.entityId, tripUpdate.parse(m.payload)),
+      },
+      "trip.action": {
+        // The permission depends on the action (start, complete, cancel…): checked by the service.
+        permission: "trip.read",
+        entity: "trip",
+        target: self,
+        run: (actor, m) => {
+          const { action, ...rest } = tripActionRequest.parse(m.payload);
+          return this.trips.act(actor, m.entityId, action, { ...rest, at: rest.at ?? m.occurredAt });
+        },
+      },
+      "trip.stop": {
+        permission: "trip.read",
+        entity: "trip",
+        target: self,
+        run: (actor, m) => {
+          const { stopId } = z.object({ stopId: uuid }).parse(m.payload);
+          const input = stopActionRequest.parse(m.payload);
+          return this.trips.stopAction(actor, m.entityId, stopId, { ...input, at: input.at ?? m.occurredAt });
+        },
       },
     };
   }
@@ -210,6 +249,8 @@ export class SyncService {
         return this.suppliers.loadMany(tx, ids);
       case "branch":
         return this.branches.loadMany(tx, ids);
+      case "trip":
+        return this.trips.loadMany(tx, actor, ids, { eventLimit: 12, closedWithinDays: 7 });
     }
   }
 

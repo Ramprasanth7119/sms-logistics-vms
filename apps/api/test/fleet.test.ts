@@ -231,7 +231,8 @@ describe("driver assignments", () => {
 
   it("moves a vehicle to another vendor only without an assignment, carrying its devices", async () => {
     const vehicles = await allVehicles(admin, "&lifecycle=active");
-    const target = vehicles.find((v) => v.vendor.name === "MRF" && v.driver && v.hasGps)!;
+    // Not on a trip (seeded trips under way keep their vehicle).
+    const target = vehicles.find((v) => v.vendor.name === "MRF" && v.driver && v.hasGps && v.operationalStatus === "assigned")!;
     const detail = await get(admin, `/vehicles/${target.id}`);
     const blocked = await patch(admin, `/vehicles/${target.id}`, { vendorId: seeds().a.vendorIds.APOLLO, version: detail.body.version });
     expect(blocked.status).toBe(409);

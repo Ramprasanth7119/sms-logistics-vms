@@ -25,6 +25,7 @@ import {
   Store,
   Building,
   CloudCog,
+  Satellite,
 } from "lucide-react";
 
 export interface NavItem {
@@ -51,9 +52,9 @@ export const NAV: NavSection[] = [
   {
     title: "Operations",
     items: [
-      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read", phase: 4 },
-      { label: "Trips", href: "/trips", icon: Route, permission: "trip.read", phase: 4 },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read", phase: 4 },
+      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
@@ -108,6 +109,7 @@ export const NAV: NavSection[] = [
       { label: "Security", href: "/settings/security", icon: ShieldCheck },
       { label: "Appearance", href: "/settings/appearance", icon: Palette },
       { label: "Branches", href: "/settings/branches", icon: Building },
+      { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
       { label: "Sync center", href: "/sync", icon: CloudCog },
     ],
   },

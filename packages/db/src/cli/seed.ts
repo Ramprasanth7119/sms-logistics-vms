@@ -1,6 +1,7 @@
 import { createDb, createPool } from "../client";
 import { seedDemo } from "../seed/demo";
 import { linkDemoDriver, seedBranches, seedFleet } from "../seed/fleet";
+import { seedTracking } from "../seed/tracking";
 import { requireEnv } from "./env";
 
 if (process.env.NODE_ENV === "production") {
@@ -18,6 +19,14 @@ try {
   const newBranches = await seedBranches(createDb(pool), result.tenantId);
   if (newBranches) console.log(`✔ ${newBranches} demo branches`);
   if (await linkDemoDriver(createDb(pool), result.tenantId, "+919800000001")) console.log("✔ Demo driver account linked to driver MRF-D001");
+  const tracking = await seedTracking(createDb(pool), result.tenantId, {
+    simulatorToken: process.env.SIMULATOR_GPS_TOKEN ?? "vms-dev-simulator-token",
+    historyDays: Number(process.env.SEED_TRIP_DAYS ?? 14),
+  });
+  if (tracking.created) {
+    console.log(`✔ Trips: ${tracking.trips} (${tracking.running} under way), ${tracking.geofences} geofences, ${tracking.positions} GPS positions`);
+    console.log("  Run the GPS simulator to see vehicles move: npm run gps:simulate --workspace @vms/api");
+  }
   if (!result.created) {
     console.log(`Demo tenant ${result.tenantId} already existed.`);
   } else {

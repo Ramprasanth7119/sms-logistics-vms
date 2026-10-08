@@ -23,6 +23,19 @@ test("works on a phone: drawer navigation and stacked layout", async ({ page }) 
   await expect(page.getByText("Documents & compliance")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/mobile-driver.png`, fullPage: false });
 
+  // Trips: board rows stack; live map on top with the vehicle list below.
+  await page.goto("/trips/");
+  await expect(page.getByTestId("trip-row").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: `${SHOTS}/mobile-trips.png`, fullPage: false });
+  await page.goto("/tracking/");
+  await expect(page.getByTestId("map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
+  await page.getByTestId("live-vehicle").first().click();
+  await expect(page.getByTestId("vehicle-details")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${SHOTS}/mobile-tracking.png`, fullPage: false });
+  await page.getByRole("button", { name: "Close details" }).click();
+
   await page.setViewportSize({ width: 915, height: 412 });
   await page.screenshot({ path: `${SHOTS}/mobile-landscape-users.png` });
 });

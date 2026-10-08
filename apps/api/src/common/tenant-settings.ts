@@ -24,3 +24,19 @@ export async function tenantSettings(tx: Transaction): Promise<TenantSettings> {
 export function addDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
+
+export interface TrackingSettings {
+  /** Speeds above this are flagged as overspeed. */
+  overspeedKph: number;
+  staleAfterMinutes: number;
+  offlineAfterMinutes: number;
+}
+
+/** GPS thresholds of the caller's tenant (tenants.settings.tracking), with defaults. */
+export async function trackingSettings(tx: Transaction): Promise<TrackingSettings> {
+  const tenantId = requestContext.require().auth?.tenantId;
+  if (!tenantId) throw new Error("trackingSettings() requires a tenant context");
+  const t = (await tx.select({ settings: tenants.settings }).from(tenants).where(eq(tenants.id, tenantId)))[0];
+  const s = ((t?.settings as { tracking?: Partial<TrackingSettings> } | undefined)?.tracking ?? {}) as Partial<TrackingSettings>;
+  return { overspeedKph: s.overspeedKph ?? 80, staleAfterMinutes: s.staleAfterMinutes ?? 10, offlineAfterMinutes: s.offlineAfterMinutes ?? 60 };
+}

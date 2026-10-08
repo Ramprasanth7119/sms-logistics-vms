@@ -38,3 +38,14 @@ export function changes(before: Record<string, unknown>, after: Record<string, u
   }
   return { before: b, after: a };
 }
+
+/**
+ * Await queries one after another. Drop-in for Promise.all inside a transaction: a transaction
+ * has one connection, and node-postgres no longer allows overlapping queries on it. Drizzle
+ * queries start when awaited, so they run in order here.
+ */
+export async function inOrder<T extends readonly unknown[]>(items: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const results: unknown[] = [];
+  for (const item of items) results.push(await item);
+  return results as { -readonly [K in keyof T]: Awaited<T[K]> };
+}

@@ -5,6 +5,8 @@ import {
   type OverviewResponse,
   type Page,
   REQUIRED_DOCUMENTS,
+  type TripDetail,
+  type TripStats,
   type VehicleDetail,
   type VehicleStats,
 } from "@vms/contracts";
@@ -159,6 +161,45 @@ function search(s: Snapshot, term: string) {
   ];
 }
 
+const ACTIVE = ["dispatched", "running", "arrived", "on_hold"];
+const UPCOMING = ["draft", "scheduled", "assigned"];
+const CLOSED = ["completed", "cancelled", "aborted"];
+
+function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
+  const view = vehicleId ? "all" : (q.view ?? "active");
+  const history = view === "history" || view === "all";
+  const sortKey = (t: TripDetail) => (history ? (t.completedAt ?? t.plannedDepartureAt ?? t.createdAt) : (t.plannedDepartureAt ?? t.createdAt));
+  return [...s.trip.values()]
+    .filter((t) => (view === "active" ? ACTIVE.includes(t.status) : view === "upcoming" ? UPCOMING.includes(t.status) : view === "history" ? CLOSED.includes(t.status) : true))
+    .filter((t) => !q.status || t.status === q.status)
+    .filter((t) => !q.vendorId || t.vendor.id === q.vendorId)
+    .filter((t) => !(vehicleId ?? q.vehicleId) || t.vehicle?.id === (vehicleId ?? q.vehicleId) || t.segments.some((x) => x.vehicle.id === (vehicleId ?? q.vehicleId)))
+    .filter((t) => !q.driverId || t.driver?.id === q.driverId)
+    .filter((t) => !q.customerId || t.customer?.id === q.customerId)
+    .filter((t) => !q.search || has(t.code, q.search) || has(t.lrNumber, q.search))
+    .filter((t) => q.delayed !== "true" || t.delayMinutes > 0)
+    .sort((a, b) => (history ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b))));
+}
+
+function tripStats(s: Snapshot, today: string): TripStats {
+  const all = [...s.trip.values()];
+  const n = (status: string) => all.filter((t) => t.status === status).length;
+  const doneToday = all.filter((t) => t.status === "completed" && t.completedAt?.slice(0, 10) === today);
+  return {
+    draft: n("draft"),
+    scheduled: n("scheduled"),
+    assigned: n("assigned"),
+    dispatched: n("dispatched"),
+    running: n("running"),
+    arrived: n("arrived"),
+    onHold: n("on_hold"),
+    delayed: all.filter((t) => !CLOSED.includes(t.status) && t.delayMinutes > 0).length,
+    completedToday: doneToday.length,
+    incomeToday: doneToday.reduce((sum, t) => sum + Number(t.incomeAmount ?? 0), 0).toFixed(2),
+    distanceTodayKm: doneToday.reduce((sum, t) => sum + Number(t.actualDistanceKm ?? 0), 0).toFixed(1),
+  };
+}
+
 function get<T>(map: Map<string, T>, id: string | undefined): T {
   const found = id ? map.get(id) : undefined;
   return found ?? notFound();
@@ -175,6 +216,7 @@ export function resolveLocal(s: Snapshot, path: string, q: Query, ctx: { today: 
     case "vehicles":
       if (id === "stats") return vehicleStats(s);
       if (sub === "assignments") throw new OfflineUnavailableError();
+      if (sub === "trips") return page(tripList(s, q, id));
       return one ? get(s.vehicle, id) : page(vehicleList(s, q));
     case "drivers":
       if (id === "stats") return driverStats(s, ctx.today);
@@ -218,6 +260,10 @@ export function resolveLocal(s: Snapshot, path: string, q: Query, ctx: { today: 
           .filter((d) => !q.search || [d.identifier, d.model, d.simNumber].some((x) => has(x, q.search!)))
           .sort(byText((d) => d.identifier)),
       );
+    case "trips":
+      if (id === "stats") return tripStats(s, ctx.today);
+      if (sub === "track") throw new OfflineUnavailableError();
+      return one ? get(s.trip, id) : page(tripList(s, q));
     case "overview":
       return overview(s, ctx.today, ctx.can);
     case "search":

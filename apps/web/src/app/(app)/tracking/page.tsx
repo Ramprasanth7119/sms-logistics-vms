@@ -1,0 +1,290 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import type { GeofenceItem, Page, TrackResponse, VehicleLive } from "@vms/contracts";
+import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Phone, Radio, Search, Truck, X, Zap } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { NativeSelect, TextInput } from "@/components/common/field";
+import { EmptyState } from "@/components/common/page";
+import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
+import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layers";
+import { MapView, useMapEffect } from "@/components/map/map-view";
+import { formatWhen, ProgressBar, timeAgo } from "@/components/trips/trip-ui";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api/client";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
+import { useLiveFleet } from "@/lib/live";
+import { boundsOf } from "@/lib/map";
+import { cn } from "@/lib/utils";
+
+type Filter = "all" | "moving" | "idle" | "stopped" | "offline" | "overspeed";
+
+const FILTERS: { key: Filter; label: string; test: (v: VehicleLive) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "moving", label: "Moving", test: (v) => v.motion === "moving" && v.connectivity !== "offline" },
+  { key: "idle", label: "Idle", test: (v) => v.motion === "idle" && v.connectivity !== "offline" },
+  { key: "stopped", label: "Stopped", test: (v) => v.motion === "stopped" && v.connectivity !== "offline" },
+  { key: "offline", label: "No signal", test: (v) => v.connectivity !== "online" },
+  { key: "overspeed", label: "Overspeed", test: (v) => v.overspeed },
+];
+
+/** Fit the map to the vehicles once, and fly to the selected one. */
+function Camera({ vehicles, selected, follow }: { vehicles: VehicleLive[]; selected: VehicleLive | null; follow: boolean }) {
+  const [fitted, setFitted] = useState(false);
+  useMapEffect(
+    (map) => {
+      if (!fitted && vehicles.length) {
+        const b = boundsOf(vehicles.map((v) => ({ lat: v.latitude, lng: v.longitude })));
+        if (b) map.fitBounds(b, { padding: 60, maxZoom: 11, duration: 0 });
+        setFitted(true);
+      }
+    },
+    [vehicles.length],
+  );
+  useMapEffect(
+    (map) => {
+      if (selected) map.easeTo({ center: [selected.longitude, selected.latitude], zoom: Math.max(map.getZoom(), 11), duration: 800 });
+    },
+    [selected?.vehicleId, follow ? `${selected?.latitude},${selected?.longitude}` : ""],
+  );
+  return null;
+}
+
+function VehicleRow({ v, active, onClick }: { v: VehicleLive; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      data-testid="live-vehicle"
+      className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted/60", active && "bg-brand-soft")}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold tracking-wide">{formatRegistration(v.registrationNumber)}</p>
+        <p className="truncate text-xs text-muted-foreground">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
+      </div>
+      <div className="shrink-0 text-right">
+        <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
+        <p className="mt-1 text-[0.7rem] text-muted-foreground tabular-nums">
+          {v.motion === "moving" ? `${Math.round(v.speedKph ?? 0)} km/h · ` : ""}
+          {timeAgo(v.lastAt)}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: VehicleLive; onClose: () => void; follow: boolean; setFollow: (f: boolean) => void; history: boolean; setHistory: (h: boolean) => void }) {
+  const rows = [
+    { icon: Gauge, label: "Speed", value: v.speedKph !== null ? `${Math.round(v.speedKph)} km/h${v.overspeed ? " · overspeed" : ""}` : "—" },
+    { icon: Navigation, label: "Heading", value: v.heading !== null ? `${Math.round(v.heading)}°` : "—" },
+    { icon: Zap, label: "Ignition", value: v.ignition === null ? "—" : v.ignition ? "On" : "Off" },
+    { icon: Fuel, label: "Fuel", value: v.fuelLevelPct !== null ? `${Math.round(v.fuelLevelPct)}%` : "—" },
+    { icon: Truck, label: "Odometer", value: v.odometerKm ? formatKm(v.odometerKm) : "—" },
+    { icon: Radio, label: "Last position", value: `${timeAgo(v.lastAt)} (${formatWhen(v.lastAt)})` },
+  ];
+  return (
+    <div className="flex h-full flex-col" data-testid="vehicle-details">
+      <div className="flex items-start justify-between gap-2 border-b border-border p-4">
+        <div className="min-w-0">
+          <p className="text-lg font-semibold tracking-wide">{formatRegistration(v.registrationNumber)}</p>
+          <p className="text-xs text-muted-foreground">{v.vendor.name}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
+            <StatusPill styles={CONNECTIVITY_STATUS} value={v.connectivity} />
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close details">
+          <X aria-hidden />
+        </Button>
+      </div>
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+        {v.trip && (
+          <Link href={`/trips/view?id=${v.trip.id}`} className="block rounded-lg border border-border p-3 hover:bg-muted/50">
+            <p className="flex items-center gap-1.5 font-medium">
+              {v.trip.code} <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden /> {v.trip.destination}
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <ProgressBar value={v.trip.progressPct} />
+              <span className="text-xs tabular-nums text-muted-foreground">{v.trip.progressPct ?? 0}%</span>
+            </div>
+            {v.trip.etaAt && <p className="mt-1 text-xs text-muted-foreground">ETA {formatWhen(v.trip.etaAt)}</p>}
+          </Link>
+        )}
+        {v.driver && (
+          <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
+            <span className="font-medium">{v.driver.name}</span>
+            <a href={`tel:${v.driver.phone}`} className="inline-flex items-center gap-1 text-[var(--series-1)] hover:underline">
+              <Phone className="size-3.5" aria-hidden /> {formatPhone(v.driver.phone)}
+            </a>
+          </div>
+        )}
+        <dl className="grid gap-2">
+          {rows.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="flex items-center justify-between gap-3">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <Icon className="size-4" aria-hidden /> {label}
+              </dt>
+              <dd className="text-right tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {v.geofences.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Inside: <span className="text-foreground">{v.geofences.map((g) => g.name).join(", ")}</span>
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2 border-t border-border p-4">
+        <Button size="sm" variant={follow ? "default" : "outline"} onClick={() => setFollow(!follow)}>
+          <Crosshair aria-hidden /> {follow ? "Following" : "Follow"}
+        </Button>
+        <Button size="sm" variant={history ? "default" : "outline"} onClick={() => setHistory(!history)}>
+          <History aria-hidden /> Last 6 h
+        </Button>
+        <Button size="sm" variant="ghost" nativeButton={false} render={<Link href={`/vehicles/view?id=${v.vehicleId}`} />}>
+          Vehicle 360
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function TrackingScreen() {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const params = useSearchParams();
+  const live = useLiveFleet();
+  const vendors = useVendorOptions();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [vendorId, setVendorId] = useState("");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(params.get("vehicle"));
+  const [follow, setFollow] = useState(false);
+  const [history, setHistory] = useState(false);
+
+  const fences = useQuery({
+    queryKey: [tenant, "geofences", "map"],
+    queryFn: () => api<Page<GeofenceItem>>("/geofences", { query: { status: "active", limit: 500 } }),
+    enabled: can("geofence.read"),
+    staleTime: 5 * 60_000,
+  });
+  const all = useMemo(() => live.data?.items ?? [], [live.data]);
+  const term = search.trim().toLowerCase().replace(/[\s-]/g, "");
+  const shown = all.filter(
+    (v) =>
+      FILTERS.find((f) => f.key === filter)!.test(v) &&
+      (!vendorId || v.vendor.id === vendorId) &&
+      (!term || v.registrationNumber.toLowerCase().includes(term) || v.driver?.name.toLowerCase().includes(term) || v.trip?.code.toLowerCase().includes(term)),
+  );
+  const selected = all.find((v) => v.vehicleId === selectedId) ?? null;
+  const track = useQuery({
+    queryKey: [tenant, "vehicle", selectedId, "history", "6h"],
+    queryFn: () => {
+      const to = new Date();
+      return api<TrackResponse>(`/gps/vehicles/${selectedId}/history`, { query: { from: new Date(to.getTime() - 6 * 3600_000).toISOString(), to: to.toISOString(), maxPoints: 1500 } });
+    },
+    enabled: history && !!selectedId,
+  });
+  const counts = Object.fromEntries(FILTERS.map((f) => [f.key, all.filter(f.test).length])) as Record<Filter, number>;
+
+  return (
+    <div className="-mx-4 -my-6 flex h-[calc(100dvh-4rem)] flex-col sm:-mx-6 lg:-mx-8 lg:flex-row">
+      <aside className="order-2 flex max-h-[42dvh] flex-col border-t border-border bg-card lg:order-1 lg:max-h-none lg:w-[340px] lg:border-t-0 lg:border-r">
+        <div className="space-y-3 border-b border-border p-3">
+          <div className="flex items-center justify-between">
+            <h1 className="text-base font-semibold">Live tracking</h1>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="stream-state">
+              <span className={cn("size-2 rounded-full", live.stream === "live" ? "bg-status-good" : live.stream === "connecting" ? "bg-status-warning" : "bg-muted-foreground")} aria-hidden />
+              {live.stream === "live" ? "Live" : live.stream === "connecting" ? "Connecting" : "Refreshing every minute"}
+            </span>
+          </div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+            <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-9 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Status">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.key}
+                onClick={() => setFilter(f.key)}
+                className={cn("rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted", filter === f.key && "bg-primary text-primary-foreground hover:bg-primary")}
+              >
+                {f.label} <span className="tabular-nums opacity-75">{counts[f.key]}</span>
+              </button>
+            ))}
+          </div>
+          {(vendors.data?.length ?? 0) > 1 && (
+            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-9">
+              <option value="">All vendors</option>
+              {vendors.data!.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </div>
+        <div className="flex-1 overflow-y-auto p-1.5">
+          {live.isLoading ? (
+            <div className="flex justify-center p-6">
+              <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />
+            </div>
+          ) : shown.length === 0 ? (
+            <EmptyState icon={MapPinned} title="No vehicles" text={all.length ? "No vehicle matches these filters." : "Vehicles appear once their GPS reports a position."} />
+          ) : (
+            shown.map((v) => (
+              <VehicleRow
+                key={v.vehicleId}
+                v={v}
+                active={v.vehicleId === selectedId}
+                onClick={() => {
+                  setSelectedId(v.vehicleId);
+                  setHistory(false);
+                }}
+              />
+            ))
+          )}
+        </div>
+        {(live.data?.awaitingFirstPosition ?? 0) > 0 && (
+          <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">{live.data!.awaitingFirstPosition} vehicles with GPS have not reported yet.</p>
+        )}
+      </aside>
+
+      <div className="relative order-1 min-h-[300px] flex-1 lg:order-2">
+        <MapView className="absolute inset-0">
+          {fences.data && <GeofencesLayer geofences={fences.data.items} />}
+          <TripLayer stops={[]} track={history ? (track.data?.points ?? []) : []} />
+          <VehiclesLayer vehicles={shown} selectedId={selectedId} onSelect={setSelectedId} />
+          <Camera vehicles={all} selected={selected} follow={follow} />
+        </MapView>
+        {history && track.data && (
+          <div className="absolute top-3 left-3 rounded-lg bg-card/95 px-3 py-2 text-xs shadow-md">
+            Last 6 hours: {track.data.distanceKm.toFixed(1)} km driven{track.data.sampled ? " (simplified)" : ""}
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <aside className="order-3 border-t border-border bg-card max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-t-2xl max-lg:shadow-2xl lg:w-[320px] lg:border-t-0 lg:border-l">
+          <Details v={selected} onClose={() => setSelectedId(null)} follow={follow} setFollow={setFollow} history={history} setHistory={setHistory} />
+        </aside>
+      )}
+    </div>
+  );
+}
+
+export default function TrackingPage() {
+  return (
+    <Suspense>
+      <TrackingScreen />
+    </Suspense>
+  );
+}

@@ -71,6 +71,20 @@
       "when": 1791412467554,
       "tag": "0009_sync_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791418932948,
+      "tag": "0010_trips_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1791418975494,
+      "tag": "0011_tracking_security",
+      "breakpoints": true
     }
   ]
 }

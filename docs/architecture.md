@@ -132,8 +132,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 1 | Foundation: monorepo, schema + RLS, auth, MFA/OTP, RBAC, audit, outbox, files, users, web shell, themes, CI | **Done** |
 | 2 | Vendors, customers (+sites), suppliers, branches, vehicles, drivers, assignments, devices, documents & compliance, Vehicle 360, global search | **Done** |
 | 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | **Done** |
-| 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | Next |
-| 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | |
+| 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | **Done** |
+| 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | Next |
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | |
 | 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | |
 | 8 | Compliance (reminders, dashboard) and maintenance | |
@@ -210,16 +210,78 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   - Pages are fetched network-first with a 4 s timeout; hashed assets are served cache-first.
   - API requests are never intercepted.
 
+## Phase 4 notes: trips, GPS, geofences, live tracking
+
+**Trips** (`apps/api/src/modules/trips`, state machine in `packages/domain/src/trip.ts`).
+
+- **Lifecycle:** draft → scheduled → assigned → dispatched → running → arrived → completed.
+  - **Side states:** cancelled (before the start), aborted (after it), and on hold. A held trip resumes to the status it came from.
+  - **Not states:** "Delayed" is computed (late departure after 30 minutes' grace, or an estimated arrival past the expected time). A vehicle swap is an event, not a state.
+- **Permissions:** each action is its own route with its own permission: `trip.assign`, `trip.start`, `trip.complete`, `trip.cancel`, `trip.swap_vehicle`.
+- **Drivers** see and act on only the trips they drive (`self` scope).
+- **One trip under way per vehicle and per driver:** enforced by partial unique indexes over dispatched/running/arrived (and on-hold-from-those) trips. Assigning ahead of time is allowed; dispatching checks.
+- **Segments:** `trip_segments` records each vehicle that ran part of a trip.
+  - A swap closes the current segment (time, odometer, fuel, validated GPS distance, reason) and opens the next. It can send the replaced vehicle to maintenance.
+  - The trip appears in both vehicles' histories.
+- **Actual distance:** the sum of each segment's validated GPS distance when every segment has one. Otherwise the odometer readings (entered at start/complete when GPS has none).
+- **Income:** recalculated on completion from the rate (fixed / per km / per tonne).
+- **History:** `trip_events` is the append-only timeline (user, GPS or system) and is printed with the trip. Codes `TRP-YYYY-NNNNNN` come from a per-tenant counter.
+- **Offline:** trips sync to devices: open trips plus those closed in the last 7 days, with their latest timeline entries.
+  - Offline commands: `trip.create`, `trip.update`, `trip.action` (start, arrive, complete…), `trip.stop`. The action's time is when it happened on the device.
+  - Assignment and vehicle swap need the server.
+
+**GPS pipeline:** provider → adapter → normalized position → validation → store → vehicle state → geofence engine → trip engine → live updates.
+
+- **Webhook** `POST /gps/providers/{generic|traccar|mockgps}/webhook`:
+  - Authenticated by the GPS account's token (`X-VMS-Token`, or `?token=`). Only its SHA-256 is stored, and the token is shown once.
+  - The tenant comes from the token, resolved by a `SECURITY DEFINER` lookup.
+  - Unknown devices are reported in the response. Known positions are queued (BullMQ `telemetry`).
+- **Adapters** (`modules/tracking/adapters.ts`):
+  - the documented generic JSON (also for our own hardware later);
+  - Traccar position forwarding (knots → km/h, metres → km);
+  - the demo simulator.
+  - A new provider is a new adapter.
+- **Worker** (`TelemetryProcessor`):
+  - One transaction per vehicle, with its state row locked. Batches for the same vehicle apply in order.
+  - Runs with a tenant-scoped *system* context, so row-level security still applies and actions are audited as "system".
+- **Validation** (`packages/domain/src/telemetry.ts`):
+  - Dropped: invalid fixes (0,0 or out of range), impossible speeds, positions more than 2 minutes in the future, positions older than 30 days.
+  - Stored but not applied to state or distance: duplicates (dropped by the primary key), late positions, and GPS jumps (over 200 km/h implied).
+  - Distance ignores drift while standing.
+- **Storage:** `telemetry_points` is partitioned by month (`telemetry_ensure_partitions`, retention via `TELEMETRY_RETENTION_MONTHS`, default 13).
+  - `vehicle_states` holds the latest position, motion (moving/idle/stopped), connectivity and the geofences the vehicle is inside.
+- **Connectivity:**
+  - The worker marks vehicles *stale* or *offline* after the tenant's thresholds (`settings.tracking.staleAfterMinutes` 10 / `offlineAfterMinutes` 60) and emits `gps.device_offline`.
+  - The next position emits `gps.device_online`.
+  - Vehicle display status now uses telemetry: running / idle / offline.
+- **Geofences** (PostGIS geography; circle or polygon; tenant-wide or per vendor):
+  - Events: enter, exit (with time inside), dwell (after the geofence's minutes) and unauthorized entry (restricted zones).
+  - Events link to the trip under way.
+- **Trip engine:**
+  - A dispatched trip starts when the vehicle leaves the pickup (inside → outside its radius, moving).
+  - A running trip records arrival at and departure from waypoints, and *arrives* when the vehicle reaches the drop.
+  - Completion stays manual (proof of delivery may be required later).
+  - The engine runs in a savepoint: a change it cannot make never loses the positions.
+- **Live map:**
+  - `GET /gps/live` gives the snapshot.
+  - `GET /gps/stream` gives server-sent events (Redis pub/sub from the worker), filtered by the user's vendors. The browser reads it with `fetch()` so the access token is sent, reconnects with backoff, and still refreshes every minute.
+  - `GET /gps/vehicles/:id/history` returns a thinned track with validated distance.
+- **Maps:** MapLibre with OpenFreeMap styles (OpenStreetMap data, no key). Override with `NEXT_PUBLIC_MAP_STYLE_LIGHT` / `_DARK`.
+  - MapLibre's worker is copied to `/vendor/maplibre-gl-worker.js` at build time, because the bundled library cannot resolve it.
+- **Demo:**
+  - `npm run db:seed` adds 14 days of trips at the specification's rates per vendor, today's trips under way with GPS tracks, depots / customer sites / a restricted zone, and positions covering moving, idling, stale, offline and overspeed vehicles.
+  - `npm run gps:simulate --workspace @vms/api` drives the fleet through the real webhook (`SIMULATOR_SPEEDUP=10` for a fast demo).
+
 ## Additions from the reference screens (planned)
 
 | Phase | Addition |
 |---|---|
-| 4 | Trip "flight board" (LR number, gate, ETA, progress), live map with vehicle card, legend and status chips, e-way bill on trips |
+| 4 | ✔ Trip board (LR number, ETA, progress, delays), live map with vehicle card and status chips, e-way bill on trips. Gate numbers wait for the yard/warehouse scope |
 | 5 | Fuel theft alerts, recent fuel entries, fuel KPIs (two charts instead of the reference's dual-axis chart) |
 | 6 | Driver wallet (advances, earnings, penalties), invoice preview with LR and e-way bill, payments / GST reports / ledger tabs, Razorpay |
 | 7 | Notification bell and centre, SMS and push channels |
 | 9 | Branch-wise revenue and other reports |
-| Settings | Integrations page (maps, GST portal, FASTag, WhatsApp, SMS) |
+| Settings | Integrations page: ✔ GPS providers (Phase 4); maps, GST portal, FASTag, WhatsApp, SMS later |
 | ? | **Warehouse**: scope needed (stock, yards, cross-docking?) |
 | 9+ | AI insights, only once backed by real history rather than placeholder numbers |
 
@@ -239,8 +301,11 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 
 ## Open questions (needed by the phase shown)
 
-- Phase 4: GPS provider and API documentation; telemetry frequency and retention; stale/offline
-  thresholds; is POD required to complete a trip; automatic start/arrival from geofences.
+- Phase 4 (built with defaults, to confirm): which GPS provider(s) you use, and their API
+  documentation (generic JSON and Traccar adapters exist); telemetry retention (13 months);
+  stale/offline thresholds (10 / 60 minutes, per tenant); whether proof of delivery is required to
+  complete a trip (completion is manual); automatic start on leaving the pickup and arrival at
+  the drop (on).
 - Phase 5: fuel sensor provider/protocol; source of efficiency benchmarks.
 - Phase 6: revenue split on vehicle swap; overhead allocation; GST rounding; Tally/Zoho export;
   TDS (194C); e-invoice IRN and e-way bill scope; driver advances.

@@ -1,0 +1,369 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type TripEventItem, type VehicleLive } from "@vms/contracts";
+import { allowedTripActions, type TripStatus } from "@vms/domain";
+import { ArrowLeft, CircleCheck, Circle, MapPin, Pencil, Printer, Radio, Repeat2, Truck, UserRound } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { EmptyState, Panel, Skeleton } from "@/components/common/page";
+import { CONNECTIVITY_STATUS, StatusPill, TRIP_STATUS } from "@/components/common/status";
+import { TripLayer, VehiclesLayer } from "@/components/map/layers";
+import { MapView, useMapEffect } from "@/components/map/map-view";
+import { TripForm } from "@/components/trips/trip-form";
+import { DelayBadge, formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api/client";
+import { useTenantKey } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
+import { boundsOf } from "@/lib/map";
+import { cn } from "@/lib/utils";
+
+const EVENT_LABELS: Record<string, (e: TripEventItem) => string> = {
+  created: () => "Trip created",
+  updated: () => "Details changed",
+  schedule: () => "Scheduled",
+  assign: (e) => `Vehicle ${e.payload.registrationNumber ? formatRegistration(String(e.payload.registrationNumber)) : ""} assigned${e.payload.driverName ? ` · ${e.payload.driverName}` : ""}`,
+  unassign: () => "Vehicle unassigned",
+  dispatch: () => "Dispatched",
+  start: () => "Left the pickup",
+  arrive: (e) => `Arrived${e.payload.stop ? ` at ${e.payload.stop}` : ""}`,
+  complete: () => "Completed",
+  cancel: () => "Cancelled",
+  abort: () => "Aborted",
+  hold: () => "Put on hold",
+  resume: () => "Resumed",
+  vehicle_swapped: (e) => `Vehicle swapped to ${e.payload.toRegistrationNumber ? formatRegistration(String(e.payload.toRegistrationNumber)) : "another vehicle"}`,
+  stop_arrived: (e) => `Reached ${e.payload.stop ?? "a stop"}`,
+  stop_departed: (e) => `Left ${e.payload.stop ?? "a stop"}`,
+};
+
+type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | null;
+
+function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }) {
+  const can = useCan();
+  const act = useTripAction(trip);
+  const allowed = new Set(allowedTripActions(trip.status as TripStatus));
+  const busy = act.isPending;
+  const underway = trip.status === "dispatched" || trip.status === "running" || (trip.status === "on_hold" && (trip.heldFromStatus === "running" || trip.heldFromStatus === "dispatched"));
+  const buttons: { show: boolean; label: string; onClick: () => void; variant?: "default" | "outline" | "destructive" }[] = [
+    { show: allowed.has("schedule") && can("trip.update") && !!trip.plannedDepartureAt, label: "Schedule", onClick: () => act.mutate({ action: "schedule" }) },
+    { show: allowed.has("assign") && can("trip.assign"), label: trip.vehicle ? "Change vehicle" : "Assign vehicle", onClick: () => open({ kind: "vehicle", mode: "assign" }), variant: trip.vehicle ? "outline" : "default" },
+    { show: allowed.has("dispatch") && can("trip.assign"), label: "Dispatch", onClick: () => act.mutate({ action: "dispatch" }) },
+    { show: allowed.has("start") && can("trip.start"), label: "Start trip", onClick: () => open({ kind: "odometer", action: "start" }), variant: trip.status === "dispatched" ? "default" : "outline" },
+    { show: allowed.has("arrive") && can("trip.complete"), label: "Mark arrived", onClick: () => act.mutate({ action: "arrive" }) },
+    { show: allowed.has("complete") && can("trip.complete"), label: "Complete", onClick: () => open({ kind: "odometer", action: "complete" }) },
+    { show: allowed.has("resume") && can("trip.cancel"), label: "Resume", onClick: () => act.mutate({ action: "resume" }) },
+    { show: underway && can("trip.swap_vehicle"), label: "Swap vehicle", onClick: () => open({ kind: "vehicle", mode: "swap" }), variant: "outline" },
+    { show: allowed.has("unassign") && can("trip.assign"), label: "Unassign", onClick: () => act.mutate({ action: "unassign" }), variant: "outline" },
+    { show: allowed.has("hold") && can("trip.cancel"), label: "Hold", onClick: () => open({ kind: "reason", action: "hold" }), variant: "outline" },
+    { show: allowed.has("cancel") && can("trip.cancel"), label: "Cancel trip", onClick: () => open({ kind: "reason", action: "cancel" }), variant: "destructive" },
+    { show: allowed.has("abort") && can("trip.cancel"), label: "Abort", onClick: () => open({ kind: "reason", action: "abort" }), variant: "destructive" },
+  ];
+  return (
+    <div className="flex flex-wrap gap-2 print:hidden">
+      {buttons
+        .filter((b) => b.show)
+        .map((b) => (
+          <Button key={b.label} size="sm" variant={b.variant ?? "default"} disabled={busy} onClick={b.onClick}>
+            {b.label}
+          </Button>
+        ))}
+      {can("trip.update") && !["completed", "cancelled", "aborted"].includes(trip.status) && (
+        <Button size="sm" variant="ghost" onClick={() => open({ kind: "edit" })}>
+          <Pencil aria-hidden /> Edit
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" onClick={() => window.print()}>
+        <Printer aria-hidden /> Print
+      </Button>
+    </div>
+  );
+}
+
+function FitTrip({ trip, track }: { trip: TripDetail; track: TrackResponse | undefined }) {
+  const points = useMemo(
+    () => [
+      ...trip.stops.filter((s) => s.latitude !== null).map((s) => ({ lat: s.latitude!, lng: s.longitude! })),
+      ...(track?.points ?? []).map((p) => ({ lat: p.latitude, lng: p.longitude })),
+      ...(trip.live ? [{ lat: trip.live.latitude, lng: trip.live.longitude }] : []),
+    ],
+    [trip, track],
+  );
+  const [fitted, setFitted] = useState(false);
+  useMapEffect(
+    (map) => {
+      const b = boundsOf(points);
+      if (!b || fitted) return;
+      map.fitBounds(b, { padding: 50, maxZoom: 13, duration: 0 });
+      setFitted(true);
+    },
+    [points],
+  );
+  return null;
+}
+
+function Detail({ id }: { id: string }) {
+  const tenant = useTenantKey();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const trip = useQuery({
+    queryKey: [tenant, "trip", id],
+    queryFn: () => api<TripDetail>(`/trips/${id}`),
+    refetchInterval: (q) => (["running", "dispatched"].includes(q.state.data?.status ?? "") ? 20_000 : false),
+  });
+  const t = trip.data;
+  const track = useQuery({
+    queryKey: [tenant, "trip", id, "track"],
+    queryFn: () => api<TrackResponse>(`/trips/${id}/track`),
+    enabled: !!t && !!t.startedAt,
+    refetchInterval: t?.status === "running" ? 60_000 : false,
+    retry: false,
+  });
+
+  if (trip.isLoading) return <Skeleton className="h-[480px] rounded-[var(--radius)]" />;
+  if (!t) return <EmptyState icon={Truck} title="Trip not found" text="It may have been removed, or you do not have access to it." />;
+
+  const liveVehicle: VehicleLive[] =
+    t.live && t.vehicle
+      ? [
+          {
+            vehicleId: t.vehicle.id,
+            registrationNumber: t.vehicle.registrationNumber,
+            vehicleType: "",
+            vendor: t.vendor,
+            driver: null,
+            trip: null,
+            latitude: t.live.latitude,
+            longitude: t.live.longitude,
+            speedKph: t.live.speedKph,
+            heading: t.live.heading,
+            ignition: null,
+            motion: (t.live.speedKph ?? 0) >= 5 ? "moving" : "stopped",
+            motionSince: t.live.lastAt,
+            connectivity: t.live.connectivity,
+            lastAt: t.live.lastAt,
+            fuelLevelPct: null,
+            odometerKm: null,
+            displayStatus: t.live.connectivity === "offline" ? "offline" : (t.live.speedKph ?? 0) >= 5 ? "running" : "idle",
+            overspeed: false,
+            geofences: [],
+          },
+        ]
+      : [];
+
+  return (
+    <>
+      <div className="mb-4 print:hidden">
+        <Link href="/trips" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden /> Trips
+        </Link>
+      </div>
+
+      <section className="vms-card mb-4 p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[1.6rem] font-semibold tracking-tight tabular-nums">{t.code}</h1>
+              <StatusPill styles={TRIP_STATUS} value={t.status} />
+              <DelayBadge minutes={t.delayMinutes} />
+              {t.status === "on_hold" && t.closeReason && <span className="text-sm text-muted-foreground">({t.closeReason})</span>}
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t.origin.name} → {t.destination.name}
+              {t.customer && ` · ${t.customer.name}`} · {t.vendor.name}
+              {t.branch && ` · ${t.branch.name}`}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"}
+            </p>
+          </div>
+          <Actions trip={t} open={setDialog} />
+        </div>
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
+        <div className="grid gap-4">
+          <section className="vms-card overflow-hidden print:hidden">
+            <MapView className="h-[380px]">
+              <TripLayer stops={t.stops} track={track.data?.points ?? []} />
+              <VehiclesLayer vehicles={liveVehicle} />
+              <FitTrip trip={t} track={track.data} />
+            </MapView>
+            {t.live && (
+              <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2.5 text-sm">
+                <StatusPill styles={CONNECTIVITY_STATUS} value={t.live.connectivity} />
+                <span className="tabular-nums">{t.live.speedKph !== null ? `${Math.round(t.live.speedKph)} km/h` : "—"}</span>
+                <span className="text-muted-foreground">position {timeAgo(t.live.lastAt)}</span>
+                {track.data && <span className="ml-auto text-muted-foreground">GPS distance so far {track.data.distanceKm.toFixed(1)} km</span>}
+              </div>
+            )}
+          </section>
+
+          <Panel title="Stops" description={t.status === "running" ? "Arrivals are recorded automatically from GPS when the vehicle reaches a stop." : undefined}>
+            <ol className="relative grid gap-4">
+              {t.stops.map((s, i) => {
+                const done = !!s.departedAt || (s.kind === "drop" && !!s.arrivedAt);
+                const Icon = done ? CircleCheck : s.arrivedAt ? MapPin : Circle;
+                return (
+                  <li key={s.id} className="flex gap-3">
+                    <Icon className={cn("mt-0.5 size-5 shrink-0", done ? "text-status-good" : s.arrivedAt ? "text-[var(--series-1)]" : "text-muted-foreground")} aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">
+                        {s.name} <span className="font-normal text-muted-foreground">· {i === 0 ? "pickup" : s.kind === "drop" ? "drop" : "waypoint"}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {[s.address, s.plannedAt && `planned ${formatWhen(s.plannedAt)}`, s.arrivedAt && `arrived ${formatWhen(s.arrivedAt)}${s.arrivalSource === "gps" ? " (GPS)" : ""}`, s.departedAt && `left ${formatWhen(s.departedAt)}`]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </Panel>
+
+          <Panel title="History" description="Every change to the trip, oldest first.">
+            <ol className="grid gap-3">
+              {t.events.map((e) => (
+                <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-sm">
+                  <span className="tabular-nums text-muted-foreground">{formatWhen(e.at)}</span>
+                  <span>
+                    {(EVENT_LABELS[e.type] ?? (() => e.type))(e)}
+                    {typeof e.payload.reason === "string" && <span className="text-muted-foreground"> · {e.payload.reason}</span>}
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      · {e.source === "gps" ? (
+                        <>
+                          <Radio className="inline size-3" aria-hidden /> GPS
+                        </>
+                      ) : (
+                        (e.actorName ?? "system")
+                      )}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        </div>
+
+        <div className="grid gap-4">
+          <Panel title="Vehicle and driver">
+            {t.vehicle ? (
+              <div className="grid gap-3 text-sm">
+                <Link href={`/vehicles/view?id=${t.vehicle.id}`} className="flex items-center gap-2 font-medium hover:underline">
+                  <Truck className="size-4 text-muted-foreground" aria-hidden /> {formatRegistration(t.vehicle.registrationNumber)}
+                </Link>
+                <p className="flex items-center gap-2">
+                  <UserRound className="size-4 text-muted-foreground" aria-hidden /> {t.driver?.name ?? "No driver"}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No vehicle assigned yet.</p>
+            )}
+            {t.segments.length > 1 && (
+              <div className="mt-4 border-t border-border pt-3">
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <Repeat2 className="size-3.5" aria-hidden /> Vehicles on this trip
+                </p>
+                <ol className="grid gap-2 text-sm">
+                  {t.segments.map((s) => (
+                    <li key={s.id}>
+                      <span className="font-medium">{formatRegistration(s.vehicle.registrationNumber)}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {formatWhen(s.startsAt)} → {s.endsAt ? formatWhen(s.endsAt) : "now"}
+                        {s.gpsDistanceKm && ` · ${s.gpsDistanceKm} km`}
+                      </span>
+                      {s.endReason && s.endReason !== "Trip completed" && <p className="text-xs text-muted-foreground">{s.endReason}</p>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Progress">
+            <div className="grid gap-3 text-sm">
+              <ProgressBar value={t.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0)} className="h-2" />
+              <dl className="grid grid-cols-2 gap-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Planned departure</dt>
+                  <dd className="tabular-nums">{formatWhen(t.plannedDepartureAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Started</dt>
+                  <dd className="tabular-nums">{formatWhen(t.startedAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Expected arrival</dt>
+                  <dd className="tabular-nums">{formatWhen(t.expectedArrivalAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
+                  <dd className="font-medium tabular-nums">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Distance (planned)</dt>
+                  <dd className="tabular-nums">{t.estimatedDistanceKm ? formatKm(t.estimatedDistanceKm) : "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t.actualDistanceKm ? `Distance (${t.distanceSource === "gps" ? "GPS" : "odometer"})` : "To go"}</dt>
+                  <dd className="tabular-nums">{t.actualDistanceKm ? formatKm(t.actualDistanceKm) : t.remainingKm !== null ? `${Math.round(t.remainingKm)} km` : "—"}</dd>
+                </div>
+              </dl>
+            </div>
+          </Panel>
+
+          <Panel title="Cargo and income">
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">Cargo</dt>
+                <dd>{t.cargoDescription ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Weight</dt>
+                <dd className="tabular-nums">{t.cargoWeightTonnes ? `${t.cargoWeightTonnes} t` : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Packages</dt>
+                <dd className="tabular-nums">{t.packages ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Rate</dt>
+                <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">{t.status === "completed" ? "Income" : "Expected income"}</dt>
+                <dd className="font-semibold tabular-nums">{formatMoney(t.incomeAmount)}</dd>
+              </div>
+            </dl>
+            {t.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{t.notes}</p>}
+          </Panel>
+        </div>
+      </div>
+
+      {dialog?.kind === "reason" && <ReasonDialog trip={t} action={dialog.action} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "odometer" && <OdometerDialog trip={t} action={dialog.action} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "vehicle" && <VehicleDialog trip={t} mode={dialog.mode} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "edit" && <TripForm open onOpenChange={(o) => !o && setDialog(null)} trip={t} />}
+    </>
+  );
+}
+
+function TripView() {
+  const id = useSearchParams().get("id");
+  if (!id) return <EmptyState icon={Truck} title="No trip selected" text="Open a trip from the board." />;
+  return <Detail id={id} />;
+}
+
+export default function TripViewPage() {
+  return (
+    <Suspense>
+      <TripView />
+    </Suspense>
+  );
+}

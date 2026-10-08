@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isoDateTime, problemDetails, uuid } from "./common";
 
 /** Record types kept on devices for offline use. */
-export const SYNC_ENTITIES = ["vendor", "branch", "customer", "supplier", "vehicle", "driver", "device", "document"] as const;
+export const SYNC_ENTITIES = ["vendor", "branch", "customer", "supplier", "vehicle", "driver", "device", "document", "trip"] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
 
 /** Offline-capable commands. Each maps to the same service method as its REST endpoint. */
@@ -14,6 +14,10 @@ export const SYNC_COMMANDS = [
   "document.create",
   "document.update",
   "document.renew",
+  "trip.create",
+  "trip.update",
+  "trip.action",
+  "trip.stop",
 ] as const;
 export type SyncCommand = (typeof SYNC_COMMANDS)[number];
 

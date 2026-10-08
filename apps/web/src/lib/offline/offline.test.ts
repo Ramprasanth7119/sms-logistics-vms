@@ -343,3 +343,46 @@ describe("sync engine", () => {
     expect(await engine.write("PATCH", `/vehicles/${D2}`, { notes: "x", version: 1 }, true)).toBeUndefined();
   });
 });
+
+describe("offline trip actions", () => {
+  const T1 = "00000000-0000-7000-8000-000000000301";
+  const trip = {
+    id: T1,
+    code: "TRP-2026-000001",
+    status: "dispatched",
+    heldFromStatus: null,
+    stops: [
+      { id: "s0", seq: 0, kind: "pickup", name: "Plant", arrivedAt: null, departedAt: null },
+      { id: "s1", seq: 1, kind: "drop", name: "Port", arrivedAt: null, departedAt: null },
+    ],
+    events: [],
+    startedAt: null,
+    arrivedAt: null,
+    completedAt: null,
+  };
+
+  it("routes trip requests to sync commands", async () => {
+    const { toCommand } = await import("./commands");
+    expect(toCommand("POST", `/trips/${T1}/start`, { version: 3 })).toMatchObject({ command: "trip.action", entityId: T1, payload: { action: "start", version: 3 } });
+    expect(toCommand("POST", `/trips/${T1}/stops/${V1}`, { action: "arrive" })).toMatchObject({ command: "trip.stop", payload: { stopId: V1, action: "arrive" } });
+    expect(toCommand("POST", `/trips/${T1}/assign`, {})).toBeNull(); // assignment needs the server
+  });
+
+  it("shows a start, then an arrival, as the server would", () => {
+    const s = buildSnapshot([{ entity: "trip", id: T1, record: trip as never }]);
+    applyOutbox(s, [
+      item({ command: "trip.action", entity: "trip", entityId: T1, payload: { action: "start", version: 1 }, occurredAt: "2026-10-08T06:00:00.000Z" }),
+      item({ command: "trip.action", entity: "trip", entityId: T1, payload: { action: "arrive", version: 1 }, occurredAt: "2026-10-08T08:00:00.000Z" }),
+    ]);
+    const t = s.trip.get(T1)!;
+    expect(t).toMatchObject({ status: "arrived", startedAt: "2026-10-08T06:00:00.000Z", arrivedAt: "2026-10-08T08:00:00.000Z" });
+    expect(t.stops[0]!.departedAt).toBe("2026-10-08T06:00:00.000Z");
+    expect(t.events.map((e) => e.type)).toEqual(["start", "arrive"]);
+  });
+
+  it("leaves an impossible step for the server to refuse", () => {
+    const s = buildSnapshot([{ entity: "trip", id: T1, record: trip as never }]);
+    applyOutbox(s, [item({ command: "trip.action", entity: "trip", entityId: T1, payload: { action: "complete" } })]);
+    expect(s.trip.get(T1)!.status).toBe("dispatched");
+  });
+});

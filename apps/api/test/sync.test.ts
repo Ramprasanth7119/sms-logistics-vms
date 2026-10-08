@@ -124,7 +124,12 @@ describe("sync pull", () => {
     const driver = { accessToken: res.body.accessToken, refreshCookie: null, me: res.body.me } as Session;
 
     const { changes } = await pullAll(driver);
-    expect(new Set(changes.map((c) => c.entity))).toEqual(new Set(["branch", "document"]));
+    expect(new Set(changes.map((c) => c.entity))).toEqual(new Set(["branch", "document", "trip"]));
+    // Only the trips they drive.
+    const myId = (driver.me as unknown as { user: { id: string } }).user.id;
+    expect(myId).toBeTruthy();
+    const tripDrivers = new Set(changes.filter((c) => c.entity === "trip").map((c) => (c.record as { driver: { id: string } | null }).driver?.id));
+    expect(tripDrivers.size).toBe(1);
     const owners = new Set(changes.filter((c) => c.entity === "document").map((c) => `${c.record!.ownerType}`));
     expect(owners.has("driver")).toBe(true);
     expect([...owners].every((o) => o === "driver" || o === "vehicle")).toBe(true);

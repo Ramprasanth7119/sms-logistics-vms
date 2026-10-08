@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, phoneE164, uuid } from "./common";
 import { decimalString, isoDate } from "./master-data";
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -10,7 +10,7 @@ const optionalText = (max: number) =>
     .transform((v) => (v === "" ? null : v))
     .nullable()
     .optional();
-const versioned = { version: z.number().int().min(1) };
+export const versioned = { version: z.number().int().min(1) };
 
 // ── Vehicles ────────────────────────────────────────────────────────────────
 

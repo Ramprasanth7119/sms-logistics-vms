@@ -43,7 +43,9 @@ export class AuditService {
     const auth = ctx?.auth ?? null;
     const actor =
       entry.actor ??
-      (auth
+      (auth?.system
+        ? { type: "system" as const, id: null, name: auth.userName }
+        : auth
         ? { type: auth.isPlatformAdmin && !auth.tenantId ? ("platform" as const) : ("user" as const), id: auth.userId, name: auth.userName }
         : { type: "system" as const, id: null, name: null });
 

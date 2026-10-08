@@ -52,7 +52,7 @@ export class EventsService {
       aggregateId: event.aggregateId,
       vendorId: event.vendorId ?? null,
       payload: event.payload,
-      actorId: ctx?.auth?.userId ?? null,
+      actorId: ctx?.auth?.system ? null : (ctx?.auth?.userId ?? null),
       correlationId: ctx?.correlationId ?? null,
       causationId: event.causationId ?? null,
     });

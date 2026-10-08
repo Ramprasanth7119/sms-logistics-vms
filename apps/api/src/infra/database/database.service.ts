@@ -80,7 +80,7 @@ export class DatabaseService implements OnModuleDestroy {
   currentRlsContext(): RlsContext {
     const auth = requestContext.get()?.auth;
     if (!auth) return EMPTY_RLS_CONTEXT;
-    return { tenantId: auth.tenantId, userId: auth.userId, scope: auth.scope, vendorIds: auth.vendorIds };
+    return { tenantId: auth.tenantId, userId: auth.system ? null : auth.userId, scope: auth.scope, vendorIds: auth.vendorIds };
   }
 
   async ping(): Promise<void> {
