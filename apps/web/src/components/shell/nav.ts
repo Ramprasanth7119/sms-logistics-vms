@@ -1,6 +1,7 @@
 import type { Permission } from "@vms/permissions";
 import {
   BarChart3,
+  LineChart,
   Bell,
   BellRing,
   Building2,
@@ -92,7 +93,8 @@ export const NAV: NavSection[] = [
   {
     title: "Insights",
     items: [
-      { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read", phase: 9 },
+      { label: "Analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
+      { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
       { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read" },
     ],
   },

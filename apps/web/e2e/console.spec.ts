@@ -46,7 +46,7 @@ test("main screens render without console errors", async ({ page }) => {
     inFlight.clear();
     await page.goto(path);
   };
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/alerts/", "/settings/alerts/", "/settings/alerts/?tab=destinations", "/settings/alerts/?tab=channels", "/settings/alerts/?tab=log", "/maintenance/", "/settings/gps/", "/sync/", "/dashboard/"]) {
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/alerts/", "/settings/alerts/", "/settings/alerts/?tab=destinations", "/settings/alerts/?tab=channels", "/settings/alerts/?tab=log", "/maintenance/", "/reports/", "/reports/?report=vehicle_pnl", "/analytics/", "/settings/gps/", "/sync/", "/dashboard/"]) {
     await visit(path);
     await page.waitForLoadState("load");
     // The first screen also runs the initial offline download.

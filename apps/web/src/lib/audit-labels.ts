@@ -112,6 +112,7 @@ const LABELS: Record<string, string> = {
   "maintenance.component_updated": "updated a tyre or battery",
   "maintenance.component_removed": "removed a tyre or battery",
   "compliance.settings_updated": "changed document reminders",
+  "report.exported": "exported a report",
 };
 
 export function describeAction(action: string): string {

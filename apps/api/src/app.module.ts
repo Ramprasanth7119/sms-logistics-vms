@@ -17,6 +17,9 @@ import { AlertsService } from "./modules/alerts/alerts.service";
 import { NotificationsService } from "./modules/alerts/notifications.service";
 import { RulesService } from "./modules/alerts/rules.service";
 import { AuditController } from "./modules/audit/audit.controller";
+import { AnalyticsService } from "./modules/reports/analytics.service";
+import { ReportsController } from "./modules/reports/reports.controller";
+import { ReportsService } from "./modules/reports/reports.service";
 import { ComplianceService } from "./modules/maintenance/compliance.service";
 import { ComplianceController, MaintenanceController } from "./modules/maintenance/maintenance.controller";
 import { MaintenanceService } from "./modules/maintenance/maintenance.service";
@@ -125,6 +128,7 @@ const env = loadEnv();
     NotificationsController,
     MaintenanceController,
     ComplianceController,
+    ReportsController,
   ],
   providers: [
     UsersService,
@@ -148,6 +152,8 @@ const env = loadEnv();
     NotificationsService,
     MaintenanceService,
     ComplianceService,
+    ReportsService,
+    AnalyticsService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

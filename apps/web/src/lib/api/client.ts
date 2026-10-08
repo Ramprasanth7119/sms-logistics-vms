@@ -223,3 +223,22 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/** Download a file the API generates (e.g. a CSV export), with the session's credentials. */
+export async function downloadFile(path: string, query: Record<string, string | undefined> = {}, fallbackName = "export.csv"): Promise<void> {
+  const url = new URL(`${API_BASE}${path}`);
+  for (const [k, v] of Object.entries(query)) if (v) url.searchParams.set(k, v);
+  const get = () => fetch(url, { credentials: "include", headers: { ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), [CSRF_HEADER]: CSRF_HEADER_VALUE } });
+  let res = await get();
+  if (res.status === 401 && (await refreshSession())) res = await get();
+  if (!res.ok) throw await parseError(res);
+  const name = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
+  const href = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}

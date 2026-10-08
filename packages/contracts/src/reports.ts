@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { isoDateTime, uuid } from "./common";
+import { isoDate } from "./master-data";
+
+export const REPORT_FILTERS = ["period", "vendor", "vehicle", "driver", "customer", "status", "category"] as const;
+export type ReportFilter = (typeof REPORT_FILTERS)[number];
+
+/** The standard reports (specification 12), grouped as on the reports page. */
+export const REPORTS = [
+  { key: "fleet_summary", group: "Fleet", title: "Fleet summary", description: "Vehicles, trips, distance and profit per vendor.", filters: ["period", "vendor"] },
+  { key: "vehicle_utilization", group: "Fleet", title: "Vehicle utilization", description: "Days on trips, distance and hours per vehicle.", filters: ["period", "vendor", "vehicle"] },
+  { key: "trip_history", group: "Trips", title: "Vehicle trip history", description: "Every trip with route, timing, distance and income.", filters: ["period", "vendor", "vehicle", "driver", "customer", "status"] },
+  { key: "trip_profitability", group: "Trips", title: "Trip profitability", description: "Income against the trip's own costs for completed trips.", filters: ["period", "vendor", "vehicle", "customer"] },
+  { key: "driver_performance", group: "Trips", title: "Driver performance", description: "Trips, on-time arrivals, distance and safety events per driver.", filters: ["period", "vendor", "driver"] },
+  { key: "fuel_efficiency", group: "Fuel", title: "Fuel efficiency", description: "Mileage and fuel cost per km per vehicle.", filters: ["period", "vendor", "vehicle"] },
+  { key: "fuel_cost", group: "Fuel", title: "Fuel cost", description: "Fuel fills with litres, price and cost.", filters: ["period", "vendor", "vehicle", "driver", "status"] },
+  { key: "expense_summary", group: "Finance", title: "Expense summary", description: "Posted expenses by category and vendor.", filters: ["period", "vendor", "vehicle", "category"] },
+  { key: "income_summary", group: "Finance", title: "Income summary", description: "Posted income by category and customer.", filters: ["period", "vendor", "customer", "category"] },
+  { key: "vendor_pnl", group: "Finance", title: "Vendor P&L", description: "Revenue, expenses and profit per vendor.", filters: ["period", "vendor"] },
+  { key: "vehicle_pnl", group: "Finance", title: "Vehicle P&L", description: "Revenue, expenses, shared costs and profit per vehicle.", filters: ["period", "vendor", "vehicle"] },
+  { key: "invoices", group: "Billing", title: "Invoices", description: "GST invoices with tax and balance.", filters: ["period", "customer", "status"] },
+  { key: "bills", group: "Billing", title: "Bills", description: "Supplier bills with tax and balance.", filters: ["period", "vendor", "status"] },
+  { key: "payments", group: "Billing", title: "Payments", description: "Receipts and supplier payments.", filters: ["period", "customer", "status"] },
+  { key: "gps_history", group: "Tracking", title: "GPS history", description: "Positions of one vehicle (choose a vehicle and up to 7 days).", filters: ["period", "vehicle"] },
+  { key: "geofence_events", group: "Tracking", title: "Geofence events", description: "Entries, exits and dwell at geofences.", filters: ["period", "vendor", "vehicle"] },
+  { key: "alert_history", group: "Tracking", title: "Alert history", description: "Alerts with how long they took to acknowledge and resolve.", filters: ["period", "vendor", "vehicle", "status", "category"] },
+  { key: "compliance", group: "Compliance", title: "Compliance", description: "Current documents with expiry status.", filters: ["vendor", "vehicle", "status"] },
+  { key: "maintenance", group: "Compliance", title: "Maintenance", description: "Work orders with parts, labour and cost.", filters: ["period", "vendor", "vehicle", "status"] },
+] as const satisfies readonly { key: string; group: string; title: string; description: string; filters: readonly ReportFilter[] }[];
+export type ReportKey = (typeof REPORTS)[number]["key"];
+export const REPORT_KEYS = REPORTS.map((r) => r.key) as [ReportKey, ...ReportKey[]];
+
+export const reportQuery = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  vendorId: uuid.optional(),
+  vehicleId: uuid.optional(),
+  driverId: uuid.optional(),
+  customerId: uuid.optional(),
+  status: z.string().trim().max(30).optional(),
+  category: z.string().trim().max(40).optional(),
+});
+export type ReportQuery = z.infer<typeof reportQuery>;
+
+export const COLUMN_TYPES = ["text", "number", "money", "percent", "date", "datetime", "km"] as const;
+export const reportColumn = z.object({ key: z.string(), label: z.string(), type: z.enum(COLUMN_TYPES) });
+export type ReportColumn = z.infer<typeof reportColumn>;
+
+export const reportResult = z.object({
+  key: z.enum(REPORT_KEYS),
+  title: z.string(),
+  from: isoDate.nullable(),
+  to: isoDate.nullable(),
+  columns: z.array(reportColumn),
+  rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()]))),
+  totals: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).nullable(),
+  /** Links for drill-down: per row, the web path to open. */
+  links: z.array(z.string().nullable()),
+  truncated: z.boolean(),
+  generatedAt: isoDateTime,
+});
+export type ReportResult = z.infer<typeof reportResult>;
+
+// ── analytics dashboard ──
+
+export const analyticsQuery = z.object({ from: isoDate, to: isoDate, vendorId: uuid.optional() });
+
+const money = z.string();
+export const analyticsResponse = z.object({
+  from: isoDate,
+  to: isoDate,
+  /** 1. Revenue, expenses and profit by month. */
+  trend: z.array(z.object({ month: z.string(), revenue: money, expenses: money, profit: money, costPerKm: z.number().nullable(), kmPerLitre: z.number().nullable(), onTimePct: z.number().nullable() })),
+  /** 2–3. Profit ranking of vendors and of vehicles (top and bottom). */
+  vendors: z.array(z.object({ id: uuid, name: z.string(), revenue: money, profit: money, marginPct: z.number().nullable() })),
+  vehiclesTop: z.array(z.object({ id: uuid, name: z.string(), vendorName: z.string().nullable(), profit: money, marginPct: z.number().nullable() })),
+  vehiclesBottom: z.array(z.object({ id: uuid, name: z.string(), vendorName: z.string().nullable(), profit: money, marginPct: z.number().nullable() })),
+  /** 6. Share of active vehicles on a trip, per day. */
+  utilization: z.array(z.object({ date: isoDate, pct: z.number() })),
+  /** 8. Drivers ranked by a score of on-time arrivals and safety events. */
+  drivers: z.array(z.object({ id: uuid, name: z.string(), trips: z.number().int(), onTimePct: z.number().nullable(), eventsPer1000Km: z.number(), score: z.number() })),
+  /** 9. Profit by route (first → last stop). */
+  routes: z.array(z.object({ from: z.string(), to: z.string(), trips: z.number().int(), revenue: money, profit: money, marginPct: z.number().nullable() })),
+  /** 11. Fuel anomalies per week. */
+  fuelAnomalies: z.array(z.object({ week: isoDate, drop: z.number().int(), refillWithoutBill: z.number().int(), billWithoutRefill: z.number().int() })),
+  /** 12. Maintenance spend by month. */
+  maintenance: z.array(z.object({ month: z.string(), amount: money })),
+  /** 13. Revenue → expenses by category → profit. */
+  waterfall: z.array(z.object({ label: z.string(), amount: money, kind: z.enum(["revenue", "expense", "profit"]) })),
+  totals: z.object({ revenue: money, expenses: money, profit: money, marginPct: z.number().nullable(), trips: z.number().int(), distanceKm: z.number(), onTimePct: z.number().nullable(), utilizationPct: z.number().nullable() }),
+});
+export type AnalyticsResponse = z.infer<typeof analyticsResponse>;

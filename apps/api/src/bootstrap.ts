@@ -34,7 +34,7 @@ export function configureApp(app: INestApplication): void {
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["authorization", "content-type", CSRF_HEADER, CLIENT_TYPE_HEADER, IDEMPOTENCY_HEADER, CORRELATION_HEADER],
-    exposedHeaders: [CORRELATION_HEADER, "retry-after", "idempotent-replayed"],
+    exposedHeaders: [CORRELATION_HEADER, "retry-after", "idempotent-replayed", "content-disposition"],
     maxAge: 600,
   });
   app.setGlobalPrefix(API_PREFIX);

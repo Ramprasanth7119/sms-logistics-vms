@@ -27,7 +27,7 @@ const ROADMAP = [
   { phase: 7, title: "Alerts", text: "In-app, Telegram, WhatsApp, email" },
 ];
 
-const CURRENT_PHASE = 8;
+const CURRENT_PHASE = 9;
 
 function greeting(): string {
   const h = new Date().getHours();

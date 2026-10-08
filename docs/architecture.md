@@ -137,8 +137,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | **Done** |
 | 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | **Done** |
 | 8 | Compliance (reminders, dashboard) and maintenance | **Done** |
-| 9 | Reports and analytics | Next |
-| 10 | Mobile packaging (Capacitor) | |
+| 9 | Reports and analytics | **Done** |
+| 10 | Mobile packaging (Capacitor) | Next |
 | 11 | Production hardening | |
 
 ## Phase 2 notes
@@ -344,6 +344,16 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 - **Tyres and batteries** (`vehicle_components`): position (FL, FR, RL1…, SPARE), serial, brand, fitted date and km, cost, condition (good / fair / worn / replace) and tread depth; one fitted item per position; removing keeps the history with age and km run.
 - **Maintenance alerts:** the *maintenance due* rule (on by default) — warning when due soon, serious when overdue; per vendor / vehicle overrides as for every rule.
 - **Compliance:** reminder days per organization (`tenants.settings.compliance.reminderDays`, default 30, 15, 7, 1 and the expiry day): one alert per stage, each replacing the previous one, serious once expired; renewing the document clears it. The documents page has a 120-day **expiry heatmap**, the next expiries and missing required documents.
+
+## Phase 9 notes: reports and analytics
+
+- **Reports** (`GET /reports`, `/reports/:key`, `/reports/:key/export`): the 19 standard reports of specification 12 — fleet summary, vehicle utilization, trip history, trip profitability, driver performance, fuel efficiency and cost, expense and income summaries, vendor and vehicle P&L, invoices, bills, payments, GPS history (one vehicle, up to 7 days), geofence events, alert history, compliance and maintenance.
+  - Common filters: period (default last 30 days), vendor, vehicle, driver, customer, status, category. Results are a typed table (columns with text / number / money / percent / date types), totals and a drill-down link per row; at most 5,000 rows on screen.
+  - Each report also needs the permission of its data (e.g. finance reports need `finance.read`); every query runs under the caller's row-level security, so vendor users see only their vendors.
+  - **Export:** Excel / CSV (UTF-8 with BOM, formula-injection safe) needs `report.export` and is recorded in the audit log; **Print / PDF** uses the browser's print view with a report header.
+- **Analytics** (`GET /analytics`): the recommended dashboard graphs — revenue / expenses / profit trend, vendor and vehicle profitability rankings, cost per km, fuel efficiency, fleet utilization (daily share of active vehicles on a trip), on-time performance (arrival within 15 minutes of the expected time), driver ranking (score: 60 % on-time, 40 % safety events per 1,000 km), route profitability matrix, compliance expiry heatmap, fuel anomaly timeline, maintenance cost trend and a profit waterfall.
+- **Reconciliation:** vendor / vehicle P&L reports, the analytics totals, rankings and waterfall all come from the finance P&L calculation over posted entries; expense and income summaries sum the same entries. API tests assert that these totals agree.
+- **Drill-down:** analytics vendor → vehicle P&L report for that vendor → Vehicle 360 finance tab → entries; trip rows open the trip; alert, invoice, document and work-order rows open their records.
 
 ## Additions from the reference screens (planned)
 
