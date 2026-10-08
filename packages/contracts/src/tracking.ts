@@ -48,6 +48,10 @@ export const liveStreamMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("connectivity"), vehicleId: uuid, connectivity: z.enum(CONNECTIVITY) }),
   z.object({ type: z.literal("geofence"), vehicleId: uuid, geofenceId: uuid, event: z.string(), at: isoDateTime }),
   z.object({ type: z.literal("trip"), tripId: uuid, status: z.string() }),
+  /** An alert was raised or changed (alert screens refresh). */
+  z.object({ type: z.literal("alert"), alertId: uuid, severity: z.string(), status: z.string() }),
+  /** An in-app notification for the signed-in user (bell). */
+  z.object({ type: z.literal("notification"), id: uuid, alertId: uuid.nullable(), title: z.string(), severity: z.string() }),
 ]);
 export type LiveStreamMessage = z.infer<typeof liveStreamMessage>;
 
@@ -130,6 +134,8 @@ export const genericWebhookBody = z.object({
         ignition: z.boolean().nullable().optional(),
         odometerKm: z.number().min(0).nullable().optional(),
         fuelLevelPct: z.number().min(0).max(100).nullable().optional(),
+        /** Telematics event reported with the position. */
+        event: z.enum(["sos", "harsh_braking", "harsh_acceleration", "harsh_cornering", "tamper", "power_cut"]).nullable().optional(),
       }),
     )
     .min(1)

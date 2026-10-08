@@ -26,6 +26,16 @@ export class MailService {
     this.transport = this.memory ? nodemailer.createTransport({ jsonTransport: true }) : nodemailer.createTransport(env.SMTP_URL);
   }
 
+  /** Send and report failure to the caller (alert notifications track delivery and retry). */
+  async sendStrict(message: MailMessage): Promise<{ messageId: string | null }> {
+    if (this.memory) {
+      this.sent.push(message);
+      return { messageId: null };
+    }
+    const info = (await this.transport.sendMail({ from: this.env.MAIL_FROM, ...message })) as { messageId?: string };
+    return { messageId: info.messageId ?? null };
+  }
+
   async send(message: MailMessage): Promise<void> {
     if (this.memory) {
       this.sent.push(message);

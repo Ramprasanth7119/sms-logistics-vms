@@ -12,6 +12,10 @@ import { ENV, type Env, loadEnv } from "./config/env";
 import { devLogTransport } from "./config/logging";
 import { InfraModule } from "./infra/infra.module";
 import { RedisService } from "./infra/redis/redis.service";
+import { AlertsController, NotificationsController } from "./modules/alerts/alerts.controller";
+import { AlertsService } from "./modules/alerts/alerts.service";
+import { NotificationsService } from "./modules/alerts/notifications.service";
+import { RulesService } from "./modules/alerts/rules.service";
 import { AuditController } from "./modules/audit/audit.controller";
 import { AuthModule } from "./modules/auth/auth.module";
 import { AuthGuard, PermissionsGuard } from "./modules/auth/guards";
@@ -114,6 +118,8 @@ const env = loadEnv();
     GeofencesController,
     FuelController,
     FinanceController,
+    AlertsController,
+    NotificationsController,
   ],
   providers: [
     UsersService,
@@ -132,6 +138,9 @@ const env = loadEnv();
     FuelService,
     FinanceService,
     BillingService,
+    AlertsService,
+    RulesService,
+    NotificationsService,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },
     // Order matters: authenticate first so rate limits can be tracked per user.

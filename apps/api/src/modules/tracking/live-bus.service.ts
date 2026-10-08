@@ -10,6 +10,8 @@ const CHANNEL_PREFIX = "vms:live:";
 export interface LiveEnvelope {
   tenantId: string;
   vendorId: string | null;
+  /** Set for messages meant for one user only (in-app notifications). */
+  userId?: string | null;
   message: LiveStreamMessage;
 }
 

@@ -103,7 +103,9 @@ test.describe("trips and tracking (Phase 4)", () => {
     await expect(page.getByTestId("live-vehicle").first()).toBeVisible();
     await expect(page.getByTestId("map")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
     await expect(page.getByTestId("stream-state")).toHaveText(/Live|Connecting/);
+    // Filter to moving vehicles when the simulator has some on the road.
     await page.getByRole("radio", { name: /Moving/ }).click();
+    if ((await page.getByTestId("live-vehicle").count()) === 0) await page.getByRole("radio", { name: /^All/ }).click();
     await page.getByTestId("live-vehicle").first().click();
     await expect(page.getByTestId("vehicle-details")).toBeVisible();
     await expect(page.getByTestId("vehicle-details")).toContainText(/Speed/);

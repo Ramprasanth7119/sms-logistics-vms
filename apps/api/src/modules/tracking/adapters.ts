@@ -1,5 +1,5 @@
 import { genericWebhookBody, type GpsProvider } from "@vms/contracts";
-import type { NormalizedPosition } from "@vms/domain";
+import type { DriverEvent, NormalizedPosition } from "@vms/domain";
 import { z } from "zod";
 import { Errors } from "../../common/errors";
 
@@ -29,6 +29,7 @@ const generic: GpsAdapter = {
       ignition: p.ignition ?? null,
       odometerKm: p.odometerKm ?? null,
       fuelLevelPct: p.fuelLevelPct ?? null,
+      event: p.event ?? null,
     }));
   },
 };
@@ -51,12 +52,17 @@ const traccarItem = z.object({
         odometer: z.number().optional(),
         totalDistance: z.number().optional(),
         fuel: z.number().optional(),
+        alarm: z.string().optional(),
       })
       .loose()
       .optional(),
   }),
   device: z.object({ uniqueId: z.string().min(3).max(64) }),
 });
+
+/** Traccar alarm attribute → our driver events (several alarms may be comma-separated; the first known wins). */
+const TRACCAR_ALARM_MAP: Record<string, DriverEvent> = { sos: "sos", hardBraking: "harsh_braking", hardAcceleration: "harsh_acceleration", hardCornering: "harsh_cornering", tampering: "tamper", powerCut: "power_cut", powerOff: "power_cut" };
+const traccarEvent = (alarm: string | undefined): DriverEvent | null => alarm?.split(",").map((k) => TRACCAR_ALARM_MAP[k.trim()]).find(Boolean) ?? null;
 
 const traccar: GpsAdapter = {
   parse(body) {
@@ -77,6 +83,7 @@ const traccar: GpsAdapter = {
           ignition: p.attributes?.ignition ?? null,
           odometerKm: metres == null ? null : Math.round(metres / 100) / 10,
           fuelLevelPct: p.attributes?.fuel ?? null,
+          event: traccarEvent(p.attributes?.alarm),
         };
       });
   },

@@ -23,6 +23,7 @@ import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSyncStatus } from "@/lib/offline/engine";
+import { NotificationBell } from "@/components/alerts/alert-ui";
 import { GlobalSearch } from "./global-search";
 import { SyncIndicator } from "./sync-indicator";
 import { titleFor } from "./nav";
@@ -245,6 +246,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         <SyncIndicator />
+        <NotificationBell />
         <RefreshButton />
         <ThemeMenu />
         <UserMenu />

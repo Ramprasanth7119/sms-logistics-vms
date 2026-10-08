@@ -58,7 +58,7 @@ export class GpsController {
   stream(@CurrentAuth() auth: AuthContext): Observable<MessageEvent> {
     const visible = (vendorId: string | null) => auth.scope === "tenant" || vendorId === null || auth.vendorIds.includes(vendorId);
     const updates = this.bus.updates().pipe(
-      filter((e) => e.tenantId === auth.tenantId && visible(e.vendorId)),
+      filter((e) => e.tenantId === auth.tenantId && visible(e.vendorId) && (!e.userId || e.userId === auth.userId)),
       map((e) => ({ type: e.message.type, data: e.message }) as MessageEvent),
     );
     const heartbeat = interval(25_000).pipe(map(() => ({ type: "ping", data: { at: new Date().toISOString() } }) as MessageEvent));

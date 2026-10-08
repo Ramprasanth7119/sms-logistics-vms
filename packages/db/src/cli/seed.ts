@@ -2,6 +2,7 @@ import { createDb, createPool } from "../client";
 import { seedDemo } from "../seed/demo";
 import { linkDemoDriver, seedBranches, seedFleet } from "../seed/fleet";
 import { seedTracking } from "../seed/tracking";
+import { seedAlerts } from "../seed/alerts";
 import { seedFinance } from "../seed/finance";
 import { seedFuel } from "../seed/fuel";
 import { requireEnv } from "./env";
@@ -33,6 +34,8 @@ try {
   if (fuel.created) console.log(`✔ Fuel: ${fuel.transactions} fills, ${fuel.events} sensor events and anomalies`);
   const finance = await seedFinance(createDb(pool), result.tenantId);
   if (finance.created) console.log(`✔ Finance: ${finance.entries} entries, ${finance.invoices} invoices, ${finance.bills} bills`);
+  const alertSeed = await seedAlerts(createDb(pool), result.tenantId);
+  if (alertSeed.created) console.log(`✔ Alerts: rules and ${alertSeed.alerts} alerts of history`);
   if (!result.created) {
     console.log(`Demo tenant ${result.tenantId} already existed.`);
   } else {

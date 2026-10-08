@@ -28,6 +28,7 @@ import { CONNECTIVITY_STATUS, DocAlertBadge, StatusPill, TRIP_STATUS, VEHICLE_ST
 import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog } from "@/components/fuel/fuel-ui";
 import { VehicleFinancePanel } from "@/components/finance/finance-ui";
+import { VehicleAlertsPanel } from "@/components/alerts/vehicle-alerts";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
@@ -55,7 +56,7 @@ const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number }[] = 
   { key: "fuel", label: "Fuel", icon: Fuel },
   { key: "finance", label: "Finance & P&L", icon: IndianRupee },
   { key: "maintenance", label: "Maintenance", icon: Wrench, phase: 8 },
-  { key: "alerts", label: "Alerts", icon: Bell, phase: 7 },
+  { key: "alerts", label: "Alerts", icon: Bell },
 ];
 
 function Detail({ label, value }: { label: string; value: React.ReactNode }) {
@@ -541,6 +542,7 @@ function Vehicle360() {
         {tab === "trips" && <TripsTab v={v} />}
         {tab === "fuel" && <FuelTab v={v} />}
         {tab === "finance" && <VehicleFinancePanel vehicle={{ id: v.id, vendorId: v.vendor.id }} />}
+        {tab === "alerts" && <VehicleAlertsPanel vehicle={{ id: v.id, vendorId: v.vendor.id, registrationNumber: v.registrationNumber }} />}
       </div>
 
       {/* Print-only extras: documents are always included in the printed report. */}

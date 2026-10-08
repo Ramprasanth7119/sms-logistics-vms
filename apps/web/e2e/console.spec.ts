@@ -9,6 +9,26 @@ test("main screens render without console errors", async ({ page }) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 300));
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  // Every signed-in page keeps the notification stream open, so "network idle" never comes:
+  // wait instead until no API request (other than streams) has been in flight for half a second.
+  const inFlight = new Set<string>();
+  const tracked = (url: string) => url.includes("/api/v1/") && !url.includes("/stream");
+  page.on("request", (r) => tracked(r.url()) && inFlight.add(r.url() + r.method()));
+  const done = (r: { url: () => string; method: () => string }) => inFlight.delete(r.url() + r.method());
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  const settle = async (timeout: number) => {
+    const until = Date.now() + timeout;
+    let quietSince = 0;
+    while (Date.now() < until) {
+      if (inFlight.size === 0) {
+        quietSince ||= Date.now();
+        if (Date.now() - quietSince >= 500) return true;
+      } else quietSince = 0;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
   page.on("response", (r) => {
     if (r.status() >= 400 && !r.url().includes("/api/v1/")) errors.push(`${r.status()} ${r.url()}`);
   });
@@ -16,12 +36,16 @@ test("main screens render without console errors", async ({ page }) => {
   await page.goto("/login/");
   await page.goto("/forgot-password/");
   await signIn(page, "admin@vone.demo");
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/settings/gps/", "/sync/", "/dashboard/"]) {
+  // A new page: forget requests of the previous one (prefetches cancelled by navigation).
+  const visit = async (path: string) => {
+    inFlight.clear();
     await page.goto(path);
+  };
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/finance/", "/finance/?tab=entries", "/billing/", "/billing/?tab=bills", "/billing/?tab=payments", "/billing/?tab=gst", "/alerts/", "/settings/alerts/", "/settings/alerts/?tab=destinations", "/settings/alerts/?tab=channels", "/settings/alerts/?tab=log", "/settings/gps/", "/sync/", "/dashboard/"]) {
+    await visit(path);
+    await page.waitForLoadState("load");
     // The first screen also runs the initial offline download.
-    await page.waitForLoadState("networkidle", { timeout: path === "/organization/users/" ? 60_000 : 15_000 }).catch(() => {
-      throw new Error(`${path} did not settle`);
-    });
+    if (!(await settle(path === "/organization/users/" ? 60_000 : 15_000))) throw new Error(`${path} did not settle: ${[...inFlight].slice(0, 3).join(", ")}`);
   }
   // Map screens keep loading tiles as they render; wait for the map instead of an idle network.
   await page.goto("/geofences/");

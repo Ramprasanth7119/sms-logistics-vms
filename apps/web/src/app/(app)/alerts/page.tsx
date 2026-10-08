@@ -1,0 +1,274 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ALERT_TYPE_LABELS, ALERT_TYPES, type AlertItem, type AlertSummary, type Page } from "@vms/contracts";
+import { AlertOctagon, BellRing, CheckCheck, Inbox, Send, Settings2, Siren } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { toast } from "sonner";
+import { ALERT_STATUS, AlertSheet, SEVERITY, SeverityDot, useInvalidateAlerts } from "@/components/alerts/alert-ui";
+import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
+import { NativeSelect } from "@/components/common/field";
+import { SummaryStrip } from "@/components/common/kpi";
+import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { FilterChips, StatusPill } from "@/components/common/status";
+import { timeAgo } from "@/components/trips/trip-ui";
+import { Button } from "@/components/ui/button";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatRegistration } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+type StatusFilter = "active" | "open" | "acknowledged" | "resolved" | "all";
+
+function Overview({ s }: { s: AlertSummary }) {
+  const rows = s.daily.map((d) => ({ ...d, label: new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+  return (
+    <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <Panel title="Alerts per day" description="Last 14 days, by severity">
+        <StackedBarChart
+          rows={rows}
+          series={[
+            { key: "info", label: "Info", slot: 8, color: "var(--muted-foreground)" },
+            { key: "warning", label: "Warning", slot: 4, color: "var(--status-warning)" },
+            { key: "serious", label: "Serious", slot: 5, color: "var(--status-serious)" },
+            { key: "critical", label: "Critical", slot: 6, color: "var(--status-critical)" },
+          ]}
+          summary="Alerts raised per day by severity"
+          valueLabel="alerts"
+          height={220}
+        />
+      </Panel>
+      <div className="grid gap-4">
+        <Panel title="Active by type">
+          {s.byType.length ? (
+            <ul className="grid gap-2 text-sm" data-testid="alerts-by-type">
+              {s.byType.slice(0, 6).map((t) => (
+                <li key={t.type} className="grid grid-cols-[1fr_auto] items-center gap-3">
+                  <span>
+                    {ALERT_TYPE_LABELS[t.type]}
+                    <span className="mt-1 block h-1.5 rounded-full bg-muted">
+                      <span className="block h-1.5 rounded-full bg-[var(--series-1)]" style={{ width: `${(t.count / Math.max(...s.byType.map((x) => x.count))) * 100}%` }} />
+                    </span>
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">{t.count}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing active.</p>
+          )}
+        </Panel>
+        <Panel title="Most alerts (14 days)" bodyClassName="p-0">
+          <ul className="divide-y divide-border text-sm">
+            {s.topVehicles.map((v) => (
+              <li key={v.vehicle.id} className="flex justify-between px-5 py-2">
+                <Link href={`/vehicles/view?id=${v.vehicle.id}&tab=alerts`} className="font-medium hover:underline">
+                  {formatRegistration(v.vehicle.registrationNumber)}
+                </Link>
+                <span className="tabular-nums text-muted-foreground">{v.count}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function AlertsScreen() {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const router = useRouter();
+  const params = useSearchParams();
+  const openId = params.get("id");
+  const invalidate = useInvalidateAlerts();
+  const vendors = useVendorOptions();
+  const [status, setStatus] = useState<StatusFilter>("active");
+  const [severity, setSeverity] = useState("");
+  const [type, setType] = useState("");
+  const [vendorId, setVendorId] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const summary = useQuery({ queryKey: [tenant, "alerts", "summary"], queryFn: () => api<AlertSummary>("/alerts/summary"), refetchInterval: 60_000 });
+  const list = useQuery({
+    queryKey: [tenant, "alerts", "list", status, severity, type, vendorId],
+    queryFn: () => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, vendorId: vendorId || undefined, limit: 100 } }),
+    refetchInterval: 60_000,
+  });
+  const bulk = useMutation({
+    mutationFn: (action: "acknowledge" | "resolve") => api<{ updated: number }>("/alerts/bulk", { method: "POST", body: { ids: [...picked], action } }),
+    onSuccess: (r, action) => {
+      invalidate();
+      setPicked(new Set());
+      toast.success(`${r.updated} alerts ${action === "acknowledge" ? "acknowledged" : "resolved"}`);
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  const act = useMutation({
+    mutationFn: ({ a, action }: { a: AlertItem; action: "acknowledge" | "resolve" }) => api(`/alerts/${a.id}/${action}`, { method: "POST", body: { version: a.version } }),
+    onSuccess: () => invalidate(),
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  const s = summary.data;
+  const items = list.data?.items ?? [];
+  const selectable = items.filter((a) => a.status !== "resolved");
+  return (
+    <>
+      <PageHeader
+        title="Alerts"
+        description="Everything that needs attention across the fleet: detected, notified, acknowledged and resolved."
+        actions={
+          can("alert.manage") || can("notification.manage") ? (
+            <Button variant="outline" nativeButton={false} render={<Link href="/settings/alerts" />}>
+              <Settings2 aria-hidden /> Alert settings
+            </Button>
+          ) : undefined
+        }
+      />
+      <SummaryStrip
+        items={[
+          { label: "Active", value: s?.active ?? "—", icon: BellRing, tone: "blue", onClick: () => { setStatus("active"); setSeverity(""); }, active: status === "active" && !severity },
+          { label: "Not acknowledged", value: s?.unacknowledged ?? "—", icon: Inbox, tone: "amber", onClick: () => { setStatus("open"); setSeverity(""); }, active: status === "open" },
+          { label: "Critical", value: s?.bySeverity.critical ?? "—", icon: Siren, tone: "red", onClick: () => { setStatus("active"); setSeverity("critical"); }, active: severity === "critical" },
+          { label: "Serious", value: s?.bySeverity.serious ?? "—", icon: AlertOctagon, tone: "violet", onClick: () => { setStatus("active"); setSeverity("serious"); }, active: severity === "serious" },
+          { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", icon: Send, tone: "slate", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
+        ]}
+      />
+      {s ? <Overview s={s} /> : <Skeleton className="mb-4 h-[260px] rounded-[var(--radius)]" />}
+      <Panel
+        title="Alerts"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterChips
+              label="Status"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "active", label: "Active" },
+                { value: "open", label: "Open" },
+                { value: "acknowledged", label: "Acknowledged" },
+                { value: "resolved", label: "Resolved" },
+                { value: "all", label: "All" },
+              ]}
+            />
+            <NativeSelect aria-label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className="w-36">
+              <option value="">All severities</option>
+              {Object.entries(SEVERITY).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))}
+            </NativeSelect>
+            <NativeSelect aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} className="w-44">
+              <option value="">All types</option>
+              {ALERT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {ALERT_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </NativeSelect>
+            {(vendors.data?.length ?? 0) > 1 && (
+              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
+                <option value="">All vendors</option>
+                {vendors.data!.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </div>
+        }
+        bodyClassName="p-0"
+      >
+        {picked.size > 0 && can("alert.acknowledge") && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/50 px-5 py-2 text-sm" role="region" aria-label="Selected alerts">
+            <span className="mr-auto">{picked.size} selected</span>
+            <Button size="sm" variant="outline" onClick={() => bulk.mutate("acknowledge")} disabled={bulk.isPending}>
+              Acknowledge
+            </Button>
+            <Button size="sm" onClick={() => bulk.mutate("resolve")} disabled={bulk.isPending}>
+              <CheckCheck aria-hidden /> Resolve
+            </Button>
+          </div>
+        )}
+        {list.isLoading ? (
+          <Skeleton className="m-5 h-40" />
+        ) : !items.length ? (
+          <EmptyState icon={BellRing} title="No alerts" text={status === "active" ? "Nothing needs attention right now." : "No alerts match."} />
+        ) : (
+          <ul className="divide-y divide-border" data-testid="alert-list">
+            {can("alert.acknowledge") && selectable.length > 0 && (
+              <li className="flex items-center gap-3 px-5 py-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  aria-label="Select all active alerts"
+                  checked={picked.size > 0 && picked.size === selectable.length}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(selectable.map((a) => a.id)) : new Set())}
+                />
+                Select all
+              </li>
+            )}
+            {items.map((a) => (
+              <li key={a.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", a.status === "open" && "bg-status-critical/[0.03]")}>
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  {can("alert.acknowledge") && (
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      aria-label={`Select ${a.title}`}
+                      disabled={a.status === "resolved"}
+                      checked={picked.has(a.id)}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        if (e.target.checked) next.add(a.id);
+                        else next.delete(a.id);
+                        setPicked(next);
+                      }}
+                    />
+                  )}
+                  <SeverityDot severity={a.severity} className="mt-1.5" />
+                  <button type="button" className="min-w-0 text-left text-sm" onClick={() => router.replace(`/alerts/?id=${a.id}`)}>
+                    <span className="block font-medium hover:underline">{a.title}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {ALERT_TYPE_LABELS[a.type]} · {timeAgo(a.lastDetectedAt)}
+                      {a.vendor && ` · ${a.vendor.name}`}
+                      {a.occurrences > 1 && ` · ${a.occurrences}×`}
+                      {a.status !== "open" && a.acknowledgedBy && ` · ${a.status === "resolved" ? (a.resolvedBy ?? "") : a.acknowledgedBy}`}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">{a.resolution ?? a.message}</span>
+                  </button>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <StatusPill styles={SEVERITY} value={a.severity} />
+                  <StatusPill styles={ALERT_STATUS} value={a.status} />
+                  {a.status === "open" && can("alert.acknowledge") && (
+                    <Button size="sm" variant="outline" onClick={() => act.mutate({ a, action: "acknowledge" })} disabled={act.isPending}>
+                      Acknowledge
+                    </Button>
+                  )}
+                  {a.status !== "resolved" && can("alert.acknowledge") && (
+                    <Button size="sm" variant="ghost" onClick={() => act.mutate({ a, action: "resolve" })} disabled={act.isPending}>
+                      Resolve
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      {openId && <AlertSheet id={openId} onClose={() => router.replace("/alerts/")} />}
+    </>
+  );
+}
+
+export default function AlertsPage() {
+  return (
+    <Suspense>
+      <AlertsScreen />
+    </Suspense>
+  );
+}

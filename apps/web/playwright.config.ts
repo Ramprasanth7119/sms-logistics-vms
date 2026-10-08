@@ -10,6 +10,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
+  // The stack (API, worker, database, simulator) runs on the same machine; ten browsers at once
+  // (the default on a 20-core laptop) starve it. Four keeps the run fast and the timings honest.
+  workers: process.env.CI ? 2 : 4,
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",

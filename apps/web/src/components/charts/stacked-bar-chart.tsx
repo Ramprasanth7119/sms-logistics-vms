@@ -10,7 +10,11 @@ export interface Series<K extends string> {
   label: string;
   /** Categorical slot 1–8 from the validated data palette, assigned in fixed order. */
   slot: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  /** Overrides the slot colour when the series is a status level (e.g. alert severity). */
+  color?: string;
 }
+
+const fillOf = (s: { slot: number; color?: string }) => s.color ?? `var(--series-${s.slot})`;
 
 interface Props<K extends string, R extends { [P in K]: number } & { label: string }> {
   rows: R[];
@@ -38,7 +42,7 @@ function ChartTooltip<K extends string>({ active, payload, label, series, groupe
           const item = payload.find((p) => p.dataKey === s.key);
           return (
             <li key={s.key} className="flex items-center gap-2 text-muted-foreground">
-              <span className="size-2.5 rounded-[3px]" style={{ background: `var(--series-${s.slot})` }} aria-hidden />
+              <span className="size-2.5 rounded-[3px]" style={{ background: fillOf(s) }} aria-hidden />
               <span className="flex-1">{s.label}</span>
               <span className="font-medium tabular-nums text-foreground">{format(Number(item?.value ?? 0))}</span>
             </li>
@@ -78,7 +82,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
         <ul className="flex flex-wrap gap-x-4 gap-y-1.5" aria-label="Legend">
           {series.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="size-2.5 rounded-[3px]" style={{ background: `var(--series-${s.slot})` }} aria-hidden />
+              <span className="size-2.5 rounded-[3px]" style={{ background: fillOf(s) }} aria-hidden />
               {s.label}
             </li>
           ))}
@@ -131,7 +135,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                     dataKey={s.key}
                     name={s.label}
                     stackId={grouped ? undefined : "stack"}
-                    fill={`var(--series-${s.slot})`}
+                    fill={fillOf(s)}
                     stroke="var(--chart-surface)"
                     strokeWidth={2}
                     radius={grouped || i === series.length - 1 ? [4, 4, 0, 0] : 0}

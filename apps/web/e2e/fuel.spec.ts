@@ -30,11 +30,15 @@ test.describe("fuel (Phase 5)", () => {
     await page.screenshot({ path: `${SHOTS}/fuel-records.png` });
 
     await page.getByRole("tab", { name: /Anomalies/ }).click();
-    await expect(page.getByTestId("fuel-anomalies")).toBeVisible();
-    await page.getByTestId("fuel-anomalies").getByRole("button", { name: "Resolve" }).first().click();
-    await page.getByRole("dialog").getByLabel("Details").fill("Checked with the driver: sensor cable loose");
-    await page.getByRole("dialog").getByRole("button", { name: "Resolve" }).click();
-    await expect(page.getByText("Anomaly resolved")).toBeVisible();
+    // Repeated runs resolve the seeded anomalies one by one; with none left, the empty state shows.
+    await expect(page.getByTestId("fuel-anomalies").or(page.getByText("No anomalies"))).toBeVisible();
+    const resolve = page.getByTestId("fuel-anomalies").getByRole("button", { name: "Resolve" }).first();
+    if (await resolve.isVisible()) {
+      await resolve.click();
+      await page.getByRole("dialog").getByLabel("Details").fill("Checked with the driver: sensor cable loose");
+      await page.getByRole("dialog").getByRole("button", { name: "Resolve" }).click();
+      await expect(page.getByText("Anomaly resolved")).toBeVisible();
+    }
     await page.screenshot({ path: `${SHOTS}/fuel-anomalies.png` });
   });
 });

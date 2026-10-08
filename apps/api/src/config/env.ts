@@ -40,6 +40,12 @@ export const envSchema = z
     SMTP_URL: z.string().default("smtp://localhost:1026"),
     MAIL_FROM: z.string().default("VMS <no-reply@vms.local>"),
     SMS_PROVIDER: z.enum(["log"]).default("log"),
+    /** Alert notifications: provider API base URLs (overridable for tests and proxies). */
+    TELEGRAM_API_URL: z.url().default("https://api.telegram.org"),
+    WHATSAPP_API_URL: z.url().default("https://graph.facebook.com/v21.0"),
+    /** WhatsApp Cloud API webhook: verify token for the subscription and app secret for signatures. */
+    WHATSAPP_VERIFY_TOKEN: z.string().min(8).optional(),
+    WHATSAPP_APP_SECRET: z.string().min(8).optional(),
 
     JWT_ISSUER: z.string().default("vms-api"),
     JWT_AUDIENCE: z.string().default("vms"),

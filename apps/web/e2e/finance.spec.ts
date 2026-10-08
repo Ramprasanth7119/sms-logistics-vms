@@ -1,9 +1,22 @@
-import { expect, test } from "@playwright/test";
-import { SHOTS, signIn } from "./helpers";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { PASSWORD, SHOTS, signIn } from "./helpers";
+
+const API = process.env.E2E_API_URL ?? "http://localhost:4000/api/v1";
+const HEADERS = { "x-requested-with": "vms" };
+
+/** Each run bills trips; cancel one unpaid invoice first so there are always trips to bill. */
+async function freeSomeTrips(request: APIRequestContext) {
+  const login = await request.post(`${API}/auth/login`, { data: { email: "finance@vone.demo", password: PASSWORD }, headers: HEADERS });
+  const auth = { ...HEADERS, authorization: `Bearer ${(await login.json()).accessToken}` };
+  const list = await (await request.get(`${API}/finance/invoices?status=issued&limit=100`, { headers: auth })).json();
+  const unpaid = (list.items as { id: string; paid: string; version: number }[]).find((i) => Number(i.paid) === 0);
+  if (unpaid) await request.post(`${API}/finance/invoices/${unpaid.id}/cancel`, { data: { reason: "E2E: re-bill these trips", version: unpaid.version }, headers: auth });
+}
 
 test.describe("finance (Phase 6)", () => {
-  test("P&L, entry approval and posting, GST invoice and payment", async ({ page }) => {
+  test("P&L, entry approval and posting, GST invoice and payment", async ({ page, request }) => {
     test.setTimeout(120_000);
+    await freeSomeTrips(request);
     await signIn(page, "finance@vone.demo");
     await page.getByRole("link", { name: "Expenses & income" }).click();
     await expect(page.getByTestId("pnl-table").locator("tbody tr").first()).toBeVisible();

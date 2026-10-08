@@ -5,8 +5,10 @@ import { devLogTransport } from "../config/logging";
 import { InfraModule } from "../infra/infra.module";
 import { PlatformCoreModule } from "../modules/platform-core.module";
 import { TrackingCoreModule } from "../modules/tracking/tracking-core.module";
+import { AlertScanner } from "./alert-scanner";
 import { DomainEventsConsumer } from "./domain-events.consumer";
 import { HousekeepingService } from "./housekeeping.service";
+import { NotificationDispatcher } from "./notification-dispatcher";
 import { OutboxRelayService } from "./outbox-relay.service";
 import { ConnectivityMonitor, TelemetryConsumer } from "./telemetry.consumer";
 import { WorkerDatabase } from "./worker-database";
@@ -25,7 +27,7 @@ const env = loadEnv();
     PlatformCoreModule,
     TrackingCoreModule,
   ],
-  providers: [WorkerDatabase, OutboxRelayService, DomainEventsConsumer, HousekeepingService, TelemetryConsumer, ConnectivityMonitor],
-  exports: [OutboxRelayService, DomainEventsConsumer, HousekeepingService, TelemetryConsumer, ConnectivityMonitor, TrackingCoreModule],
+  providers: [WorkerDatabase, OutboxRelayService, DomainEventsConsumer, HousekeepingService, TelemetryConsumer, ConnectivityMonitor, NotificationDispatcher, AlertScanner],
+  exports: [OutboxRelayService, DomainEventsConsumer, HousekeepingService, TelemetryConsumer, ConnectivityMonitor, NotificationDispatcher, AlertScanner, TrackingCoreModule],
 })
 export class WorkerModule {}

@@ -6,7 +6,7 @@ import { configureApp, mountApiDocs } from "./bootstrap";
 import { ENV, type Env } from "./config/env";
 
 async function main(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true, bodyParser: true });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, bodyParser: true, rawBody: true });
   app.useLogger(app.get(Logger));
   configureApp(app);
   mountApiDocs(app);

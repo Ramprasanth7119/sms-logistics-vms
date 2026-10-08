@@ -135,8 +135,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | **Done** |
 | 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | **Done** |
 | 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | **Done** |
-| 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | Next |
-| 8 | Compliance (reminders, dashboard) and maintenance | |
+| 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | **Done** |
+| 8 | Compliance (reminders, dashboard) and maintenance | Next |
 | 9 | Reports and analytics | |
 | 10 | Mobile packaging (Capacitor) | |
 | 11 | Production hardening | |
@@ -319,6 +319,21 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   - `GET /finance/summary`: receivables and payables ageing (not due, 1–30, 31–60, 61–90, 90+ days) with the largest balances; GST output (CGST/SGST/IGST) against input tax for the month; cash flow per month; entries awaiting approval; trips not yet billed; the closed date.
 - **Permissions:** `finance.read/create/approve/post/period_close`, `invoice.manage`, `payment.manage`. Vendor admins and operators record entries and bills for their vendor; drivers can create entries (the mobile UI comes later).
 
+## Phase 7 notes: alerts and notifications
+
+- **Rules** (`alert_rules`): 14 built-in alert types (GPS offline/delayed, overspeed, geofence entry/exit/dwell, trip delay, route deviation, low fuel, fuel anomaly, document expiry, maintenance due, driver events, finance) plus **custom rules** (all conditions on speed, fuel level, ignition, on-trip, motion and hour of day must hold for N seconds).
+  - Hierarchy **organization → vendor → vehicle**: an override row (`parent_id`) sets only the fields it changes; parameters merge key by key (`mergeRule` in `packages/domain/src/alerts.ts`). Vendor admins manage overrides for their vendors; organization rows are tenant-scope only (RLS plus service checks).
+  - Each rule has on/off, severity (info / warning / serious / critical), thresholds, channels (in-app, email, Telegram, WhatsApp), recipient roles and users, cooldown, and escalation (notify more roles if not acknowledged within N minutes).
+- **Detection** (`AlertEngine`, in the same transaction as the triggering event):
+  - telemetry pipeline: overspeed held for the duration, low fuel (clears 5 % above), route deviation (distance to the legs between stops), tracker events (generic `event`, Traccar `alarm`; SOS is critical), custom rules, geofence entry (restricted zones critical), exit and dwell;
+  - worker `AlertScanner` every minute: GPS offline/delayed (per-vehicle thresholds), trip delays, fuel anomalies; every 30 minutes document expiry and overdue invoices; escalation.
+- **Lifecycle and deduplication:** detected → open (notified) → acknowledged → resolved. One open alert per **fingerprint** (type + subject); repeats add occurrences and notify again only after the cooldown; an alert resolved within the cooldown is reopened instead of duplicated (flapping). Most alerts resolve themselves when the condition clears ("Back online", "Back under the speed limit").
+- **Notifications** (`notification_deliveries`): one row per recipient and channel, sent by the worker `NotificationDispatcher` (claims due rows across organizations with `SKIP LOCKED`): queued → sent → delivered/read (provider receipts), or retrying (30 s doubling, up to 5 attempts) → failed. Permanent provider errors fail at once; unconfigured channels are recorded as *not sent*.
+  - Provider adapters: email (SMTP), Telegram Bot API, WhatsApp Cloud API (approved template with two parameters; signed status webhook `/notifications/webhooks/whatsapp`), and a mock WhatsApp provider for demos. Tokens are encrypted at rest and never returned.
+  - **Destinations** (`notification_targets`): Telegram chats, WhatsApp numbers and mailboxes mapped to the organization, a vendor or a vehicle, with a minimum severity.
+  - **Quiet hours** (`tenants.settings.notifications`): external messages wait until the end; alerts at or above the bypass severity go anyway. In-app always arrives.
+  - In-app: the bell (inbox) with a live stream `/notifications/stream`; refreshes are coalesced so a burst of alerts does not flood the API.
+
 ## Additions from the reference screens (planned)
 
 | Phase | Addition |
@@ -355,5 +370,5 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   the drop (on).
 - Phase 5 (built with defaults, to confirm): fuel sensor provider/protocol (tank level is read from the GPS feed in percent); efficiency benchmarks per vehicle type (defaults in `packages/domain/src/fuel.ts`); refill/drop thresholds.
 - Phase 6 (built with defaults, to confirm): freight GST default 12 % with input credit (5 % selectable); vendor-level costs allocated by distance; trip income goes to the vehicle at completion (no split on vehicle swap); head office GSTIN when no branch is chosen. Still open: Tally/Zoho export; TDS (194C); e-invoice IRN and e-way bill generation; credit notes; driver advances.
-- Phase 7: WhatsApp provider; quiet hours and escalation.
+- Phase 7 (built with defaults, to confirm): WhatsApp provider (Meta Cloud API adapter; others plug in as adapters) and the approved template; default thresholds per alert type (`BUILT_IN_RULES`); who receives each alert type by default.
 - Production SMS provider for driver OTP (India requires DLT-registered templates).

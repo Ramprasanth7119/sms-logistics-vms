@@ -366,6 +366,8 @@ export const vehicleStates = pgTable(
     /** online | stale | offline (no position for a while) */
     connectivity: text("connectivity").notNull().default("online"),
     insideGeofences: jsonb("inside_geofences").notNull().default({}),
+    /** Alert engine memory: when a condition started holding (overspeed, custom rules, …). */
+    alertState: jsonb("alert_state").notNull().default({}),
     lastInvalidAt: tsz("last_invalid_at"),
     lastInvalidReason: text("last_invalid_reason"),
     updatedAt: tsz("updated_at").notNull().defaultNow(),

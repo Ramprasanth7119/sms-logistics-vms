@@ -1,6 +1,8 @@
 import { haversineKm, isValidCoordinate } from "./geo";
 
 /** A position in the provider-independent form every adapter produces (specification 07). */
+import type { DriverEvent } from "./alerts";
+
 export interface NormalizedPosition {
   /** The provider's device identifier (IMEI for most trackers). */
   deviceIdentifier: string;
@@ -12,6 +14,8 @@ export interface NormalizedPosition {
   ignition: boolean | null;
   odometerKm: number | null;
   fuelLevelPct: number | null;
+  /** A telematics event reported with this position (SOS, harsh braking, …), if any. */
+  event?: DriverEvent | null;
 }
 
 /** Faster than this between two positions is a GPS jump, not driving. */

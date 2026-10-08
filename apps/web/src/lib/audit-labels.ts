@@ -88,6 +88,18 @@ const LABELS: Record<string, string> = {
   "bill.cancelled": "cancelled a supplier bill",
   "payment.received": "recorded a customer receipt",
   "payment.made": "recorded a supplier payment",
+  "alert.acknowledged": "acknowledged an alert",
+  "alert.resolved": "resolved an alert",
+  "alert_rule.created": "created a custom alert rule",
+  "alert_rule.updated": "changed an alert rule",
+  "alert_rule.deleted": "deleted a custom alert rule",
+  "alert_rule.override_created": "overrode an alert rule for a vendor or vehicle",
+  "alert_rule.override_removed": "removed an alert rule override",
+  "notification.channel_updated": "changed a notification channel",
+  "notification.target_created": "added a notification destination",
+  "notification.target_updated": "changed a notification destination",
+  "notification.target_removed": "removed a notification destination",
+  "notification.settings_updated": "changed quiet hours",
 };
 
 export function describeAction(action: string): string {

@@ -2,6 +2,7 @@ import type { Permission } from "@vms/permissions";
 import {
   BarChart3,
   Bell,
+  BellRing,
   Building2,
   Car,
   FileText,
@@ -92,7 +93,7 @@ export const NAV: NavSection[] = [
     title: "Insights",
     items: [
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read", phase: 9 },
-      { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read", phase: 7 },
+      { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read" },
     ],
   },
   {
@@ -110,6 +111,7 @@ export const NAV: NavSection[] = [
       { label: "Appearance", href: "/settings/appearance", icon: Palette },
       { label: "Branches", href: "/settings/branches", icon: Building },
       { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
+      { label: "Alerts & notifications", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },
       { label: "Sync center", href: "/sync", icon: CloudCog },
     ],
   },
