@@ -9,6 +9,7 @@ import {
   renewDocumentRequest,
   stopActionRequest,
   tripActionRequest,
+  fuelTransactionInput,
   tripInput,
   tripUpdate,
   SYNC_ENTITIES,
@@ -39,6 +40,7 @@ import { CustomersService } from "../master-data/customers.service";
 import { SuppliersService } from "../master-data/suppliers.service";
 import { VendorsService } from "../master-data/vendors.service";
 import { TripsService } from "../trips/trips.service";
+import { FuelService } from "../fuel/fuel.service";
 
 /** Permission needed to receive each record type; null = every user of the tenant. */
 const READ_PERMISSION: Record<SyncEntity, Permission | null> = {
@@ -51,6 +53,7 @@ const READ_PERMISSION: Record<SyncEntity, Permission | null> = {
   device: "device.read",
   document: "document.read",
   trip: "trip.read",
+  fuel: "fuel.read",
 };
 
 interface CommandSpec {
@@ -84,6 +87,7 @@ export class SyncService {
     private readonly suppliers: SuppliersService,
     private readonly branches: BranchesService,
     private readonly trips: TripsService,
+    private readonly fuel: FuelService,
   ) {
     const self = (m: SyncMutation) => m.entityId;
     this.commands = {
@@ -157,6 +161,12 @@ export class SyncService {
           const { action, ...rest } = tripActionRequest.parse(m.payload);
           return this.trips.act(actor, m.entityId, action, { ...rest, at: rest.at ?? m.occurredAt });
         },
+      },
+      "fuel.create": {
+        permission: "fuel.create",
+        entity: "fuel",
+        target: () => null,
+        run: (actor, m) => this.fuel.create(actor, { ...fuelTransactionInput.parse(m.payload), id: m.entityId }),
       },
       "trip.stop": {
         permission: "trip.read",
@@ -251,6 +261,8 @@ export class SyncService {
         return this.branches.loadMany(tx, ids);
       case "trip":
         return this.trips.loadMany(tx, actor, ids, { eventLimit: 12, closedWithinDays: 7 });
+      case "fuel":
+        return this.fuel.loadMany(tx, actor, ids, { withinDays: 30 });
     }
   }
 

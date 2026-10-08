@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import { GPS_PROVIDERS, type GpsProvider, type WebhookResponse } from "@vms/contracts";
-import { deviceAssignments, devices, geofenceEvents, gpsAccounts, type Transaction, tripStops, trips, telemetryPoints, vehicleStates } from "@vms/db";
-import { assessPosition, haversineKm, motionOf, type NormalizedPosition, uuidv7 } from "@vms/domain";
+import { deviceAssignments, devices, fuelEvents, geofenceEvents, gpsAccounts, type Transaction, tripStops, trips, telemetryPoints, vehicleStates } from "@vms/db";
+import { assessPosition, detectFuelChange, haversineKm, motionOf, type NormalizedPosition, uuidv7 } from "@vms/domain";
 import { Queue } from "bullmq";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { runAsSystem } from "../../common/context/system-context";
@@ -10,6 +10,7 @@ import { AppError, Errors } from "../../common/errors";
 import { DatabaseService } from "../../infra/database/database.service";
 import { RedisService } from "../../infra/redis/redis.service";
 import { EventsService } from "../events/events.service";
+import { matchRefill, tankCapacity } from "../fuel/fuel.service";
 import { lockTrip, TripsService } from "../trips/trips.service";
 import { ADAPTERS } from "./adapters";
 import { GpsService } from "./gps.service";
@@ -158,6 +159,7 @@ export class TelemetryProcessor {
     let state: StateRow | undefined = existing ? { ...existing } : undefined;
     let changed = false;
     const wasOffline = existing && existing.connectivity !== "online";
+    const capacity = positions.some((p) => p.fuelLevelPct !== null) ? await tankCapacity(tx, target.vehicleId) : null;
 
     for (const p of positions) {
       const previous = state ? { timestamp: state.lastAt, latitude: state.latitude, longitude: state.longitude } : null;
@@ -203,6 +205,7 @@ export class TelemetryProcessor {
       const before = state;
       state = this.nextState(state, p, target, job, now);
       changed = true;
+      if (capacity && before) await this.fuelStep(tx, before, p, target, capacity);
       await this.geofenceStep(tx, state, p, target, outbox);
       await this.tripStep(tx, target.vehicleId, before ?? null, p, outbox, job.tenantId, target.vendorId);
     }
@@ -259,6 +262,50 @@ export class TelemetryProcessor {
       lastInvalidReason: state?.lastInvalidReason ?? null,
       updatedAt: now,
     };
+  }
+
+  /**
+   * Fuel engine: a large rise in tank level is a refill (matched to a bill when one exists); a
+   * sudden fall is an anomaly, flagged as stationary when the vehicle stood still.
+   */
+  private async fuelStep(tx: Transaction, before: StateRow, p: NormalizedPosition, target: { vehicleId: string; vendorId: string }, capacity: number): Promise<void> {
+    if (p.fuelLevelPct === null || before.fuelLevelPct === null) return;
+    const toLitres = (pct: number) => (pct * capacity) / 100;
+    const change = detectFuelChange(
+      { at: before.lastAt, litres: toLitres(before.fuelLevelPct), speedKph: before.speedKph },
+      { at: p.timestamp, litres: toLitres(p.fuelLevelPct), speedKph: p.speedKph },
+      capacity,
+    );
+    if (!change) return;
+    const id = uuidv7();
+    const tripId = await this.currentTripId(tx, target.vehicleId);
+    await tx.insert(fuelEvents).values({
+      id,
+      tenantId: before.tenantId,
+      vendorId: target.vendorId,
+      vehicleId: target.vehicleId,
+      tripId,
+      type: change.kind,
+      detectedAt: p.timestamp,
+      litresBefore: toLitres(before.fuelLevelPct).toFixed(1),
+      litresAfter: toLitres(p.fuelLevelPct).toFixed(1),
+      deltaLitres: (change.kind === "refill" ? change.litres : -change.litres).toFixed(1),
+      stationary: change.stationary,
+      latitude: p.latitude,
+      longitude: p.longitude,
+    });
+    if (change.kind === "refill") {
+      const matched = await matchRefill(tx, target.vehicleId, p.timestamp, change.litres, { eventId: id });
+      await this.events.emit(tx, { type: "fuel.refill", aggregateType: "vehicle", aggregateId: target.vehicleId, vendorId: target.vendorId, payload: { eventId: id, litres: change.litres, transactionId: matched } });
+    } else {
+      await this.events.emit(tx, {
+        type: "fuel.anomaly",
+        aggregateType: "vehicle",
+        aggregateId: target.vehicleId,
+        vendorId: target.vendorId,
+        payload: { kind: "drop", eventId: id, litres: change.litres, stationary: change.stationary, tripId },
+      });
+    }
   }
 
   /** Enter / exit / dwell / unauthorized entry for the geofences that apply to the vehicle's vendor. */

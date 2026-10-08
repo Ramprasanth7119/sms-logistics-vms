@@ -264,6 +264,14 @@ export function resolveLocal(s: Snapshot, path: string, q: Query, ctx: { today: 
       if (id === "stats") return tripStats(s, ctx.today);
       if (sub === "track") throw new OfflineUnavailableError();
       return one ? get(s.trip, id) : page(tripList(s, q));
+    case "fuel":
+      if (id === "transactions" && !sub)
+        return page(
+          [...s.fuel.values()]
+            .filter((f) => (!q.vehicleId || f.vehicle.id === q.vehicleId) && (!q.status || f.status === q.status))
+            .sort((a, b) => b.filledAt.localeCompare(a.filledAt)),
+        );
+      return undefined;
     case "overview":
       return overview(s, ctx.today, ctx.can);
     case "search":

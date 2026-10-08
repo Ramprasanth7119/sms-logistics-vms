@@ -61,6 +61,14 @@ const ROUTES: { method: string; pattern: RegExp; build: (id: string, body: Recor
   },
   {
     method: "POST",
+    pattern: /^\/fuel\/transactions$/,
+    build: (_, { id, ...payload }) => {
+      const fuelId = typeof id === "string" ? id : crypto.randomUUID();
+      return { command: "fuel.create", entity: "fuel", entityId: fuelId, chainKey: fuelId, payload };
+    },
+  },
+  {
+    method: "POST",
     pattern: /^\/trips$/,
     build: (_, { id, ...payload }) => {
       const tripId = typeof id === "string" ? id : crypto.randomUUID();
@@ -140,6 +148,8 @@ export function describe(c: CommandRequest, s: Snapshot): string {
       return `Edit trip ${trip()}`;
     case "trip.action":
       return `${ACTION_LABELS[String(c.payload.action)] ?? "Update"} trip ${trip()}`;
+    case "fuel.create":
+      return `Fuel fill ${String(c.payload.litres ?? "")} L · ${s.vehicle.get(String(c.payload.vehicleId))?.registrationNumber ?? "vehicle"}`;
     case "trip.stop":
       return `${c.payload.action === "depart" ? "Left" : "Reached"} a stop on trip ${trip()}`;
   }

@@ -143,6 +143,9 @@ function step(sim: Sim, now: number): Record<string, unknown> | null {
   }
   if (sim.silent || now - sim.lastSent < HEARTBEAT_S * 1000) return null;
   sim.lastSent = now;
+  // Parked: refill when low (the server detects it); very rarely, fuel disappears overnight.
+  if (sim.fuel < 30 && Math.random() < 0.3) sim.fuel = 88 + Math.random() * 8;
+  else if (Math.random() < 0.0008) sim.fuel = Math.max(5, sim.fuel - 18);
   return position(sim, now, 0, !!plan);
 }
 

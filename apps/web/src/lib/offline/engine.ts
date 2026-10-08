@@ -189,6 +189,8 @@ export class SyncEngine implements OfflineHandler {
           ? before.document.has(String(command.payload.documentId))
           : command.command === "trip.create"
             ? before.vendor.has(String(command.payload.vendorId))
+            : command.command === "fuel.create"
+              ? true
             : before[command.entity].has(command.entityId);
     // Without the record on the device the change cannot be shown or checked: report the network error.
     if (!target) return undefined;

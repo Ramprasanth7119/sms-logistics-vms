@@ -8,7 +8,8 @@ export async function signIn(page: Page, email: string, password = PASSWORD): Pr
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/dashboard\/?$/);
+  // Generous: the full suite signs in from six browsers at once.
+  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 30_000 });
 }
 
 export async function setAppearance(page: Page, appearance: Record<string, string>, mode?: "light" | "dark"): Promise<void> {

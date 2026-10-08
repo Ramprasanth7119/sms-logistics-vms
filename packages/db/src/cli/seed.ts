@@ -2,6 +2,7 @@ import { createDb, createPool } from "../client";
 import { seedDemo } from "../seed/demo";
 import { linkDemoDriver, seedBranches, seedFleet } from "../seed/fleet";
 import { seedTracking } from "../seed/tracking";
+import { seedFuel } from "../seed/fuel";
 import { requireEnv } from "./env";
 
 if (process.env.NODE_ENV === "production") {
@@ -27,6 +28,8 @@ try {
     console.log(`✔ Trips: ${tracking.trips} (${tracking.running} under way), ${tracking.geofences} geofences, ${tracking.positions} GPS positions`);
     console.log("  Run the GPS simulator to see vehicles move: npm run gps:simulate --workspace @vms/api");
   }
+  const fuel = await seedFuel(createDb(pool), result.tenantId);
+  if (fuel.created) console.log(`✔ Fuel: ${fuel.transactions} fills, ${fuel.events} sensor events and anomalies`);
   if (!result.created) {
     console.log(`Demo tenant ${result.tenantId} already existed.`);
   } else {

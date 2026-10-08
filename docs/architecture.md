@@ -133,8 +133,8 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 | 2 | Vendors, customers (+sites), suppliers, branches, vehicles, drivers, assignments, devices, documents & compliance, Vehicle 360, global search | **Done** |
 | 3 | Offline engine: IndexedDB (Dexie), local repository, outbox, sync push/pull, conflicts, Sync Center | **Done** |
 | 4 | Trips (state machine, stops, segments, swap), GPS adapters + simulator, geofences, live map | **Done** |
-| 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | Next |
-| 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | |
+| 5 | Fuel: manual/bills/sensors, calibration, mileage, anomalies, cost/km | **Done** |
+| 6 | Finance: transactions, posting/ledger, invoices + GST, bills, payments, P&L, period close | Next |
 | 7 | Alerts and notifications (in-app, Telegram, WhatsApp, email) | |
 | 8 | Compliance (reminders, dashboard) and maintenance | |
 | 9 | Reports and analytics | |
@@ -272,6 +272,29 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   - `npm run db:seed` adds 14 days of trips at the specification's rates per vendor, today's trips under way with GPS tracks, depots / customer sites / a restricted zone, and positions covering moving, idling, stale, offline and overspeed vehicles.
   - `npm run gps:simulate --workspace @vms/api` drives the fleet through the real webhook (`SIMULATOR_SPEEDUP=10` for a fast demo).
 
+## Phase 5 notes: fuel and efficiency
+
+- **Fuel records** (`fuel_transactions`):
+  - Each record is entered by hand or from a bill (receipt photo/PDF, queued offline for drivers), or comes from a sensor.
+  - The total is litres × price unless given.
+  - A fill is linked to the trip under way at that time.
+  - Fills the tank cannot hold (over 1.5× capacity) and fills in the future are refused.
+- **Flags:** over capacity, odometer behind the last fill, odometer jump of more than 3,000 km, price more than 15 % off recent fills, and no sensor rise. These keep a fill pending for an approver (`fuel.approve`). Clean fills entered by an approver are approved straight away.
+- **Sensor engine** (in the telemetry pipeline):
+  - Tank level comes from the GPS/fuel sensor in percent; capacity comes from the fuel sensor device, otherwise the vehicle.
+  - A rise of at least 8 % of the tank (min 20 L) within 45 minutes is a *refill*.
+  - A fall of at least 5 % (min 15 L) beyond plausible consumption within 20 minutes is a *drop*, marked *stationary* when the vehicle stood still (suspected theft).
+- **Reconciliation:**
+  - A refill and a bill of the same vehicle within 3 hours whose litres agree within 15 % (min 15 L) are matched, whichever arrives first.
+  - A refill still without a bill after 6 hours becomes *refill without bill* (worker).
+  - A bill with sensor readings around it but no rise becomes *bill without refill*.
+  - Anomalies are resolved as *explained* or *loss confirmed*, with a note.
+- **Efficiency** (`GET /fuel/efficiency`): mileage = distance of completed trips (validated GPS or odometer) ÷ fuel filled in the period (approved or pending; rejected excluded). The report includes:
+  - cost per km, litres and cost per day;
+  - a vehicle ranking, with *abnormal* meaning outside half to double the typical km/l for the vehicle type;
+  - a driver comparison, a daily trend, and the previous period for comparison.
+- **Offline:** drivers record fuel offline (`fuel.create`). Fuel records of the last 30 days sync to users with `fuel.read`.
+
 ## Additions from the reference screens (planned)
 
 | Phase | Addition |
@@ -306,7 +329,7 @@ Planned entities by phase are listed in the specification (file 14) and in the b
   stale/offline thresholds (10 / 60 minutes, per tenant); whether proof of delivery is required to
   complete a trip (completion is manual); automatic start on leaving the pickup and arrival at
   the drop (on).
-- Phase 5: fuel sensor provider/protocol; source of efficiency benchmarks.
+- Phase 5 (built with defaults, to confirm): fuel sensor provider/protocol (tank level is read from the GPS feed in percent); efficiency benchmarks per vehicle type (defaults in `packages/domain/src/fuel.ts`); refill/drop thresholds.
 - Phase 6: revenue split on vehicle swap; overhead allocation; GST rounding; Tally/Zoho export;
   TDS (194C); e-invoice IRN and e-way bill scope; driver advances.
 - Phase 7: WhatsApp provider; quiet hours and escalation.

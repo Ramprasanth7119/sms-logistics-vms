@@ -3,7 +3,7 @@
 Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
 finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
 
-**Current status:** Phases 1–4.
+**Current status:** Phases 1–5.
 - **Phase 1:** sign-in, organizations, roles and permissions, tenant/vendor isolation, audit trail, user management, theming and CI.
 - **Phase 2:** vendors, customers, suppliers, branches, vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
 - **Phase 3:** offline work (data on the device, queued changes synced exactly once, Sync Center, offline app shell).
@@ -11,6 +11,10 @@ finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/archi
   - Trip board, full lifecycle, vehicle swap with history, printable trip sheet.
   - GPS provider webhooks (generic JSON, Traccar) with validation.
   - Live tracking map with live updates, geofences with entry/exit/dwell events, automatic trip start and arrival from GPS, GPS health.
+- **Phase 5:** fuel:
+  - Fuel records with bills, approval and plausibility checks.
+  - Tank-sensor refill and theft detection matched to bills.
+  - Mileage, cost per km, vehicle ranking, driver comparison and trends.
 
 The demo seed creates the specification's fleet: MRF 40, Milk 30, Apollo 25 and Saint Tobin 15 vehicles.
 

@@ -59,6 +59,7 @@ export class ConnectivityMonitor implements OnApplicationBootstrap, OnApplicatio
     if (process.env.HOUSEKEEPING_DISABLED === "true") return;
     const safe = (name: string, fn: () => Promise<unknown>) => () => void fn().catch((err) => this.logger.error({ err }, `${name} failed`));
     this.timers.push(setInterval(safe("Connectivity check", () => this.checkConnectivity()), CONNECTIVITY_INTERVAL_MS));
+    this.timers.push(setInterval(safe("Unbilled refills", () => this.flagUnbilledRefills()), CONNECTIVITY_INTERVAL_MS));
     this.timers.push(setInterval(safe("Partition maintenance", () => this.maintainPartitions()), PARTITION_INTERVAL_MS));
     void safe("Partition maintenance", () => this.maintainPartitions())();
   }
@@ -88,6 +89,11 @@ export class ConnectivityMonitor implements OnApplicationBootstrap, OnApplicatio
       await this.live.publish({ tenantId: row.tenant_id, vendorId: row.vendor_id, message: { type: "connectivity", vehicleId: row.vehicle_id, connectivity: row.connectivity } });
     }
     return changed.rows.length;
+  }
+
+  /** Sensor refills still without a bill after 6 hours become anomalies. */
+  async flagUnbilledRefills(): Promise<void> {
+    await this.workerDb.db.execute(sql`select fuel_flag_unbilled_refills()`);
   }
 
   async maintainPartitions(): Promise<void> {

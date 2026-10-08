@@ -1,0 +1,260 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FuelEventItem, type FuelTransactionItem, type Page, PAYMENT_MODE_LABELS, PAYMENT_MODES, type TripListItem, type VehicleListItem } from "@vms/contracts";
+import { AlertTriangle, CheckCircle2, Clock, Fuel, Loader2, XCircle } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatRegistration } from "@/lib/format";
+import { orNull } from "@/lib/forms";
+import { uploadOrQueue } from "@/lib/upload";
+
+export const FUEL_STATUS = {
+  pending: { label: "Pending approval", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
+  approved: { label: "Approved", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
+  rejected: { label: "Rejected", icon: XCircle, cls: "bg-muted text-muted-foreground" },
+};
+
+export const FUEL_EVENT_STATUS = {
+  open: { label: "Open", icon: AlertTriangle, cls: "bg-status-critical/12 text-status-critical" },
+  matched: { label: "Matched to bill", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
+  explained: { label: "Explained", icon: CheckCircle2, cls: "bg-muted text-muted-foreground" },
+  confirmed: { label: "Loss confirmed", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+};
+
+export function useInvalidateFuel() {
+  const qc = useQueryClient();
+  const tenant = useTenantKey();
+  return () => {
+    void qc.invalidateQueries({ queryKey: [tenant, "fuel"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "vehicle"] });
+  };
+}
+
+function localNow(): string {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** Record a fuel fill, with an optional photo or PDF of the bill. */
+export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose: () => void }) {
+  const tenant = useTenantKey();
+  const invalidate = useInvalidateFuel();
+  const can = useCan();
+  const [v, setV] = useState({ vehicleId: vehicleId ?? "", filledAt: localNow(), litres: "", pricePerLitre: "", totalCost: "", stationName: "", odometerKm: "", paymentMode: "fleet_card", billNumber: "", notes: "" });
+  const [file, setFile] = useState<File | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
+  const vehicles = useQuery({
+    queryKey: [tenant, "vehicles", "list", { lifecycle: "active", picker: "fuel" }],
+    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } }),
+    enabled: !vehicleId && can("vehicle.read"),
+  });
+  // Drivers cannot list the fleet: offer the vehicles of their own trips.
+  const myTrips = useQuery({
+    queryKey: [tenant, "trips", "list", { view: "all", picker: "fuel" }],
+    queryFn: () => api<Page<TripListItem>>("/trips", { query: { view: "all", limit: 20 } }),
+    enabled: !vehicleId && !can("vehicle.read"),
+  });
+  const options = vehicles.data
+    ? vehicles.data.items.map((x) => ({ id: x.id, label: `${formatRegistration(x.registrationNumber)} · ${x.vendor.name}` }))
+    : [...new Map((myTrips.data?.items ?? []).filter((t) => t.vehicle).map((t) => [t.vehicle!.id, { id: t.vehicle!.id, label: formatRegistration(t.vehicle!.registrationNumber) }])).values()];
+  const computed = v.litres && v.pricePerLitre ? (Number(v.litres) * Number(v.pricePerLitre)).toFixed(2) : "";
+  const save = useMutation({
+    mutationFn: async () => {
+      const receiptFileId = file ? await uploadOrQueue("vehicle", v.vehicleId, file) : undefined;
+      return api<FuelTransactionItem>("/fuel/transactions", {
+        method: "POST",
+        body: {
+          vehicleId: v.vehicleId,
+          filledAt: new Date(v.filledAt).toISOString(),
+          litres: Number(v.litres).toFixed(2),
+          pricePerLitre: v.pricePerLitre ? Number(v.pricePerLitre).toFixed(2) : null,
+          totalCost: v.totalCost ? Number(v.totalCost).toFixed(2) : null,
+          stationName: orNull(v.stationName),
+          odometerKm: v.odometerKm ? Number(v.odometerKm).toFixed(1) : null,
+          paymentMode: v.paymentMode,
+          billNumber: orNull(v.billNumber),
+          notes: orNull(v.notes),
+          ...(receiptFileId ? { receiptFileId, source: "bill" } : {}),
+        },
+        idempotencyKey: crypto.randomUUID(),
+      });
+    },
+    onSuccess: (saved) => {
+      invalidate();
+      toast.success(saved.status === "approved" ? "Fuel recorded and approved" : saved.flags.length ? "Fuel recorded: needs a check before approval" : "Fuel recorded: waiting for approval");
+      onClose();
+    },
+    onError: (err) => {
+      const fields = (err as { fieldErrors?: () => Record<string, string> }).fieldErrors?.();
+      if (fields && Object.keys(fields).length) setErrors(fields);
+      else setError(errorMessage(err));
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Record fuel</DialogTitle>
+          <DialogDescription>Bills are checked against the tank sensor and the odometer; unusual fills wait for approval.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setErrors({});
+            setError(null);
+            save.mutate();
+          }}
+        >
+          {!vehicleId && (
+            <Field label="Vehicle" error={errors.vehicleId} className="sm:col-span-2">
+              {(id) => (
+                <NativeSelect id={id} value={v.vehicleId} onChange={set("vehicleId")} required>
+                  <option value="">Choose…</option>
+                  {options.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          )}
+          <Field label="Filled at" error={errors.filledAt}>
+            {(id) => <TextInput id={id} type="datetime-local" value={v.filledAt} onChange={set("filledAt")} required />}
+          </Field>
+          <Field label="Litres" error={errors.litres}>
+            {(id) => <TextInput id={id} inputMode="decimal" value={v.litres} onChange={set("litres")} required placeholder="180" />}
+          </Field>
+          <Field label="Price per litre (₹)" error={errors.pricePerLitre}>
+            {(id) => <TextInput id={id} inputMode="decimal" value={v.pricePerLitre} onChange={set("pricePerLitre")} placeholder="92.40" />}
+          </Field>
+          <Field label="Total (₹)" hint={computed ? `Calculated: ₹${computed}` : undefined} error={errors.totalCost}>
+            {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={v.totalCost} onChange={set("totalCost")} placeholder={computed || "Optional"} />}
+          </Field>
+          <Field label="Odometer (km)" error={errors.odometerKm}>
+            {(id) => <TextInput id={id} inputMode="decimal" value={v.odometerKm} onChange={set("odometerKm")} />}
+          </Field>
+          <Field label="Fuel station">{(id) => <TextInput id={id} value={v.stationName} onChange={set("stationName")} placeholder="IOCL Poonamallee" />}</Field>
+          <Field label="Payment">
+            {(id) => (
+              <NativeSelect id={id} value={v.paymentMode} onChange={set("paymentMode")}>
+                {PAYMENT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {PAYMENT_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
+          <Field label="Bill number">{(id) => <TextInput id={id} value={v.billNumber} onChange={set("billNumber")} />}</Field>
+          <Field label="Receipt" hint="Photo or PDF of the bill (optional)" className="sm:col-span-2">
+            {(id, d) => <input id={id} aria-describedby={d} type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />}
+          </Field>
+          {error && (
+            <p className="text-sm text-status-critical sm:col-span-2" role="alert">
+              {error}
+            </p>
+          )}
+          <DialogFooter className="sm:col-span-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={save.isPending || !v.vehicleId || !v.litres}>
+              {save.isPending && <Loader2 className="animate-spin" aria-hidden />}
+              <Fuel aria-hidden /> Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function RejectDialog({ item, onClose }: { item: FuelTransactionItem; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  const invalidate = useInvalidateFuel();
+  const m = useMutation({
+    mutationFn: () => api(`/fuel/transactions/${item.id}/reject`, { method: "POST", body: { reason, version: item.version } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Fuel record rejected");
+      onClose();
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reject fuel record</DialogTitle>
+          <DialogDescription>
+            {item.litres} L for {formatRegistration(item.vehicle.registrationNumber)}. The person who entered it sees the reason.
+          </DialogDescription>
+        </DialogHeader>
+        <Field label="Reason">{(id) => <TextInput id={id} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus placeholder="Bill does not match the sensor" />}</Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={reason.trim().length < 3 || m.isPending} onClick={() => m.mutate()}>
+            Reject
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ResolveDialog({ event, onClose }: { event: FuelEventItem; onClose: () => void }) {
+  const [outcome, setOutcome] = useState<"explained" | "confirmed">("explained");
+  const [resolution, setResolution] = useState("");
+  const invalidate = useInvalidateFuel();
+  const m = useMutation({
+    mutationFn: () => api(`/fuel/events/${event.id}/resolve`, { method: "POST", body: { outcome, resolution } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Anomaly resolved");
+      onClose();
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Resolve anomaly</DialogTitle>
+          <DialogDescription>Record what happened. The outcome is kept for audits and driver reviews.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <Field label="Outcome">
+            {(id) => (
+              <NativeSelect id={id} value={outcome} onChange={(e) => setOutcome(e.target.value as "explained" | "confirmed")}>
+                <option value="explained">Explained (legitimate reason)</option>
+                <option value="confirmed">Loss confirmed (theft / leak)</option>
+              </NativeSelect>
+            )}
+          </Field>
+          <Field label="Details">{(id) => <TextInput id={id} value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="Sensor recalibrated; no fuel lost" />}</Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={resolution.trim().length < 3 || m.isPending} onClick={() => m.mutate()}>
+            Resolve
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

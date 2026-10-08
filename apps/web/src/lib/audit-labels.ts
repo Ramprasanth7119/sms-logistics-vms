@@ -64,6 +64,11 @@ const LABELS: Record<string, string> = {
   "gps_account.created": "connected a GPS provider",
   "gps_account.updated": "changed a GPS provider connection",
   "gps_account.token_rotated": "issued a new GPS provider token",
+  "fuel.recorded": "recorded fuel",
+  "fuel.updated": "edited a fuel record",
+  "fuel.approved": "approved a fuel record",
+  "fuel.rejected": "rejected a fuel record",
+  "fuel.event_resolved": "resolved a fuel anomaly",
 };
 
 export function describeAction(action: string): string {

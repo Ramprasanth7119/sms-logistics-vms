@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LiveBus } from "../src/modules/tracking/live-bus.service";
 import { drainTelemetry, fleetApi } from "./fleet-helpers";
-import { API, bearer, createTestApp, login, seededEmail, seeds, type Session, type TestApp } from "./helpers";
+import { API, bearer, createTestApp, createUser, login, seededEmail, seeds, type Session, type TestApp } from "./helpers";
 
 let t: TestApp;
 let admin: Session;
@@ -265,7 +265,9 @@ describe("live view", () => {
   });
 
   it("requires tracking permission", async () => {
-    const phone = `${seeds().b.phonePrefix}00001`;
+    // Its own driver account: other test files sign in the seeded driver in parallel.
+    const phone = `+91977${String(Date.now()).slice(-7)}`;
+    await createUser(t.owner, { tenantId: seeds().b.tenantId, roleKey: "driver", scope: "self", vendorIds: [seeds().b.vendorIds.MRF!], phone });
     await t.http().post(`${API}/auth/otp/request`).send({ phone });
     const code = t.sms.sent.filter((m) => m.to === phone).at(-1)!.text.match(/^(\d{6})/)![1];
     const verified = await t.http().post(`${API}/auth/otp/verify`).send({ phone, code });

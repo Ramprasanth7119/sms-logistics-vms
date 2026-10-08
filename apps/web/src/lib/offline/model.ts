@@ -7,6 +7,7 @@ import type {
   SupplierDetail,
   SyncEntity,
   TripDetail,
+  FuelTransactionItem,
   VehicleDetail,
   VendorDetail,
 } from "@vms/contracts";
@@ -35,6 +36,7 @@ export interface Snapshot {
   supplier: Map<string, SupplierDetail>;
   device: Map<string, DeviceItem>;
   trip: Map<string, TripDetail>;
+  fuel: Map<string, FuelTransactionItem>;
 }
 
 export function emptySnapshot(): Snapshot {
@@ -48,6 +50,7 @@ export function emptySnapshot(): Snapshot {
     supplier: new Map(),
     device: new Map(),
     trip: new Map(),
+    fuel: new Map(),
   };
 }
 
@@ -107,6 +110,40 @@ function detach(s: Snapshot, vehicle: VehicleDetail | undefined, driverId: strin
 function applyOne(s: Snapshot, m: OutboxItem): void {
   const p = m.payload;
   if (m.command.startsWith("trip.")) return applyTrip(s, m);
+  if (m.command === "fuel.create") {
+    const vehicle = s.vehicle.get(String(p.vehicleId));
+    const litres = Number(p.litres);
+    const price = p.pricePerLitre ? Number(p.pricePerLitre) : null;
+    s.fuel.set(m.entityId, {
+      id: m.entityId,
+      vehicle: { id: String(p.vehicleId), registrationNumber: vehicle?.registrationNumber ?? "—" },
+      vendor: vehicle?.vendor ?? { id: "", name: "—" },
+      driver: vehicle?.driver ?? null,
+      tripId: null,
+      tripCode: null,
+      filledAt: String(p.filledAt),
+      litres: litres.toFixed(2),
+      pricePerLitre: price === null ? null : price.toFixed(2),
+      totalCost: p.totalCost ? String(p.totalCost) : price !== null ? (litres * price).toFixed(2) : "0.00",
+      fuelType: String(p.fuelType ?? "diesel"),
+      stationName: (p.stationName as string | null) ?? null,
+      odometerKm: (p.odometerKm as string | null) ?? null,
+      fullTank: (p.fullTank as boolean | undefined) ?? true,
+      paymentMode: (p.paymentMode as FuelTransactionItem["paymentMode"]) ?? "fleet_card",
+      billNumber: (p.billNumber as string | null) ?? null,
+      source: "manual",
+      receipt: m.blobId ? { id: m.blobId, fileName: String(p.fileName ?? "receipt") } : null,
+      status: "pending",
+      approvedAt: null,
+      rejectReason: null,
+      flags: [],
+      sensorVerified: false,
+      notes: (p.notes as string | null) ?? null,
+      createdAt: m.occurredAt,
+      version: 1,
+    });
+    return;
+  }
   switch (m.command) {
     case "vehicle.update": {
       const v = s.vehicle.get(m.entityId);
@@ -371,4 +408,5 @@ export const ENTITY_LABELS: Record<SyncEntity, string> = {
   supplier: "Supplier",
   device: "Device",
   trip: "Trip",
+  fuel: "Fuel fill",
 };

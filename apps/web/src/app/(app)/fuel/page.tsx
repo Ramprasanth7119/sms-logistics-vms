@@ -1,0 +1,386 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { type EfficiencyMetrics, type EfficiencyResponse, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem, type Page } from "@vms/contracts";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Droplets, Fuel, Gauge, IndianRupee, Plus, Receipt, Route } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { toast } from "sonner";
+import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
+import { NativeSelect } from "@/components/common/field";
+import { SummaryStrip } from "@/components/common/kpi";
+import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { FilterChips, StatusPill } from "@/components/common/status";
+import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog, RejectDialog, ResolveDialog, useInvalidateFuel } from "@/components/fuel/fuel-ui";
+import { formatWhen } from "@/components/trips/trip-ui";
+import { Button } from "@/components/ui/button";
+import { api, errorMessage } from "@/lib/api/client";
+import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
+import { formatInt, formatMoney, formatRegistration } from "@/lib/format";
+import { openFile } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+
+type Tab = "overview" | "transactions" | "anomalies";
+const n1 = (v: number | null) => (v === null ? "—" : v.toFixed(2));
+
+function Change({ now, before, better }: { now: number | null; before: number | null; better: "up" | "down" }) {
+  if (now === null || before === null || before === 0) return null;
+  const pct = Math.round(((now - before) / before) * 100);
+  if (pct === 0) return null;
+  const good = better === "up" ? pct > 0 : pct < 0;
+  const Icon = pct > 0 ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className={cn("ml-1 inline-flex items-center text-xs font-medium", good ? "text-status-good" : "text-status-critical")}>
+      <Icon className="size-3" aria-hidden />
+      {Math.abs(pct)}%
+    </span>
+  );
+}
+
+function Overview({ data }: { data: EfficiencyResponse }) {
+  const t = data.totals;
+  const p: EfficiencyMetrics = data.previous;
+  const rows = data.trend.map((d) => ({ ...d, label: new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+  return (
+    <>
+      <SummaryStrip
+        items={[
+          { label: "Mileage (km/l)", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></>, icon: Gauge, tone: "emerald" },
+          { label: "Fuel cost per km", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></>, icon: IndianRupee, tone: "blue" },
+          { label: "Litres", value: formatInt(Math.round(t.litres)), icon: Droplets, tone: "cyan" },
+          { label: "Fuel cost", value: formatMoney(t.cost.toFixed(2)), icon: Receipt, tone: "violet" },
+          { label: "Litres per day", value: formatInt(Math.round(t.litresPerDay)), icon: Fuel, tone: "slate" },
+          { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)), icon: Route, tone: "amber" },
+        ]}
+      />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel title="Fuel per day" description="Litres filled per day (rejected bills excluded)">
+          <StackedBarChart rows={rows} series={[{ key: "litres", label: "Litres", slot: 1 }]} summary="Litres of fuel per day" valueLabel="litres" />
+        </Panel>
+        <Panel title="Distance per day" description="Kilometres of completed trips">
+          <StackedBarChart rows={rows} series={[{ key: "distanceKm", label: "Kilometres", slot: 3 }]} summary="Kilometres driven per day" valueLabel="km" />
+        </Panel>
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel title="Vehicle ranking" description="Best mileage first. Abnormal: outside half to double the usual km/l for the vehicle type." bodyClassName="p-0">
+          <div className="max-h-[520px] overflow-auto">
+            <table className="w-full text-sm" data-testid="vehicle-ranking">
+              <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-2 font-medium">#</th>
+                  <th className="py-2 pr-3 font-medium">Vehicle</th>
+                  <th className="py-2 pr-3 text-right font-medium">km/l</th>
+                  <th className="py-2 pr-3 text-right font-medium">₹/km</th>
+                  <th className="py-2 pr-3 text-right font-medium">Litres</th>
+                  <th className="py-2 pr-5 text-right font-medium">Km</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.vehicles.map((v, i) => (
+                  <tr key={v.vehicle.id} className="border-t border-border">
+                    <td className="px-5 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
+                    <td className="py-2 pr-3">
+                      <Link href={`/vehicles/view?id=${v.vehicle.id}`} className="font-medium hover:underline">
+                        {formatRegistration(v.vehicle.registrationNumber)}
+                      </Link>
+                      <span className="block text-xs text-muted-foreground">
+                        {v.vendor.name} · {v.trips} trips
+                        {v.anomalies > 0 && <span className="text-status-critical"> · {v.anomalies} anomalies</span>}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {n1(v.kmPerLitre)}
+                      {v.abnormal && (
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-status-critical" title="Abnormal mileage for this vehicle type">
+                          <AlertTriangle className="size-3" aria-hidden /> abnormal
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{v.costPerKm === null ? "—" : v.costPerKm.toFixed(2)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{Math.round(v.litres)}</td>
+                    <td className="py-2 pr-5 text-right tabular-nums">{Math.round(v.distanceKm)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+        <Panel title="Driver comparison" description="Distance driven against fuel recorded by each driver." bodyClassName="p-0">
+          <div className="max-h-[520px] overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-2 font-medium">Driver</th>
+                  <th className="py-2 pr-3 text-right font-medium">km/l</th>
+                  <th className="py-2 pr-5 text-right font-medium">Trips</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.drivers.map((d) => (
+                  <tr key={d.driver.id} className="border-t border-border">
+                    <td className="px-5 py-2">
+                      {d.driver.name}
+                      <span className="block text-xs text-muted-foreground">{d.vendor.name}</span>
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{n1(d.kmPerLitre)}</td>
+                    <td className="py-2 pr-5 text-right tabular-nums">{d.trips}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function Transactions({ vendorId }: { vendorId: string }) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const invalidate = useInvalidateFuel();
+  const [status, setStatus] = useState<"all" | "pending" | "approved" | "rejected">("pending");
+  const [rejecting, setRejecting] = useState<FuelTransactionItem | null>(null);
+  const list = useQuery({
+    queryKey: [tenant, "fuel", "transactions", status, vendorId],
+    queryFn: () => api<Page<FuelTransactionItem>>("/fuel/transactions", { query: { status: status === "all" ? undefined : status, vendorId: vendorId || undefined, limit: 100 } }),
+  });
+  const approve = useMutation({
+    mutationFn: (t: FuelTransactionItem) => api(`/fuel/transactions/${t.id}/approve`, { method: "POST", body: { version: t.version } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Approved");
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  return (
+    <Panel
+      title="Fuel records"
+      actions={
+        <FilterChips
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "pending", label: "Pending" },
+            { value: "approved", label: "Approved" },
+            { value: "rejected", label: "Rejected" },
+            { value: "all", label: "All" },
+          ]}
+        />
+      }
+      bodyClassName="p-0"
+    >
+      {list.isLoading ? (
+        <Skeleton className="m-5 h-40" />
+      ) : !list.data?.items.length ? (
+        <EmptyState icon={Fuel} title="Nothing here" text={status === "pending" ? "No fuel records wait for approval." : "No fuel records match."} />
+      ) : (
+        <ul className="divide-y divide-border" data-testid="fuel-records">
+          {list.data.items.map((t) => (
+            <li key={t.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">
+                  {formatRegistration(t.vehicle.registrationNumber)} · {t.litres} L · {formatMoney(t.totalCost)}
+                  {t.sensorVerified && <span className="ml-2 text-xs font-normal text-status-good">✓ sensor confirmed</span>}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {formatWhen(t.filledAt)} · {t.stationName ?? "station not given"} · {t.driver?.name ?? t.vendor.name}
+                  {t.odometerKm && ` · ${t.odometerKm} km`}
+                  {t.tripCode && ` · ${t.tripCode}`}
+                </p>
+                {t.flags.length > 0 && (
+                  <p className="mt-1 flex flex-wrap gap-1">
+                    {t.flags.map((f) => (
+                      <span key={f} className="inline-flex items-center gap-1 rounded-full bg-status-warning/15 px-2 py-0.5 text-xs text-status-warning">
+                        <AlertTriangle className="size-3" aria-hidden /> {FUEL_FLAG_LABELS[f] ?? f}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                {t.rejectReason && <p className="mt-1 text-xs text-muted-foreground">Rejected: {t.rejectReason}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {t.receipt && (
+                  <Button size="sm" variant="ghost" onClick={() => void openFile(t.receipt!.id)}>
+                    <Receipt aria-hidden /> Bill
+                  </Button>
+                )}
+                <StatusPill styles={FUEL_STATUS} value={t.status} />
+                {t.status === "pending" && can("fuel.approve") && (
+                  <>
+                    <Button size="sm" onClick={() => approve.mutate(t)} disabled={approve.isPending}>
+                      Approve
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setRejecting(t)}>
+                      Reject
+                    </Button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rejecting && <RejectDialog item={rejecting} onClose={() => setRejecting(null)} />}
+    </Panel>
+  );
+}
+
+function Anomalies() {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const [open, setOpen] = useState(true);
+  const [resolving, setResolving] = useState<FuelEventItem | null>(null);
+  const list = useQuery({
+    queryKey: [tenant, "fuel", "events", open],
+    queryFn: () => api<Page<FuelEventItem>>("/fuel/events", { query: { open: open ? "true" : undefined, limit: 100 } }),
+  });
+  return (
+    <Panel
+      title="Fuel anomalies"
+      description="Sudden drops, refills without a bill and bills without a refill, from the tank sensors."
+      actions={
+        <FilterChips
+          label="Show"
+          value={open ? "open" : "all"}
+          onChange={(v) => setOpen(v === "open")}
+          options={[
+            { value: "open", label: "To review" },
+            { value: "all", label: "All events" },
+          ]}
+        />
+      }
+      bodyClassName="p-0"
+    >
+      {!list.data?.items.length ? (
+        <EmptyState icon={AlertTriangle} title="No anomalies" text="Nothing needs a look." />
+      ) : (
+        <ul className="divide-y divide-border" data-testid="fuel-anomalies">
+          {list.data.items.map((e) => (
+            <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm">
+                <p className="font-medium">
+                  {FUEL_EVENT_LABELS[e.type]} · {formatRegistration(e.vehicle.registrationNumber)}
+                  {e.deltaLitres && <span className="font-normal tabular-nums"> · {Math.abs(Number(e.deltaLitres)).toFixed(0)} L</span>}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {formatWhen(e.detectedAt)} · {e.vendor.name}
+                  {e.stationary && " · vehicle was standing still"}
+                  {e.litresBefore && e.litresAfter && ` · tank ${Number(e.litresBefore).toFixed(0)} → ${Number(e.litresAfter).toFixed(0)} L`}
+                  {e.resolution && ` · ${e.resolution}`}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <StatusPill styles={FUEL_EVENT_STATUS} value={e.status} />
+                {e.status === "open" && can("fuel.approve") && (
+                  <Button size="sm" variant="outline" onClick={() => setResolving(e)}>
+                    Resolve
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {resolving && <ResolveDialog event={resolving} onClose={() => setResolving(null)} />}
+    </Panel>
+  );
+}
+
+function FuelScreen() {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const router = useRouter();
+  const tab = (useSearchParams().get("tab") as Tab | null) ?? "overview";
+  const [days, setDays] = useState(30);
+  const [vendorId, setVendorId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const vendors = useVendorOptions();
+  const report = useQuery({
+    enabled: can("fuel.read"),
+    queryKey: [tenant, "fuel", "efficiency", days, vendorId],
+    queryFn: () => {
+      const to = new Date();
+      return api<EfficiencyResponse>("/fuel/efficiency", { query: { from: new Date(to.getTime() - days * 86_400_000).toISOString(), to: to.toISOString(), vendorId: vendorId || undefined } });
+    },
+  });
+  // Drivers record fuel for their vehicle but do not see the fleet's figures.
+  if (!can("fuel.read")) {
+    return (
+      <>
+        <PageHeader title="Fuel" description="Record each fill with the bill. It works without signal and is sent when you are back online." />
+        <section className="vms-card">
+          <EmptyState icon={Fuel} title="Filled up?" text="Enter the litres and amount, and take a photo of the bill." action={<Button onClick={() => setAdding(true)}>Record fuel</Button>} />
+        </section>
+        {adding && <FuelDialog onClose={() => setAdding(false)} />}
+      </>
+    );
+  }
+  const tabs: { key: Tab; label: string; count?: number }[] = [
+    { key: "overview", label: "Efficiency" },
+    { key: "transactions", label: "Fuel records", count: report.data?.pendingApproval },
+    { key: "anomalies", label: "Anomalies", count: report.data?.openAnomalies },
+  ];
+  return (
+    <>
+      <PageHeader
+        title="Fuel & mileage"
+        description="Fuel bills, tank sensors and distance driven: mileage, cost per km and anomalies."
+        actions={
+          <>
+            {(vendors.data?.length ?? 0) > 1 && (
+              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
+                <option value="">All vendors</option>
+                {vendors.data!.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+            <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-36">
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </NativeSelect>
+            {can("fuel.create") && (
+              <Button onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> Record fuel
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div role="tablist" aria-label="Fuel sections" className="mb-4 flex gap-1 border-b border-border">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.key}
+            onClick={() => router.replace(`/fuel?tab=${t.key}`)}
+            className={cn("inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground", tab === t.key && "border-primary text-foreground")}
+          >
+            {t.label}
+            {!!t.count && <span className="rounded-full bg-status-critical/12 px-1.5 text-xs text-status-critical tabular-nums">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+      {tab === "overview" && (report.data ? <Overview data={report.data} /> : <Skeleton className="h-[420px] rounded-[var(--radius)]" />)}
+      {tab === "transactions" && <Transactions vendorId={vendorId} />}
+      {tab === "anomalies" && <Anomalies />}
+      {adding && <FuelDialog onClose={() => setAdding(false)} />}
+    </>
+  );
+}
+
+export default function FuelPage() {
+  return (
+    <Suspense>
+      <FuelScreen />
+    </Suspense>
+  );
+}

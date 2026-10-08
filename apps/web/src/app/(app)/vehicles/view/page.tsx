@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type AssignmentItem, OWNERSHIP_LABELS, type Page, type TripListItem, VEHICLE_TYPE_LABELS, type VehicleDetail, type VehicleLive } from "@vms/contracts";
+import { type AssignmentItem, OWNERSHIP_LABELS, type Page, type TripListItem, VEHICLE_TYPE_LABELS, type VehicleDetail, type VehicleLive, type EfficiencyMetrics, type FuelEventItem, type FuelTransactionItem, FUEL_EVENT_LABELS } from "@vms/contracts";
 import {
   ArrowLeft,
   Bell,
@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, DocAlertBadge, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
 import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
+import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog } from "@/components/fuel/fuel-ui";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
@@ -50,7 +51,7 @@ const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number }[] = 
   { key: "documents", label: "Documents", icon: History },
   { key: "devices", label: "Devices", icon: Radio },
   { key: "trips", label: "Trips", icon: Route },
-  { key: "fuel", label: "Fuel", icon: Fuel, phase: 5 },
+  { key: "fuel", label: "Fuel", icon: Fuel },
   { key: "finance", label: "Finance & P&L", icon: IndianRupee, phase: 6 },
   { key: "maintenance", label: "Maintenance", icon: Wrench, phase: 8 },
   { key: "alerts", label: "Alerts", icon: Bell, phase: 7 },
@@ -190,6 +191,87 @@ function useLivePosition(v: VehicleDetail) {
   });
 }
 
+function FuelTab({ v }: { v: VehicleDetail }) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const [adding, setAdding] = useState(false);
+  const live = useLivePosition(v);
+  const q = useQuery({
+    queryKey: [tenant, "fuel", "vehicle", v.id],
+    queryFn: () => api<{ efficiency: EfficiencyMetrics; transactions: FuelTransactionItem[]; events: FuelEventItem[] }>(`/fuel/vehicles/${v.id}`),
+  });
+  const e = q.data?.efficiency;
+  return (
+    <div className="grid gap-4">
+      <Panel
+        title="Last 30 days"
+        actions={
+          can("fuel.create") && (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              Record fuel
+            </Button>
+          )
+        }
+      >
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+          {[
+            { k: "Mileage", v: e?.kmPerLitre != null ? `${e.kmPerLitre.toFixed(2)} km/l` : "—" },
+            { k: "Cost per km", v: e?.costPerKm != null ? `₹${e.costPerKm.toFixed(2)}` : "—" },
+            { k: "Fuel", v: e ? `${Math.round(e.litres)} L` : "—" },
+            { k: "Distance", v: e ? `${Math.round(e.distanceKm)} km` : "—" },
+            { k: "Tank now", v: live.data?.fuelLevelPct != null ? `${Math.round(live.data.fuelLevelPct)}%` : v.fuelSensor ? "—" : "No sensor" },
+          ].map((m) => (
+            <div key={m.k} className="rounded-lg bg-muted/60 px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{m.k}</dt>
+              <dd className="font-semibold tabular-nums">{m.v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Recent fills" bodyClassName="p-0">
+          {q.data?.transactions.length ? (
+            <ul className="divide-y divide-border text-sm">
+              {q.data.transactions.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                  <span>
+                    {t.litres} L · {formatMoney(t.totalCost)}
+                    <span className="block text-xs text-muted-foreground">
+                      {formatWhen(t.filledAt)} · {t.stationName ?? "—"}
+                      {t.sensorVerified ? " · sensor confirmed" : ""}
+                    </span>
+                  </span>
+                  <StatusPill styles={FUEL_STATUS} value={t.status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={Fuel} title="No fuel recorded" text="Fills recorded for this vehicle appear here." />
+          )}
+        </Panel>
+        <Panel title="Tank sensor events" bodyClassName="p-0">
+          {q.data?.events.length ? (
+            <ul className="divide-y divide-border text-sm">
+              {q.data.events.map((ev) => (
+                <li key={ev.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                  <span>
+                    {FUEL_EVENT_LABELS[ev.type]} {ev.deltaLitres && `· ${Math.abs(Number(ev.deltaLitres)).toFixed(0)} L`}
+                    <span className="block text-xs text-muted-foreground">{formatWhen(ev.detectedAt)}</span>
+                  </span>
+                  <StatusPill styles={FUEL_EVENT_STATUS} value={ev.status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={Fuel} title="No sensor events" text={v.fuelSensor ? "Refills and sudden drops detected by the tank sensor appear here." : "Install a fuel sensor to detect refills and theft."} />
+          )}
+        </Panel>
+      </div>
+      {adding && <FuelDialog vehicleId={v.id} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
 function TripsTab({ v }: { v: VehicleDetail }) {
   const tenant = useTenantKey();
   const trips = useQuery({ queryKey: [tenant, "trips", "vehicle", v.id], queryFn: () => api<Page<TripListItem>>(`/vehicles/${v.id}/trips`, { query: { limit: 50 } }) });
@@ -300,6 +382,15 @@ function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) 
   );
 }
 
+function FuelLevelValue({ v }: { v: VehicleDetail }) {
+  const live = useLivePosition(v);
+  if (!v.fuelSensor) return <>No sensor</>;
+  const pct = live.data?.fuelLevelPct;
+  if (pct == null) return <>Waiting for sensor</>;
+  const litres = v.fuelSensor && v.tankCapacityLitres ? ` · ${Math.round((pct * Number(v.tankCapacityLitres)) / 100)} L` : "";
+  return <>{Math.round(pct)}%{litres}</>;
+}
+
 function LocationValue({ v }: { v: VehicleDetail }) {
   const live = useLivePosition(v);
   if (!v.gpsDevice) return <>No GPS</>;
@@ -402,7 +493,7 @@ function Vehicle360() {
             { icon: UserRound, label: "Driver", value: v.driver?.name ?? "Unassigned" },
             { icon: Gauge, label: "Odometer", value: formatKm(v.odometerKm) },
             { icon: MapPinned, label: "Location", value: <LocationValue v={v} /> },
-            { icon: Fuel, label: "Fuel level", value: v.fuelSensor ? "Live in Phase 5" : "No sensor" },
+            { icon: Fuel, label: "Fuel level", value: <FuelLevelValue v={v} /> },
           ].map((m) => (
             <div key={m.label} className="rounded-xl bg-muted/60 px-4 py-3">
               <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -447,6 +538,7 @@ function Vehicle360() {
         )}
         {tab === "devices" && <DevicesTab v={v} canManage={can("device.manage")} />}
         {tab === "trips" && <TripsTab v={v} />}
+        {tab === "fuel" && <FuelTab v={v} />}
       </div>
 
       {/* Print-only extras: documents are always included in the printed report. */}

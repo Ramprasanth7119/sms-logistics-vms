@@ -77,7 +77,7 @@ export const NAV: NavSection[] = [
   {
     title: "Fleet care",
     items: [
-      { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: "fuel.read", phase: 5 },
+      { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read", phase: 8 },
     ],
   },

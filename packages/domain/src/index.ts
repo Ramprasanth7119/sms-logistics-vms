@@ -4,3 +4,4 @@ export * from "./fleet";
 export * from "./geo";
 export * from "./telemetry";
 export * from "./trip";
+export * from "./fuel";

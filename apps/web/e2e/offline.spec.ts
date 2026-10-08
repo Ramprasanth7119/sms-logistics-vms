@@ -19,7 +19,7 @@ async function apiVehicle(request: APIRequestContext, token: string, id: string)
 async function prepareOffline(page: Page, vehicleIndex: number): Promise<string> {
   await signIn(page, "admin@vone.demo");
   await page.goto("/sync/");
-  await expect(page.getByText("Available without a connection.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Available without a connection.")).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.goto("/vehicles/");
   const link = page.locator('a[href*="/vehicles/view"]').nth(vehicleIndex);
@@ -44,6 +44,7 @@ async function editNotes(page: Page, notes: string): Promise<void> {
 const indicator = (page: Page) => page.getByTestId("sync-indicator");
 
 test.describe("offline (Phase 3)", () => {
+  test.setTimeout(120_000); // first download competes with the other parallel tests
   test("edits offline, survives a reload without network, and syncs once on reconnect", async ({ page, context, request }) => {
     const id = await prepareOffline(page, 2);
     const token = await apiToken(request);

@@ -16,7 +16,7 @@ test("main screens render without console errors", async ({ page }) => {
   await page.goto("/login/");
   await page.goto("/forgot-password/");
   await signIn(page, "admin@vone.demo");
-  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/settings/gps/", "/sync/", "/dashboard/"]) {
+  for (const path of ["/organization/users/", "/audit/", "/settings/security/", "/settings/appearance/", "/vehicles/", "/drivers/", "/vendors/", "/customers/", "/suppliers/", "/devices/", "/documents/", "/settings/branches/", "/trips/", "/fuel/", "/settings/gps/", "/sync/", "/dashboard/"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {
       throw new Error(`${path} did not settle`);

@@ -42,6 +42,7 @@ const PLURALS: Record<SyncEntity, string> = {
   supplier: "Suppliers",
   device: "Devices",
   trip: "Trips",
+  fuel: "Fuel fills",
 };
 
 const HIDDEN_FIELDS = new Set(["version", "documentId", "fileName", "fileId"]);
