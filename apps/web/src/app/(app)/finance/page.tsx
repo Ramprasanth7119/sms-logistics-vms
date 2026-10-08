@@ -46,7 +46,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
           { label: "Trips", value: t.trips, icon: Receipt, tone: "slate" },
         ]}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Revenue and expenses by month" description="Posted entries, before GST">
           {months.length ? (
             <StackedBarChart
@@ -87,7 +87,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
         </Panel>
       </div>
       <Panel
-        className="mt-4"
+        className="mt-3"
         title={groupBy === "vendor" ? "Profit by vendor" : "Profit by vehicle"}
         description={groupBy === "vehicle" ? "Shared costs: vendor-level expenses (insurance, permits) split by distance driven." : "Best profit first."}
         actions={
@@ -107,7 +107,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
           <table className="w-full text-sm" data-testid="pnl-table">
             <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-5 py-2 font-medium">{groupBy === "vendor" ? "Vendor" : "Vehicle"}</th>
+                <th className="px-4 py-2 font-medium">{groupBy === "vendor" ? "Vendor" : "Vehicle"}</th>
                 <th className="py-2 pr-3 text-right font-medium">Revenue</th>
                 <th className="py-2 pr-3 text-right font-medium">Expenses</th>
                 {groupBy === "vehicle" && <th className="py-2 pr-3 text-right font-medium">Shared</th>}
@@ -120,7 +120,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.id} className="border-t border-border">
-                  <td className="px-5 py-2">
+                  <td className="px-4 py-2">
                     {groupBy === "vehicle" ? (
                       <Link href={`/vehicles/view?id=${r.id}&tab=finance`} className="font-medium hover:underline">
                         {formatRegistration(r.name)}
@@ -208,7 +208,7 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
           {list.data.items.map((e) => {
             const sign = e.kind === "expense" ? "−" : "+";
             return (
-              <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <li key={e.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 text-sm">
                   <p className="font-medium">
                     <span className={cn("tabular-nums", e.kind === "income" ? "text-status-good" : "text-foreground")}>

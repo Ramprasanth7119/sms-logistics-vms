@@ -65,7 +65,7 @@ export default function CompliancePage() {
   return (
     <>
       <PageHeader title="Documents & compliance" description="RC, insurance, PUC, fitness, permits and driving licences across the fleet, with reminders before they expire." />
-      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Vehicles with expired documents" value={s?.vehicles.expired ?? "—"} icon={XCircle} tone="red" onClick={() => setExpiry("expired")} active={expiry === "expired"} />
         <KpiCard label="Expiring in 30 days" value={s ? s.vehicles.expiringSoon + s.drivers.expiringSoon : "—"} sub="vehicles + driver licences" icon={AlertTriangle} tone="amber" onClick={() => setExpiry("expiring_soon")} active={expiry === "expiring_soon"} />
         <KpiCard label="Vehicles missing a required document" value={s?.vehicles.missing ?? "—"} sub="RC, insurance, PUC or fitness" icon={FileQuestion} tone="orange" />
@@ -73,7 +73,7 @@ export default function CompliancePage() {
       </div>
       <ComplianceCalendarPanel />
       {s && (
-        <Panel className="mb-4" title="Compliance overview" description="Each vehicle and driver is counted once, in its worst state.">
+        <Panel className="mb-3" title="Compliance overview" description="Each vehicle and driver is counted once, in its worst state.">
           <div className="grid gap-6 lg:grid-cols-2">
             <ComplianceBar label="Vehicles" icon={Truck} c={s.vehicles} />
             <ComplianceBar label="Driver licences" icon={Users} c={s.drivers} />
@@ -106,17 +106,17 @@ export default function CompliancePage() {
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-5 py-2.5 font-medium">Record</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Record</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Document</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Number</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Expires</th>
-                  <th scope="col" className="px-5 py-2.5 font-medium">Status</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {items.map((d) => (
                   <tr key={d.id} className="hover:bg-muted/40">
-                    <td className="px-5 py-2.5">
+                    <td className="px-4 py-2">
                       <Link href={ownerHref(d)} className="font-medium text-primary hover:underline">
                         {d.ownerType === "vehicle" ? formatRegistration(d.ownerLabel) : d.ownerLabel}
                       </Link>
@@ -130,7 +130,7 @@ export default function CompliancePage() {
                         <span className="block text-xs text-muted-foreground">{d.daysToExpiry < 0 ? `${-d.daysToExpiry} days ago` : `in ${d.daysToExpiry} days`}</span>
                       )}
                     </td>
-                    <td className="px-5 py-2.5">
+                    <td className="px-4 py-2">
                       <StatusPill styles={EXPIRY_STATUS} value={d.expiryStatus} />
                     </td>
                   </tr>

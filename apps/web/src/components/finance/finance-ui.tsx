@@ -289,7 +289,7 @@ export function VehicleFinancePanel({ vehicle }: { vehicle: { id: string; vendor
   if (!can("finance.read")) return <EmptyState icon={Wallet} title="No access" text="You do not have access to finance figures." />;
   const row = pnl.data?.rows.find((r) => r.id === vehicle.id);
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <Panel
         title="Profit & loss, last 90 days"
         description="Posted entries. Vendor-level costs such as insurance are shared by distance driven."
@@ -325,7 +325,7 @@ export function VehicleFinancePanel({ vehicle }: { vehicle: { id: string; vendor
         {entries.data?.items.length ? (
           <ul className="divide-y divide-border text-sm">
             {entries.data.items.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+              <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2">
                 <span className="min-w-0">
                   {e.category.name} · <span className={cn("tabular-nums", e.kind === "income" && "text-status-good")}>{e.kind === "expense" ? "−" : "+"} {formatMoney(e.total.replace("-", ""))}</span>
                   {Number(e.total) < 0 && <span className="ml-1 text-xs text-status-critical">(reversal)</span>}

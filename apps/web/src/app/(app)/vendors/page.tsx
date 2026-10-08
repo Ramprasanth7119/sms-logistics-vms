@@ -46,7 +46,7 @@ export default function VendorsPage() {
         <TextInput aria-label="Search vendors" placeholder="Name or code" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       {q.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <Skeleton key={i} className="h-32" />
           ))}
@@ -56,7 +56,7 @@ export default function VendorsPage() {
           <EmptyState icon={Handshake} title="No vendors" text="Add the fleet partners whose vehicles you manage." />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {q.data.items.map((v) => (
             <Link key={v.id} href={`/vendors/view?id=${v.id}`} className="vms-card vms-interactive vms-shine flex flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-2">

@@ -65,11 +65,11 @@ export default function AuditPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-5 py-2.5 font-medium">When</th>
+                  <th scope="col" className="px-4 py-2 font-medium">When</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Who</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">What</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Category</th>
-                  <th scope="col" className="px-5 py-2.5"><span className="sr-only">Details</span></th>
+                  <th scope="col" className="px-4 py-2"><span className="sr-only">Details</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -79,7 +79,7 @@ export default function AuditPage() {
                   return (
                     <Fragment key={item.id}>
                       <tr className="hover:bg-muted/40">
-                        <td className="px-5 py-2.5 whitespace-nowrap text-muted-foreground tabular-nums">{fmt.format(new Date(item.occurredAt))}</td>
+                        <td className="px-4 py-2 whitespace-nowrap text-muted-foreground tabular-nums">{fmt.format(new Date(item.occurredAt))}</td>
                         <td className="px-3 py-2.5">{item.actor.name ?? (item.actor.type === "anonymous" ? "Unknown visitor" : "System")}</td>
                         <td className="px-3 py-2.5">{describeAction(item.action)}</td>
                         <td className="px-3 py-2.5">
@@ -88,7 +88,7 @@ export default function AuditPage() {
                             {cat.label}
                           </span>
                         </td>
-                        <td className="px-5 py-2.5 text-right">
+                        <td className="px-4 py-2 text-right">
                           <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : item.id)}>
                             Details <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} aria-hidden />
                           </Button>
@@ -96,7 +96,7 @@ export default function AuditPage() {
                       </tr>
                       {expanded && (
                         <tr className="bg-muted/30">
-                          <td colSpan={5} className="px-5 py-3">
+                          <td colSpan={5} className="px-4 py-2.5">
                             <dl className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
                               <dt className="text-muted-foreground">Action</dt>
                               <dd className="font-mono">{item.action}</dd>

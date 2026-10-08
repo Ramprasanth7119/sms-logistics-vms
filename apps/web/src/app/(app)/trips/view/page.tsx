@@ -155,7 +155,7 @@ function Detail({ id }: { id: string }) {
 
   return (
     <>
-      <div className="mb-4 print:hidden">
+      <div className="mb-3 print:hidden">
         <Link href="/trips" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Trips
         </Link>
@@ -183,8 +183,8 @@ function Detail({ id }: { id: string }) {
         </div>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
-        <div className="grid gap-4">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
+        <div className="grid gap-3">
           <section className="vms-card overflow-hidden print:hidden">
             <MapView className="h-[380px]">
               <TripLayer stops={t.stops} track={track.data?.points ?? []} />
@@ -250,7 +250,7 @@ function Detail({ id }: { id: string }) {
           </Panel>
         </div>
 
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           <Panel title="Vehicle and driver">
             {t.vehicle ? (
               <div className="grid gap-3 text-sm">

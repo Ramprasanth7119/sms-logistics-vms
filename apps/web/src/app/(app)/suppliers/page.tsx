@@ -36,7 +36,7 @@ export default function SuppliersPage() {
           )
         }
       />
-      <div className="mb-4">
+      <div className="mb-3">
         <FilterChips label="Supplier type" value={type} onChange={setType} options={[{ value: "all", label: "All" }, ...SUPPLIER_TYPES.map((t) => ({ value: t, label: SUPPLIER_LABELS[t]! }))]} />
       </div>
       {q.isLoading ? (
@@ -46,7 +46,7 @@ export default function SuppliersPage() {
           <EmptyState icon={Store} title="No suppliers" text="Suppliers are linked to fuel entries, bills and work orders in later phases." />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
           {q.data.items.map((s) => (
             <button key={s.id} type="button" onClick={() => can("supplier.manage") && setEditing(s)} className="vms-card vms-interactive p-5 text-left">
               <p className="font-semibold">{s.name}</p>

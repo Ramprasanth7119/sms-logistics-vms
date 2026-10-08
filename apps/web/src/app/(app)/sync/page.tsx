@@ -216,7 +216,7 @@ export default function SyncCenterPage() {
           {status.error}
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
         <Panel title="Changes made on this device" description="Sent in order. A change that conflicts with someone else's edit waits for you to decide.">
           {!engine ? (
             <EmptyState icon={CloudCog} title="Offline mode is not available" text="This browser does not allow storing data for offline use." />

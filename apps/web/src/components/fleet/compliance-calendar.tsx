@@ -132,7 +132,7 @@ export function ComplianceCalendarPanel() {
         : `/vendors/view?id=${id}`;
   return (
     <Panel
-      className="mb-4"
+      className="mb-3"
       title="Expiry calendar"
       description={`Next 120 days. ${c.expired} already expired; ${c.missing.length} required documents missing.`}
       actions={
@@ -194,7 +194,7 @@ export function ComplianceCalendarPanel() {
             More
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
               {picked ? `Expiring ${formatDate(picked)}` : "Next to expire"}

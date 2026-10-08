@@ -28,7 +28,7 @@ export default function MaintenancePage() {
           { label: "Tyres / batteries to replace", value: s?.componentsToReplace ?? "—", icon: CircleDot, tone: "slate" },
         ]}
       />
-      <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mb-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <PlansPanel dueOnly title="Service schedule" />
         <Panel title="Maintenance cost" description="Posted per month: services against repairs and tyres">
           {s ? (
@@ -47,7 +47,7 @@ export default function MaintenancePage() {
           )}
         </Panel>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <WorkOrdersPanel />
         <ComponentsPanel />
       </div>

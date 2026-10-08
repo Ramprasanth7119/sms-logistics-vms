@@ -114,7 +114,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
         <figure aria-label={summary} className="m-0">
           <div style={{ height }} aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -12 }} barCategoryGap={grouped ? "22%" : "28%"} barGap={2}>
+              <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barCategoryGap={grouped ? "22%" : "28%"} barGap={2}>
                 <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="0" />
                 <XAxis
                   dataKey="label"
@@ -124,7 +124,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                   interval="equidistantPreserveStart"
                   minTickGap={8}
                 />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={format === plain ? 44 : 60} tickFormatter={format} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={format === plain ? 40 : 56} tickFormatter={format} />
                 <Tooltip
                   cursor={{ fill: "var(--muted)", opacity: 0.6 }}
                   content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} grouped={grouped} format={format} />}
@@ -140,6 +140,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                     strokeWidth={2}
                     radius={grouped || i === series.length - 1 ? [4, 4, 0, 0] : 0}
                     isAnimationActive={false}
+                    maxBarSize={grouped ? 40 : 56}
                   />
                 ))}
               </BarChart>

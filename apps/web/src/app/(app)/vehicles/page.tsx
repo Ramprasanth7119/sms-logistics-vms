@@ -37,20 +37,23 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
   const s = VEHICLE_STATUS[v.displayStatus]!;
   const StatusIcon = s.icon;
   return (
-    <Link href={`/vehicles/view?id=${v.id}`} className="vms-card vms-interactive group flex flex-col p-5 outline-none focus-visible:ring-3 focus-visible:ring-primary/30">
+    <Link href={`/vehicles/view?id=${v.id}`} className="vms-card vms-interactive group flex flex-col p-4 outline-none focus-visible:ring-3 focus-visible:ring-primary/30">
       <div className="flex items-start gap-3">
-        <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl", s.cls)}>
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", s.cls)}>
           <Truck className="size-5" aria-hidden />
         </span>
+        {/* Registration gets the full width; status sits with the model so nothing is cut off. */}
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold tracking-wide">{formatRegistration(v.registrationNumber)}</p>
-          <p className="truncate text-xs text-muted-foreground">{[v.make, v.model].filter(Boolean).join(" ") || VEHICLE_TYPE_LABELS[v.vehicleType]}</p>
+          <p className="font-semibold tracking-wide whitespace-nowrap">{formatRegistration(v.registrationNumber)}</p>
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="truncate">{[v.make, v.model].filter(Boolean).join(" ") || VEHICLE_TYPE_LABELS[v.vehicleType]}</span>
+            <span className={cn("inline-flex shrink-0 items-center gap-1 font-medium", s.cls.split(" ").find((c) => c.startsWith("text-")))}>
+              <StatusIcon className="size-3.5" aria-hidden /> {s.label}
+            </span>
+          </p>
         </div>
-        <span className={cn("inline-flex items-center gap-1 text-xs font-medium", s.cls.split(" ").find((c) => c.startsWith("text-")))}>
-          <StatusIcon className="size-3.5" aria-hidden /> {s.label}
-        </span>
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
           { k: "Type", v: TYPE_SHORT[v.vehicleType] ?? v.vehicleType },
           { k: "Odometer", v: v.odometerKm ? formatKm(v.odometerKm).replace(" km", "") : "—" },
@@ -62,7 +65,7 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
           </div>
         ))}
       </dl>
-      <div className="mt-4 grid gap-1.5 text-sm">
+      <div className="mt-3 grid gap-1.5 text-sm">
         <p className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <UserRound className="size-3.5" aria-hidden /> Driver
@@ -111,7 +114,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
     <div className="vms-card overflow-hidden">
       <div className="overflow-x-auto">
         <div className="min-w-[960px]">
-          <div className={cn("grid border-b border-border bg-muted/60 px-5 py-2.5 text-xs font-medium text-muted-foreground", cols)} role="row">
+          <div className={cn("grid border-b border-border bg-muted/60 px-4 py-2 text-xs font-medium text-muted-foreground", cols)} role="row">
             {["Registration", "Make / model", "Vendor", "Driver", "Status", "Odometer", "Documents"].map((h) => (
               <span key={h} role="columnheader">
                 {h}
@@ -254,7 +257,7 @@ function VehiclesScreen() {
               ))}
             </NativeSelect>
           )}
-          <NativeSelect aria-label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="w-36">
+          <NativeSelect aria-label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="w-40">
             <option value="">All branches</option>
             {branches.data?.map((b) => (
               <option key={b.id} value={b.id}>
@@ -292,7 +295,7 @@ function VehiclesScreen() {
       </div>
 
       {list.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-[250px] rounded-[var(--radius)]" />
           ))}
@@ -303,7 +306,7 @@ function VehiclesScreen() {
         </div>
       ) : view === "cards" ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
             {items.map((v) => (
               <VehicleCard key={v.id} v={v} />
             ))}

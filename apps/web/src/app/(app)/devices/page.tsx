@@ -182,18 +182,18 @@ export default function DevicesPage() {
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-5 py-2.5 font-medium">{kind === "gps" ? "IMEI / ID" : "Serial"}</th>
+                  <th scope="col" className="px-4 py-2 font-medium">{kind === "gps" ? "IMEI / ID" : "Serial"}</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Provider / model</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">{kind === "gps" ? "SIM" : "Tank"}</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Vehicle</th>
-                  <th scope="col" className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="px-4 py-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {q.data.items.map((d) => (
                   <tr key={d.id} className="hover:bg-muted/40">
-                    <td className="px-5 py-2.5 font-mono">{d.identifier}</td>
+                    <td className="px-4 py-2 font-mono">{d.identifier}</td>
                     <td className="px-3 py-2.5">
                       {d.provider}
                       {d.model ? <span className="text-muted-foreground"> · {d.model}</span> : null}
@@ -212,7 +212,7 @@ export default function DevicesPage() {
                       )}
                       {d.vehicle && <span className="block text-xs text-muted-foreground">since {formatDate(d.vehicle.since)}</span>}
                     </td>
-                    <td className="px-5 py-2.5 text-right">
+                    <td className="px-4 py-2 text-right">
                       {can("device.manage") && d.status !== "installed" && (
                         <NativeSelect
                           aria-label={`Change status of ${d.identifier}`}

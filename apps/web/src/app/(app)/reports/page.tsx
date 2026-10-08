@@ -155,7 +155,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
       <Panel
         title={report.title}
         description={report.description}
-        className="mb-4 print:hidden"
+        className="mb-3 print:hidden"
         actions={
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!r}>
@@ -297,7 +297,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
           <EmptyState icon={FileBarChart} title="No data" text="Nothing matches these filters." />
         ) : (
           <>
-            <div className="flex items-center justify-between px-5 py-2 text-xs text-muted-foreground print:hidden">
+            <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground print:hidden">
               <span>
                 {r.rows.length.toLocaleString("en-IN")} rows{r.truncated && " (first 5,000 — narrow the filters or export)"}
               </span>
@@ -385,7 +385,7 @@ function ReportsScreen() {
       ) : !catalog.data?.length ? (
         <EmptyState icon={FileBarChart} title="No reports" text="You do not have access to reports." />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <nav aria-label="Reports" className="print:hidden">
             <NativeSelect aria-label="Report" className="lg:hidden" value={key ?? ""} onChange={(e) => go(e.target.value, filters)}>
               {catalog.data.map((r) => (

@@ -55,17 +55,17 @@ function VendorView() {
           </Button>
         )}
       </section>
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
+      <div className="mb-3 grid gap-3 sm:grid-cols-3">
         <KpiCard label="Vehicles" value={v.counts.vehicles} icon={Truck} tone="blue" />
         <KpiCard label="Drivers" value={v.counts.drivers} icon={Users} tone="violet" />
         <KpiCard label="Users" value={v.counts.users} icon={Handshake} tone="emerald" sub="Vendor admins and operators" />
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Vehicles" actions={<Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/vehicles?vendorId=${v.id}`} />}>View all</Button>} bodyClassName="p-0">
           <ul className="divide-y divide-border text-sm">
             {vehicles.data?.items.map((x) => (
               <li key={x.id}>
-                <Link href={`/vehicles/view?id=${x.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40">
+                <Link href={`/vehicles/view?id=${x.id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-muted/40">
                   <span className="w-32 font-semibold">{formatRegistration(x.registrationNumber)}</span>
                   <span className="flex-1 truncate text-muted-foreground">{x.driver?.name ?? "Unassigned"}</span>
                   <StatusPill styles={VEHICLE_STATUS} value={x.displayStatus} />
@@ -83,7 +83,12 @@ function VendorView() {
               <div><dt className="inline text-muted-foreground">Email: </dt><dd className="inline">{v.contactEmail ?? "—"}</dd></div>
               <div><dt className="inline text-muted-foreground">Address: </dt><dd className="inline">{addr || "—"}</dd></div>
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">Vendor P&L (revenue, costs, margin, cost per km) arrives with Finance in Phase 6.</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              <Link href={`/reports?report=vehicle_pnl&vendorId=${v.id}`} className="font-medium text-primary hover:underline">
+                Vendor P&L by vehicle
+              </Link>{" "}
+              — revenue, costs, margin and cost per km.
+            </p>
           </Panel>
           <Panel title="Documents">
             <DocumentsPanel ownerType="vendor" ownerId={v.id} canManage={can("document.manage")} />

@@ -66,7 +66,7 @@ export function describeParams(type: string, params: Record<string, unknown> | n
     case "low_fuel":
       return p.pct != null ? `below ${p.pct}%` : "";
     case "document_expiry":
-      return p.days != null ? `${p.days} days ahead` : "";
+      return "reminder days set under Documents";
     case "finance_event":
       return p.overdueDays != null ? `${p.overdueDays} days overdue` : "";
     case "geofence_entry":

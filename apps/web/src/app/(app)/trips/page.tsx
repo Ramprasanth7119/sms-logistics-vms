@@ -53,13 +53,13 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       href={`/trips/view?id=${t.id}`}
       data-testid="trip-row"
       className={cn(
-        "vms-card vms-interactive grid gap-x-4 gap-y-2 p-4 outline-none focus-visible:ring-3 focus-visible:ring-primary/30",
-        "grid-cols-[1fr_auto] lg:grid-cols-[150px_170px_minmax(0,1fr)_90px_90px_150px_150px] lg:items-center",
+        "vms-card vms-interactive grid gap-x-4 gap-y-1.5 px-4 py-2.5 outline-none focus-visible:ring-3 focus-visible:ring-primary/30",
+        "grid-cols-[1fr_auto] lg:grid-cols-[10rem_10rem_minmax(0,1fr)_5rem_5rem_9rem_8.5rem] lg:items-center",
         t.delayMinutes >= 60 && "ring-1 ring-status-critical/40",
       )}
     >
       <div className="min-w-0">
-        <p className="font-semibold tabular-nums">{t.code}</p>
+        <p className="font-semibold whitespace-nowrap tabular-nums">{t.code}</p>
         <p className="truncate text-xs text-muted-foreground">{t.lrNumber ?? "No LR yet"}</p>
       </div>
       <div className="flex justify-end lg:hidden">
@@ -203,7 +203,7 @@ function TripsScreen() {
         </div>
       </div>
 
-      <div className="mb-2 hidden grid-cols-[150px_170px_minmax(0,1fr)_90px_90px_150px_150px] gap-x-4 px-4 text-[0.7rem] font-medium tracking-wider text-muted-foreground uppercase lg:grid">
+      <div className="mb-2 hidden grid-cols-[10rem_10rem_minmax(0,1fr)_5rem_5rem_9rem_8.5rem] gap-x-4 px-4 text-[0.7rem] font-medium tracking-wider text-muted-foreground uppercase lg:grid">
         <span>Trip / LR</span>
         <span>Vehicle / driver</span>
         <span>Route</span>

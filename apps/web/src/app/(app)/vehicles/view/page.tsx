@@ -71,7 +71,7 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
 
 function Overview({ v }: { v: VehicleDetail }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-3 lg:grid-cols-2">
       <Panel title="Specifications">
         <dl>
           <Detail label="Type" value={VEHICLE_TYPE_LABELS[v.vehicleType]} />
@@ -125,7 +125,7 @@ function DriverTab({ v, canAssign, onAssign }: { v: VehicleDetail; canAssign: bo
     onError: (err) => toast.error(errorMessage(err)),
   });
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <Panel
         title="Current driver"
         actions={
@@ -156,19 +156,19 @@ function DriverTab({ v, canAssign, onAssign }: { v: VehicleDetail; canAssign: bo
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
               <tr>
-                <th scope="col" className="px-5 py-2.5 font-medium">Driver</th>
+                <th scope="col" className="px-4 py-2 font-medium">Driver</th>
                 <th scope="col" className="px-3 py-2.5 font-medium">From</th>
                 <th scope="col" className="px-3 py-2.5 font-medium">To</th>
-                <th scope="col" className="px-5 py-2.5 font-medium">Note</th>
+                <th scope="col" className="px-4 py-2 font-medium">Note</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {history.data.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-5 py-2.5 font-medium">{a.driver.name}</td>
+                  <td className="px-4 py-2 font-medium">{a.driver.name}</td>
                   <td className="px-3 py-2.5">{formatDateTime(a.startsAt)}</td>
                   <td className="px-3 py-2.5">{a.endsAt ? formatDateTime(a.endsAt) : <span className="text-status-good">Current</span>}</td>
-                  <td className="px-5 py-2.5 text-muted-foreground">{a.reason ?? "—"}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{a.reason ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -205,7 +205,7 @@ function FuelTab({ v }: { v: VehicleDetail }) {
   });
   const e = q.data?.efficiency;
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <Panel
         title="Last 30 days"
         actions={
@@ -231,12 +231,12 @@ function FuelTab({ v }: { v: VehicleDetail }) {
           ))}
         </dl>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <Panel title="Recent fills" bodyClassName="p-0">
           {q.data?.transactions.length ? (
             <ul className="divide-y divide-border text-sm">
               {q.data.transactions.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-2">
                   <span>
                     {t.litres} L · {formatMoney(t.totalCost)}
                     <span className="block text-xs text-muted-foreground">
@@ -256,7 +256,7 @@ function FuelTab({ v }: { v: VehicleDetail }) {
           {q.data?.events.length ? (
             <ul className="divide-y divide-border text-sm">
               {q.data.events.map((ev) => (
-                <li key={ev.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                <li key={ev.id} className="flex items-center justify-between gap-3 px-4 py-2">
                   <span>
                     {FUEL_EVENT_LABELS[ev.type]} {ev.deltaLitres && `· ${Math.abs(Number(ev.deltaLitres)).toFixed(0)} L`}
                     <span className="block text-xs text-muted-foreground">{formatWhen(ev.detectedAt)}</span>
@@ -377,7 +377,7 @@ function DevicesTab({ v, canManage }: { v: VehicleDetail; canManage: boolean }) 
     </Panel>
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-3 lg:grid-cols-2">
       {card("gps", v.gpsDevice)}
       {card("fuel_sensor", v.fuelSensor)}
       {installing && <InstallDeviceDialog vehicle={v} kind={installing} onClose={() => setInstalling(null)} />}
@@ -549,7 +549,7 @@ function Vehicle360() {
 
       {/* Print-only extras: documents are always included in the printed report. */}
       <div className="hidden print:block">
-        <Panel title="Documents" className="mt-4">
+        <Panel title="Documents" className="mt-3">
           <DocumentsPanel ownerType="vehicle" ownerId={v.id} canManage={false} />
         </Panel>
         <p className="mt-4 text-xs">Printed {formatDateTime(new Date().toISOString(), tz)} · VMS</p>

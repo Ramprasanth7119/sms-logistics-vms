@@ -47,7 +47,7 @@ function DriverProfile({ id }: { id: string }) {
     daysWith === null ? "—" : daysWith >= 365 ? `${Math.floor(daysWith / 365)} yr${daysWith >= 730 ? "s" : ""}` : `${Math.max(1, Math.floor(daysWith / 30))} month${daysWith >= 60 ? "s" : ""}`;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <section className="vms-card vms-shine p-5">
         <div className="flex flex-wrap items-start gap-4">
           <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[var(--series-1)] to-[var(--series-7)] text-xl font-semibold text-white">{initials(d.name)}</span>
@@ -88,10 +88,10 @@ function DriverProfile({ id }: { id: string }) {
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-xs text-muted-foreground">Trips, on-time rate and speed compliance feed the score from Phase 4; the driver wallet (advances, earnings, penalties) arrives with Finance in Phase 6.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Trips, on-time arrivals and safety events per driver are in the Driver performance report and the Analytics driver ranking.</p>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Documents & compliance">
           <DocumentsPanel ownerType="driver" ownerId={d.id} canManage={can("document.manage")} />
         </Panel>
@@ -127,7 +127,7 @@ function DriverProfile({ id }: { id: string }) {
             {history.data?.length ? (
               <ul className="divide-y divide-border text-sm">
                 {history.data.slice(0, 8).map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                  <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
                     <Link className="font-medium text-primary hover:underline" href={`/vehicles/view?id=${a.vehicle.id}`}>
                       {formatRegistration(a.vehicle.registrationNumber)}
                     </Link>
@@ -138,7 +138,7 @@ function DriverProfile({ id }: { id: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="px-5 py-4 text-sm text-muted-foreground">No vehicle assignments yet.</p>
+              <p className="px-4 py-3 text-sm text-muted-foreground">No vehicle assignments yet.</p>
             )}
           </Panel>
         </div>
@@ -213,7 +213,7 @@ function DriversScreen() {
         ]}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
         <div className={cn("vms-card flex min-h-0 flex-col", selected && "hidden lg:flex")}>
           <div className="grid gap-2 border-b border-border p-3">
             <div className="relative">

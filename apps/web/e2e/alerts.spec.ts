@@ -47,6 +47,9 @@ test.describe("alerts (Phase 7)", () => {
     await expect(page.getByText("Alert rule saved")).toBeVisible();
     await expect(page.getByTestId("custom-rules").getByText(name)).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/alert-rules.png`, fullPage: true });
+    // Leave no test rules behind.
+    await page.getByRole("button", { name: `Delete ${name}` }).click();
+    await expect(page.getByTestId("custom-rules").getByText(name)).toHaveCount(0);
 
     // Channels and the delivery log.
     await page.getByRole("tab", { name: "Channels & quiet hours" }).click();

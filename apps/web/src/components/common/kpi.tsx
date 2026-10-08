@@ -45,27 +45,40 @@ export function KpiCard({
       onClick={onClick}
       aria-pressed={onClick ? active : undefined}
       className={cn(
-        "vms-card vms-interactive vms-shine kpi-card group relative flex w-full flex-col p-5 text-left",
+        // h-full + footer pinned: every card in a row has the same height, with or without a footer.
+        "vms-card vms-interactive vms-shine kpi-card group relative flex h-full w-full flex-col p-4 text-left",
         t.card,
         onClick && "cursor-pointer focus-visible:ring-3 focus-visible:ring-primary/30 outline-none",
         active && "ring-2 ring-primary",
       )}
     >
-      <span className={cn("grid size-10 place-items-center rounded-xl", t.icon)}>
-        <Icon className="size-5" aria-hidden />
+      <span className="flex items-center gap-3">
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", t.icon)}>
+          <Icon className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-2xl font-semibold leading-tight tracking-tight tabular-nums">{value}</span>
+          <span className="block truncate text-sm text-muted-foreground">{label}</span>
+        </span>
       </span>
-      <span className="mt-4 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums">{value}</span>
-      <span className="mt-1.5 text-sm text-muted-foreground">{label}</span>
-      {sub && <span className="mt-0.5 text-xs text-muted-foreground">{sub}</span>}
-      {foot && <span className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">{foot}</span>}
+      {sub && <span className="mt-2 text-xs text-muted-foreground">{sub}</span>}
+      {foot && (
+        <>
+          <span className="min-h-3 flex-1" aria-hidden />
+          <span className="border-t border-border pt-2.5 text-xs text-muted-foreground">{foot}</span>
+        </>
+      )}
     </Comp>
   );
 }
 
-/** Compact horizontal summary strip (Fleet / Drivers pages). */
+/**
+ * Compact summary strip. Tiles fill the width and wrap by available space (not by fixed
+ * breakpoints); hairline gaps act as dividers in any arrangement.
+ */
 export function SummaryStrip({ items }: { items: { label: string; value: React.ReactNode; tone?: KpiTone; icon?: LucideIcon; onClick?: () => void; active?: boolean }[] }) {
   return (
-    <div className="vms-card mb-4 grid grid-cols-2 divide-border sm:grid-cols-3 lg:flex lg:divide-x">
+    <div className="vms-card mb-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-px overflow-hidden bg-border">
       {items.map(({ label, value, tone = "slate", icon: Icon, onClick, active }) => {
         const Comp = onClick ? "button" : "div";
         return (
@@ -75,7 +88,7 @@ export function SummaryStrip({ items }: { items: { label: string; value: React.R
             onClick={onClick}
             aria-pressed={onClick ? active : undefined}
             className={cn(
-              "flex flex-1 items-center gap-3 px-5 py-4 text-left",
+              "flex min-w-0 items-center gap-3 bg-card px-4 py-3 text-left",
               onClick && "hover:bg-muted/50 focus-visible:bg-muted/60 outline-none",
               active && "bg-brand-soft",
             )}
@@ -85,9 +98,9 @@ export function SummaryStrip({ items }: { items: { label: string; value: React.R
                 <Icon className="size-[18px]" aria-hidden />
               </span>
             )}
-            <span>
-              <span className="block text-xl font-semibold leading-tight tabular-nums">{value}</span>
-              <span className="block text-xs text-muted-foreground">{label}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-lg font-semibold leading-tight tabular-nums">{value}</span>
+              <span className="block truncate text-xs text-muted-foreground" title={label}>{label}</span>
             </span>
           </Comp>
         );

@@ -279,7 +279,7 @@ export default function GeofencesPage() {
           )
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
         <div className="grid content-start gap-4">
           {editing ? (
             <Panel title={editing === "new" ? "New geofence" : `Edit ${selected?.name ?? ""}`}>
@@ -337,7 +337,7 @@ export default function GeofencesPage() {
             </section>
           )}
         </div>
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           <section className="vms-card overflow-hidden">
             <MapView className="h-[520px]">
               <GeofencesLayer geofences={items} highlightId={selectedId} onSelect={editing ? undefined : setSelectedId} />

@@ -61,7 +61,7 @@ export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; 
       ) : (
         <ul className="max-h-[560px] divide-y divide-border overflow-auto" data-testid="maintenance-plans">
           {plans.data.map((p) => (
-            <li key={p.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", p.status === "paused" && "opacity-60")}>
+            <li key={p.id} className={cn("flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center", p.status === "paused" && "opacity-60")}>
               <div className="min-w-0 flex-1 text-sm">
                 <p className="font-medium">
                   {p.name}
@@ -271,7 +271,7 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
         <ul className="max-h-[560px] divide-y divide-border overflow-auto" data-testid="work-orders">
           {list.data.items.map((w) => (
             <li key={w.id}>
-              <button type="button" className="flex w-full flex-col gap-2 px-5 py-3 text-left hover:bg-muted/40 sm:flex-row sm:items-center" onClick={() => setOpen(w.id)}>
+              <button type="button" className="flex w-full flex-col gap-2 px-4 py-2.5 text-left hover:bg-muted/40 sm:flex-row sm:items-center" onClick={() => setOpen(w.id)}>
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="block font-medium">
                     {w.number} · {w.title}
@@ -338,7 +338,7 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
         <ul className="max-h-[560px] divide-y divide-border overflow-auto text-sm" data-testid="components">
           {items.slice(0, 200).map((c) => (
             <li key={c.id}>
-              <button type="button" className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/40" onClick={() => can("maintenance.manage") && setEditing(c)}>
+              <button type="button" className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40" onClick={() => can("maintenance.manage") && setEditing(c)}>
                 <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">{c.kind === "tyre" ? c.position : "BATT"}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
@@ -364,9 +364,9 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
 /** Vehicle 360: this vehicle's plans, work orders, tyres and battery. */
 export function VehicleMaintenancePanel({ vehicleId }: { vehicleId: string }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
       <PlansPanel vehicleId={vehicleId} title="Service plans" />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <WorkOrdersPanel vehicleId={vehicleId} />
         <ComponentsPanel vehicleId={vehicleId} />
       </div>

@@ -66,13 +66,13 @@ function Rules() {
   const bases = all.filter((r) => !r.parentId);
   const overridesOf = (id: string) => all.filter((r) => r.parentId === id);
   const section = (title: string, list: RuleItem[], description: string, action?: React.ReactNode) => (
-    <Panel title={title} description={description} actions={action} bodyClassName="p-0" className="mb-4">
+    <Panel title={title} description={description} actions={action} bodyClassName="p-0" className="mb-3">
       {!list.length ? (
         <EmptyState icon={BellRing} title="No custom rules yet" text="Combine speed, fuel, ignition, trip and time of day into your own alert." />
       ) : (
         <ul className="divide-y divide-border" data-testid={title === "Custom rules" ? "custom-rules" : "builtin-rules"}>
           {list.map((r) => (
-            <li key={r.id} className="px-5 py-3">
+            <li key={r.id} className="px-4 py-2.5">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">
@@ -296,7 +296,7 @@ function Destinations() {
           {targets.data.map((t) => {
             const Icon = CHANNEL_ICON[t.channel];
             return (
-              <li key={t.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", !t.enabled && "opacity-60")}>
+              <li key={t.id} className={cn("flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center", !t.enabled && "opacity-60")}>
                 <Icon className="size-5 shrink-0 text-muted-foreground" aria-label={CHANNEL_LABELS[t.channel]} />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">{t.name}</p>
@@ -453,7 +453,7 @@ function Channels() {
   const channels = useQuery({ queryKey: [tenant, "alerts", "channels"], queryFn: () => api<ChannelSettings[]>("/notifications/channels") });
   if (!channels.data) return <Skeleton className="h-96" />;
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-3 xl:grid-cols-2">
       {channels.data.map((c) => (
         <ChannelCard key={`${c.channel}-${c.version ?? 0}`} c={c} />
       ))}
@@ -494,7 +494,7 @@ function DeliveryLog() {
           {log.data.items.map((d) => {
             const Icon = CHANNEL_ICON[d.channel];
             return (
-              <li key={d.id} className="flex flex-col gap-1 px-5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+              <li key={d.id} className="flex flex-col gap-1 px-4 py-2 sm:flex-row sm:items-center sm:gap-3">
                 <Icon className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-label={CHANNEL_LABELS[d.channel]} />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="truncate">{d.title}</p>

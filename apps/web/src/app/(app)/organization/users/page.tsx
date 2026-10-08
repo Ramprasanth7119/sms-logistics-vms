@@ -175,7 +175,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           <DialogDescription>People with an email receive an invitation to set a password. Drivers added with only a phone number sign in with a one-time code.</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             setErrors({});
@@ -197,7 +197,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           <Field label="Full name" error={errors.name}>
             {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Email" error={errors.email}>
               {(id, d) => <TextInput id={id} aria-describedby={d} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
             </Field>
@@ -268,7 +268,7 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
           <DialogDescription>{user.email ?? user.phone}</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             setErrors({});
@@ -381,18 +381,18 @@ export default function UsersPage() {
               <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                   <tr>
-                    <th scope="col" className="px-5 py-2.5 font-medium">User</th>
+                    <th scope="col" className="px-4 py-2 font-medium">User</th>
                     <th scope="col" className="px-3 py-2.5 font-medium">Role</th>
                     <th scope="col" className="px-3 py-2.5 font-medium">Access</th>
                     <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                     <th scope="col" className="px-3 py-2.5 font-medium">Last sign-in</th>
-                    <th scope="col" className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
+                    <th scope="col" className="px-4 py-2"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {users.map((u) => (
                     <tr key={u.membershipId} className="hover:bg-muted/40">
-                      <td className="px-5 py-3">
+                      <td className="px-4 py-2.5">
                         <p className="flex items-center gap-1.5 font-medium">
                           {u.name}
                           {u.mfaEnabled && <ShieldCheck className="size-3.5 text-status-good" aria-label="Two-factor enabled" />}
@@ -407,7 +407,7 @@ export default function UsersPage() {
                       <td className="px-3 py-3 text-muted-foreground">
                         {u.lastLoginAt ? formatDistanceToNow(new Date(u.lastLoginAt), { addSuffix: true }) : "Never"}
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-4 py-2.5 text-right">
                         {canManage && u.membershipId !== myMembership && (
                           <Button variant="ghost" size="sm" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`}>
                             <Pencil aria-hidden /> Edit

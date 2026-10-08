@@ -41,7 +41,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
   });
   const manage = can("alert.manage");
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Panel title="Alert rules for this vehicle" description="Organization settings, changed by vendor and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
         {rules.isLoading ? (
           <Skeleton className="m-5 h-64" />
@@ -50,7 +50,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
             {(rules.data ?? []).map((e) => {
               const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Vendor ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
               return (
-                <li key={e.rule.id} className="flex flex-col gap-2 px-5 py-2.5 sm:flex-row sm:items-center">
+                <li key={e.rule.id} className="flex flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">{e.rule.name}</p>
                     <p className="text-xs text-muted-foreground">
@@ -80,7 +80,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
           <ul className="divide-y divide-border text-sm" data-testid="vehicle-alerts">
             {list.data.items.map((a) => (
               <li key={a.id}>
-                <button type="button" className="flex w-full items-start gap-3 px-5 py-2.5 text-left hover:bg-muted/50" onClick={() => setOpen(a.id)}>
+                <button type="button" className="flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-muted/50" onClick={() => setOpen(a.id)}>
                   <SeverityDot severity={a.severity} className="mt-1.5" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{a.title}</span>

@@ -50,7 +50,7 @@ function BranchForm({ branch, onClose }: { branch?: BranchItem; onClose: () => v
         <Field label="State">{(id) => <TextInput id={id} value={v.state} onChange={f.set("state")} />}</Field>
       </FormRow>
       <FormRow>
-        <Field label="GSTIN (state registration)" error={f.errors.gstin} hint="Used for invoices raised from this branch (Phase 6)">
+        <Field label="GSTIN (state registration)" error={f.errors.gstin} hint="Printed on invoices raised from this branch">
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.gstin} onChange={f.set("gstin")} className="uppercase" maxLength={15} />}
         </Field>
         <Field label="Phone" error={f.errors.phone}>{(id) => <TextInput id={id} type="tel" value={v.phone} onChange={f.set("phone")} placeholder="+91" />}</Field>
@@ -68,7 +68,7 @@ export default function BranchesPage() {
     <>
       <PageHeader
         title="Branches"
-        description="Your operating locations. Vehicles and drivers have a home branch; branch-wise reports follow in Phase 9."
+        description="Your operating locations. Vehicles and drivers have a home branch; GST invoices carry the branch GSTIN."
         actions={manage && <Button onClick={() => setEditing("new")}><Plus aria-hidden /> Add branch</Button>}
       />
       {branches.isLoading ? (
@@ -76,7 +76,7 @@ export default function BranchesPage() {
       ) : !branches.data?.length ? (
         <div className="vms-card"><EmptyState icon={Building} title="No branches" text="Add your depots and offices." /></div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
           {branches.data.map((b) => (
             <button key={b.id} type="button" disabled={!manage} onClick={() => setEditing(b)} className="vms-card vms-interactive p-5 text-left disabled:cursor-default">
               <div className="flex items-center justify-between">

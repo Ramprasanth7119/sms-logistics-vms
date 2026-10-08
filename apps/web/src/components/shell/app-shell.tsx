@@ -81,8 +81,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
       <div className="vms-workspace flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={() => setMobileOpen(true)} />
-        <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+        <main id="main" className="min-w-0 flex-1 px-3 py-4 sm:px-5 lg:px-6">
+          {/* Wide screens get the room: the cap only stops lines growing unreadably long. */}
+          <div className="mx-auto w-full max-w-[1920px]">{children}</div>
         </main>
       </div>
     </div>

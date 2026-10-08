@@ -26,7 +26,7 @@ type StatusFilter = "active" | "open" | "acknowledged" | "resolved" | "all";
 function Overview({ s }: { s: AlertSummary }) {
   const rows = s.daily.map((d) => ({ ...d, label: new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
   return (
-    <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="mb-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Panel title="Alerts per day" description="Last 14 days, by severity">
         <StackedBarChart
           rows={rows}
@@ -41,7 +41,7 @@ function Overview({ s }: { s: AlertSummary }) {
           height={220}
         />
       </Panel>
-      <div className="grid gap-4">
+      <div className="grid gap-3">
         <Panel title="Active by type">
           {s.byType.length ? (
             <ul className="grid gap-2 text-sm" data-testid="alerts-by-type">
@@ -64,7 +64,7 @@ function Overview({ s }: { s: AlertSummary }) {
         <Panel title="Most alerts (14 days)" bodyClassName="p-0">
           <ul className="divide-y divide-border text-sm">
             {s.topVehicles.map((v) => (
-              <li key={v.vehicle.id} className="flex justify-between px-5 py-2">
+              <li key={v.vehicle.id} className="flex justify-between px-4 py-2">
                 <Link href={`/vehicles/view?id=${v.vehicle.id}&tab=alerts`} className="font-medium hover:underline">
                   {formatRegistration(v.vehicle.registrationNumber)}
                 </Link>
@@ -184,7 +184,7 @@ function AlertsScreen() {
         bodyClassName="p-0"
       >
         {picked.size > 0 && can("alert.acknowledge") && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/50 px-5 py-2 text-sm" role="region" aria-label="Selected alerts">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/50 px-4 py-2 text-sm" role="region" aria-label="Selected alerts">
             <span className="mr-auto">{picked.size} selected</span>
             <Button size="sm" variant="outline" onClick={() => bulk.mutate("acknowledge")} disabled={bulk.isPending}>
               Acknowledge
@@ -201,7 +201,7 @@ function AlertsScreen() {
         ) : (
           <ul className="divide-y divide-border" data-testid="alert-list">
             {can("alert.acknowledge") && selectable.length > 0 && (
-              <li className="flex items-center gap-3 px-5 py-2 text-xs text-muted-foreground">
+              <li className="flex items-center gap-3 px-4 py-2 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   aria-label="Select all active alerts"
@@ -212,7 +212,7 @@ function AlertsScreen() {
               </li>
             )}
             {items.map((a) => (
-              <li key={a.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", a.status === "open" && "bg-status-critical/[0.03]")}>
+              <li key={a.id} className={cn("flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center", a.status === "open" && "bg-status-critical/[0.03]")}>
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   {can("alert.acknowledge") && (
                     <input

@@ -230,7 +230,7 @@ function Invoices() {
       ) : (
         <ul className="divide-y divide-border" data-testid="invoices">
           {list.data.items.map((i) => (
-            <li key={i.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={i.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
                   <Link href={`/billing/invoice?id=${i.id}`} className="hover:underline">
@@ -472,7 +472,7 @@ function Bills() {
       ) : (
         <ul className="divide-y divide-border" data-testid="bills">
           {list.data.items.map((b) => (
-            <li key={b.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={b.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
                   {b.supplier.name} · {b.billNumber} · <span className="tabular-nums">{formatMoney(b.total)}</span>
@@ -712,7 +712,7 @@ function Payments() {
       ) : (
         <ul className="divide-y divide-border" data-testid="payments">
           {list.data.items.map((p) => (
-            <li key={p.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={p.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="flex items-center gap-1.5 font-medium">
                   {p.direction === "received" ? <ArrowDownLeft className="size-4 text-status-good" aria-label="Received" /> : <ArrowUpRight className="size-4 text-muted-foreground" aria-label="Paid" />}
@@ -780,11 +780,11 @@ function Gst({ data }: { data: FinanceSummary }) {
   const cash = data.cashflow.map((c) => ({ label: new Date(`${c.month}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" }), received: Number(c.received), paid: Number(c.paid) }));
   return (
     <>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <Ageing title="Receivables (customers owe)" data={data.receivables} />
         <Ageing title="Payables (owed to suppliers)" data={data.payables} />
       </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Panel title="GST this month" description={`${formatDate(g.from)} to ${formatDate(g.to)}. Output on issued invoices; input from approved bills and expenses.`}>
           <dl className="grid grid-cols-2 gap-3 text-sm" data-testid="gst-summary">
             {[

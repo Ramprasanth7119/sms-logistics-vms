@@ -63,17 +63,17 @@ export default function CustomersPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-5 py-2.5 font-medium">Customer</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Customer</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">City</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">GSTIN</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Sites</th>
-                  <th scope="col" className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="px-4 py-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {q.data.items.map((c) => (
                   <tr key={c.id} className="hover:bg-muted/40">
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-2.5">
                       <p className="font-medium">{c.name}</p>
                       <p className="text-xs text-muted-foreground">{c.code}</p>
                     </td>
@@ -84,7 +84,7 @@ export default function CustomersPage() {
                         <MapPin className="size-3.5 text-muted-foreground" aria-hidden /> {c.sites}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       {can("customer.manage") && (
                         <Button size="sm" variant="ghost" onClick={() => open.mutate(c.id)}>
                           Edit

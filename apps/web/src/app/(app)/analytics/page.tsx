@@ -118,7 +118,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
           { label: "Utilization", value: pctText(t.utilizationPct), icon: Gauge, tone: "orange" },
         ]}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Revenue, expenses and profit" description="Posted entries per month">
           {trend.length ? (
             <StackedBarChart
@@ -142,7 +142,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
         </Panel>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+      <div className="mt-3 grid gap-3 xl:grid-cols-3">
         <Panel title="Vendor profitability" description="Click for the vendor's vehicles">
           <Ranking rows={a.vendors.map((v) => ({ id: v.id, label: v.name, value: Number(v.profit), href: `/reports?report=vehicle_pnl&vendorId=${v.id}&from=${a.from}&to=${a.to}`, note: v.marginPct === null ? undefined : `${v.marginPct.toFixed(0)}%` }))} empty="No vendors." />
         </Panel>
@@ -154,7 +154,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
         </Panel>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+      <div className="mt-3 grid gap-3 xl:grid-cols-3">
         <Panel title="Cost per km" description="All posted expenses ÷ km of completed trips">
           <StackedBarChart rows={trend} format={(v) => `₹${v.toFixed(1)}`} series={[{ key: "costPerKm", label: "₹ per km", slot: 2 }]} summary="Cost per km per month" valueLabel="rupees per km" height={200} />
         </Panel>
@@ -166,7 +166,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
         </Panel>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Fleet utilization" description="Share of active vehicles on a trip each day">
           <StackedBarChart rows={util} format={(v) => `${v.toFixed(0)}%`} series={[{ key: "pct", label: "On a trip", slot: 1 }]} summary="Fleet utilization per day" valueLabel="percent" height={220} />
         </Panel>
@@ -175,7 +175,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
             <table className="w-full text-sm" data-testid="driver-ranking">
               <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2 font-medium">Driver</th>
+                  <th className="px-4 py-2 font-medium">Driver</th>
                   <th className="py-2 pr-3 text-right font-medium">Trips</th>
                   <th className="py-2 pr-3 text-right font-medium">On time</th>
                   <th className="py-2 pr-3 text-right font-medium">Events / 1,000 km</th>
@@ -202,13 +202,13 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
         </Panel>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Route profitability" description="Busiest routes: trips, revenue and margin (trip costs only)" bodyClassName="p-0">
           <div className="max-h-[360px] overflow-auto">
             <table className="w-full text-sm" data-testid="route-matrix">
               <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2 font-medium">Route</th>
+                  <th className="px-4 py-2 font-medium">Route</th>
                   <th className="py-2 pr-3 text-right font-medium">Trips</th>
                   <th className="py-2 pr-3 text-right font-medium">Revenue</th>
                   <th className="py-2 pr-3 text-right font-medium">Profit</th>
@@ -242,7 +242,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
             </table>
           </div>
         </Panel>
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           <Panel title="Fuel anomalies" description="Per week, by kind">
             {anomalies.length ? (
               <StackedBarChart
@@ -270,7 +270,7 @@ function Dashboard({ a }: { a: AnalyticsResponse }) {
         </div>
       </div>
       {can("document.read") && (
-        <div className="mt-4">
+        <div className="mt-3">
           <ComplianceCalendarPanel />
         </div>
       )}

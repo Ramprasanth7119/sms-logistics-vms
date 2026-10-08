@@ -35,7 +35,7 @@ function CreateTenantDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           <DialogDescription>Creates an isolated tenant and invites its first Tenant Admin by email.</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             setErrors({});
@@ -63,7 +63,7 @@ function CreateTenantDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               />
             )}
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Short name (URL)" error={errors.slug} hint="Lowercase letters, digits, hyphens">
               {(id, d) => <TextInput id={id} aria-describedby={d} value={form.slug} onChange={set("slug")} />}
             </Field>
@@ -76,7 +76,7 @@ function CreateTenantDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               )}
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Admin name" error={errors["admin.name"]}>
               {(id) => <TextInput id={id} value={form.adminName} onChange={set("adminName")} />}
             </Field>
@@ -117,21 +117,21 @@ export default function TenantsPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-5 py-2.5 font-medium">Organization</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Organization</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Country</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Currency</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Time zone</th>
-                  <th scope="col" className="px-5 py-2.5 font-medium">Status</th>
+                  <th scope="col" className="px-4 py-2 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {tenants.data.items.map((t) => (
                   <tr key={t.id}>
-                    <td className="px-5 py-3"><p className="font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{t.slug}</p></td>
+                    <td className="px-4 py-2.5"><p className="font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{t.slug}</p></td>
                     <td className="px-3 py-3">{t.countryCode}</td>
                     <td className="px-3 py-3">{t.currency}</td>
                     <td className="px-3 py-3">{t.timezone}</td>
-                    <td className="px-5 py-3 capitalize">{t.status}</td>
+                    <td className="px-4 py-2.5 capitalize">{t.status}</td>
                   </tr>
                 ))}
               </tbody>

@@ -74,7 +74,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {mode.kind === "renew" ? "The current version is kept in the history." : "Expiry dates drive the compliance view and, from Phase 7, reminders."}
+            {mode.kind === "renew" ? "The current version is kept in the history." : "Expiry dates drive the compliance view and the reminders before expiry."}
           </DialogDescription>
         </DialogHeader>
         <form

@@ -55,7 +55,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
           { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)), icon: Route, tone: "amber" },
         ]}
       />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Fuel per day" description="Litres filled per day (rejected bills excluded)">
           <StackedBarChart rows={rows} series={[{ key: "litres", label: "Litres", slot: 1 }]} summary="Litres of fuel per day" valueLabel="litres" />
         </Panel>
@@ -63,13 +63,13 @@ function Overview({ data }: { data: EfficiencyResponse }) {
           <StackedBarChart rows={rows} series={[{ key: "distanceKm", label: "Kilometres", slot: 3 }]} summary="Kilometres driven per day" valueLabel="km" />
         </Panel>
       </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Vehicle ranking" description="Best mileage first. Abnormal: outside half to double the usual km/l for the vehicle type." bodyClassName="p-0">
           <div className="max-h-[520px] overflow-auto">
             <table className="w-full text-sm" data-testid="vehicle-ranking">
               <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2 font-medium">#</th>
+                  <th className="px-4 py-2 font-medium">#</th>
                   <th className="py-2 pr-3 font-medium">Vehicle</th>
                   <th className="py-2 pr-3 text-right font-medium">km/l</th>
                   <th className="py-2 pr-3 text-right font-medium">₹/km</th>
@@ -80,7 +80,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
               <tbody>
                 {data.vehicles.map((v, i) => (
                   <tr key={v.vehicle.id} className="border-t border-border">
-                    <td className="px-5 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
+                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
                     <td className="py-2 pr-3">
                       <Link href={`/vehicles/view?id=${v.vehicle.id}`} className="font-medium hover:underline">
                         {formatRegistration(v.vehicle.registrationNumber)}
@@ -112,7 +112,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2 font-medium">Driver</th>
+                  <th className="px-4 py-2 font-medium">Driver</th>
                   <th className="py-2 pr-3 text-right font-medium">km/l</th>
                   <th className="py-2 pr-5 text-right font-medium">Trips</th>
                 </tr>
@@ -120,7 +120,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
               <tbody>
                 {data.drivers.map((d) => (
                   <tr key={d.driver.id} className="border-t border-border">
-                    <td className="px-5 py-2">
+                    <td className="px-4 py-2">
                       {d.driver.name}
                       <span className="block text-xs text-muted-foreground">{d.vendor.name}</span>
                     </td>
@@ -180,7 +180,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-records">
           {list.data.items.map((t) => (
-            <li key={t.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={t.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
                   {formatRegistration(t.vehicle.registrationNumber)} · {t.litres} L · {formatMoney(t.totalCost)}
@@ -260,7 +260,7 @@ function Anomalies() {
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-anomalies">
           {list.data.items.map((e) => (
-            <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <li key={e.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
                 <p className="font-medium">
                   {FUEL_EVENT_LABELS[e.type]} · {formatRegistration(e.vehicle.registrationNumber)}
@@ -341,7 +341,7 @@ function FuelScreen() {
                 ))}
               </NativeSelect>
             )}
-            <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-36">
+            <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-40">
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>

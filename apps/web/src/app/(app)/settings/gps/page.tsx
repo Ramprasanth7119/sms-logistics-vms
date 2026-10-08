@@ -180,7 +180,7 @@ export default function GpsSettingsPage() {
           ]}
         />
       )}
-      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+      <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
         <Panel title="Provider connections" description="Each connection has its own token. Rotate it if it may have leaked.">
           {!accounts.data?.length ? (
             <EmptyState icon={Radio} title="No GPS provider connected" text="Connect a provider to receive live positions." />
