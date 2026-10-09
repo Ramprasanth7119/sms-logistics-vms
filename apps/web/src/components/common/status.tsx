@@ -46,7 +46,7 @@ export const TRIP_STATUS: Record<string, StatusStyle> = {
   scheduled: { label: "Scheduled", icon: CalendarClock, cls: "bg-muted text-foreground" },
   assigned: { label: "Assigned", icon: UserCheck, cls: "bg-[var(--series-7)]/12 text-[var(--series-7)]" },
   dispatched: { label: "Dispatched", icon: Send, cls: "bg-[var(--series-7)]/15 text-[var(--series-7)]" },
-  running: { label: "Moving", icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
+  running: { label: "In transit", icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
   arrived: { label: "Arrived", icon: MapPinCheck, cls: "bg-status-good/12 text-status-good" },
   completed: { label: "Completed", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
   cancelled: { label: "Cancelled", icon: XCircle, cls: "bg-muted text-muted-foreground" },

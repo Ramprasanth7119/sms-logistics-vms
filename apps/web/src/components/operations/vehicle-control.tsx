@@ -93,7 +93,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                   <ol className="mt-3 grid grid-cols-3 gap-2 text-xs">
                     {[
                       { label: "Assigned", at: r.trip.loadingAt },
-                      { label: "Moving", at: r.trip.startedAt },
+                      { label: "In transit", at: r.trip.startedAt },
                       { label: "Arrived", at: r.trip.reachedAt },
                     ].map((s) => (
                       <li key={s.label} className={cn("rounded-lg border px-2.5 py-1.5", s.at ? "border-status-good/40 bg-status-good/8" : "border-border text-muted-foreground")}>

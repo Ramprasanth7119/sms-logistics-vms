@@ -27,7 +27,7 @@ export type BoardStatus = (typeof BOARD_STATUSES)[number];
 
 export const BOARD_STATUS_LABELS: Record<BoardStatus, string> = {
   waiting_loading: "Waiting for loading",
-  in_transit: "Moving",
+  in_transit: "In transit",
   waiting_unloading: "Waiting for unloading",
   available: "No load",
   no_driver: "No driver",

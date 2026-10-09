@@ -36,7 +36,7 @@ export type TripMove = "dispatch" | "start" | "arrive" | "complete" | "cancel";
 /** The trip steps a row can take, named for what happened, with what follows (shown before confirming). */
 export const MOVE: Record<TripMove, { label: string; title: string; done: string; icon: typeof Play; next: string; km?: "start" | "end"; reason?: boolean }> = {
   dispatch: { label: "Dispatch", title: "Dispatch", done: "dispatched", icon: Play, next: "The truck is sent for loading; start the trip once it is loaded." },
-  start: { label: "Start", title: "Start the trip", done: "trip started", icon: Play, km: "start", next: "The truck is loaded and leaves: it moves to Moving." },
+  start: { label: "Start", title: "Start the trip", done: "trip started", icon: Play, km: "start", next: "The truck is loaded and leaves: it moves to In transit." },
   arrive: { label: "Arrived", title: "Record arrival at the destination", done: "arrived", icon: MapPinCheck, next: "The truck has reached the destination: it moves to Waiting for unloading." },
   complete: { label: "Unloaded", title: "Unloaded — complete the trip", done: "unloaded, trip completed", icon: PackageCheck, km: "end", next: "The trip is closed and moves to Trip History; the truck shows as No load, ready for the next trip." },
   cancel: { label: "Cancel trip", title: "Cancel this trip", done: "trip cancelled", icon: XCircle, reason: true, next: "The trip is cancelled and the truck is free again. This cannot be undone." },
@@ -61,7 +61,7 @@ export function primaryMove(r: BoardRow): TripMove | null {
 /** Trip stages the application records, in order. */
 const STAGES = [
   { label: "Assigned", at: (r: BoardRow) => r.trip?.loadingAt ?? null },
-  { label: "Moving", at: (r: BoardRow) => r.trip?.startedAt ?? null },
+  { label: "In transit", at: (r: BoardRow) => r.trip?.startedAt ?? null },
   { label: "Arrived", at: (r: BoardRow) => r.trip?.reachedAt ?? null },
   { label: "Completed", at: () => null },
 ] as const;

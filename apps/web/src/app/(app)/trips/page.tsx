@@ -397,7 +397,7 @@ function TripsScreen() {
         title="Trips"
         description={
           s
-            ? `${s.running} moving · ${s.completedToday} completed today · ${formatMoney(s.incomeToday)} earned today`
+            ? `${s.running} in transit · ${s.completedToday} completed today · ${formatMoney(s.incomeToday)} earned today`
             : "Departures and arrivals"
         }
         actions={
@@ -429,7 +429,7 @@ function TripsScreen() {
             active: view === "upcoming",
           },
           {
-            label: "Moving",
+            label: "In transit",
             value: board.data?.counts.in_transit ?? s?.running ?? "—",
             icon: Navigation,
             tone: "blue",

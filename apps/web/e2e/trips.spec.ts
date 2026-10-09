@@ -39,7 +39,7 @@ test.describe("trips and tracking (Phase 4)", () => {
     await page.getByRole("link", { name: "Trips", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
     await expect(page.getByTestId("trip-row").first()).toBeVisible();
-    await expect(page.getByText("Moving").first()).toBeVisible();
+    await expect(page.getByText("In transit").first()).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/trips-board.png` });
     await page.getByRole("radio", { name: "History" }).click();
     await expect(page.getByTestId("trip-row").first()).toContainText(/Completed|Cancelled|Aborted/);
@@ -87,7 +87,7 @@ test.describe("trips and tracking (Phase 4)", () => {
     await page.getByRole("button", { name: "Start trip" }).click();
     await page.getByRole("dialog").getByLabel("Odometer (km)").fill("1000");
     await page.getByRole("dialog").getByRole("button", { name: "Start trip" }).click();
-    await expect(page.getByText("Moving").first()).toBeVisible();
+    await expect(page.getByText("In transit").first()).toBeVisible();
     await page.getByRole("button", { name: "Mark arrived" }).click();
     await expect(page.getByText("Arrived").first()).toBeVisible();
     await page.getByRole("button", { name: "Complete" }).click();

@@ -159,7 +159,7 @@ function Dashboard() {
       delta: null,
       good: "up",
       href: "/board?status=in_transit",
-      note: f ? `${f.trips.buckets.in_transit} moving · ${f.trips.buckets.waiting_loading + f.trips.buckets.waiting_unloading} at a plant` : undefined,
+      note: f ? `${f.trips.buckets.in_transit} in transit · ${f.trips.buckets.waiting_loading + f.trips.buckets.waiting_unloading} at a plant` : undefined,
     },
   ];
   const vehicleCount = f?.vehicles ?? o?.board.total;

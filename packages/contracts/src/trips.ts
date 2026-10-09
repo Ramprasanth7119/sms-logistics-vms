@@ -11,7 +11,7 @@ export const TRIP_STATUS_LABELS: Record<TripStatusValue, string> = {
   scheduled: "Scheduled",
   assigned: "Assigned",
   dispatched: "Dispatched",
-  running: "Moving",
+  running: "In transit",
   arrived: "Arrived",
   completed: "Completed",
   cancelled: "Cancelled",

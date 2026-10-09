@@ -226,7 +226,7 @@ const STATUS_LABEL: Record<string, string> = {
   scheduled: "Planned",
   assigned: "Placed",
   dispatched: "Dispatched",
-  running: "Moving",
+  running: "In transit",
   arrived: "Reached",
   completed: "Delivered",
   aborted: "Aborted",

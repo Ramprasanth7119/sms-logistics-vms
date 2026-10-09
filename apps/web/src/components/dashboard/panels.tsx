@@ -380,7 +380,7 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
 // ── fleet status (live) ──
 
 export const BOARD_COLOR: Record<BoardStatus, { label: string; color: string }> = {
-  in_transit: { label: "Moving", color: "var(--series-1)" },
+  in_transit: { label: "In transit", color: "var(--series-1)" },
   waiting_loading: { label: "Waiting for loading", color: "var(--series-7)" },
   waiting_unloading: { label: "Waiting for unloading", color: "var(--status-warning)" },
   available: { label: "Available", color: "var(--status-good)" },
@@ -607,7 +607,7 @@ export function VehiclePerformance({ m }: { m: DashboardMoney }) {
 
 const TRIP_BUCKETS: { key: DashboardTripBucket; label: string; color: string; href: string }[] = [
   { key: "completed", label: "Completed", color: "var(--status-good)", href: "/trips?view=history" },
-  { key: "in_transit", label: "Moving", color: "var(--series-1)", href: "/board?status=in_transit" },
+  { key: "in_transit", label: "In transit", color: "var(--series-1)", href: "/board?status=in_transit" },
   { key: "waiting_loading", label: "Waiting for loading", color: "var(--series-7)", href: "/board?status=waiting_loading" },
   { key: "waiting_unloading", label: "Waiting for unloading", color: "var(--status-warning)", href: "/board?status=waiting_unloading" },
   { key: "needs_vehicle", label: "Needs a vehicle", color: "var(--series-5)", href: "/trips?view=upcoming" },
