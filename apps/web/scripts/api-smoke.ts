@@ -917,6 +917,20 @@ async function main() {
       Math.abs(Number(ov1.data.advances.pending.amount) - Number(ov2.data.advances.pending.amount) - 1500) < 0.01 && Math.abs(Number(ov2.data.ledger.advances) - Number(l.advances) - 1500) < 0.01,
       `pending ${ov1.data.advances.pending.amount} → ${ov2.data.advances.pending.amount}; advances ${l.advances} → ${ov2.data.ledger.advances}`,
     );
+    // the dashboard charts add up to its cards
+    const pts = ov2.data.series.points as { income: string; expenses: string; advancesPaid: string; advancesPaidCount: number }[];
+    const sum = (k: "income" | "expenses" | "advancesPaid") => pts.reduce((s, p) => s + Number(p[k]), 0);
+    check(
+      "finance: chart series add up to the totals (income, expenses, advances paid)",
+      ov2.data.series.unit === "day" &&
+        Math.abs(sum("income") - Number(ov2.data.ledger.income)) < 0.01 &&
+        Math.abs(sum("expenses") - Number(ov2.data.ledger.expenses)) < 0.01 &&
+        Math.abs(sum("advancesPaid") - Number(ov2.data.advances.paid.amount)) < 0.01 &&
+        pts.reduce((s, p) => s + p.advancesPaidCount, 0) === ov2.data.advances.paid.count,
+      `${pts.length} days; income ${sum("income")} / ${ov2.data.ledger.income}; expenses ${sum("expenses")} / ${ov2.data.ledger.expenses}; paid ${sum("advancesPaid")} / ${ov2.data.advances.paid.amount}`,
+    );
+    const quarter = await call("GET", "/finance/overview?from=2026-07-01&to=2026-10-09");
+    check("finance: a long period is charted by month", quarter.status === 200 && quarter.data.series.unit === "month" && quarter.data.series.points.map((p: any) => p.at).join() === "2026-07,2026-08,2026-09,2026-10", JSON.stringify(quarter.data?.series?.points?.map((p: any) => p.at)));
 
     // the board (vehicle list) shows Paid after a fresh read
     token = adminToken;

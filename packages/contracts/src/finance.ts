@@ -373,6 +373,20 @@ export const financeOverview = z.object({
   }),
   /** Customer receipts recorded in the period (billing collections). */
   collections: countAmount,
+  /** Per day (per month for periods over 62 days): posted income and expenses, and advances paid. */
+  series: z.object({
+    unit: z.enum(["day", "month"]),
+    points: z.array(
+      z.object({
+        /** YYYY-MM-DD, or YYYY-MM by month. */
+        at: z.string(),
+        income: z.string(),
+        expenses: z.string(),
+        advancesPaid: z.string(),
+        advancesPaidCount: z.number().int(),
+      }),
+    ),
+  }),
   recent: z.array(
     z.object({
       id: z.string(),

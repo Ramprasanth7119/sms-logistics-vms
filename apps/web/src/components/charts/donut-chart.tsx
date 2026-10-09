@@ -25,10 +25,16 @@ export function DonutChart({
   slices,
   centerLabel,
   summary,
+  format = String,
+  centerFormat = format,
 }: {
   slices: DonutSlice[];
   centerLabel: string;
   summary: string;
+  /** Formats the values (centre total, legend, tooltip); plain numbers by default. */
+  format?: (value: number) => string;
+  /** The total in the centre, where space is short (e.g. compact money); `format` by default. */
+  centerFormat?: (value: number) => string;
 }) {
   const total = slices.reduce((s, x) => s + x.value, 0);
   const data = slices.filter((s) => s.value > 0);
@@ -70,7 +76,7 @@ export function DonutChart({
                     <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-[var(--shadow-pop)]">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-muted-foreground">
-                        {v} · {total ? Math.round((v / total) * 100) : 0}%
+                        {format(v)} · {total ? Math.round((v / total) * 100) : 0}%
                       </p>
                     </div>
                   );
@@ -80,7 +86,7 @@ export function DonutChart({
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
             <div>
-              <p className="text-2xl font-semibold tabular-nums">{total}</p>
+              <p className="text-2xl font-semibold tabular-nums">{centerFormat(total)}</p>
               <p className="text-xs text-muted-foreground">{centerLabel}</p>
             </div>
           </div>
@@ -102,7 +108,7 @@ export function DonutChart({
               >
                 {s.label}
               </span>
-              <span className="font-semibold tabular-nums">{s.value}</span>
+              <span className="font-semibold tabular-nums">{format(s.value)}</span>
               <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">
                 {total ? Math.round((s.value / total) * 100) : 0}%
               </span>

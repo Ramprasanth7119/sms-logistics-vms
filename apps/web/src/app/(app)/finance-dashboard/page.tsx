@@ -1,25 +1,29 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ADVANCE_TYPE_LABELS, type AdvanceItem, type FinanceOverview, type Page } from "@vms/contracts";
+import type { FinanceOverview } from "@vms/contracts";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, HandCoins, Hourglass, Landmark, Lock, Receipt, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DonutChart } from "@/components/charts/donut-chart";
+import { TrendLineChart } from "@/components/charts/line-chart";
+import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { TextInput } from "@/components/common/field";
 import { KpiCard } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
-import { PayAdvanceDialog, payeeName } from "@/components/operations/advance-ui";
+import { compactMoney } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday } from "@/lib/dates";
-import { formatDate, formatMoney, formatPhone } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Finance portal home: what is waiting for payment (Pay from here), what was paid, and the books for a
- * period. Ledger figures are posted finance entries only, so fuel, toll and paid advances are each
+ * Finance portal home: payments (pending now, paid, to settle), the books for a period and their trend
+ * (paying happens on Advances & settlements). Ledger figures are posted finance entries only, so fuel, toll and paid advances are each
  * counted once; "Pending" means requested and not paid yet.
  */
 
@@ -41,18 +45,13 @@ export default function FinanceDashboardPage() {
   const today = localToday();
   const ranges = presets(today);
   const [range, setRange] = useState({ from: ranges[0]!.from, to: ranges[0]!.to });
-  const [paying, setPaying] = useState<AdvanceItem | null>(null);
+  const router = useRouter();
   const allowed = can("finance.read");
 
   const overview = useQuery({
     queryKey: [tenant, "finance", "overview", range.from, range.to],
     queryFn: () => api<FinanceOverview>("/finance/overview", { query: range }),
     enabled: allowed && range.from <= range.to,
-  });
-  const pending = useQuery({
-    queryKey: [tenant, "advances", "list", "finance-pending"],
-    queryFn: async () => (await api<Page<AdvanceItem>>("/advances", { query: { status: "requested", limit: 50 } })).items,
-    enabled: allowed && can("advance.read"),
   });
 
   if (!allowed)
@@ -64,6 +63,28 @@ export default function FinanceDashboardPage() {
   const active = ranges.find((r) => r.from === range.from && r.to === range.to)?.key;
   const expenseCats = o?.ledger.byCategory.filter((c) => c.kind === "expense") ?? [];
   const maxCat = Math.max(1, ...expenseCats.map((c) => Math.abs(Number(c.amount))));
+  // chart rows: short axis labels, full dates in the tooltip and table
+  const byMonth = o?.series.unit === "month";
+  const label = (at: string, long: boolean) =>
+    new Date(`${byMonth ? `${at}-01` : at}T00:00:00Z`).toLocaleDateString("en-IN", byMonth ? { month: "short", year: long ? "numeric" : "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
+  const rows = (o?.series.points ?? []).map((p) => ({
+    label: label(p.at, false),
+    full: label(p.at, true),
+    income: Number(p.income),
+    expenses: Number(p.expenses),
+    advancesPaid: Number(p.advancesPaid),
+  }));
+  const anyBooks = rows.some((r) => r.income || r.expenses);
+  const anyPaid = rows.some((r) => r.advancesPaid);
+  const spend = o
+    ? [
+        { key: "fuel", label: "Fuel", value: Number(o.ledger.fuel), slot: 1 as const },
+        { key: "toll", label: "Toll", value: Number(o.ledger.toll), slot: 2 as const },
+        { key: "advances", label: "Driver advances", value: Number(o.ledger.advances), slot: 3 as const },
+        { key: "other", label: "Other expenses", value: Number(o.ledger.other), slot: 4 as const },
+      ]
+    : [];
+  const money = (v: number) => formatMoney(String(v));
 
   return (
     <>
@@ -115,9 +136,10 @@ export default function FinanceDashboardPage() {
                 <KpiCard
                   label="Pending payments"
                   value={formatMoney(o.advances.pending.amount)}
-                  sub={`${o.advances.pending.count} advance${o.advances.pending.count === 1 ? "" : "s"} waiting (now)`}
+                  sub={`${o.advances.pending.count} advance${o.advances.pending.count === 1 ? "" : "s"} waiting (now) · pay in Advances`}
                   icon={Hourglass}
                   tone="amber"
+                  onClick={() => router.push("/advances")}
                 />
                 <KpiCard label="Paid" value={formatMoney(o.advances.paid.amount)} sub={`${o.advances.paid.count} advance${o.advances.paid.count === 1 ? "" : "s"} paid in the period`} icon={HandCoins} tone="emerald" />
                 <KpiCard
@@ -160,62 +182,54 @@ export default function FinanceDashboardPage() {
       )}
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
-        <Panel title="Waiting for payment" description="Advances requested and not paid yet. Pay records the payment (UTR) — it does not send money.">
-          {pending.isLoading ? (
-            <Skeleton className="h-32" />
-          ) : pending.isError ? (
-            <p className="text-sm text-status-critical">Could not load: {errorMessage(pending.error)}</p>
-          ) : !pending.data?.length ? (
-            <EmptyState icon={HandCoins} title="Nothing waiting" text="Every advance request has been paid or closed." />
+        <Panel title="Income and expenses" description={`Posted ${byMonth ? "each month" : "each day"} in the period`}>
+          {!o ? (
+            <Skeleton className="h-64" />
+          ) : !anyBooks ? (
+            <p className="text-sm text-muted-foreground">Nothing was posted in this period.</p>
           ) : (
-            <div className="-mx-4 overflow-x-auto sm:mx-0">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Date · advance</th>
-                    <th className="px-3 py-2 font-medium">Vehicle</th>
-                    <th className="px-3 py-2 font-medium">Driver / payee</th>
-                    <th className="px-3 py-2 font-medium">Type</th>
-                    <th className="px-3 py-2 text-right font-medium">Amount</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {pending.data.map((a) => (
-                    <tr key={a.id} className="align-top">
-                      <td className="px-3 py-2.5 tabular-nums">
-                        {formatDate(a.requestDate)}
-                        <span className="block text-xs text-muted-foreground">{a.code}</span>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-xs">{a.vehicle?.registrationNumber ?? "—"}</td>
-                      <td className="px-3 py-2.5">
-                        {payeeName(a)}
-                        {a.driver && <span className="block text-xs text-muted-foreground">{formatPhone(a.driver.phone)}</span>}
-                      </td>
-                      <td className="px-3 py-2.5">{ADVANCE_TYPE_LABELS[a.type]}</td>
-                      <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatMoney(a.amount)}</td>
-                      <td className="px-3 py-2.5">
-                        <span className="rounded bg-status-warning/15 px-1.5 py-0.5 text-xs font-semibold text-status-warning">Pending</span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        {can("advance.pay") ? (
-                          <Button size="sm" onClick={() => setPaying(a)}>
-                            Pay
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Accounts pay</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <TrendLineChart
+              rows={rows}
+              series={[
+                { key: "income", label: "Income", slot: 1 },
+                { key: "expenses", label: "Expenses", slot: 2 },
+              ]}
+              format={compactMoney}
+              title={(r) => r.full}
+              summary={`Income and expenses ${byMonth ? "by month" : "by day"}, ${formatDate(o.from)} to ${formatDate(o.to)}: income ${formatMoney(o.ledger.income)}, expenses ${formatMoney(o.ledger.expenses)}`}
+            />
           )}
         </Panel>
+
+        <Panel title="Where the money went" description="Expenses posted in the period">
+          {!o ? (
+            <Skeleton className="h-40" />
+          ) : !spend.some((x) => x.value) ? (
+            <p className="text-sm text-muted-foreground">No posted expenses in this period.</p>
+          ) : (
+            <DonutChart slices={spend} centerLabel="Expenses" format={money} centerFormat={compactMoney} summary={`Expenses ${formatMoney(o.ledger.expenses)}: ${spend.map((x) => `${x.label} ${money(x.value)}`).join(", ")}`} />
+          )}
+        </Panel>
+      </div>
+
+      <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
+        {o?.advances !== null && (
+          <Panel title="Advances paid" description={`Amount paid ${byMonth ? "each month" : "each day"} (UTR recorded)`}>
+            {!o ? (
+              <Skeleton className="h-64" />
+            ) : !anyPaid ? (
+              <p className="text-sm text-muted-foreground">No advances were paid in this period.</p>
+            ) : (
+              <StackedBarChart
+                rows={rows}
+                series={[{ key: "advancesPaid", label: "Advances paid", slot: 3 }]}
+                valueLabel="paid"
+                format={compactMoney}
+                summary={`Advances paid ${byMonth ? "by month" : "by day"}: ${o.advances?.paid.count ?? 0} advances, ${formatMoney(o.advances?.paid.amount ?? "0")}`}
+              />
+            )}
+          </Panel>
+        )}
 
         <Panel title="Expenses by category" description="Posted in the period">
           {!o ? (
@@ -299,7 +313,6 @@ export default function FinanceDashboardPage() {
         )}
       </Panel>
 
-      {paying && <PayAdvanceDialog advance={paying} onClose={() => setPaying(null)} />}
     </>
   );
 }

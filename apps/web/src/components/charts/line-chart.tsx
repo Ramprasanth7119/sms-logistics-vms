@@ -1,0 +1,145 @@
+"use client";
+
+import { LineChart as LineIcon, Table2 } from "lucide-react";
+import { useState } from "react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, type TooltipContentProps, XAxis, YAxis } from "recharts";
+import { cn } from "@/lib/utils";
+import type { Series } from "./stacked-bar-chart";
+
+interface Props<K extends string, R extends { [P in K]: number } & { label: string }> {
+  rows: R[];
+  series: Series<K>[];
+  /** Accessible summary read by screen readers. */
+  summary: string;
+  height?: number;
+  /** Formats values in the tooltip, axis and table. */
+  format?: (value: number) => string;
+  /** Full label of a row for the tooltip and table (the axis keeps the short one). */
+  title?: (row: R) => string;
+}
+
+const colorOf = (s: { slot: number; color?: string }) => s.color ?? `var(--series-${s.slot})`;
+
+/**
+ * Lines over time, by the same data-viz rules as the bar chart: fixed slot order, 2px lines, a
+ * marker on hover only, recessive grid, the legend always shown, a crosshair tooltip and a table view.
+ */
+export function TrendLineChart<K extends string, R extends { [P in K]: number } & { label: string }>({ rows, series, summary, height = 260, format = String, title }: Props<K, R>) {
+  const [view, setView] = useState<"chart" | "table">("chart");
+  const name = (r: R) => (title ? title(r) : r.label);
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5" aria-label="Legend">
+          {series.map((s) => (
+            <li key={s.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="h-0.5 w-3.5 rounded-full" style={{ background: colorOf(s) }} aria-hidden />
+              {s.label}
+            </li>
+          ))}
+        </ul>
+        <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label="View">
+          {(
+            [
+              { key: "chart", label: "Chart", icon: LineIcon },
+              { key: "table", label: "Table", icon: Table2 },
+            ] as const
+          ).map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground", view === key && "bg-card text-foreground shadow-sm")}
+            >
+              <Icon className="size-3.5" aria-hidden /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === "chart" ? (
+        <figure aria-label={summary} className="m-0">
+          <div style={{ height }} aria-hidden>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="0" />
+                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--chart-grid)" }} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} interval="equidistantPreserveStart" minTickGap={12} />
+                <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={60} tickFormatter={format} />
+                <Tooltip
+                  cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1, strokeDasharray: "3 3" }}
+                  content={(props) => {
+                    const { active, payload } = props as TooltipContentProps<number, string>;
+                    if (!active || !payload?.length) return null;
+                    const row = payload[0]?.payload as R | undefined;
+                    return (
+                      <div className="min-w-44 rounded-lg border border-border bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)]">
+                        <p className="mb-1.5 font-medium text-foreground">{row ? name(row) : ""}</p>
+                        <ul className="grid gap-1">
+                          {series.map((s) => (
+                            <li key={s.key} className="flex items-center gap-2 text-muted-foreground">
+                              <span className="h-0.5 w-3 rounded-full" style={{ background: colorOf(s) }} aria-hidden />
+                              <span className="flex-1">{s.label}</span>
+                              <span className="font-medium tabular-nums text-foreground">{format(Number(row?.[s.key] ?? 0))}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  }}
+                />
+                {series.map((s) => (
+                  <Line
+                    key={s.key}
+                    type="monotone"
+                    dataKey={s.key}
+                    name={s.label}
+                    stroke={colorOf(s)}
+                    strokeWidth={2}
+                    dot={rows.length === 1 ? { r: 4, fill: colorOf(s), strokeWidth: 0 } : false}
+                    activeDot={{ r: 4.5, fill: colorOf(s), stroke: "var(--chart-surface)", strokeWidth: 2 }}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <figcaption className="sr-only">{summary}. Switch to the table view for exact values.</figcaption>
+        </figure>
+      ) : (
+        <div className="max-h-[320px] overflow-auto rounded-lg border border-border">
+          <table className="w-full text-sm">
+            <caption className="sr-only">{summary}</caption>
+            <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2 text-left font-medium">
+                  Date
+                </th>
+                {series.map((s) => (
+                  <th key={s.key} scope="col" className="px-3 py-2 text-right font-medium">
+                    {s.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.label} className="border-t border-border">
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                    {name(r)}
+                  </th>
+                  {series.map((s) => (
+                    <td key={s.key} className="px-3 py-1.5 text-right tabular-nums">
+                      {format(r[s.key])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

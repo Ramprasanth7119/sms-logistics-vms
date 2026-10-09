@@ -55,6 +55,50 @@ export async function collectionsIn(from: string, to: string) {
   return { count: r?.n ?? 0, amount: decOut(r?.total) ?? "0.00" };
 }
 
+/**
+ * Posted income and expenses, and advances paid, per day (per month for periods over 62 days), with
+ * every day or month of the period present (zeros where nothing happened). Same filters as the totals.
+ */
+export async function seriesIn(from: string, to: string, withAdvances: boolean): Promise<FinanceOverview["series"]> {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  const unit = days > 62 ? "month" : "day";
+  const len = unit === "day" ? 10 : 7;
+  const [entries, paid] = await Promise.all([
+    col("finance_entries").aggregate<{ _id: { at: string; kind: "income" | "expense" }; total: unknown }>([
+      { $match: { status: "posted", entryDate: { $gte: from, $lte: to } } },
+      { $group: { _id: { at: { $substrBytes: ["$entryDate", 0, len] }, kind: "$kind" }, total: { $sum: { $toDecimal: "$total" } } } },
+    ]),
+    withAdvances
+      ? col("driver_advances").aggregate<{ _id: string; n: number; total: unknown }>([
+          { $match: { status: "paid", paidOn: { $gte: from, $lte: to }, deletedAt: null } },
+          { $group: { _id: { $substrBytes: ["$paidOn", 0, len] }, n: { $sum: 1 }, total: { $sum: { $toDecimal: "$amount" } } } },
+        ])
+      : Promise.resolve([]),
+  ]);
+  const keys: string[] = [];
+  if (unit === "day") for (let i = 0; i < days; i++) keys.push(new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
+  else for (let m = from.slice(0, 7); m <= to.slice(0, 7); ) {
+    keys.push(m);
+    const [y, mo] = m.split("-").map(Number) as [number, number];
+    m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+  }
+  const points = new Map(keys.map((at) => [at, { at, income: "0.00", expenses: "0.00", advancesPaid: "0.00", advancesPaidCount: 0 }]));
+  for (const e of entries) {
+    const pt = points.get(e._id.at);
+    if (!pt) continue;
+    const amount = decOut(e.total) ?? "0.00";
+    if (e._id.kind === "income") pt.income = addAmounts(pt.income, amount);
+    else pt.expenses = addAmounts(pt.expenses, amount);
+  }
+  for (const a of paid) {
+    const pt = points.get(a._id);
+    if (!pt) continue;
+    pt.advancesPaid = addAmounts(pt.advancesPaid, decOut(a.total) ?? "0.00");
+    pt.advancesPaidCount += a.n;
+  }
+  return { unit, points: [...points.values()] };
+}
+
 async function overview(actor: AuthContext, q: { from?: string; to?: string }): Promise<FinanceOverview> {
   const settings = await tenantSettings();
   const to = q.to ?? settings.today;
@@ -62,7 +106,7 @@ async function overview(actor: AuthContext, q: { from?: string; to?: string }): 
   if (from > to) throw Errors.validation([{ path: "to", message: "The end must be after the start" }]);
 
   const canAdvances = actor.permissions.has("advance.read");
-  const [ledger, collections, advances, entries, receipts] = await Promise.all([
+  const [ledger, collections, advances, entries, receipts, series] = await Promise.all([
     ledgerTotals(from, to),
     collectionsIn(from, to),
     canAdvances
@@ -80,6 +124,7 @@ async function overview(actor: AuthContext, q: { from?: string; to?: string }): 
       : null,
     col("finance_entries").find({ status: { $in: ["posted", "approved", "submitted", "draft"] }, entryDate: { $gte: from, $lte: to } }, { sort: { entryDate: -1, _id: -1 }, limit: 25 }).toArray(),
     col("payments").find({ direction: "received", paymentDate: { $gte: from, $lte: to } }, { sort: { paymentDate: -1, _id: -1 }, limit: 10 }).toArray(),
+    seriesIn(from, to, canAdvances),
   ]);
 
   const ids = (rows: { [k: string]: unknown }[], k: string) => [...new Set(rows.map((r) => r[k]).filter((x): x is string => typeof x === "string"))];
@@ -141,6 +186,7 @@ async function overview(actor: AuthContext, q: { from?: string; to?: string }): 
     advances: advances ? { pending: ca(advances[0]), paid: ca(advances[1]), outstanding: advances[2].outstanding } : null,
     ledger,
     collections,
+    series,
     recent,
   };
 }
