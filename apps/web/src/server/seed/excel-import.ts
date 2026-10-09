@@ -545,6 +545,22 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     note("trucks", t.__row, current ? "updated" : report.vehicles > before ? "created" : "updated", current ? `${v.registrationNumber}: driver changed to ${d.name}` : `${v.registrationNumber} · ${d.name}`);
   }
 
+  /**
+   * A truck without a regular driver (market and own trucks are not in the truck list) takes the
+   * driver its booking or placed indent names, when that driver is not another truck's regular
+   * driver. Runs for rows imported before too, so re-importing a sheet fills the gap.
+   */
+  const defaultIfMissing = (sheet: ImportSheet, row: Cell, v: { _id: string; vendorId: string; registrationNumber: string }, d: { _id: string; vendorId?: string; name: string } | null, reason: string) => {
+    if (!d || openByVehicle.has(v._id) || openByDriver.has(d._id) || (d.vendorId && d.vendorId !== v.vendorId)) return;
+    const assignment = { _id: uuidv7(), vehicleId: v._id, driverId: d._id };
+    build("vehicle_driver_assignments", { id: assignment._id, tenantId, vendorId: v.vendorId, vehicleId: v._id, driverId: d._id, startsAt: now, assignedBy: actor, reason });
+    openByVehicle.set(v._id, assignment);
+    openByDriver.set(d._id, assignment);
+    report.assignments++;
+    touchedVehicles.add(v._id);
+    note(sheet, row, "updated", `${v.registrationNumber}: regular driver set to ${d.name}`);
+  };
+
   // Placed indents per vehicle (for the in-transit rule on bookings)
   const placedOn = new Map<string, string>();
   for (const r of indents) {
@@ -563,7 +579,22 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     .sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : a.tripNo - b.tripNo));
   const latestByVehicle = new Map<string, (typeof parsed)[number]>();
   for (const x of parsed) latestByVehicle.set(x.reg, x);
+  // Loads already booked: from this upload, and from bookings imported earlier (an Indent sheet
+  // uploaded on its own must not repeat a load the Today Booking already brought in).
   const bookedKeys = new Set<string>();
+  {
+    const booked = tripRows.filter((t) => t.vehicleId && /\[import:booking:/.test(t.notes ?? ""));
+    const lastStops = booked.length
+      ? await db.find<{ tripId: string; seq: number; name: string }>("trip_stops", { tenantId, tripId: { $in: booked.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1 } })
+      : [];
+    const destOf = new Map<string, { seq: number; name: string }>();
+    for (const s of lastStops) if (!destOf.has(s.tripId) || destOf.get(s.tripId)!.seq < s.seq) destOf.set(s.tripId, s);
+    for (const t of booked) {
+      const date = (t.notes ?? "").match(/\[import:booking:(\d{4}-\d{2}-\d{2}):/)?.[1];
+      const dest = destOf.get(t._id)?.name;
+      if (date && dest) bookedKeys.add(`${t.vehicleId}|${date}|${title(dest).toUpperCase()}`);
+    }
+  }
 
   for (const x of parsed) {
     const { b } = x;
@@ -579,6 +610,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
       continue;
     }
     const d = driverOf(text(b.drivername), b.mobileno, v.vendorId);
+    defaultIfMissing("bookings", b.__row, v, d, "Booking import (driver on the booking)");
     const customer = customerId(text(b.consignor));
     const dayStart = at(date, 0);
     const dayEnd = at(date, 24);
@@ -772,6 +804,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     const placed = text(r.status).toUpperCase() === "PLACED" && isReg(reg(text(r.vehicleno)));
     const v = placed ? vehicleOf(text(r.vehicleno), ownVendor, false, "Indent Sheet.xlsx") : null;
     const d = v ? driverOf(text(r.drivername), r.mobilenumber, v.vendorId) : null;
+    if (v) defaultIfMissing("indents", r.__row, v, d, "Indent import (driver on the placed indent)");
     const existing = tripByKey.get(importKey);
 
     if (existing) {

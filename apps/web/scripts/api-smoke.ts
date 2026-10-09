@@ -339,6 +339,8 @@ async function main() {
     check("wizard inspect: Today Booking recognised, columns and samples listed", ins.status === 200 && bSheet?.suggestion.dataset === "bookings" && bSheet.columns.length >= 50 && bSheet.sample.length > 0 && "vehicleno" in bSheet.suggestion.mapping, `${ins.status} ${bSheet?.suggestion.dataset} ${bSheet?.columns.length} cols`);
     const insI = await call("POST", "/imports/inspect", { fileName: "Indent Sheet.xlsx", contentBase64: b64(FILES.indent) });
     const insT = await call("POST", "/imports/inspect", { fileName: "MRF truck details.xlsx", contentBase64: b64(FILES.trucks) });
+    const indentAlone = await call("POST", "/imports/run", { fileName: "Indent Sheet.xlsx", contentBase64: b64(FILES.indent), sheetName: insI.data.sheets[0].name, dataset: "indents", mapping: insI.data.sheets[0].suggestion.mapping, mode: "validate" });
+    check("an Indent sheet imported on its own does not repeat loads already booked", indentAlone.status === 200 && indentAlone.data.counts.created === 0, JSON.stringify(indentAlone.data.counts));
     check("wizard inspect: indent sheet and truck list recognised", insI.data.sheets?.[0]?.suggestion.dataset === "indents" && insT.data.sheets?.[0]?.suggestion.dataset === "trucks", `${insI.data.sheets?.[0]?.suggestion.dataset} / ${insT.data.sheets?.[0]?.suggestion.dataset}`);
     const runReq = { fileName: "Today Booking.xlsx", contentBase64: b64(FILES.booking), sheetName: bSheet.name, dataset: "bookings", mapping: bSheet.suggestion.mapping };
     const val = await timed("POST /imports/run (validate bookings)", () => call("POST", "/imports/run", { ...runReq, mode: "validate" }));
@@ -461,6 +463,17 @@ async function main() {
     const ok = secret ? await cronCall(`Bearer ${secret}`) : -1;
     const bad = await cronCall("Bearer wrong-secret-0000000000");
     check("cron: Vercel-style GET with the secret runs a job; a wrong secret is refused", ok === 200 && bad === 403, `ok ${ok} bad ${bad}${secret ? "" : " (no CRON_SECRET in .env.local)"}`);
+  }
+
+  // ── default drivers from the sheets ──
+  {
+    const all = (await call("GET", "/vehicles?limit=200")).data.items as any[];
+    const bt = all.find((v) => v.registrationNumber === "TN36BT2355");
+    check("a truck outside the truck list takes the driver from its placed indent", bt?.driver?.name === "RAMAN", JSON.stringify(bt?.driver));
+    const raman = all.find((v) => v.registrationNumber === "TN36CZ2165");
+    check("…without moving a different driver of the same name (Raman Egg stays on CZ 2165)", raman?.driver?.name === "Raman", JSON.stringify(raman?.driver));
+    const board = (await call("GET", "/board")).data.rows as any[];
+    check("board: the truck with a placed indent and a driver is not 'no driver'", board.find((r) => r.registrationNumber === "TN36BT2355")?.status !== "no_driver");
   }
 
   // ── daily reports: fuel by bunk, toll ──

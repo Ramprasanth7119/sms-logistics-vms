@@ -5,7 +5,7 @@ import { BOARD_STATUS_LABELS, BOARD_STATUSES, type BoardResponse, type BoardRow,
 import { Clock, ExternalLink, FileUp, Fuel, HandCoins, MapPin, MoreHorizontal, Phone, RefreshCw, Search, Truck, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Fragment, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
@@ -22,6 +22,17 @@ import { useCan } from "@/lib/auth/session";
 import { formatInt, formatMoney, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
+
+/** Board order: trucks free for a load first, then the loading cycle, then trucks that cannot run. */
+const BOARD_ORDER: BoardStatus[] = ["available", "waiting_loading", "in_transit", "waiting_unloading", "no_driver", "maintenance"];
+const BOARD_DOT: Record<BoardStatus, string> = {
+  available: "var(--status-good)",
+  waiting_loading: "var(--series-7)",
+  in_transit: "var(--series-1)",
+  waiting_unloading: "var(--status-warning)",
+  no_driver: "var(--status-critical)",
+  maintenance: "var(--chart-axis)",
+};
 
 /**
  * Daily board: every truck and where it is in the day — the screen that replaces the AppSheet
@@ -77,8 +88,13 @@ function BoardScreen() {
       : all;
     const counts = Object.fromEntries(BOARD_STATUSES.map((s) => [s, 0])) as Record<BoardStatus, number>;
     for (const r of matched) counts[r.status]++;
-    return { counts, total: matched.length, list: status === "all" ? matched : matched.filter((r) => r.status === status) };
+    const list = (status === "all" ? matched : matched.filter((r) => r.status === status))
+      .slice()
+      .sort((a, b) => BOARD_ORDER.indexOf(a.status) - BOARD_ORDER.indexOf(b.status) || a.registrationNumber.localeCompare(b.registrationNumber));
+    return { counts, total: matched.length, list };
   }, [q.data, search, status]);
+  /** A heading above the first truck of each status group (when all statuses are shown). */
+  const heading = (i: number) => status === "all" && (i === 0 || rows.list[i - 1]!.status !== rows.list[i]!.status);
 
   const places = useMemo(() => {
     const s = new Set<string>();
@@ -214,7 +230,7 @@ function BoardScreen() {
           label="Board status"
           value={status}
           onChange={setStatus}
-          options={[{ value: "all" as const, label: "All", count: rows.total }, ...BOARD_STATUSES.map((s) => ({ value: s, label: BOARD_STATUS_LABELS[s], count: rows.counts[s] }))]}
+          options={[{ value: "all" as const, label: "All", count: rows.total }, ...BOARD_ORDER.map((s) => ({ value: s, label: BOARD_STATUS_LABELS[s], count: rows.counts[s] }))]}
         />
       </div>
 
@@ -257,8 +273,15 @@ function BoardScreen() {
         <>
           {/* Phones: one card per truck, the next step as a full-width button */}
           <ul className="grid gap-2 md:hidden">
-            {rows.list.map((r) => (
-              <li key={r.vehicleId} className="vms-card p-3">
+            {rows.list.map((r, i) => (
+              <Fragment key={r.vehicleId}>
+              {heading(i) && (
+                <li className="flex items-center gap-2 px-1 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase first:pt-0">
+                  <span className="size-2 rounded-full" style={{ background: BOARD_DOT[r.status] }} aria-hidden />
+                  {BOARD_STATUS_LABELS[r.status]} · {rows.counts[r.status]}
+                </li>
+              )}
+              <li className="vms-card p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono text-[0.95rem] font-semibold tracking-wide">
@@ -296,6 +319,7 @@ function BoardScreen() {
                 </div>
                 <div className="mt-3 flex gap-2">{actions(r, true)}</div>
               </li>
+              </Fragment>
             ))}
           </ul>
 
@@ -318,8 +342,19 @@ function BoardScreen() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {rows.list.map((r) => (
-                    <tr key={r.vehicleId} className="align-top hover:bg-muted/40">
+                  {rows.list.map((r, i) => (
+                    <Fragment key={r.vehicleId}>
+                    {heading(i) && (
+                      <tr className="bg-muted/50">
+                        <th colSpan={8} scope="rowgroup" className="px-4 py-1.5 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                          <span className="inline-flex items-center gap-2">
+                            <span className="size-2 rounded-full" style={{ background: BOARD_DOT[r.status] }} aria-hidden />
+                            {BOARD_STATUS_LABELS[r.status]} · {rows.counts[r.status]}
+                          </span>
+                        </th>
+                      </tr>
+                    )}
+                    <tr className="align-top hover:bg-muted/40">
                       <td className="px-4 py-2.5">
                         <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono font-semibold tracking-wide hover:underline">
                           {r.registrationNumber}
@@ -389,6 +424,7 @@ function BoardScreen() {
                       <td className="px-3 py-2.5 text-right tabular-nums">{Number(r.advancesThisMonth) > 0 ? formatMoney(r.advancesThisMonth) : <span className="text-muted-foreground">—</span>}</td>
                       <td className="px-4 py-2">{actions(r)}</td>
                     </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

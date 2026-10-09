@@ -67,6 +67,8 @@ export const NAV: NavSection[] = [
       { label: "Daily board", href: "/board", icon: ClipboardList, permission: "trip.read" },
       { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
       { label: "Advances", href: "/advances", icon: HandCoins, permission: "advance.read" },
+      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
@@ -77,8 +79,6 @@ export const NAV: NavSection[] = [
       { label: "Documents", href: "/documents", icon: FileText, permission: "document.read" },
       { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
-      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
