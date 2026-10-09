@@ -10,6 +10,8 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { cmpDec, decOut, fixed } from "@/server/modules/finance/decimal";
 import { financeService } from "@/server/modules/finance/finance.service";
 import { idsOf, isNullFlag, lookup, num, routeEnds, zonedMidnight } from "./shared";
+import ExcelJS from "exceljs";
+import { buildFinanceReport } from "./finance-reports";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
 // Port of apps/api/src/modules/reports/reports.service.ts. The SQL joins become lookups by id
@@ -56,6 +58,10 @@ const NEEDS: Partial<Record<ReportKey, Permission>> = {
   invoices: "finance.read",
   bills: "finance.read",
   payments: "finance.read",
+  advances: "advance.read",
+  advance_status: "advance.read",
+  driver_payments: "advance.read",
+  monthly_finance: "finance.read",
   gps_history: "tracking.read",
   geofence_events: "tracking.read",
   alert_history: "alert.read",
@@ -127,13 +133,72 @@ export class ReportsService {
     };
   }
 
+  /** Report title, period and when it was made: the first lines of every download. */
+  heading(r: ReportResult): string[] {
+    const fmt = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+    return [
+      `SMS Logistics · ${r.title}`,
+      r.from && r.to ? `Period: ${fmt(r.from)} – ${fmt(r.to)}` : "Period: all",
+      `Generated: ${new Date(r.generatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}`,
+    ];
+  }
+
+  /** Excel workbook: heading lines, a bold header row, typed cells (₹ amounts, dates) and a total row. */
+  async toXlsx(r: ReportResult): Promise<Uint8Array> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "SMS Logistics VMS";
+    const ws = wb.addWorksheet(r.title.slice(0, 31).replace(/[\\/?*[\]:]/g, " "));
+    const head = this.heading(r);
+    head.forEach((h, i) => {
+      const cell = ws.getCell(i + 1, 1);
+      cell.value = h;
+      cell.font = i === 0 ? { bold: true, size: 13 } : { color: { argb: "FF555555" } };
+    });
+    const top = head.length + 2;
+    ws.getRow(top).values = r.columns.map((c) => c.label);
+    ws.getRow(top).font = { bold: true };
+    ws.getRow(top).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF3F8" } };
+    const value = (type: ReportColumn["type"], v: string | number | null | undefined) => {
+      if (v === null || v === undefined || v === "") return null;
+      if (type === "money" || type === "number" || type === "percent" || type === "km") return Number(v);
+      if (type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(`${v}T00:00:00Z`);
+      if (type === "datetime" && typeof v === "string") return new Date(v);
+      return v;
+    };
+    r.rows.forEach((row, i) => {
+      const xr = ws.getRow(top + 1 + i);
+      xr.values = r.columns.map((c) => value(c.type, row[c.key]));
+      if (row._kind === "group") xr.font = { bold: true };
+    });
+    if (r.totals) {
+      const tr = ws.getRow(top + 1 + r.rows.length);
+      tr.values = r.columns.map((c, i) => (i === 0 ? "Total" : value(c.type, r.totals![c.key])));
+      tr.font = { bold: true };
+      tr.border = { top: { style: "thin" } };
+    }
+    r.columns.forEach((c, i) => {
+      const col = ws.getColumn(i + 1);
+      col.width = Math.min(40, Math.max(12, c.label.length + 2));
+      if (c.type === "money") col.numFmt = '"₹"#,##0.00';
+      if (c.type === "date") col.numFmt = "dd-mmm-yyyy";
+      if (c.type === "datetime") col.numFmt = "dd-mmm-yyyy hh:mm";
+    });
+    ws.views = [{ state: "frozen", ySplit: top }];
+    return new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+  }
+
   /** CSV with a UTF-8 byte-order mark so Excel opens Indian text and ₹ correctly. */
   toCsv(r: ReportResult): string {
     const esc = (v: unknown) => {
       const s = v === null || v === undefined ? "" : String(v);
       return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) && Number.isNaN(Number(s)) ? `'${s}` : s).replace(/"/g, '""')}"` : s;
     };
-    const lines = [r.columns.map((c) => esc(c.label)).join(","), ...r.rows.map((row) => r.columns.map((c) => esc(row[c.key])).join(","))];
+    const lines = [
+      ...this.heading(r).map((h) => esc(h)),
+      "",
+      r.columns.map((c) => esc(c.label)).join(","),
+      ...r.rows.map((row) => r.columns.map((c) => esc(row[c.key])).join(",")),
+    ];
     if (r.totals) lines.push(r.columns.map((c, i) => esc(i === 0 ? "Total" : (r.totals![c.key] ?? ""))).join(","));
     return `${BOM}${lines.join("\r\n")}\r\n`;
   }
@@ -143,6 +208,11 @@ export class ReportsService {
     const tsRange = { $gte: c.fromTs, $lt: c.toTs };
     const dateRange = { $gte: c.from, $lte: c.to };
     switch (key) {
+      case "advances":
+      case "advance_status":
+      case "driver_payments":
+      case "monthly_finance":
+        return buildFinanceReport(key, q, c.from, c.to);
       case "fuel_by_bunk": {
         // One block per bunk: a heading row with the bunk's totals, then its fills in time order.
         const found = await col("fuel_transactions")

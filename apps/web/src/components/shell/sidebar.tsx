@@ -61,7 +61,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: bool
   const me = useSession((s) => s.me);
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = usePersistentState("sidebar.more", false);
-  const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant);
+  const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant, me?.membership?.roleKey);
   const isActive = (item: NavItem) => pathname === item.href || pathname.startsWith(`${item.href}/`);
   return (
     <nav aria-label="Main" className="grid gap-5">

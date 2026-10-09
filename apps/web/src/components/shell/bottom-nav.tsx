@@ -1,11 +1,11 @@
 "use client";
 
-import { ClipboardList, HandCoins, LayoutDashboard, Menu, Route, Truck } from "lucide-react";
+import { ClipboardList, Fuel, HandCoins, LayoutDashboard, Menu, PieChart, Receipt, Route, Truck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCan } from "@/lib/auth/session";
+import { useCan, useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
-import { canOpen, type NavItem } from "./nav";
+import { canOpen, isFinanceRole, type NavItem } from "./nav";
 
 /**
  * Phones: the daily screens one thumb-tap away at the bottom of the screen; "Menu" opens the full
@@ -15,15 +15,23 @@ const TABS: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: LayoutDashboard },
   { label: "Board", href: "/board", icon: ClipboardList, permission: "trip.read" },
   { label: "Vehicles", href: "/vehicles", icon: Truck, permission: "vehicle.read" },
-  { label: "Advances", href: "/advances", icon: HandCoins, permission: "advance.read" },
-  // Fills the fourth slot for people without advances (trips are also one tap away on the board).
+  // Advances are the Finance portal's (its own tabs below).
   { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
+];
+
+/** Finance portal (finance role): its own four screens. */
+const FINANCE_TABS: NavItem[] = [
+  { label: "Home", href: "/finance-dashboard", icon: PieChart, permission: "finance.read" },
+  { label: "Advances", href: "/advances", icon: HandCoins, permission: "advance.read" },
+  { label: "Fuel", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
+  { label: "Billing", href: "/billing", icon: Receipt, permission: "finance.read" },
 ];
 
 export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const can = useCan();
-  const tabs = TABS.filter((t) => canOpen(t, can, false)).slice(0, 4);
+  const finance = isFinanceRole(useSession((s) => s.me?.membership?.roleKey));
+  const tabs = (finance ? FINANCE_TABS : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
   const item = "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.68rem] font-medium";
   return (
     <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">

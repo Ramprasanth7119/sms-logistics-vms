@@ -289,6 +289,15 @@ export class AuthService {
     });
   }
 
+  /**
+   * A new set-password link for an invited user, for an administrator to pass on when email is not
+   * set up. One-time, 7 days; it replaces any earlier invitation link of that user.
+   */
+  async inviteLink(userId: string): Promise<{ url: string; expiresAt: string }> {
+    const token = await this.createPasswordToken(userId, "invite");
+    return { url: `${env().WEB_APP_URL}/reset-password?invite=1&token=${encodeURIComponent(token)}`, expiresAt: new Date(Date.now() + INVITE_TOKEN_TTL_SECONDS * 1000).toISOString() };
+  }
+
   async sendInvite(userId: string, email: string, name: string, tenantName: string): Promise<void> {
     const token = await this.createPasswordToken(userId, "invite");
     const url = `${env().WEB_APP_URL}/reset-password?invite=1&token=${encodeURIComponent(token)}`;

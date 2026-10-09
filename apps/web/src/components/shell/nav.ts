@@ -32,6 +32,8 @@ import {
   HandCoins,
   FileUp,
   BadgeIndianRupee,
+  Download,
+  PieChart,
 } from "lucide-react";
 
 export interface NavItem {
@@ -55,8 +57,9 @@ export interface NavSection {
 }
 
 /**
- * Sidebar grouped by job: Operations (the day's work), Fleet (vehicles, drivers, compliance),
- * Finance (advances, fuel and toll, expenses, billing), Analytics, Data (Excel imports) and Admin.
+ * Sidebar grouped by job: Operations (the day's work, advances), Fleet (vehicles, drivers, compliance,
+ * fuel), Analytics, Data (Excel imports) and Admin. Expenses, billing and the finance dashboard belong
+ * to the Finance portal (FINANCE_NAV, the finance role's own login and menu).
  * Set-up and occasional tools sit under "More". Every page keeps its address, and the search
  * (Ctrl K) finds them all.
  */
@@ -72,21 +75,22 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    title: "Fleet",
+    title: "Fleet Management",
     items: [
       { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read" },
       { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read" },
-      { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read" },
-      { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
+      { label: "Fuel & toll", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
     ],
   },
   {
+    // Finance screens, advances included: in the Finance portal's menu (finance role), not in the admin sidebar.
+    // They keep their addresses, and Ctrl K still finds them for anyone allowed to open them.
     title: "Finance",
     items: [
-      { label: "Advances & settlements", href: "/advances", icon: HandCoins, permission: "advance.read" },
-      { label: "Fuel & toll", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
-      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
-      { label: "Billing & payments", href: "/billing", icon: Receipt, permission: "finance.read" },
+      { label: "Advances & settlements", href: "/advances", icon: HandCoins, permission: "advance.read", hidden: true },
+      { label: "Finance dashboard", href: "/finance-dashboard", icon: PieChart, permission: "finance.read", hidden: true },
+      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read", hidden: true },
+      { label: "Billing & payments", href: "/billing", icon: Receipt, permission: "finance.read", hidden: true },
     ],
   },
   {
@@ -112,6 +116,8 @@ export const NAV: NavSection[] = [
     title: "More",
     secondary: true,
     items: [
+      { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read" },
+      { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
       { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
       { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
       { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read" },
@@ -129,6 +135,7 @@ export const NAV: NavSection[] = [
       { label: "Offline data on this device", href: "/sync", icon: CloudCog, hidden: true },
       { label: "Security", href: "/settings/security", icon: ShieldCheck, hidden: true },
       { label: "Appearance", href: "/settings/appearance", icon: Palette, hidden: true },
+      { label: "Finance reports & downloads", href: "/finance-reports", icon: Download, permission: ["finance.read", "advance.read"], hidden: true },
     ],
   },
 ];
@@ -140,8 +147,27 @@ export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => bo
   return (Array.isArray(item.permission) ? item.permission : [item.permission]).some((p) => can(p));
 }
 
-export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean): NavSection[] {
-  return NAV.map((section) => ({
+/** The role that signs in to the Finance portal (/finance-login): it gets its own short menu. */
+export const FINANCE_ROLE = "finance_manager";
+export const isFinanceRole = (roleKey: string | null | undefined) => roleKey === FINANCE_ROLE;
+
+/** The Finance portal's menu: only the finance team's screens (each page still checks permissions). */
+export const FINANCE_NAV: NavSection[] = [
+  {
+    title: "Finance",
+    items: [
+      { label: "Dashboard", href: "/finance-dashboard", icon: PieChart, permission: "finance.read" },
+      { label: "Advances & settlements", href: "/advances", icon: HandCoins, permission: "advance.read" },
+      { label: "Fuel & toll", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
+      { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
+      { label: "Billing & payments", href: "/billing", icon: Receipt, permission: "finance.read" },
+      { label: "Reports & downloads", href: "/finance-reports", icon: Download, permission: ["finance.read", "advance.read"] },
+    ],
+  },
+];
+
+export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null): NavSection[] {
+  return (isFinanceRole(roleKey) ? FINANCE_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;

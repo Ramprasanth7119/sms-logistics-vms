@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
-import { formatInt } from "@/lib/format";
+import { formatInt, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
+import { cn } from "@/lib/utils";
 
 /**
  * Board pieces shared by the daily board and Vehicle 360: the status styles, the next lifecycle
@@ -201,4 +202,35 @@ export function PositionDialog({ row, onClose }: { row: BoardRow; onClose: () =>
 /** Give a free truck a load: the Create trip form with this truck chosen (its driver comes with it). */
 export function LoadDialog({ row, onClose }: { row: BoardRow; onClose: () => void }) {
   return <CreateTripDialog open vehicle={row} onClose={onClose} />;
+}
+
+/**
+ * This month's advances for the truck's driver (requested or paid; rejected and cancelled left out),
+ * with one payment status under the amount: Pending while any of them is not paid yet, otherwise Paid
+ * (hover for the paid / pending split). "Pending" means waiting for payment, not a settlement balance.
+ */
+export function AdvancesMonth({ row, align = "end" }: { row: BoardRow; align?: "start" | "end" }) {
+  const paid = Number(row.advancesThisMonth);
+  const pending = Number(row.advancesPending ?? 0);
+  const pendingCount = row.advancesPendingCount ?? 0;
+  const paidCount = row.advancesPaidCount ?? 0;
+  if (!paid && !pending) return <span className="text-muted-foreground">—</span>;
+  const title = [
+    `Advances this month${row.driver ? ` for ${row.driver.name}` : ""}`,
+    paid ? `paid ${formatMoney(String(paid))} (${paidCount})` : null,
+    pending ? `pending ${formatMoney(String(pending))} (${pendingCount})` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <span className={cn("inline-flex flex-col gap-0.5", align === "end" ? "items-end" : "items-start")} title={title}>
+      <span className="font-medium tabular-nums">{formatMoney(String(paid + pending))}</span>
+      {/* one label: Pending while anything this month is unpaid, otherwise Paid (the split is in the tooltip) */}
+      {pending ? (
+        <span className="rounded bg-status-warning/15 px-1.5 text-[0.7rem] font-semibold text-status-warning">Pending</span>
+      ) : (
+        <span className="rounded bg-status-good/12 px-1.5 text-[0.7rem] font-semibold text-status-good">Paid</span>
+      )}
+    </span>
+  );
 }

@@ -150,6 +150,11 @@ export class AdvancesService {
     };
   }
 
+  /** The settlement balance of a paid advance (reports): same rules as the advance list. */
+  balanceOf(a: AdvanceRow, s: AdvanceSettings): AdvanceBalance | null {
+    return this.balance(a, s);
+  }
+
   /** Filter for paid advances that still have money with the payee. */
   private outstandingFilter(s: AdvanceSettings): Filter<Doc> {
     return { status: "paid", type: { $in: this.settleTypes(s) }, paidOn: { $gte: s.settleFrom }, cleared: { $ne: true } };

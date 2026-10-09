@@ -1,5 +1,5 @@
 import "server-only";
-import { analyticsQuery, REPORT_KEYS, type ReportKey, reportQuery } from "@vms/contracts";
+import { analyticsQuery, REPORT_KEYS, type ReportKey, reportExportQuery, reportQuery } from "@vms/contracts";
 import { z } from "zod";
 import { auditService } from "@/server/core/audit";
 import { Errors } from "@/server/core/errors";
@@ -34,17 +34,24 @@ route({
   handler: ({ auth, params, query }) => reportsService.run(auth!, reportKey(params.key!), query),
 });
 
-/** CSV (opens in Excel). Exports are audited. */
+/** CSV (opens in Excel) or an Excel workbook (?format=xlsx). Exports are audited. */
 route({
   method: "GET",
   path: "/reports/:key/export",
   access: { permissions: ["report.read", "report.export"] },
-  query: reportQuery,
+  query: reportExportQuery,
   handler: async ({ auth, params, query }) => {
     const k = reportKey(params.key!);
-    const result = await reportsService.run(auth!, k, query);
-    await tx(() => auditService.record({ action: "report.exported", entityType: "report", entityId: auth!.tenantId!, after: { report: k, filters: query, rows: result.rows.length } }));
-    const name = `${k}-${result.from ?? ""}${result.to ? `-${result.to}` : ""}.csv`.replace(/-+\.csv$/, ".csv");
+    const { format, ...filters } = query;
+    const result = await reportsService.run(auth!, k, filters);
+    await tx(() => auditService.record({ action: "report.exported", entityType: "report", entityId: auth!.tenantId!, after: { report: k, filters, format, rows: result.rows.length } }));
+    const base = `${k}-${result.from ?? ""}${result.to ? `-${result.to}` : ""}`.replace(/-+$/, "");
+    if (format === "xlsx")
+      return new Response(new Uint8Array(await reportsService.toXlsx(result)), {
+        status: 200,
+        headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${base}.xlsx"` },
+      });
+    const name = `${base}.csv`;
     return new Response(reportsService.toCsv(result), {
       status: 200,
       headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"` },

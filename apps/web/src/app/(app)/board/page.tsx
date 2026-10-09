@@ -12,7 +12,7 @@ import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet, type AdvancePreset } from "@/components/operations/advance-ui";
-import { BOARD_STATUS, BoardDriverDialog, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import { AdvancesMonth, BOARD_STATUS, BoardDriverDialog, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
 import { timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -316,6 +316,11 @@ function BoardScreen() {
                     </span>
                   )}
                   {r.odometerKm !== null && <span>{formatInt(r.odometerKm)} km</span>}
+                  {(Number(r.advancesThisMonth) > 0 || Number(r.advancesPending ?? 0) > 0) && (
+                    <span className="inline-flex items-center gap-1.5">
+                      Advances <AdvancesMonth row={r} align="start" />
+                    </span>
+                  )}
                 </div>
                 <div className="mt-3 flex gap-2">{actions(r, true)}</div>
               </li>
@@ -421,7 +426,9 @@ function BoardScreen() {
                         )}
                         {r.odometerKm !== null && <p className="text-muted-foreground">{formatInt(r.odometerKm)} km</p>}
                       </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{Number(r.advancesThisMonth) > 0 ? formatMoney(r.advancesThisMonth) : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        <AdvancesMonth row={r} />
+                      </td>
                       <td className="px-4 py-2">{actions(r)}</td>
                     </tr>
                     </Fragment>

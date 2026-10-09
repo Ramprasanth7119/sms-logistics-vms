@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import type { CreateUserRequest, Page, RoleItem, UserListItem, VendorSummary } from "@vms/contracts";
 import type { ScopeType } from "@vms/permissions";
 import { formatDistanceToNow } from "date-fns";
-import { Loader2, MailPlus, Pencil, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Link2, Loader2, MailPlus, Pencil, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
@@ -259,6 +259,19 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
     onSuccess: () => toast.success(`Invitation resent to ${user.email}`),
     onError: (err) => toast.error(errorMessage(err)),
   });
+  // When email is not set up: a one-time set-password link to send the person (WhatsApp, etc.).
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const link = useMutation({
+    mutationFn: () => api<{ url: string; expiresAt: string }>(`/users/${user.membershipId}/invite-link`, { method: "POST" }),
+    onSuccess: (r) => {
+      setInviteUrl(r.url);
+      void navigator.clipboard?.writeText(r.url).then(
+        () => toast.success("Set-password link copied. Send it to the person; it works once, for 7 days."),
+        () => undefined,
+      );
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -281,6 +294,12 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
             </p>
           )}
           <AccessFields value={access} onChange={setAccess} errors={errors} />
+          {inviteUrl && (
+            <div className="grid gap-1 rounded-lg border border-border p-3 text-xs">
+              <span className="font-medium">Set-password link (one-time, 7 days)</span>
+              <input readOnly value={inviteUrl} onFocus={(e) => e.target.select()} className="w-full truncate rounded border border-input bg-muted px-2 py-1 font-mono" aria-label="Set-password link" />
+            </div>
+          )}
           {user.status !== "invited" && (
             <Field label="Status">
               {(id) => (
@@ -293,9 +312,14 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
           )}
           <DialogFooter className="sm:justify-between">
             {user.status === "invited" ? (
-              <Button type="button" variant="outline" onClick={() => resend.mutate()} disabled={resend.isPending}>
-                <MailPlus aria-hidden /> Resend invitation
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={() => resend.mutate()} disabled={resend.isPending}>
+                  <MailPlus aria-hidden /> Resend invitation
+                </Button>
+                <Button type="button" variant="outline" onClick={() => link.mutate()} disabled={link.isPending}>
+                  <Link2 aria-hidden /> Copy set-password link
+                </Button>
+              </div>
             ) : (
               <span />
             )}

@@ -334,3 +334,59 @@ export type FinanceSummary = z.infer<typeof financeSummary>;
 
 export const closePeriodRequest = z.object({ until: isoDate.nullable() });
 export { signedMoney };
+
+// ── Finance dashboard (finance portal) ──
+
+export const financeOverviewQuery = z.object({ from: isoDate.optional(), to: isoDate.optional() });
+export type FinanceOverviewQuery = z.infer<typeof financeOverviewQuery>;
+
+const countAmount = z.object({ count: z.number().int(), amount: z.string() });
+
+/**
+ * The finance team's day, for a period. Ledger figures come from posted finance entries only (fuel,
+ * toll and paid advances post there), so nothing is counted twice: paid advances are the "advance"
+ * entries, "other" is every other expense. Advances also show what is waiting for payment.
+ */
+export const financeOverview = z.object({
+  from: isoDate,
+  to: isoDate,
+  advances: z
+    .object({
+      /** Waiting for payment now (status "requested"). */
+      pending: countAmount,
+      /** Paid in the period (paid on). */
+      paid: countAmount,
+      /** Paid advances that need settlement and still have money with the payee (now). */
+      outstanding: countAmount,
+    })
+    .nullable(),
+  ledger: z.object({
+    income: z.string(),
+    fuel: z.string(),
+    toll: z.string(),
+    advances: z.string(),
+    other: z.string(),
+    expenses: z.string(),
+    /** income − expenses (posted entries in the period). */
+    net: z.string(),
+    byCategory: z.array(z.object({ code: z.string(), name: z.string(), kind: z.enum(["income", "expense"]), amount: z.string() })),
+  }),
+  /** Customer receipts recorded in the period (billing collections). */
+  collections: countAmount,
+  recent: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["entry", "receipt"]),
+      date: isoDate,
+      reference: z.string().nullable(),
+      vehicle: z.string().nullable(),
+      party: z.string().nullable(),
+      category: z.string(),
+      amount: z.string(),
+      direction: z.enum(["in", "out"]),
+      status: z.string(),
+      href: z.string().nullable(),
+    }),
+  ),
+});
+export type FinanceOverview = z.infer<typeof financeOverview>;

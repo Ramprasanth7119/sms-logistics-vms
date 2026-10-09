@@ -51,6 +51,8 @@ export function useInvalidateAdvances() {
     void qc.invalidateQueries({ queryKey: [tenant, "advances"] });
     void qc.invalidateQueries({ queryKey: [tenant, "board"] });
     void qc.invalidateQueries({ queryKey: [tenant, "finance"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "vehicles"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "vehicle"] });
   };
 }
 
@@ -680,6 +682,7 @@ export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; o
             {ADVANCE_TYPE_LABELS[advance.type]} advance {advance.code}
             {advance.vehicle ? ` · ${advance.vehicle.registrationNumber}` : ""}
             {Number(advance.payeeMonthTotal) > 0 ? ` · already paid ${formatMoney(advance.payeeMonthTotal)} this month` : ""}
+            <span className="mt-1 block text-xs">Mark paid records a payment you have already made (enter its UTR). It does not send money.</span>
           </DialogDescription>
         </DialogHeader>
         <form

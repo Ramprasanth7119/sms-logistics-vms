@@ -25,7 +25,7 @@ import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet } from "@/components/operations/advance-ui";
-import { BOARD_STATUS, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import { AdvancesMonth, BOARD_STATUS, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
 import { formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -130,7 +130,9 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Advances this month</dt>
-                  <dd className="font-medium tabular-nums">{formatMoney(r.advancesThisMonth)}</dd>
+                  <dd>
+                    <AdvancesMonth row={r} align="start" />
+                  </dd>
                 </div>
               </dl>
               <div className="flex flex-wrap gap-2">

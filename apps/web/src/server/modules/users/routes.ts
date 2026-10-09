@@ -49,6 +49,15 @@ route<UpdateMembershipRequest>({
   handler: ({ auth, params, body }) => usersService.update(auth!, params.membershipId!, body),
 });
 
+// A one-time set-password link for a pending invitation, to pass on when email is not set up.
+route({
+  method: "POST",
+  path: "/users/:membershipId/invite-link",
+  access: { permissions: ["user.manage"] },
+  uuidParams: ["membershipId"],
+  handler: ({ params }) => usersService.inviteLink(params.membershipId!),
+});
+
 route({
   method: "POST",
   path: "/users/:membershipId/resend-invite",

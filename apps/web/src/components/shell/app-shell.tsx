@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/common/brand";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
 import { startSync } from "@/lib/offline/engine";
+import { isFinanceRole } from "./nav";
 import { BottomNav } from "./bottom-nav";
 import { Sidebar, SidebarNav } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -46,7 +47,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     // Drivers land on their own account (advances and balance) instead of the office dashboard.
     if (status === "authenticated" && me?.membership?.scopeType === "self" && pathname === "/dashboard") router.replace("/account");
-  }, [status, me?.mfaSetupRequired, me?.membership?.scopeType, pathname, router]);
+    // The finance team lands on the finance dashboard.
+    if (status === "authenticated" && isFinanceRole(me?.membership?.roleKey) && pathname === "/dashboard") router.replace("/finance-dashboard");
+  }, [status, me?.mfaSetupRequired, me?.membership?.scopeType, me?.membership?.roleKey, pathname, router]);
 
   if (status !== "authenticated") {
     return (

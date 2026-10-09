@@ -22,6 +22,10 @@ export const REPORTS = [
   { key: "expense_summary", group: "Finance", title: "Expense summary", description: "Posted expenses by category and vendor.", filters: ["period", "vendor", "vehicle", "category"] },
   { key: "income_summary", group: "Finance", title: "Income summary", description: "Posted income by category and customer.", filters: ["period", "vendor", "customer", "category"] },
   { key: "vendor_pnl", group: "Finance", title: "Vendor P&L", description: "Revenue, expenses and profit per vendor.", filters: ["period", "vendor"], hidden: true },
+  { key: "advances", group: "Finance", title: "Advances and settlements", description: "Every advance with driver or payee, vehicle, amount, payment status (pending / paid), UTR and settlement balance.", filters: ["period", "vendor", "vehicle", "driver", "status", "category"], hidden: true },
+  { key: "advance_status", group: "Finance", title: "Pending vs paid", description: "Advances by payment status and type: how many and how much is pending, paid, rejected or cancelled.", filters: ["period", "vendor"], hidden: true },
+  { key: "driver_payments", group: "Finance", title: "Driver / payee payments", description: "Per driver or payee: advances paid, pending and still to settle.", filters: ["period", "vendor", "driver"], hidden: true },
+  { key: "monthly_finance", group: "Finance", title: "Monthly finance summary", description: "Per month: income, fuel, toll, driver advances, other expenses, net, and receipts collected.", filters: ["period", "vendor"], hidden: true },
   { key: "vehicle_pnl", group: "Finance", title: "Vehicle P&L", description: "Revenue, expenses, shared costs and profit per vehicle.", filters: ["period", "vendor", "vehicle"] },
   { key: "invoices", group: "Billing", title: "Invoices", description: "GST invoices with tax and balance.", filters: ["period", "customer", "status"], hidden: true },
   { key: "bills", group: "Billing", title: "Bills", description: "Supplier bills with tax and balance.", filters: ["period", "vendor", "status"], hidden: true },
@@ -48,6 +52,10 @@ export const reportQuery = z.object({
   station: z.string().trim().max(120).optional(),
 });
 export type ReportQuery = z.infer<typeof reportQuery>;
+
+/** Download format of a report: CSV (opens in Excel) or an Excel workbook. */
+export const reportExportQuery = reportQuery.extend({ format: z.enum(["csv", "xlsx"]).default("csv") });
+export type ReportExportQuery = z.infer<typeof reportExportQuery>;
 
 export const COLUMN_TYPES = ["text", "number", "money", "percent", "date", "datetime", "km"] as const;
 export const reportColumn = z.object({ key: z.string(), label: z.string(), type: z.enum(COLUMN_TYPES) });

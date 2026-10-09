@@ -846,6 +846,126 @@ async function main() {
     } else check("create trip: a free truck with a driver exists", false);
   }
 
+  // ── Finance portal: Finance user, Mark paid, board status, dashboard, reports ──
+  {
+    const adminToken = token;
+    // admin invites a person with a role and gets the one-time set-password link (no email set up)
+    const invite = async (email: string, roleKey: string, pwd: string) => {
+      token = adminToken;
+      const made = await call("POST", "/users", { name: `Smoke ${roleKey}`, email, roleKey, scopeType: "tenant", vendorIds: [] });
+      const link = made.status === 201 ? await call("POST", `/users/${made.data.membershipId}/invite-link`) : { status: made.status, data: null as any };
+      const raw = link.data?.url ? new URL(link.data.url).searchParams.get("token") : null;
+      const set = raw ? await call("POST", "/auth/password/reset", { token: raw, newPassword: pwd }) : { status: 0, data: null };
+      return { made, link, raw, set };
+    };
+    const fin = await invite("finance.smoke@smslogistics.in", "finance_manager", "FinanceSmoke#2026");
+    check("finance: admin creates a Finance Manager (invited)", fin.made.status === 201 && fin.made.data.status === "invited", `status ${fin.made.status} ${JSON.stringify(fin.made.data).slice(0, 120)}`);
+    check("finance: admin gets a one-time set-password link", (fin.link.status === 200 || fin.link.status === 201) && !!fin.raw, `status ${fin.link.status}`);
+    check("finance: the person sets a password with it", fin.set.status >= 200 && fin.set.status < 300, `status ${fin.set.status}`);
+    const reuse = fin.raw ? await call("POST", "/auth/password/reset", { token: fin.raw, newPassword: "Another#Pass2026" }) : { status: 0 };
+    check("finance: the link works only once", reuse.status >= 400, `status ${reuse.status}`);
+
+    // a pending advance for a free truck's driver (operations requests it)
+    token = adminToken;
+    const rows0 = (await call("GET", "/board")).data.rows as any[];
+    const truck = rows0.find((r) => r.status === "available" && r.driver && Number(r.advancesPending) === 0);
+    const req = await call("POST", "/advances", { driverId: truck.driver.id, vehicleId: truck.vehicleId, type: "trip", amount: 1500, narration: "Smoke: finance portal" });
+    check("finance: an advance is requested (pending)", req.status === 201 && req.data.status === "requested", `status ${req.status}`);
+    const before = ((await call("GET", "/board")).data.rows as any[]).find((r) => r.vehicleId === truck.vehicleId);
+    check("finance: board shows it as pending under the amount", before.advancesPending === "1500.00" && before.advancesPendingCount === 1, `${before.advancesThisMonth} paid · ${before.advancesPending} pending`);
+
+    // the finance user signs in and sees the dashboard
+    token = "";
+    const fl = await call("POST", "/auth/login", { email: "finance.smoke@smslogistics.in", password: "FinanceSmoke#2026" });
+    check("finance: Finance user signs in", fl.status === 200 && fl.data.me?.membership?.roleKey === "finance_manager", `status ${fl.status}`);
+    token = fl.data.accessToken;
+    const ov1 = await call("GET", "/finance/overview");
+    const l = ov1.data.ledger;
+    check(
+      "finance: dashboard loads; fuel + toll + advances + other = all expenses",
+      ov1.status === 200 && Math.abs(Number(l.fuel) + Number(l.toll) + Number(l.advances) + Number(l.other) - Number(l.expenses)) < 0.01 && Math.abs(Number(l.income) - Number(l.expenses) - Number(l.net)) < 0.01,
+      JSON.stringify({ ...l, byCategory: undefined }),
+    );
+    check("finance: pending payments include the request", ov1.data.advances.pending.count >= 1 && Number(ov1.data.advances.pending.amount) >= 1500, JSON.stringify(ov1.data.advances));
+    for (const [method, path, body] of [
+      ["POST", "/users", { name: "X", email: "x@y.in", roleKey: "viewer", scopeType: "tenant", vendorIds: [] }],
+      ["PUT", "/advances/settings", { limits: {} }],
+      ["POST", "/advances", { driverId: truck.driver.id, type: "trip", amount: 100 }],
+      ["GET", "/reports/gps_history?vehicleId=" + truck.vehicleId, undefined],
+    ] as const) {
+      const r = await call(method, path, body);
+      check(`finance: Finance role refused ${method} ${path.split("?")[0]}`, r.status === 403, `status ${r.status}`);
+    }
+
+    // someone without pay rights cannot pay
+    const ops = await invite("ops.smoke@smslogistics.in", "operations_manager", "OpsSmoke#2026x");
+    token = "";
+    const ol = await call("POST", "/auth/login", { email: "ops.smoke@smslogistics.in", password: "OpsSmoke#2026x" });
+    token = ol.data?.accessToken ?? "";
+    const opsPay = await call("POST", `/advances/${req.data.id}/pay`, { paymentReference: "UTROPS0001", paymentMode: "upi", paidOn: req.data.requestDate, version: req.data.version });
+    check("finance: a role without pay rights cannot mark paid", ol.status === 200 && opsPay.status === 403, `login ${ol.status} pay ${opsPay.status} (invite ${ops.made.status})`);
+
+    // Mark paid (finance), once
+    token = fl.data.accessToken;
+    const paid = await call("POST", `/advances/${req.data.id}/pay`, { paymentReference: "UTRSMOKE0001", paymentMode: "bank_transfer", paidOn: req.data.requestDate, version: req.data.version });
+    check("finance: Mark paid saves status, UTR, mode, date and payer", paid.status === 200 && paid.data.status === "paid" && paid.data.paymentReference === "UTRSMOKE0001", `status ${paid.status} ${JSON.stringify(paid.data).slice(0, 160)}`);
+    const twice = await call("POST", `/advances/${req.data.id}/pay`, { paymentReference: "UTRSMOKE0002", paymentMode: "bank_transfer", paidOn: req.data.requestDate, version: paid.data.version });
+    check("finance: a second payment is refused", twice.status === 409 || twice.status === 422, `status ${twice.status}`);
+    const ov2 = await call("GET", "/finance/overview");
+    check(
+      "finance: dashboard after payment (pending −1500, advances paid +1500)",
+      Math.abs(Number(ov1.data.advances.pending.amount) - Number(ov2.data.advances.pending.amount) - 1500) < 0.01 && Math.abs(Number(ov2.data.ledger.advances) - Number(l.advances) - 1500) < 0.01,
+      `pending ${ov1.data.advances.pending.amount} → ${ov2.data.advances.pending.amount}; advances ${l.advances} → ${ov2.data.ledger.advances}`,
+    );
+
+    // the board (vehicle list) shows Paid after a fresh read
+    token = adminToken;
+    const after = ((await call("GET", "/board")).data.rows as any[]).find((r) => r.vehicleId === truck.vehicleId);
+    check(
+      "finance: board shows it paid, nothing pending",
+      after.advancesPending === "0.00" && Math.abs(Number(after.advancesThisMonth) - Number(before.advancesThisMonth) - 1500) < 0.01,
+      `${after.advancesThisMonth} paid · ${after.advancesPending} pending`,
+    );
+    const again = await call("GET", `/advances/${req.data.id}`);
+    check("finance: the status is saved (re-read)", again.data.status === "paid" && again.data.paymentReference === "UTRSMOKE0001", `status ${again.data.status} ${again.data.paymentReference}`);
+
+    // reports and downloads (finance user)
+    token = fl.data.accessToken;
+    const day = req.data.requestDate as string;
+    const pendingRep = await call("GET", `/reports/advances?from=${day}&to=${day}&status=pending`);
+    const paidRep = await call("GET", `/reports/advances?from=${day}&to=${day}&status=paid`);
+    const row = (paidRep.data.rows as any[]).find((r) => r.code === req.data.code);
+    check(
+      "finance: advances report: paid with its UTR, not in pending",
+      !!row && row.status === "Paid" && row.reference === "UTRSMOKE0001" && !(pendingRep.data.rows as any[]).some((r) => r.code === req.data.code),
+      JSON.stringify(row),
+    );
+    for (const k of ["advance_status", "driver_payments", "monthly_finance"]) {
+      const r = await call("GET", `/reports/${k}?from=2026-10-01&to=${day}`);
+      check(`finance: report ${k} runs`, r.status === 200 && r.data.rows.length > 0, `status ${r.status} rows ${r.data?.rows?.length}`);
+    }
+    const exp = async (format: string) => {
+      const url = new URL(`http://localhost/api/v1/reports/advances/export?from=${day}&to=${day}&status=paid&format=${format}`);
+      const res = await dispatch(new Request(url, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "10.0.0.1" } }), ["reports", "advances", "export"]);
+      return { status: res.status, type: res.headers.get("content-type") ?? "", buffer: Buffer.from(await res.arrayBuffer()) };
+    };
+    const csv = await exp("csv");
+    const csvText = csv.buffer.toString("utf8");
+    check("finance: CSV export has title, period and the paid row", csv.status === 200 && csvText.includes("Advances and settlements") && csvText.includes("Period:") && csvText.includes(req.data.code) && csvText.includes("Paid"), csvText.slice(0, 160).replace(/\s+/g, " "));
+    const xlsx = await exp("xlsx");
+    let xlsxOk = false;
+    if (xlsx.status === 200 && xlsx.type.includes("spreadsheetml")) {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(xlsx.buffer as unknown as ArrayBuffer);
+      const cells: string[] = [];
+      wb.worksheets[0]!.eachRow((r) => r.eachCell((c) => cells.push(String(c.text ?? c.value))));
+      xlsxOk = cells.some((c) => c.includes("Advances and settlements")) && cells.includes(req.data.code) && cells.includes("Paid") && cells.includes("UTRSMOKE0001");
+    }
+    check("finance: Excel export has the paid row", xlsxOk, `status ${xlsx.status} ${xlsx.type}`);
+    token = adminToken;
+  }
+
   // ── scheduled jobs from a cron service (Vercel Cron: GET + Bearer) ──
   {
     const secret = process.env.CRON_SECRET ?? "";

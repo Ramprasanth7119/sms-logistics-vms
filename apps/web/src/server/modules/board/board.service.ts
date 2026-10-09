@@ -112,17 +112,24 @@ export class BoardService {
       col("drivers").find({ _id: { $in: driverIds } }, { projection: { name: 1, phone: 1 } }).toArray(),
       col("trip_stops").find({ tripId: { $in: currentTrips.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1 }, sort: { seq: 1 } }).toArray(),
       col("customers").find({ _id: { $in: [...new Set(currentTrips.map((t) => t.customerId).filter((c): c is string => !!c))] } }, { projection: { name: 1 } }).toArray(),
+      // this month's advances per driver: paid, and requested but not paid yet (rejected / cancelled left out)
       col("driver_advances")
-        .aggregate<{ _id: string; total: number }>([
-          { $match: { driverId: { $in: driverIds }, status: "paid", requestDate: { $gte: monthStart() }, deletedAt: null } },
-          { $group: { _id: "$driverId", total: { $sum: { $toDouble: "$amount" } } } },
+        .aggregate<{ _id: { driverId: string; status: string }; total: number; n: number }>([
+          { $match: { driverId: { $in: driverIds }, status: { $in: ["paid", "requested"] }, requestDate: { $gte: monthStart() }, deletedAt: null } },
+          { $group: { _id: { driverId: "$driverId", status: "$status" }, total: { $sum: { $toDouble: "$amount" } }, n: { $sum: 1 } } },
         ]),
     ]);
     const vendorName = new Map(vendors.map((v) => [v._id, v.name as string]));
     const driverById = new Map(drivers.map((d) => [d._id, { id: d._id, name: d.name as string, phone: d.phone as string }]));
     const assignedDriver = new Map(assignments.map((a) => [a.vehicleId as string, a.driverId as string]));
     const customerName = new Map(customers.map((c) => [c._id, c.name as string]));
-    const advancesByDriver = new Map(advances.map((a) => [a._id, a.total]));
+    const advancesByDriver = new Map<string, { paid: number; paidCount: number; pending: number; pendingCount: number }>();
+    for (const a of advances) {
+      const cur = advancesByDriver.get(a._id.driverId) ?? { paid: 0, paidCount: 0, pending: 0, pendingCount: 0 };
+      if (a._id.status === "paid") Object.assign(cur, { paid: a.total, paidCount: a.n });
+      else Object.assign(cur, { pending: a.total, pendingCount: a.n });
+      advancesByDriver.set(a._id.driverId, cur);
+    }
     const stopsByTrip = new Map<string, { seq: number; name: string }[]>();
     for (const s of stops) {
       const list = stopsByTrip.get(s.tripId as string) ?? [];
@@ -167,7 +174,10 @@ export class BoardService {
         locationAt: iso(v.currentLocationAt),
         odometerKm: toNumber(v.odometerKm),
         odometerUpdatedAt: iso(v.odometerUpdatedAt),
-        advancesThisMonth: (driverId ? (advancesByDriver.get(driverId) ?? 0) : 0).toFixed(2),
+        advancesThisMonth: ((driverId && advancesByDriver.get(driverId)?.paid) || 0).toFixed(2),
+        advancesPending: ((driverId && advancesByDriver.get(driverId)?.pending) || 0).toFixed(2),
+        advancesPendingCount: (driverId && advancesByDriver.get(driverId)?.pendingCount) || 0,
+        advancesPaidCount: (driverId && advancesByDriver.get(driverId)?.paidCount) || 0,
       };
     });
 

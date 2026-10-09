@@ -215,6 +215,18 @@ export class UsersService {
     await authService.sendInvite(target.userId, target.email!, target.name, target.tenantName);
   }
 
+  /** A set-password link for a pending invitation (the administrator passes it on; audited). */
+  async inviteLink(membershipId: string): Promise<{ url: string; expiresAt: string }> {
+    const target = await tx(async () => {
+      const row = (await this.baseQuery({ _id: membershipId }))[0];
+      if (!row) throw Errors.notFound("User");
+      if (row.status !== "invited" || !row.email) throw Errors.conflict("Only pending invitations have a set-password link.");
+      await auditService.record({ action: "membership.invite_link_created", entityType: "membership", entityId: membershipId });
+      return row;
+    });
+    return authService.inviteLink(target.userId);
+  }
+
   // ── internals ──
 
   /**

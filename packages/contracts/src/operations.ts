@@ -77,6 +77,10 @@ export interface BoardRow {
   odometerUpdatedAt: string | null;
   /** Advances paid to this vehicle's current driver this month (₹, decimal string). */
   advancesThisMonth: string;
+  /** Advances requested for that driver this month and not paid yet (status "requested"). */
+  advancesPending: string;
+  advancesPendingCount: number;
+  advancesPaidCount: number;
 }
 
 export interface BoardResponse {
