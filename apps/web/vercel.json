@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "cd ../.. && npm ci",
+  "installCommand": "cd ../.. && npm ci --include=dev",
   "buildCommand": "cd ../.. && npx turbo run build --filter=@vms/web --env-mode=loose",
   "crons": [{ "path": "/api/v1/internal/cron/all", "schedule": "30 0 * * *" }],
   "headers": [
