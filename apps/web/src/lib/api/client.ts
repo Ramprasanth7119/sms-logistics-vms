@@ -230,6 +230,19 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 /** Download a file the API generates (e.g. a CSV export), with the session's credentials. */
 /** Saves a file the API returns; with `body` the request is a POST (e.g. a report built from an upload). */
 export async function downloadFile(path: string, query: Record<string, string | undefined> = {}, fallbackName = "export.csv", body?: unknown): Promise<void> {
+  const { blob, name } = await fetchFile(path, query, fallbackName, body);
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+/** A file from the API (with the session), and the name the server gave it. */
+export async function fetchFile(path: string, query: Record<string, string | undefined> = {}, fallbackName = "export.csv", body?: unknown): Promise<{ blob: Blob; name: string }> {
   const url = new URL(`${API_BASE}${path}`);
   for (const [k, v] of Object.entries(query)) if (v) url.searchParams.set(k, v);
   const get = () =>
@@ -243,12 +256,5 @@ export async function downloadFile(path: string, query: Record<string, string | 
   if (!res.ok) throw await parseError(res);
   const raw = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1];
   const name = raw ? decodeURIComponent(raw) : fallbackName;
-  const href = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  return { blob: await res.blob(), name };
 }

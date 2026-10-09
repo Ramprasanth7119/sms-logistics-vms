@@ -161,7 +161,14 @@ export const FINANCE_NAV: NavSection[] = [
       { label: "Fuel & toll", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
       { label: "Billing & payments", href: "/billing", icon: Receipt, permission: "finance.read" },
+    ],
+  },
+  {
+    title: "Insights",
+    items: [
       { label: "Reports & downloads", href: "/finance-reports", icon: Download, permission: ["finance.read", "advance.read"] },
+      { label: "Analytics", href: "/analytics", icon: LineChart, permission: "report.read" },
+      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
 ];

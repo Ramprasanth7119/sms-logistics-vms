@@ -2,8 +2,7 @@
 
 import { REPORTS, type ReportKey } from "@vms/contracts";
 import type { Permission } from "@vms/permissions";
-import { Eye, FileSpreadsheet, FileText, Loader2, Lock } from "lucide-react";
-import Link from "next/link";
+import { CalendarRange, FileSpreadsheet, FileText, Fuel, HandCoins, Loader2, Lock, type LucideIcon, Milestone, Receipt, Truck, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
@@ -18,18 +17,15 @@ import { localToday } from "@/lib/dates";
  * downloaded as CSV or Excel exactly as filtered. The server applies the same permissions and
  * organization scope as the screens (and records every export in the audit log).
  */
-const FINANCE_REPORTS: { key: ReportKey; label?: string; needs: Permission; status?: boolean }[] = [
-  { key: "advances", needs: "advance.read", status: true },
-  { key: "advance_status", needs: "advance.read" },
-  { key: "driver_payments", needs: "advance.read" },
-  { key: "fuel_cost", label: "Fuel expenses", needs: "fuel.read" },
-  { key: "toll", label: "Toll expenses", needs: "trip.read" },
-  { key: "expense_summary", label: "Expenses", needs: "finance.read" },
-  { key: "income_summary", label: "Income", needs: "finance.read" },
-  { key: "payments", label: "Billing collections and payments", needs: "finance.read" },
-  { key: "invoices", label: "Invoices (billing)", needs: "finance.read" },
-  { key: "vehicle_pnl", label: "Vehicle-wise finance summary", needs: "finance.read" },
-  { key: "monthly_finance", needs: "finance.read" },
+// One report per question; the screens (advances, fuel, expenses, billing) cover the rest.
+const FINANCE_REPORTS: { key: ReportKey; label: string; icon: LucideIcon; needs: Permission; status?: boolean }[] = [
+  { key: "advances", label: "Advances & settlements", icon: HandCoins, needs: "advance.read", status: true },
+  { key: "driver_payments", label: "Driver / payee payments", icon: Users, needs: "advance.read" },
+  { key: "fuel_cost", label: "Fuel", icon: Fuel, needs: "fuel.read" },
+  { key: "toll", label: "Toll", icon: Milestone, needs: "trip.read" },
+  { key: "monthly_finance", label: "Monthly income & expenses", icon: CalendarRange, needs: "finance.read" },
+  { key: "vehicle_pnl", label: "Vehicle-wise profit", icon: Truck, needs: "finance.read" },
+  { key: "payments", label: "Billing collections", icon: Receipt, needs: "finance.read" },
 ];
 
 export default function FinanceReportsPage() {
@@ -89,29 +85,31 @@ export default function FinanceReportsPage() {
       </div>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3">
         {list.map((r) => {
-          const view = `/reports?${new URLSearchParams({ report: r.key, ...query(r) }).toString()}`;
+          const Icon = r.icon;
           return (
-            <li key={r.key} className="vms-card flex flex-col gap-3 p-4">
-              <div className="min-w-0 flex-1">
-                <h2 className="font-semibold">{r.label ?? r.def.title}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{r.def.description}</p>
-                {r.status && status && <p className="mt-1 text-xs font-medium text-primary">Only {status} advances</p>}
+            <li key={r.key} className="vms-card flex flex-col gap-4 p-4">
+              <div className="flex min-w-0 flex-1 gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-primary">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-semibold">{r.label}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{r.def.description}</p>
+                  {r.status && status && <p className="mt-1 text-xs font-medium text-primary">Only {status} advances</p>}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" nativeButton={false} render={<Link href={view} />}>
-                  <Eye aria-hidden /> View
-                </Button>
-                {canExport && (
-                  <>
-                    <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void download(r, "csv")}>
-                      {busy === `${r.key}:csv` ? <Loader2 className="animate-spin" aria-hidden /> : <FileText aria-hidden />} CSV
-                    </Button>
-                    <Button size="sm" disabled={!!busy} onClick={() => void download(r, "xlsx")}>
-                      {busy === `${r.key}:xlsx` ? <Loader2 className="animate-spin" aria-hidden /> : <FileSpreadsheet aria-hidden />} Excel
-                    </Button>
-                  </>
-                )}
-              </div>
+              {canExport ? (
+                <div className="flex gap-2">
+                  <Button size="sm" className="flex-1" disabled={!!busy} onClick={() => void download(r, "xlsx")}>
+                    {busy === `${r.key}:xlsx` ? <Loader2 className="animate-spin" aria-hidden /> : <FileSpreadsheet aria-hidden />} Excel
+                  </Button>
+                  <Button size="sm" variant="outline" className="flex-1" disabled={!!busy} onClick={() => void download(r, "csv")}>
+                    {busy === `${r.key}:csv` ? <Loader2 className="animate-spin" aria-hidden /> : <FileText aria-hidden />} CSV
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Your role can view but not download reports.</p>
+              )}
             </li>
           );
         })}

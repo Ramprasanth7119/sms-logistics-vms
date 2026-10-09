@@ -966,6 +966,28 @@ async function main() {
     token = adminToken;
   }
 
+  // ── Trip History PDF (five trips a page; the same scope as the list) ──
+  {
+    const pdf = async (q: string) => {
+      const url = new URL(`http://localhost/api/v1/trips/history/pdf?${q}`);
+      const res = await dispatch(new Request(url, { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "10.0.0.1" } }), ["trips", "history", "pdf"]);
+      return { status: res.status, type: res.headers.get("content-type") ?? "", disp: res.headers.get("content-disposition") ?? "", buffer: Buffer.from(await res.arrayBuffer()) };
+    };
+    const hist = (await call("GET", "/trips?view=all&limit=7")).data.items as any[];
+    const picked = await pdf(`view=all&ids=${hist.map((t) => t.id).join(",")}`);
+    const { PDFDocument } = await import("pdf-lib");
+    const pages = picked.status === 200 ? (await PDFDocument.load(picked.buffer)).getPageCount() : 0;
+    check(
+      "trips: history PDF of picked trips is a real PDF, five trips a page",
+      picked.status === 200 && picked.type === "application/pdf" && picked.buffer.toString("latin1").startsWith("%PDF-") && pages === Math.ceil(hist.length / 5) && /VMS_MRF_Trip_History_\d{4}-\d{2}-\d{2}\.pdf/.test(picked.disp),
+      `status ${picked.status} ${picked.type} ${pages} pages, ${hist.length} trips`,
+    );
+    const filtered = await pdf("view=all&limit=5");
+    check("trips: history PDF from the list filters", filtered.status === 200 && filtered.buffer.toString("latin1").startsWith("%PDF-"), `status ${filtered.status}`);
+    const none = await pdf("ids=00000000-0000-4000-8000-000000000000");
+    check("trips: history PDF with no visible trips is refused", none.status === 422, `status ${none.status}`);
+  }
+
   // ── scheduled jobs from a cron service (Vercel Cron: GET + Bearer) ──
   {
     const secret = process.env.CRON_SECRET ?? "";

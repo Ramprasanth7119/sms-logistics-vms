@@ -32,6 +32,7 @@ import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FilterChips, TRIP_STATUS } from "@/components/common/status";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
+import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -488,7 +489,7 @@ function TripsScreen() {
             Delayed only ✕
           </Button>
         )}
-        <div className="flex gap-2 xl:ml-auto">
+        <div className="flex flex-wrap gap-2 sm:flex-nowrap xl:ml-auto">
           <div className="relative w-full xl:w-64">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle"
@@ -517,6 +518,7 @@ function TripsScreen() {
               ))}
             </NativeSelect>
           )}
+          {view === "history" && <TripHistoryExport search={q} vendorId={vendorId} />}
         </div>
       </div>
 

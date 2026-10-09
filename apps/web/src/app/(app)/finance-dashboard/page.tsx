@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ADVANCE_TYPE_LABELS, type AdvanceItem, type FinanceOverview, type Page } from "@vms/contracts";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, Download, Fuel, HandCoins, Hourglass, Landmark, Lock, Receipt, Scale, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Banknote, HandCoins, Hourglass, Landmark, Lock, Receipt, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { TextInput } from "@/components/common/field";
@@ -70,11 +70,6 @@ export default function FinanceDashboardPage() {
       <PageHeader
         title="Finance"
         description={o ? `${formatDate(o.from)} – ${formatDate(o.to)} · posted entries; pending = not paid yet` : "Advances, payments and the books"}
-        actions={
-          <Button variant="outline" nativeButton={false} render={<Link href="/finance-reports" />}>
-            <Download aria-hidden /> Reports & downloads
-          </Button>
-        }
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
@@ -111,19 +106,20 @@ export default function FinanceDashboardPage() {
         </p>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
-        {o ? (
-          <>
-            {o.advances && (
-              <>
+      {o ? (
+        <div className="mb-4 grid gap-4">
+          {o.advances && (
+            <section aria-label="Payments">
+              <h2 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Payments</h2>
+              <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard
                   label="Pending payments"
                   value={formatMoney(o.advances.pending.amount)}
-                  sub={`${o.advances.pending.count} advance${o.advances.pending.count === 1 ? "" : "s"} waiting for payment (now)`}
+                  sub={`${o.advances.pending.count} advance${o.advances.pending.count === 1 ? "" : "s"} waiting (now)`}
                   icon={Hourglass}
                   tone="amber"
                 />
-                <KpiCard label="Advances paid" value={formatMoney(o.advances.paid.amount)} sub={`${o.advances.paid.count} paid in the period`} icon={HandCoins} tone="emerald" />
+                <KpiCard label="Paid" value={formatMoney(o.advances.paid.amount)} sub={`${o.advances.paid.count} advance${o.advances.paid.count === 1 ? "" : "s"} paid in the period`} icon={HandCoins} tone="emerald" />
                 <KpiCard
                   label="To settle"
                   value={formatMoney(o.advances.outstanding.amount)}
@@ -131,23 +127,37 @@ export default function FinanceDashboardPage() {
                   icon={Scale}
                   tone="orange"
                 />
-              </>
-            )}
-            <KpiCard label="Fuel & toll" value={formatMoney(String(Number(o.ledger.fuel) + Number(o.ledger.toll)))} sub={`Fuel ${formatMoney(o.ledger.fuel)} · toll ${formatMoney(o.ledger.toll)}`} icon={Fuel} tone="cyan" />
-            <KpiCard label="Other expenses" value={formatMoney(o.ledger.other)} sub={`All expenses ${formatMoney(o.ledger.expenses)} incl. advances`} icon={Wallet} tone="slate" />
-            <KpiCard label="Income" value={formatMoney(o.ledger.income)} sub={`Collected ${formatMoney(o.collections.amount)} · ${o.collections.count} receipt${o.collections.count === 1 ? "" : "s"}`} icon={Landmark} tone="blue" />
-            <KpiCard
-              label="Net (income − expenses)"
-              value={<span className={Number(o.ledger.net) < 0 ? "text-status-critical" : undefined}>{formatMoney(o.ledger.net)}</span>}
-              sub="Posted entries in the period"
-              icon={Banknote}
-              tone="violet"
-            />
-          </>
-        ) : (
-          Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-28" />)
-        )}
-      </div>
+              </div>
+            </section>
+          )}
+          <section aria-label="Books">
+            <h2 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Books · posted in the period</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <KpiCard label="Income" value={formatMoney(o.ledger.income)} sub={`Collected ${formatMoney(o.collections.amount)} · ${o.collections.count} receipt${o.collections.count === 1 ? "" : "s"}`} icon={Landmark} tone="blue" />
+              <KpiCard
+                label="Expenses"
+                value={formatMoney(o.ledger.expenses)}
+                sub={`Fuel & toll ${formatMoney(String(Number(o.ledger.fuel) + Number(o.ledger.toll)))} · advances ${formatMoney(o.ledger.advances)} · other ${formatMoney(o.ledger.other)}`}
+                icon={Wallet}
+                tone="slate"
+              />
+              <KpiCard
+                label="Net"
+                value={<span className={Number(o.ledger.net) < 0 ? "text-status-critical" : undefined}>{formatMoney(o.ledger.net)}</span>}
+                sub="Income − expenses"
+                icon={Banknote}
+                tone="violet"
+              />
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-28" />
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:items-start">
         <Panel title="Waiting for payment" description="Advances requested and not paid yet. Pay records the payment (UTR) — it does not send money.">
@@ -230,7 +240,16 @@ export default function FinanceDashboardPage() {
         </Panel>
       </div>
 
-      <Panel title="Recent transactions" description="Finance entries and customer receipts in the period, newest first" className="mt-3">
+      <Panel
+        title="Recent transactions"
+        description="The latest entries and customer receipts in the period"
+        className="mt-3"
+        actions={
+          <Link href="/finance" className="text-sm font-medium text-primary hover:underline">
+            All entries →
+          </Link>
+        }
+      >
         {!o ? (
           <Skeleton className="h-40" />
         ) : !o.recent.length ? (
@@ -253,7 +272,7 @@ export default function FinanceDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {o.recent.map((t) => (
+                {o.recent.slice(0, 12).map((t) => (
                   <tr key={`${t.kind}:${t.id}`}>
                     <td className="px-3 py-2 tabular-nums">{formatDate(t.date)}</td>
                     <td className="max-w-40 truncate px-3 py-2 text-xs">{t.reference ?? "—"}</td>
