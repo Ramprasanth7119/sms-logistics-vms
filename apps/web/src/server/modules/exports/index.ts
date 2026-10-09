@@ -348,9 +348,12 @@ route<unknown, Range>({
     for (const t of trips) {
       const date = t.plannedDepartureAt as Date;
       const month = ymd(date).slice(0, 7);
-      const importNo = String(t.notes ?? "").match(
-        /\[import:booking:\d{4}-\d{2}-\d{2}:(\d+)\]/,
-      )?.[1];
+      const importNo =
+        String(t.notes ?? "").match(
+          /\[import:booking:\d{4}-\d{2}-\d{2}:(\d+)\]/,
+        )?.[1] ??
+        ((t.importSource as { tripNo?: string | null } | undefined)?.tripNo ||
+          undefined);
       perMonth.set(month, (perMonth.get(month) ?? 0) + 1);
       const v = t.vehicleId ? l.vehicle.get(t.vehicleId as string) : undefined;
       const d = t.driverId ? l.driver.get(t.driverId as string) : undefined;

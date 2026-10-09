@@ -16,7 +16,7 @@ import ExcelJS from "exceljs";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
 import { AppError, Errors } from "../../core/errors";
-import { col, dbNameFor, defineCollection, mongoClient } from "../../core/mongo";
+import { col, dbNameFor, defineCollection, mongoClient, sys } from "../../core/mongo";
 import { SeedDb } from "../../seed/db";
 import { importSheets } from "../../seed/excel-import";
 import { backfillSyncLog } from "../../seed/sync-backfill";
@@ -34,7 +34,19 @@ import { type Cell, cellText, DUP_KEY, day, norm, num, plain, readSheet, reg, ty
  * Bookings, indents and trucks reuse the sheet importer (one transaction; rows seen before are
  * recognised). Fuel and expenses go row by row through the fuel and finance services, each row
  * keyed so a retry never saves it twice.
+ *
+ * Every upload is fingerprinted (SHA-256): the preview says when the very same file was imported
+ * before. The column mapping is saved per sheet layout (header signature) and offered again next
+ * time. A commit is one import batch: the records it creates carry its id (provenance, undo), and
+ * the rows it could not apply (conflicts, unknown records) are kept on the batch for review.
  */
+
+/** The confirmed column mapping per sheet layout, offered again when the same layout is uploaded. */
+defineCollection("import_mappings", {
+  policy: { kind: "tenant" },
+  timestamps: true,
+  defaults: () => ({ version: 1 }),
+});
 
 defineCollection("import_keys", {
   policy: { kind: "tenant" },
@@ -47,7 +59,12 @@ const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_ROWS = 5000;
 
 const defOf = (d: ImportDataset): ImportDatasetDef => IMPORT_DATASET_DEFS.find((x) => x.key === d)!;
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+/** The layout of a sheet: its header names, normalised (same columns in the same order → same signature). */
+const headerSignature = (headers: string[]) => createHash("sha1").update(headers.map((h) => norm(h)).join("|")).digest("hex");
 const iso = (d: Date) => d.toISOString();
+/** When one row yields several notes, the one that most needs the reader's attention is shown. */
+const OUTCOME_RANK: Partial<Record<string, number>> = { unchanged: 0, duplicate: 1, updated: 2, changed: 3, created: 4, invalid: 5, review: 6, conflict: 7 };
 
 async function loadWorkbook(req: ImportInspectRequest): Promise<{ wb: ExcelJS.Workbook; size: number }> {
   const name = req.fileName.toLowerCase();
@@ -72,6 +89,7 @@ export async function inspectWorkbook(actor: AuthContext, req: ImportInspectRequ
   if (actor.scope !== "tenant" || !actor.tenantId) throw Errors.forbidden();
   const { wb, size } = await loadWorkbook(req);
   const sheets: ImportSheetPreview[] = [];
+  const saved = new Map((await col("import_mappings").find({}).toArray()).map((m) => [m.signature as string, m]));
   for (const ws of wb.worksheets) {
     const data = readSheet(ws);
     if (!data) {
@@ -91,7 +109,10 @@ export async function inspectWorkbook(actor: AuthContext, req: ImportInspectRequ
           .slice(0, 3),
       })),
       sample: data.rows.slice(0, 8).map((r) => ({ row: r.row, cells: data.headers.map((_, i) => cellText(r.cells[i] ?? null)) })),
-      suggestion: suggest(data.headers),
+      suggestion: (() => {
+        const m = saved.get(headerSignature(data.headers));
+        return m ? { dataset: m.dataset as ImportDataset, score: 1, mapping: m.mapping as Record<string, number>, saved: true } : suggest(data.headers);
+      })(),
     });
   }
   return { fileName: req.fileName, sizeBytes: size, sheets };
@@ -132,6 +153,10 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
   const { wb } = await loadWorkbook(req);
   const ws = wb.getWorksheet(req.sheetName);
   if (!ws) throw Errors.validation([{ path: "sheetName", message: `The workbook has no sheet "${req.sheetName}".` }]);
+  const fileHash = sha256(Buffer.from(req.contentBase64, "base64"));
+  const before = await col("import_runs").findOne({ fileHash, dataset: req.dataset, sheetName: req.sheetName, status: { $in: ["success", "partial"] } }, { sort: { createdAt: -1 } });
+  const beforeBy = before ? await sys("users").findOne({ _id: before.importedBy as string }, { projection: { name: 1 } }) : null;
+  const batchId = uuidv7();
   const base: Omit<ImportRunResult, "counts" | "rows" | "status" | "message"> = {
     runId: null,
     dataset: req.dataset,
@@ -140,6 +165,10 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
     mode: req.mode,
     missingRequired: [],
     ignoredColumns: [],
+    fileHash,
+    previousImport: before ? { runId: before._id, at: (before.createdAt as Date).toISOString(), by: (beforeBy?.name as string | undefined) ?? null } : null,
+    period: null,
+    newRecords: { vehicles: [], drivers: [], customers: [], vendors: [] },
   };
 
   // The rate card has its own layout (header found by its columns).
@@ -148,7 +177,7 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
     const buffer = Buffer.from(req.contentBase64, "base64");
     const out = await ratesService.importSheet(actor, buffer, { dryRun: req.mode === "validate", customerId: req.customerId ?? null, effectiveFrom: req.effectiveFrom ?? `${today.slice(0, 8)}01` });
     const rows: ImportRunRow[] = out.map((r) => ({ row: r.row, outcome: r.outcome === "skipped" ? "invalid" : r.outcome, message: r.message }));
-    return finish(actor, req, { ...base, rows }, null);
+    return finish(actor, req, { ...base, rows }, null, batchId);
   }
 
   const data = readSheet(ws);
@@ -199,6 +228,8 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
 
   const dryRun = req.mode === "validate";
   let message: string | null = null;
+  let period: ImportRunResult["period"] = null;
+  let newRecords = base.newRecords;
   try {
     if (def.key === "fuel") for (const x of await fuelRows(actor, ready, dryRun)) results.set(x.row, x);
     else if (def.key === "expenses") for (const x of await expenseRows(actor, ready, dryRun, req.vendorId)) results.set(x.row, x);
@@ -206,14 +237,28 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
       const buffer = await remap(data, def, mapping, ready);
       const client = await mongoClient();
       const db = new SeedDb(client, client.db(dbNameFor("live")));
-      const report = await importSheets(db, actor.tenantId, { [def.key]: buffer }, { actorId: actor.userId, dryRun });
+      const report = await importSheets(
+        db,
+        actor.tenantId,
+        { [def.key]: buffer },
+        {
+          actorId: actor.userId,
+          dryRun,
+          allowNew: req.allowNew ?? false,
+          applyChanges: req.applyChanges ?? false,
+          batch: { id: batchId, fileName: req.fileName, sheet: req.sheetName, fileHash },
+        },
+      );
+      period = report.period;
+      newRecords = report.newRecords;
       const mine = new Set(ready.map((r) => r.row));
       for (const r of report.rows) {
         if (r.sheet !== def.key || !mine.has(r.row)) continue;
         const prev = results.get(r.row);
-        // One sheet row can produce several notes (trip + advance); keep the most telling.
-        if (prev && prev.outcome !== "unchanged") continue;
-        results.set(r.row, { row: r.row, outcome: r.outcome === "skipped" ? "invalid" : r.outcome, message: r.message });
+        const outcome = r.outcome === "skipped" ? "invalid" : r.outcome;
+        // One sheet row can produce several notes (driver set + trip created + advance); keep the most telling.
+        if (prev && (OUTCOME_RANK[prev.outcome] ?? 0) >= (OUTCOME_RANK[outcome] ?? 0)) continue;
+        results.set(r.row, { row: r.row, outcome, message: r.message });
       }
       for (const r of ready) if (!results.has(r.row)) results.set(r.row, { row: r.row, outcome: "unchanged", message: "Nothing to change" });
       if (report.skipped.length) message = report.skipped.slice(0, 3).join(" ");
@@ -227,14 +272,23 @@ export async function runImport(actor: AuthContext, req: ImportRunRequest): Prom
     message = `Nothing was saved: ${reason}`;
   }
   const ordered = [...results.values()].sort((a, b) => a.row - b.row);
-  return finish(actor, req, { ...base, missingRequired, ignoredColumns, rows: ordered }, message);
+  if (req.mode === "commit" && !ordered.some((x) => x.outcome === "failed")) {
+    // Offer this mapping the next time a sheet with the same columns is uploaded.
+    const signature = headerSignature(data.headers);
+    await col("import_mappings").updateOne(
+      { _id: `${actor.tenantId}:${signature}` },
+      { $set: { tenantId: actor.tenantId, signature, dataset: req.dataset, mapping, headers: data.headers, updatedBy: actor.userId }, $setOnInsert: { id: `${actor.tenantId}:${signature}` } },
+      { upsert: true },
+    );
+  }
+  return finish(actor, req, { ...base, missingRequired, ignoredColumns, rows: ordered, period, newRecords }, message, batchId);
 }
 
 function emptyCounts(): ImportRunResult["counts"] {
-  return { total: 0, valid: 0, invalid: 0, duplicate: 0, created: 0, updated: 0, unchanged: 0, failed: 0 };
+  return { total: 0, valid: 0, invalid: 0, duplicate: 0, created: 0, updated: 0, unchanged: 0, failed: 0, changed: 0, conflict: 0, review: 0 };
 }
 
-async function finish(actor: AuthContext, req: ImportRunRequest, r: Omit<ImportRunResult, "counts" | "status" | "message">, message: string | null): Promise<ImportRunResult> {
+async function finish(actor: AuthContext, req: ImportRunRequest, r: Omit<ImportRunResult, "counts" | "status" | "message">, message: string | null, batchId: string): Promise<ImportRunResult> {
   const counts = emptyCounts();
   for (const x of r.rows) {
     counts.total++;
@@ -247,7 +301,7 @@ async function finish(actor: AuthContext, req: ImportRunRequest, r: Omit<ImportR
   if (req.mode === "validate") return { ...r, counts, status: "preview", message };
   const saved = counts.created + counts.updated;
   const status = counts.failed && !saved ? "failed" : counts.failed ? "partial" : "success";
-  const id = uuidv7();
+  const id = batchId;
   await col("import_runs").insertOne({
     _id: id,
     id,
@@ -256,9 +310,15 @@ async function finish(actor: AuthContext, req: ImportRunRequest, r: Omit<ImportR
     dataset: req.dataset,
     sheetName: req.sheetName,
     fileName: req.fileName,
+    fileHash: r.fileHash,
+    period: r.period,
     status,
     counts,
     message,
+    // Rows not applied, kept for the review list (conflicts, unknown records, changes not applied).
+    issues: r.rows.filter((x) => x.outcome === "conflict" || x.outcome === "review" || x.outcome === "changed").slice(0, 500),
+    newRecords: r.newRecords,
+    options: { allowNew: !!req.allowNew, applyChanges: !!req.applyChanges },
     importedBy: actor.userId,
   });
   await auditService.record({ action: status === "failed" ? "data.import_failed" : "data.imported", entityType: "import", entityId: id, after: { dataset: req.dataset, fileName: req.fileName, sheet: req.sheetName, status, counts } });

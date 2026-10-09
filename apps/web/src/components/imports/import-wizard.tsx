@@ -35,6 +35,9 @@ const OUTCOME: Record<ImportRowOutcome, { label: string; cls: string }> = {
   created: { label: "New", cls: "bg-status-good/12 text-status-good-text" },
   updated: { label: "Update", cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
   unchanged: { label: "Already in VMS", cls: "bg-muted text-muted-foreground" },
+  changed: { label: "Changed in file", cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
+  conflict: { label: "Conflict", cls: "bg-status-critical/12 text-status-critical-text" },
+  review: { label: "Needs review", cls: "bg-status-warning/15 text-status-warning-text" },
   invalid: { label: "Invalid", cls: "bg-status-critical/12 text-status-critical-text" },
   duplicate: { label: "Duplicate", cls: "bg-status-warning/15 text-status-warning-text" },
   failed: { label: "Failed", cls: "bg-status-critical/12 text-status-critical-text" },
@@ -86,6 +89,8 @@ export function ImportWizard() {
   const [filter, setFilter] = useState<"all" | ImportRowOutcome>("all");
   const [confirming, setConfirming] = useState(false);
   const [checked, setChecked] = useState(false);
+  /** Create records the file names but VMS lacks / apply the file's changes to rows imported before. */
+  const [flags, setFlags] = useState({ allowNew: false, applyChanges: false });
   const [result, setResult] = useState<ImportRunResult | null>(null);
   const [vendorId, setVendorId] = useState("");
   const [customerId, setCustomerId] = useState("");
@@ -101,8 +106,10 @@ export function ImportWizard() {
   });
   const mrfVendor = vendors.data?.find((v) => v.code === "MRF")?.id ?? "";
   const mrfCustomer = customers.data?.find((c) => c.name.toUpperCase() === "MRF")?.id ?? "";
-  const body = (mode: "validate" | "commit", rows?: number[]) => ({
+  const body = (mode: "validate" | "commit", rows?: number[], f = flags) => ({
     fileName: file!.name,
+    allowNew: f.allowNew,
+    applyChanges: f.applyChanges,
     contentBase64: file!.content,
     sheetName,
     dataset,
@@ -125,6 +132,7 @@ export function ImportWizard() {
     setResult(null);
     setSelected(new Set());
     setChecked(false);
+    setFlags({ allowNew: false, applyChanges: false });
     if (input.current) input.current.value = "";
   };
 
@@ -154,7 +162,10 @@ export function ImportWizard() {
   };
 
   const validate = useMutation({
-    mutationFn: () => api<ImportRunResult>("/imports/run", { method: "POST", body: body("validate") }),
+    mutationFn: (f?: typeof flags) => {
+      if (f) setFlags(f);
+      return api<ImportRunResult>("/imports/run", { method: "POST", body: body("validate", undefined, f ?? flags) });
+    },
     onSuccess: (r) => {
       setReview(r);
       setSelected(new Set(r.rows.filter((x) => x.outcome === "created" || x.outcome === "updated").map((x) => x.row)));
@@ -367,10 +378,14 @@ export function ImportWizard() {
         <Stepper step={2} />
         <Panel
           title={`Map “${sheet.name}” to ${def.label.toLowerCase()}`}
-          description="Each Excel column can feed one VMS field. Columns left as “Ignore” are not imported."
+          description={
+            sheet.suggestion.saved && sheet.suggestion.dataset === dataset
+              ? "This sheet layout was imported before: its saved column mapping is filled in. Columns left as “Ignore” are not imported."
+              : "Each Excel column can feed one VMS field. Columns left as “Ignore” are not imported."
+          }
           actions={
             <Button size="sm" variant="ghost" onClick={() => setMapping(suggested)}>
-              <RotateCcw aria-hidden /> Suggested mapping
+              <RotateCcw aria-hidden /> {sheet.suggestion.saved ? "Saved mapping" : "Suggested mapping"}
             </Button>
           }
           bodyClassName="p-0"
@@ -501,14 +516,22 @@ export function ImportWizard() {
       else next.add(row);
       setSelected(next);
     };
-    const tiles: { key: "all" | ImportRowOutcome; label: string; value: number; tone?: string }[] = [
+    type Tile = { key: "all" | ImportRowOutcome; label: string; value: number; tone?: string };
+    const allTiles: Tile[] = [
       { key: "all", label: "Rows", value: c.total },
       { key: "created", label: "New", value: c.created, tone: "text-status-good-text" },
       { key: "updated", label: "Updates", value: c.updated, tone: "text-[var(--series-1)]" },
       { key: "unchanged", label: "Already in VMS", value: c.unchanged },
       { key: "invalid", label: "Invalid", value: c.invalid, tone: c.invalid ? "text-status-critical-text" : undefined },
       { key: "duplicate", label: "Duplicates", value: c.duplicate, tone: c.duplicate ? "text-status-warning-text" : undefined },
+      { key: "changed", label: "Changed in file", value: c.changed, tone: "text-[var(--series-1)]" },
+      { key: "conflict", label: "Conflicts", value: c.conflict, tone: "text-status-critical-text" },
+      { key: "review", label: "Needs review", value: c.review, tone: "text-status-warning-text" },
     ];
+    const tiles = allTiles.filter((t) => !["changed", "conflict", "review"].includes(t.key) || t.value > 0);
+    const nr = review.newRecords;
+    const newCount = nr.vehicles.length + nr.drivers.length + nr.customers.length + nr.vendors.length;
+    const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     return (
       <>
         <Stepper step={3} />
@@ -516,10 +539,66 @@ export function ImportWizard() {
           <Info className="mt-0.5 size-4 shrink-0 text-[var(--series-1)]" aria-hidden />
           <span>
             Preview only — nothing has been saved. {c.valid} of {c.total} rows are valid. Choose the rows to import, then confirm.
+            {review.period && (
+              <span className="block text-xs text-muted-foreground">
+                Rows dated {fmtDay(review.period.from)}
+                {review.period.to !== review.period.from ? ` – ${fmtDay(review.period.to)}` : ""}. Dates and references are kept as in the file.
+              </span>
+            )}
             {review.message && <span className="block text-xs text-muted-foreground">{review.message}</span>}
           </span>
         </div>
-        <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label="Filter rows">
+        {review.previousImport && (
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm" role="status">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning-text" aria-hidden />
+            <span>
+              This exact file was imported on {new Date(review.previousImport.at).toLocaleString("en-IN")}
+              {review.previousImport.by ? ` by ${review.previousImport.by}` : ""}. Its rows are recognised: nothing is added twice.
+            </span>
+          </div>
+        )}
+        {(newCount > 0 || flags.allowNew) && (
+          <div className="vms-card mb-3 grid gap-2 p-3 text-sm">
+            <p className="font-medium">{newCount ? `The file names ${newCount} record${newCount === 1 ? "" : "s"} VMS does not have yet` : "New records will be created"}</p>
+            {newCount > 0 && (
+              <ul className="grid gap-0.5 text-xs text-muted-foreground">
+                {nr.vehicles.length > 0 && <li>Vehicles: {nr.vehicles.join(", ")}</li>}
+                {nr.drivers.length > 0 && <li>Drivers: {nr.drivers.join(", ")}</li>}
+                {nr.customers.length > 0 && <li>Customers: {nr.customers.join(", ")}</li>}
+                {nr.vendors.length > 0 && <li>Transporters: {nr.vendors.join(", ")}</li>}
+              </ul>
+            )}
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-[var(--primary)]"
+                checked={flags.allowNew}
+                disabled={validate.isPending}
+                onChange={(e) => validate.mutate({ ...flags, allowNew: e.target.checked })}
+              />
+              <span>
+                Create them when importing
+                <span className="block text-xs text-muted-foreground">Check the names first: a misspelt registration or a new phone number for a known driver would create a second record.</span>
+              </span>
+            </label>
+          </div>
+        )}
+        {(c.changed > 0 || flags.applyChanges) && (
+          <label className="vms-card mb-3 flex items-start gap-2 p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[var(--primary)]"
+              checked={flags.applyChanges}
+              disabled={validate.isPending}
+              onChange={(e) => validate.mutate({ ...flags, applyChanges: e.target.checked })}
+            />
+            <span>
+              Apply the changes this file makes to trips imported before
+              <span className="block text-xs text-muted-foreground">Only values nobody changed in VMS since the last import. Conflicts are never applied from a file: correct them in VMS.</span>
+            </span>
+          </label>
+        )}
+        <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-9" role="tablist" aria-label="Filter rows">
           {tiles.map((t) => (
             <button
               key={t.key}
@@ -632,7 +711,10 @@ export function ImportWizard() {
               <dt className="text-muted-foreground">Rows skipped</dt>
               <dd className="text-right font-semibold tabular-nums">{c.total - chosen.length}</dd>
             </dl>
-            <p className="text-xs text-muted-foreground">Rows already in VMS are never overwritten. The import is logged with your name and the time.</p>
+            <p className="text-xs text-muted-foreground">
+              Rows already in VMS are never overwritten{flags.applyChanges ? " (except the changes you chose to apply)" : ""}. Conflicts and rows needing review are not saved and stay listed under Import history. The
+              import is logged with your name and the time, and can be undone while nothing has been done with its records.
+            </p>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
               I have checked the summary and want to save these rows.
@@ -658,7 +740,7 @@ export function ImportWizard() {
     const failedRows = result.rows.filter((r) => r.outcome === "failed").map((r) => r.row);
     const tone = result.status === "success" ? "border-status-good/40 bg-status-good/8" : result.status === "partial" ? "border-status-warning/40 bg-status-warning/10" : "border-status-critical/40 bg-status-critical/8";
     const Icon = result.status === "success" ? CheckCircle2 : result.status === "partial" ? AlertTriangle : XCircle;
-    const links: Record<string, string> = { Trips: "/trips", "Daily board": "/board", Vehicles: "/vehicles", "Vehicle 360": "/vehicles", Drivers: "/drivers", "Fuel & mileage": "/fuel", "Expenses & income": "/finance", Advances: "/advances", Dashboard: "/dashboard", Reports: "/reports", "Rate card": "/rates" };
+    const links: Record<string, string> = { Trips: "/trips", "Daily board": "/board", Vehicles: "/vehicles", "Vehicle 360": "/vehicles", Drivers: "/drivers", "Fuel & toll": "/fuel", "Expenses & income": "/finance", "Advances & settlements": "/advances", Advances: "/advances", Dashboard: "/dashboard", Reports: "/reports", "Rate card": "/rates" };
     return (
       <>
         <Stepper step={4} />
@@ -669,7 +751,8 @@ export function ImportWizard() {
               {result.status === "success" ? "Import saved" : result.status === "partial" ? "Partly saved: some rows failed" : "Nothing was saved"}
             </p>
             <p className="text-sm text-muted-foreground">
-              {c.created} new · {c.updated} updated · {c.unchanged} already in VMS{c.failed ? ` · ${c.failed} failed` : ""}. Counts are what the database confirmed.
+              {c.created} new · {c.updated} updated · {c.unchanged} already in VMS{c.failed ? ` · ${c.failed} failed` : ""}
+              {c.conflict + c.review + c.changed > 0 ? ` · ${c.conflict + c.review + c.changed} left for review (Import history)` : ""}. Counts are what the database confirmed.
             </p>
             {result.message && <p className="mt-1 text-xs">{result.message}</p>}
           </div>

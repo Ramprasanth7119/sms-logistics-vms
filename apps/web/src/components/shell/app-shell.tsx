@@ -44,7 +44,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (status === "authenticated" && me?.mfaSetupRequired && pathname !== "/settings/security") {
       router.replace("/settings/security?setup=mfa");
     }
-  }, [status, me?.mfaSetupRequired, pathname, router]);
+    // Drivers land on their own account (advances and balance) instead of the office dashboard.
+    if (status === "authenticated" && me?.membership?.scopeType === "self" && pathname === "/dashboard") router.replace("/account");
+  }, [status, me?.mfaSetupRequired, me?.membership?.scopeType, pathname, router]);
 
   if (status !== "authenticated") {
     return (

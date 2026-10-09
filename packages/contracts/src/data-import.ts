@@ -102,7 +102,7 @@ export const IMPORT_DATASET_DEFS: ImportDatasetDef[] = [
     key: "fuel",
     label: "Diesel / fuel fills",
     description: "One row per fill. Saved as fuel records (pending approval) for the vehicle; the trip under way at the time is linked.",
-    appearsIn: ["Fuel & mileage", "Vehicle 360", "Dashboard", "Reports"],
+    appearsIn: ["Fuel & toll", "Vehicle 360", "Dashboard", "Reports"],
     mappable: true,
     fields: [
       f("vehicle", "Vehicle number", ["vehicleno", "vehiclenumber", "truckno", "regno"], { required: true }),
@@ -155,7 +155,7 @@ export interface ImportSheetPreview {
   headerRow: number;
   columns: { index: number; header: string; samples: string[] }[];
   sample: { row: number; cells: string[] }[];
-  suggestion: { dataset: ImportDataset | null; score: number; mapping: Record<string, number> };
+  suggestion: { dataset: ImportDataset | null; score: number; mapping: Record<string, number>; /** The mapping saved the last time this sheet layout was imported. */ saved?: boolean };
 }
 
 export interface ImportInspectResult {
@@ -179,10 +179,20 @@ export const importRunRequest = importInspectRequest.extend({
   /** Rate card: the customer and the date the rates apply from when the sheet does not say. */
   customerId: uuid.optional(),
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Create the vehicles, drivers, customers and vendors the file names but VMS does not have (listed in the preview). */
+  allowNew: z.boolean().optional(),
+  /** Apply the changes the file makes to records imported before (listed as "changed" in the preview). */
+  applyChanges: z.boolean().optional(),
 });
 export type ImportRunRequest = z.infer<typeof importRunRequest>;
 
-export type ImportRowOutcome = "created" | "updated" | "unchanged" | "invalid" | "duplicate" | "failed";
+/**
+ * created · updated (a change applied) · unchanged (already in VMS) · changed (the file differs from
+ * an earlier import; applied only on request) · conflict (VMS changed it since; never applied from a
+ * file) · review (names a vehicle, driver, customer or vendor VMS does not have) · invalid ·
+ * duplicate (same as another row in this file) · failed.
+ */
+export type ImportRowOutcome = "created" | "updated" | "unchanged" | "changed" | "conflict" | "review" | "invalid" | "duplicate" | "failed";
 
 export interface ImportRunRow {
   row: number;
@@ -199,8 +209,28 @@ export interface ImportRunResult {
   mode: "validate" | "commit";
   /** preview (validate) · success · partial (some rows failed) · failed (nothing saved). */
   status: "preview" | "success" | "partial" | "failed";
-  counts: { total: number; valid: number; invalid: number; duplicate: number; created: number; updated: number; unchanged: number; failed: number };
+  counts: {
+    total: number;
+    valid: number;
+    invalid: number;
+    duplicate: number;
+    created: number;
+    updated: number;
+    unchanged: number;
+    failed: number;
+    changed: number;
+    conflict: number;
+    review: number;
+  };
   rows: ImportRunRow[];
+  /** SHA-256 of the uploaded file. */
+  fileHash: string;
+  /** The same file (same bytes) imported before. */
+  previousImport: { runId: string; at: string; by: string | null } | null;
+  /** Dates found in the rows (bookings and indents). */
+  period: { from: string; to: string } | null;
+  /** Records the file names that VMS does not have yet (created only with allowNew). */
+  newRecords: { vehicles: string[]; drivers: string[]; customers: string[]; vendors: string[] };
   /** Required fields without a column. */
   missingRequired: string[];
   ignoredColumns: string[];
@@ -212,9 +242,17 @@ export interface ImportRunListItem {
   dataset: string;
   fileName: string;
   sheetName: string | null;
-  status: "success" | "partial" | "failed";
+  status: "success" | "partial" | "failed" | "reversed";
   counts: Partial<ImportRunResult["counts"]> & { created?: number; updated?: number; unchanged?: number; skipped?: number };
   importedBy: string | null;
   importedAt: string;
   message: string | null;
+  fileHash: string | null;
+  period: { from: string; to: string } | null;
+  /** Rows not applied: conflicts and rows naming unknown records, kept for review. */
+  openIssues: number;
+  /** Records this import created that can still be undone (none of them changed since). */
+  reversible: boolean;
+  reversedAt: string | null;
+  reversedBy: string | null;
 }

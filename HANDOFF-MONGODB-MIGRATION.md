@@ -3,6 +3,38 @@
 **Date:** 2026-10-08
 **Status:** paused at the user's request (to limit token use). Nothing is running. Wait for the user's command before resuming.
 
+> **Structure, Excel imports and sync (2026-10-09, on request):** the audit, design and module status are in `docs/mrf-data-audit.md` (§10).
+> - **Modules 1–5 done:**
+>   - Navigation regrouped; `/legacy` removed.
+>   - Import batches with fingerprint, saved mappings and provenance (`importKeys`, `importSnapshot`, `importBatchId`).
+>   - Matching by LR → Shipment → date + vehicle + destination, with outcomes changed / conflict / review.
+>   - Batch undo and a Status & history view.
+>   - Lane costs counted once; trip advance per lane on the rate card; Toll tab on Fuel & toll.
+> - **Modules 6 (connector) and 7 (historical files)** wait for MRF's storage access and the files.
+> - **Needs a dev-server restart** (contracts changed).
+
+> **Advances: settlement, recovery, driver account (2026-10-09, on request):**
+> - **Kept:** the existing request → pay (UTR) → reject/cancel workflow. A paid advance stays one driver expense posting.
+> - **Settlements** (`advance_settlements`):
+>   - The driver or office submits "spent on …"; accounts (`advance.pay`) approve or reject it, and accounts' own entries are approved at once.
+>   - Accounts record **recoveries**. Cash / bank / UPI returns post a **negative driver expense** (source `advance`, sourceId = settlement id, same trip and vehicle). A salary deduction posts nothing.
+>   - Outstanding = amount − approved settlements − recoveries. Submitted and approved entries together can't exceed the amount. All of this runs in `tx()`, takes the advance's version first, and refuses duplicates within 10 minutes.
+> - **Settings:** a per-type `settle` switch (default on except Food and Salary) and `settleFrom` (default 2026-10-09; imported history before it counts as untracked), in Advances → Limits (`GET/PUT /advances/settings`).
+> - **Driver's side** (`advance.own`, Driver role):
+>   - `/account/advances*`: overview, list, detail, acknowledge, query, submit a settlement. Always filtered to the signed-in driver.
+>   - Page `/account` in route group `(account)`: own layout, no admin navigation. Drivers are redirected there from `/dashboard`. Office preview at `/account?driver=<id>` (read-only).
+>   - In-app notifications go to the driver's inbox when they have a sign-in. Sign-in is unchanged: phone OTP, so it doesn't work on Vercel until there's an SMS provider; the user said a prototype is fine.
+> - **Office:**
+>   - Outstanding tile and filter, a "To review" banner and filter, and a detail sheet with balance, settlements, query reply and audit history.
+>   - The request form has a trip picker, a review step, and "already paid — record payment now" for accounts (`payment` on `POST /advances`).
+> - **Grant policy:** `advance.own` counts as held by anyone with `advance.read`, so vendor admins can still grant the Driver role.
+> - **Checks:**
+>   - api-smoke: 190 checks pass.
+>   - Web vitest: 37 pass.
+>   - Package tests pass.
+>   - A browser walkthrough on a throwaway DB (`sms_vms_ui`, dropped afterwards) was run at 1440 and 390 px.
+> - **Needs a dev-server restart** (contracts and permissions changed).
+
 > **Vercel, reports, tracking (2026-10-09, later):**
 > - **Vercel deployment:**
 >   - Import with **Root Directory `apps/web`** as a single Next.js project; ignore the multi-service suggestion (`apps/api` is retired).

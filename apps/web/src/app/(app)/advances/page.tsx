@@ -15,21 +15,24 @@ import {
   CheckCircle2,
   Clock,
   HandCoins,
+  Inbox,
   Plus,
   Search,
   SlidersHorizontal,
-  XCircle,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
-import { FilterChips, StatusPill } from "@/components/common/status";
+import { FilterChips } from "@/components/common/status";
+import { AdvanceDetailSheet, AdvanceStatePill } from "@/components/operations/advance-detail";
 import {
   ADVANCE_STATUS,
   AdvanceLimitsSheet,
   AdvanceRequestSheet,
+  usePrefetchAdvanceForm,
   CloseAdvanceDialog,
   PayAdvanceDialog,
   payeeName,
@@ -46,9 +49,11 @@ import { cn } from "@/lib/utils";
 /**
  * Driver advances (replaces the AppSheet "Advance" book). Operations raise requests; accounts work
  * through "To pay", pay from the company account and record the UTR; operations see it as paid.
+ * After payment the advance stays outstanding until it is settled or the money comes back; opening
+ * a row shows its balance, settlements and history.
  */
 
-type StatusFilter = AdvanceStatus | "all";
+type StatusFilter = AdvanceStatus | "all" | "outstanding" | "review";
 
 export default function AdvancesPage() {
   return (
@@ -84,8 +89,10 @@ function AdvancesScreen() {
   );
   const [search, setSearch] = useState("");
   const [requesting, setRequesting] = useState(false);
+  usePrefetchAdvanceForm(can("advance.request"));
   const [editingLimits, setEditingLimits] = useState(false);
   const [paying, setPaying] = useState<AdvanceItem | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
   const [closing, setClosing] = useState<{
     advance: AdvanceItem;
     mode: "reject" | "cancel";
@@ -102,7 +109,7 @@ function AdvancesScreen() {
       api<Page<AdvanceItem>>("/advances", {
         query: {
           limit: 50,
-          ...(status !== "all" ? { status } : {}),
+          ...(status === "outstanding" ? { balance: "outstanding" } : status === "review" ? { review: "true" } : status !== "all" ? { status } : {}),
           ...(type ? { type } : {}),
           ...(search.trim() ? { search: search.trim() } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
@@ -241,12 +248,12 @@ function AdvancesScreen() {
                 go: "paid" as const,
               },
               {
-                label: "Rejected this month",
-                value: s ? `${s.rejectedThisMonth}` : "—",
-                sub: "",
-                icon: XCircle,
-                tone: "text-status-critical bg-status-critical/12",
-                go: "rejected" as const,
+                label: "Outstanding with payees",
+                value: s ? `${s.outstanding.count}` : "—",
+                sub: s ? formatMoney(s.outstanding.amount) : "",
+                icon: Wallet,
+                tone: "text-status-warning bg-status-warning/15",
+                go: "outstanding" as const,
               },
             ].map((t) => (
               <button
@@ -280,6 +287,18 @@ function AdvancesScreen() {
             ))}
           </div>
 
+          {!!s?.toReview && status !== "review" && (
+            <button
+              type="button"
+              onClick={() => setStatus("review")}
+              className="mb-3 flex w-full items-center gap-2 rounded-lg border border-status-warning/40 bg-status-warning/8 px-3 py-2 text-left text-sm"
+            >
+              <Inbox className="size-4 shrink-0 text-status-warning" aria-hidden />
+              <span>
+                <span className="font-medium">{s.toReview} to review</span> — settlements waiting for approval or questions from drivers.
+              </span>
+            </button>
+          )}
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative sm:max-w-sm sm:flex-1">
               <Search
@@ -325,6 +344,8 @@ function AdvancesScreen() {
                     ]
                   : []),
                 { value: "all" as StatusFilter, label: "All" },
+                { value: "outstanding" as StatusFilter, label: "Outstanding", count: s?.outstanding.count },
+                { value: "review" as StatusFilter, label: "To review", count: s?.toReview || undefined },
                 ...ADVANCE_STATUSES.filter(
                   (x) => !(payer && x === "requested"),
                 ).map((x) => ({
@@ -356,14 +377,22 @@ function AdvancesScreen() {
                 title={
                   status === "requested"
                     ? "Nothing waiting for payment"
-                    : "No advances"
+                    : status === "outstanding"
+                      ? "Nothing outstanding"
+                      : status === "review"
+                        ? "Nothing to review"
+                        : "No advances"
                 }
                 text={
                   search || type
                     ? "Nothing matches the search or type."
                     : status === "requested"
                       ? "New requests from operations appear here."
-                      : "Requested and paid advances appear here."
+                      : status === "outstanding"
+                        ? "Every paid advance that needs settlement is settled or returned."
+                        : status === "review"
+                          ? "Settlements from drivers and their questions appear here."
+                          : "Requested and paid advances appear here."
                 }
                 action={
                   can("advance.request") && !search ? (
@@ -384,7 +413,9 @@ function AdvancesScreen() {
                   <li key={a.id} className="vms-card p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-medium">{payeeName(a)}</p>
+                        <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpened(a.id)}>
+                          {payeeName(a)}
+                        </button>
                         <p className="truncate text-xs text-muted-foreground">
                           {[
                             a.driver && formatPhone(a.driver.phone),
@@ -395,12 +426,17 @@ function AdvancesScreen() {
                             .join(" · ")}
                         </p>
                       </div>
-                      <p className="text-lg font-semibold tabular-nums">
-                        {formatMoney(a.amount)}
-                      </p>
+                      <div className="text-right">
+                        <p className="text-lg font-semibold tabular-nums">
+                          {formatMoney(a.amount)}
+                        </p>
+                        {a.balance?.tracked && Number(a.balance.outstanding) > 0 && Number(a.balance.outstanding) < Number(a.amount) && (
+                          <p className="text-xs text-status-warning tabular-nums">{formatMoney(a.balance.outstanding)} left</p>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <StatusPill styles={ADVANCE_STATUS} value={a.status} />
+                      <AdvanceStatePill a={a} />
                       <span className="text-xs text-muted-foreground">
                         {a.code} · {formatDate(a.requestDate)}
                       </span>
@@ -411,7 +447,12 @@ function AdvancesScreen() {
                         {a.narration}
                       </p>
                     )}
-                    {actions(a) && <div className="mt-3">{actions(a)}</div>}
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setOpened(a.id)}>
+                        Open
+                      </Button>
+                      {actions(a)}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -451,12 +492,14 @@ function AdvancesScreen() {
                         <tr key={a.id} className="align-top hover:bg-muted/40">
                           <td className="px-4 py-2.5 whitespace-nowrap">
                             <p>{formatDate(a.requestDate)}</p>
-                            <p className="text-xs text-muted-foreground">
+                            <button type="button" className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setOpened(a.id)}>
                               {a.code}
-                            </p>
+                            </button>
                           </td>
                           <td className="px-3 py-2.5">
-                            <p className="font-medium">{payeeName(a)}</p>
+                            <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpened(a.id)}>
+                              {payeeName(a)}
+                            </button>
                             <p className="text-xs text-muted-foreground">
                               {a.driver
                                 ? formatPhone(a.driver.phone)
@@ -495,6 +538,9 @@ function AdvancesScreen() {
                             <p className="font-semibold">
                               {formatMoney(a.amount)}
                             </p>
+                            {a.balance?.tracked && Number(a.balance.outstanding) > 0 && Number(a.balance.outstanding) < Number(a.amount) && (
+                              <p className="text-xs text-status-warning">{formatMoney(a.balance.outstanding)} left</p>
+                            )}
                             {Number(a.payeeMonthTotal) > 0 && (
                               <p className="text-xs text-muted-foreground">
                                 +{formatMoney(a.payeeMonthTotal)} this month
@@ -502,10 +548,10 @@ function AdvancesScreen() {
                             )}
                           </td>
                           <td className="px-3 py-2.5">
-                            <StatusPill
-                              styles={ADVANCE_STATUS}
-                              value={a.status}
-                            />
+                            <AdvanceStatePill a={a} />
+                            {(a.query && !a.query.resolvedAt) || Number(a.balance?.pending ?? 0) > 0 ? (
+                              <p className="mt-0.5 text-xs font-medium text-status-warning">To review</p>
+                            ) : null}
                             <div className="mt-0.5">{outcome(a)}</div>
                           </td>
                           <td className="px-4 py-2">{actions(a)}</td>
@@ -536,6 +582,7 @@ function AdvancesScreen() {
       {paying && (
         <PayAdvanceDialog advance={paying} onClose={() => setPaying(null)} />
       )}
+      {opened && <AdvanceDetailSheet advanceId={opened} onClose={() => setOpened(null)} onPay={(a) => setPaying(a)} />}
       {closing && (
         <CloseAdvanceDialog
           advance={closing.advance}

@@ -188,6 +188,7 @@ function RatesTab() {
                     <th scope="col" className="px-3 py-2 text-right font-medium">Unloading</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Net</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Market</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Trip adv.</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Days</th>
                     <th scope="col" className="px-4 py-2">
                       <span className="sr-only">Actions</span>
@@ -211,6 +212,7 @@ function RatesTab() {
                       <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.unloading)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.netFreight)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.marketFreight)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.tripAdvance)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{r.transitDays ?? "—"}</td>
                       <td className="px-4 py-2 text-right whitespace-nowrap">
                         {can("rate.manage") && (
@@ -277,6 +279,7 @@ function RateForm({ rate, onClose }: { rate: LaneRate | null; onClose: () => voi
     loading: rate ? String(Number(rate.loading)) : "",
     unloading: rate ? String(Number(rate.unloading)) : "",
     marketFreight: rate?.marketFreight ? String(Number(rate.marketFreight)) : "",
+    tripAdvance: rate?.tripAdvance ? String(Number(rate.tripAdvance)) : "",
     transitDays: rate?.transitDays !== null && rate?.transitDays !== undefined ? String(rate.transitDays) : "",
   });
   const customerId = f.values.customerId === "auto" ? mrf : f.values.customerId;
@@ -294,6 +297,7 @@ function RateForm({ rate, onClose }: { rate: LaneRate | null; onClose: () => voi
         loading: n(f.values.loading) ?? 0,
         unloading: n(f.values.unloading) ?? 0,
         marketFreight: n(f.values.marketFreight) ?? null,
+        tripAdvance: n(f.values.tripAdvance) ?? null,
         transitDays: n(f.values.transitDays) ?? null,
       };
       return rate ? api<LaneRate>(`/rates/${rate.id}`, { method: "PATCH", body: { ...body, version: rate.version } }) : api<LaneRate>("/rates", { method: "POST", body });
@@ -344,6 +348,9 @@ function RateForm({ rate, onClose }: { rate: LaneRate | null; onClose: () => voi
         </Field>
         <Field label="Market freight ₹ (optional)" error={f.errors.marketFreight} hint="Paid to a hired truck on this lane">
           {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={f.values.marketFreight} onChange={f.set("marketFreight")} />}
+        </Field>
+        <Field label="Trip advance ₹ (optional)" error={f.errors.tripAdvance} hint="The usual trip advance on this lane; fills the amount when an advance is requested">
+          {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={f.values.tripAdvance} onChange={f.set("tripAdvance")} />}
         </Field>
         <Field label="Transit days (optional)" error={f.errors.transitDays}>
           {(id) => <TextInput id={id} inputMode="numeric" value={f.values.transitDays} onChange={f.set("transitDays")} />}

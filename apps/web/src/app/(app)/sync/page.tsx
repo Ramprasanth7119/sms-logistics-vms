@@ -194,7 +194,7 @@ export default function SyncCenterPage() {
   return (
     <div>
       <PageHeader
-        title="Sync center"
+        title="Offline data on this device"
         description="Data kept on this device for offline work, and changes waiting to reach the server."
         actions={
           <Button onClick={() => engine?.schedule(0)} disabled={!engine || status.syncing}>

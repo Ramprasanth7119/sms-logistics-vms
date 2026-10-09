@@ -40,7 +40,7 @@ test.describe("finance (Phase 6)", () => {
     await page.screenshot({ path: `${SHOTS}/finance-entries.png` });
 
     // Bill a customer's unbilled trips.
-    await page.getByRole("link", { name: "Billing & GST" }).click();
+    await page.getByRole("link", { name: "Billing & payments" }).click();
     await expect(page.getByTestId("invoices")).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/billing-invoices.png` });
     await page.getByRole("button", { name: "New invoice" }).click();

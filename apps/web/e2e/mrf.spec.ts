@@ -92,7 +92,7 @@ test.describe("MRF daily work", () => {
     });
     await signIn(page);
     await page.goto("/imports");
-    await expect(page.getByRole("heading", { name: "Data import & documents" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Excel imports" })).toBeVisible();
     await page.setInputFiles('input[type="file"]', BOOKING_FILE);
     await expect(page.getByText("What is in this sheet?")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("combobox", { name: "Data type" })).toHaveValue("bookings");

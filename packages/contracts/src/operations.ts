@@ -214,6 +214,36 @@ export type AdvanceStatus = (typeof ADVANCE_STATUSES)[number];
 export const ADVANCE_PAYMENT_MODES = ["bank_transfer", "upi", "cash"] as const;
 export type AdvancePaymentMode = (typeof ADVANCE_PAYMENT_MODES)[number];
 
+/** What a settled part of an advance was spent on (shown on the settlement; the advance itself stays one driver expense). */
+export const SETTLEMENT_CATEGORIES = ["diesel", "toll", "loading", "unloading", "food", "repair", "other"] as const;
+export type SettlementCategory = (typeof SETTLEMENT_CATEGORIES)[number];
+export const SETTLEMENT_CATEGORY_LABELS: Record<SettlementCategory, string> = {
+  diesel: "Diesel",
+  toll: "Toll / FASTag",
+  loading: "Loading charges",
+  unloading: "Unloading charges",
+  food: "Food",
+  repair: "Repair / spares",
+  other: "Other",
+};
+
+/** How unspent money came back. Cash, bank and UPI returns reduce the driver expense; a salary deduction does not (the lower salary payment already does). */
+export const RECOVERY_MODES = ["cash", "bank_transfer", "upi", "salary_deduction"] as const;
+export type RecoveryMode = (typeof RECOVERY_MODES)[number];
+export const RECOVERY_MODE_LABELS: Record<RecoveryMode, string> = {
+  cash: "Cash returned",
+  bank_transfer: "Bank transfer back",
+  upi: "UPI back",
+  salary_deduction: "Deducted from salary",
+};
+
+/** Optional payment recorded with the request, when accounts have already paid it. */
+const advancePaymentInput = z.object({
+  paymentReference: z.string().trim().min(4, "Enter the UTR / payment reference").max(60),
+  paymentMode: z.enum(ADVANCE_PAYMENT_MODES).default("bank_transfer"),
+  paidOn: day.optional(),
+});
+
 export const advanceInput = z
   .object({
     driverId: uuid.optional(),
@@ -225,15 +255,13 @@ export const advanceInput = z
     amount: z.number().positive("Enter an amount").max(1_000_000),
     requestDate: day.optional(),
     narration: z.string().trim().max(300).optional(),
+    /** Accounts only: the money was already sent; record the payment in the same step. */
+    payment: advancePaymentInput.optional(),
   })
   .refine((v) => v.driverId || v.payeeName, { message: "Choose a driver or enter the payee", path: ["driverId"] });
 export type AdvanceInput = z.infer<typeof advanceInput>;
 
-export const payAdvanceRequest = z.object({
-  paymentReference: z.string().trim().min(4, "Enter the UTR / payment reference").max(60),
-  paymentMode: z.enum(ADVANCE_PAYMENT_MODES).default("bank_transfer"),
-  paidOn: day.optional(),
-});
+export const payAdvanceRequest = advancePaymentInput;
 export type PayAdvanceRequest = z.infer<typeof payAdvanceRequest>;
 
 export const rejectAdvanceRequest = z.object({ reason: z.string().trim().min(3, "Give a reason").max(200) });
@@ -248,8 +276,34 @@ export const advanceListQuery = cursorPageQuery.extend({
   from: day.optional(),
   to: day.optional(),
   search: z.string().trim().max(60).optional(),
+  /** outstanding: paid, needs settlement and money still with the payee; settled: fully accounted for. */
+  balance: z.enum(["outstanding", "settled"]).optional(),
+  /** Has a settlement waiting for approval or an open query. */
+  review: z.enum(["true"]).optional(),
 });
 export type AdvanceListQuery = z.infer<typeof advanceListQuery>;
+
+/**
+ * Where an advance stands after payment. `untracked`: its type needs no settlement, or it was paid
+ * before settlement tracking started. Outstanding = amount − approved settlements − recoveries.
+ */
+export interface AdvanceBalance {
+  tracked: boolean;
+  state: "untracked" | "open" | "partly_settled" | "settled";
+  settled: string;
+  recovered: string;
+  /** Submitted settlements waiting for accounts (not yet deducted). */
+  pending: string;
+  outstanding: string;
+}
+
+export interface AdvanceQuery {
+  text: string;
+  raisedAt: string;
+  reply: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+}
 
 export interface AdvanceItem {
   id: string;
@@ -275,7 +329,82 @@ export interface AdvanceItem {
   bank: DriverBankAccount | null;
   /** Paid to the same payee this month, this request excluded (₹). */
   payeeMonthTotal: string;
+  /** Null until paid. */
+  balance: AdvanceBalance | null;
+  acknowledgedAt: string | null;
+  query: AdvanceQuery | null;
   version: number;
+}
+
+export const settlementInput = z
+  .object({
+    kind: z.enum(["expense", "recovery"]),
+    amount: z.number().positive("Enter an amount").max(1_000_000),
+    category: z.enum(SETTLEMENT_CATEGORIES).optional(),
+    mode: z.enum(RECOVERY_MODES).optional(),
+    reference: z.string().trim().max(60).optional(),
+    date: day.optional(),
+    note: z.string().trim().max(300).optional(),
+  })
+  .refine((v) => v.kind !== "expense" || v.category, { message: "Choose what it was spent on", path: ["category"] })
+  .refine((v) => v.kind !== "recovery" || v.mode, { message: "Choose how the money came back", path: ["mode"] })
+  .refine((v) => !(v.kind === "recovery" && (v.mode === "bank_transfer" || v.mode === "upi")) || (v.reference?.length ?? 0) >= 4, {
+    message: "Enter the UTR / reference of the money received",
+    path: ["reference"],
+  });
+export type SettlementInput = z.infer<typeof settlementInput>;
+
+export const decideSettlementRequest = z.object({ version: z.number().int().min(1), reason: z.string().trim().max(200).optional() });
+export const advanceQueryInput = z.object({ text: z.string().trim().min(3, "Say what is wrong").max(300) });
+export const resolveQueryInput = z.object({ reply: z.string().trim().min(2, "Write a reply").max(300), version: z.number().int().min(1) });
+
+export interface AdvanceSettlementItem {
+  id: string;
+  kind: "expense" | "recovery";
+  status: "submitted" | "approved" | "rejected";
+  amount: string;
+  category: SettlementCategory | null;
+  mode: RecoveryMode | null;
+  reference: string | null;
+  date: string;
+  note: string | null;
+  /** Submitted by the payee from their account (otherwise by office staff). */
+  byRecipient: boolean;
+  submittedBy: string | null;
+  submittedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  rejectReason: string | null;
+  /** The driver expense adjustment this recovery posted (cash, bank and UPI returns). */
+  financeEntryId: string | null;
+  version: number;
+}
+
+export interface AdvanceHistoryItem {
+  at: string;
+  label: string;
+  detail: string | null;
+  actor: string | null;
+}
+
+export interface AdvanceDetail {
+  advance: AdvanceItem;
+  settlements: AdvanceSettlementItem[];
+  history: AdvanceHistoryItem[];
+}
+
+/** A payee's own account: what they received, what is settled and what is still with them. */
+export interface AdvanceAccount {
+  driver: { id: string; name: string; phone: string; vehicle: string | null };
+  /** received = settled + recovered + outstanding + untracked (types or dates that need no settlement). */
+  totals: { received: string; receivedCount: number; settled: string; recovered: string; outstanding: string; untracked: string; pending: string; pendingCount: number };
+  /** Paid advances that still have money outstanding, oldest first. */
+  open: AdvanceItem[];
+  /** Latest advances, any status. */
+  recent: AdvanceItem[];
+  /** Latest money movements: payments to the driver, settlements, recoveries. */
+  movements: { at: string; kind: "paid" | "settled" | "recovered" | "submitted" | "rejected"; amount: string; advanceId: string; code: string; label: string }[];
+  settleFrom: string;
 }
 
 export interface AdvanceSummary {
@@ -283,20 +412,31 @@ export interface AdvanceSummary {
   paidToday: { count: number; amount: string };
   paidThisMonth: { count: number; amount: string };
   rejectedThisMonth: number;
+  /** Paid advances that need settlement and still have money with the payee. */
+  outstanding: { count: number; amount: string };
+  /** Settlements waiting for approval plus open queries from payees. */
+  toReview: number;
 }
 
 export interface AdvanceLimit {
   min: number;
   max: number;
+  /** Paid advances of this type carry a balance until settled or recovered. */
+  settle: boolean;
 }
 export const advanceLimitsInput = z.object({
-  limits: z.partialRecord(z.enum(ADVANCE_TYPES), z.object({ min: z.number().min(0), max: z.number().positive() })).refine(
-    (l) => Object.values(l).every((x) => x && x.min <= x.max),
-    { message: "Each lower limit must be at most the upper limit" },
-  ),
+  limits: z
+    .partialRecord(z.enum(ADVANCE_TYPES), z.object({ min: z.number().min(0), max: z.number().positive(), settle: z.boolean().optional() }))
+    .refine((l) => Object.values(l).every((x) => x && x.min <= x.max), { message: "Each lower limit must be at most the upper limit" }),
+  /** Advances paid before this day are treated as settled (history from before settlement tracking). */
+  settleFrom: day.optional(),
 });
 export type AdvanceLimitsInput = z.infer<typeof advanceLimitsInput>;
 export type AdvanceLimits = Record<AdvanceType, AdvanceLimit>;
+export interface AdvanceSettings {
+  limits: AdvanceLimits;
+  settleFrom: string;
+}
 
 export interface DriverBankAccount {
   accountName: string;
@@ -352,7 +492,7 @@ export type ImportRequest = z.infer<typeof importRequest>;
 export interface ImportRowResult {
   sheet: ImportSheet;
   row: number;
-  outcome: "created" | "updated" | "unchanged" | "skipped";
+  outcome: "created" | "updated" | "unchanged" | "skipped" | "changed" | "conflict" | "review";
   message: string;
 }
 
@@ -361,7 +501,7 @@ export interface ImportResult {
   fileName: string;
   dryRun: boolean;
   referenceDate: string;
-  counts: { created: number; updated: number; unchanged: number; skipped: number };
+  counts: { created: number; updated: number; unchanged: number; skipped: number; changed: number; conflict: number; review: number };
   rows: ImportRowResult[];
 }
 
@@ -386,6 +526,8 @@ export const laneRateInput = z.object({
   loading: money.default(0),
   unloading: money.default(0),
   marketFreight: money.nullable().optional(),
+  /** Usual trip advance for the lane (it differs by route); pre-fills a trip advance request. */
+  tripAdvance: money.nullable().optional(),
   transitDays: z.number().int().min(0).max(30).nullable().optional(),
   notes: z.string().trim().max(300).optional(),
 });
@@ -407,6 +549,7 @@ export interface LaneRate {
   /** freight − loading − unloading */
   netFreight: string;
   marketFreight: string | null;
+  tripAdvance: string | null;
   transitDays: number | null;
   notes: string | null;
   version: number;

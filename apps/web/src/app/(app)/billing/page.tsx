@@ -863,7 +863,7 @@ function BillingScreen() {
   return (
     <>
       <PageHeader
-        title="Billing & GST"
+        title="Billing & payments"
         description="GST invoices for completed trips, supplier bills, payments and what is owed."
         actions={
           <>

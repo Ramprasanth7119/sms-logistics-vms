@@ -70,7 +70,8 @@ export const PERMISSIONS = {
   "payment.manage": { module: "finance", description: "Record payments and receipts" },
   "advance.read": { module: "advance", description: "View driver advances and driver advance statements" },
   "advance.request": { module: "advance", description: "Raise driver advance requests" },
-  "advance.pay": { module: "advance", description: "Pay or reject driver advance requests (accounts)" },
+  "advance.pay": { module: "advance", description: "Pay or reject driver advance requests, approve settlements and record recoveries (accounts)" },
+  "advance.own": { module: "advance", description: "See your own advances, acknowledge them, raise queries and submit settlements (drivers)" },
   "data.import": { module: "settings", description: "Import bookings, indents and trucks from Excel" },
   "rate.manage": { module: "finance", description: "Maintain the lane rate card (freight, loading, unloading per lane)" },
 

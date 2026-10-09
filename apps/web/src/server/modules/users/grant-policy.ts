@@ -1,5 +1,5 @@
 import "server-only";
-import { type ScopeType, SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
+import { type Permission, type ScopeType, SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 
@@ -7,12 +7,16 @@ import { Errors } from "@/server/core/errors";
 
 /**
  * Privilege-escalation rules for granting access:
- * 1. A role is assignable only if every one of its permissions is held by the actor.
+ * 1. A role is assignable only if every one of its permissions is held by the actor (a permission
+ *    over one's own records counts as held when the actor holds the wider one, see SELF_COVERED_BY).
  * 2. The scope must be one the role allows.
  * 3. A vendor-scoped actor can grant only vendor/self scope, and only for its own vendors.
  */
+/** Self-only permissions and the wider permission that already covers them (your own advances ⊂ the vendor's advances). */
+const SELF_COVERED_BY: Partial<Record<Permission, Permission>> = { "advance.own": "advance.read" };
+
 export function canAssignRole(actor: AuthContext, roleKey: SystemRoleKey): boolean {
-  return SYSTEM_ROLES[roleKey].permissions.every((p) => actor.permissions.has(p));
+  return SYSTEM_ROLES[roleKey].permissions.every((p) => actor.permissions.has(p) || (!!SELF_COVERED_BY[p] && actor.permissions.has(SELF_COVERED_BY[p]!)));
 }
 
 export function assertCanGrant(actor: AuthContext, roleKey: SystemRoleKey, scopeType: ScopeType, vendorIds: readonly string[]): void {

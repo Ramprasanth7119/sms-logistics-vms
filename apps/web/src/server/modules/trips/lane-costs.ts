@@ -17,7 +17,7 @@ const money = (n: number) => n.toFixed(2);
 /**
  * What a trip on this lane usually costs, from the trips already recorded on it: the trip advance
  * paid to the driver, loading, unloading and commission (expense entries on the trip) and the
- * freight. The rate card wins for freight, loading and unloading when it has the lane. Where the
+ * freight. The rate card wins for the trip advance, freight, loading and unloading when it has the lane. Where the
  * lane has no trip advance yet, the advance usually paid on any trip is offered instead.
  */
 export async function laneCosts(q: LaneCostsQuery): Promise<LaneCosts> {
@@ -58,14 +58,16 @@ export async function laneCosts(q: LaneCostsQuery): Promise<LaneCosts> {
     const t = typicalAmount(values);
     if (t) charges.push({ key, amount: money(t.amount), min: money(t.min), max: money(t.max), trips: t.count, source });
   };
-  const fromCard = (key: "loading" | "unloading" | "freight", v: string | undefined) => {
+  const fromCard = (key: "loading" | "unloading" | "freight" | "tripAdvance", v: string | null | undefined) => {
     const n = Number(v ?? 0);
     if (n > 0) charges.push({ key, amount: money(n), min: money(n), max: money(n), trips: 0, source: "rate_card" });
     return n > 0;
   };
 
   const laneAdvances = advances.map((a) => ({ amount: Number(a.amount), at: when.get(String(a.tripId)) ?? 0 }));
-  if (laneAdvances.length) add("tripAdvance", laneAdvances);
+  if (fromCard("tripAdvance", rate?.tripAdvance)) {
+    // the rate card's trip advance for this lane is the default
+  } else if (laneAdvances.length) add("tripAdvance", laneAdvances);
   else add("tripAdvance", allAdvances.map((a) => ({ amount: Number(a.amount), at: Date.parse(String(a.requestDate)) || 0 })), "all_trips");
   for (const key of ["loading", "unloading", "commission"] as const) {
     if (key !== "commission" && fromCard(key, rate?.[key])) continue;

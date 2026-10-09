@@ -223,9 +223,9 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   driver: {
     key: "driver",
     name: "Driver",
-    description: "Own trips, trip events, fuel and expense entries.",
+    description: "Own trips, trip events, fuel and expense entries, and own advances.",
     allowedScopes: ["self"],
-    permissions: [...FILES, "trip.read", "trip.start", "trip.complete", "fuel.create", "finance.create", "document.read"],
+    permissions: [...FILES, "trip.read", "trip.start", "trip.complete", "fuel.create", "finance.create", "document.read", "advance.own"],
   },
   viewer: {
     key: "viewer",

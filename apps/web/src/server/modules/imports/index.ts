@@ -11,6 +11,8 @@ import { SeedDb } from "../../seed/db";
 import { importSheets } from "../../seed/excel-import";
 import { backfillSyncLog } from "../../seed/sync-backfill";
 import { ratesService } from "../rates/rates.service";
+import { z } from "zod";
+import { batchDetail, reverseBatch } from "./batches";
 import { inspectWorkbook, runImport as runWizardImport, validationReport } from "./wizard";
 
 /**
@@ -41,7 +43,7 @@ async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileNa
     if (!actor.permissions.has("rate.manage" as never)) throw Errors.forbidden();
     const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
     const rows = await ratesService.importSheet(actor, buffer, { dryRun: input.dryRun, customerId: input.customerId ?? null, effectiveFrom: input.effectiveFrom ?? `${today.slice(0, 8)}01` });
-    const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
+    const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0, changed: 0, conflict: 0, review: 0 };
     for (const r of rows) counts[r.outcome]++;
     if (!input.dryRun && counts.created + counts.updated > 0) {
       const id = uuidv7();
@@ -54,13 +56,15 @@ async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileNa
   const db = new SeedDb(client, client.db(dbNameFor("live")));
   let report;
   try {
-    report = await importSheets(db, actor.tenantId, { [SHEET_KEY[input.sheet]]: buffer }, { actorId: actor.userId, dryRun: input.dryRun });
+    // One-step upload kept for scripts and older clients: creates missing records (like the first load)
+    // and never applies changes to rows imported before. The app uses the wizard below.
+    report = await importSheets(db, actor.tenantId, { [SHEET_KEY[input.sheet]]: buffer }, { actorId: actor.userId, dryRun: input.dryRun, allowNew: true, applyChanges: false });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (/header row|no sheets|Excel|zip|end of central directory/i.test(message)) throw Errors.validation([{ path: "fileName", message }]);
     throw err;
   }
-  const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
+  const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0, changed: 0, conflict: 0, review: 0 };
   for (const r of report.rows) counts[r.outcome]++;
   if (!input.dryRun && counts.created + counts.updated > 0) {
     await backfillSyncLog(db, actor.tenantId, db.now);
@@ -140,7 +144,33 @@ route({
         message: (r.message as string | undefined) ?? null,
         importedBy: name.get(r.importedBy as string) ?? null,
         importedAt: (r.createdAt as Date).toISOString(),
+        fileHash: (r.fileHash as string | undefined) ?? null,
+        period: (r.period as { from: string; to: string } | undefined) ?? null,
+        openIssues: ((r.issues as unknown[] | undefined) ?? []).length,
+        // Exact check (nothing used in VMS since) on the batch page; here: could there be anything to undo.
+        reversible: ["bookings", "indents"].includes(String(r.dataset ?? r.sheet)) && !r.reversedAt && Number((r.counts as Record<string, number> | undefined)?.created ?? 0) > 0,
+        reversedAt: (r.reversedAt as Date | undefined)?.toISOString() ?? null,
+        reversedBy: null,
       })),
     };
   },
+});
+
+// ── one import batch: what it left for review, and undoing it ──
+route({
+  method: "GET",
+  path: "/imports/:id",
+  access: { permissions: ["data.import"] },
+  uuidParams: ["id"],
+  handler: ({ auth, params }) => batchDetail(auth!, params.id!),
+});
+
+route({
+  method: "POST",
+  path: "/imports/:id/reverse",
+  access: { permissions: ["data.import"] },
+  uuidParams: ["id"],
+  status: 200,
+  body: z.object({ reason: z.string().trim().min(3, "Say why the import is undone").max(200), confirm: z.literal(true) }),
+  handler: ({ auth, params, body }) => reverseBatch(auth!, params.id!, body.reason),
 });

@@ -6,6 +6,11 @@ import { type Doc, defineCollection } from "../../core/mongo";
  * it from the company account and record the UTR, operations see it as paid. A paid advance posts a
  * driver expense to finance. vendorId is null for payees who are not fleet drivers (clerk, workshop),
  * which only tenant-scope users can see (same rule as devices and documents).
+ *
+ * After payment the payee accounts for the money: settlements (what it was spent on, approved by
+ * accounts) and recoveries (unspent money back) bring the outstanding balance to zero. Settled
+ * spending posts nothing more (the advance is already the expense); cash / bank / UPI returns post
+ * a negative driver expense, so trip and vehicle P&L show the net cost.
  */
 
 export interface AdvanceRow extends Doc {
@@ -31,6 +36,17 @@ export interface AdvanceRow extends Doc {
   paidOn: string | null;
   rejectReason: string | null;
   financeEntryId: string | null;
+  /** Totals of approved settlements and recoveries (₹, decimal strings); kept with the rows in advance_settlements. */
+  settledAmount?: string;
+  recoveredAmount?: string;
+  pendingAmount?: string;
+  /** settled + recovered = amount: nothing left with the payee. */
+  cleared?: boolean;
+  /** Settlements waiting for approval or an open query: accounts need to look at it. */
+  needsReview?: boolean;
+  acknowledgedAt?: Date | null;
+  acknowledgedBy?: string | null;
+  query?: { text: string; raisedAt: Date; raisedBy: string; reply: string | null; resolvedAt: Date | null; resolvedBy: string | null } | null;
   /** Set by the Excel import ("booking:2026-10-01:7"), so a re-import does not duplicate it. */
   importKey: string | null;
   createdBy: string | null;
@@ -41,11 +57,39 @@ export interface AdvanceRow extends Doc {
   deletedAt: Date | null;
 }
 
+/** One settlement (spent on …) or recovery (money back) against a paid advance. */
+export interface SettlementRow extends Doc {
+  id: string;
+  tenantId: string;
+  vendorId: string | null;
+  advanceId: string;
+  driverId: string | null;
+  kind: "expense" | "recovery";
+  status: "submitted" | "approved" | "rejected";
+  amount: string;
+  category: string | null;
+  mode: string | null;
+  reference: string | null;
+  date: string;
+  note: string | null;
+  byRecipient: boolean;
+  submittedBy: string | null;
+  submittedAt: Date;
+  decidedBy: string | null;
+  decidedAt: Date | null;
+  rejectReason: string | null;
+  financeEntryId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  version: number;
+}
+
 /** One document per tenant (_id = tenantId): lower / upper limit per advance type. */
 export interface AdvanceSettingsRow extends Doc {
   id: string;
   tenantId: string;
-  limits: Record<string, { min: number; max: number }>;
+  limits: Record<string, { min: number; max: number; settle?: boolean }>;
+  settleFrom?: string | null;
   updatedBy: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -72,6 +116,14 @@ defineCollection("driver_advances", {
     paidOn: null,
     rejectReason: null,
     financeEntryId: null,
+    settledAmount: "0.00",
+    recoveredAmount: "0.00",
+    pendingAmount: "0.00",
+    cleared: false,
+    needsReview: false,
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    query: null,
     importKey: null,
     createdBy: null,
     updatedBy: null,
@@ -83,6 +135,31 @@ defineCollection("driver_advances", {
     { key: { tenantId: 1, status: 1, requestDate: -1 }, name: "driver_advances_status" },
     { key: { tenantId: 1, driverId: 1, requestDate: -1 }, name: "driver_advances_driver", partialFilterExpression: NOT_DELETED },
     { key: { tenantId: 1, importKey: 1 }, name: "driver_advances_import_uq", unique: true, partialFilterExpression: { importKey: { $type: "string" } } },
+  ],
+});
+
+defineCollection("advance_settlements", {
+  policy: { kind: "tenantVendorOrTenant" },
+  timestamps: true,
+  defaults: () => ({
+    vendorId: null,
+    driverId: null,
+    category: null,
+    mode: null,
+    reference: null,
+    note: null,
+    byRecipient: false,
+    submittedBy: null,
+    decidedBy: null,
+    decidedAt: null,
+    rejectReason: null,
+    financeEntryId: null,
+    version: 1,
+  }),
+  indexes: [
+    { key: { tenantId: 1, advanceId: 1, submittedAt: 1 }, name: "advance_settlements_advance" },
+    { key: { tenantId: 1, status: 1 }, name: "advance_settlements_status" },
+    { key: { tenantId: 1, driverId: 1, submittedAt: -1 }, name: "advance_settlements_driver" },
   ],
 });
 

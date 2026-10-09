@@ -31,6 +31,7 @@ export interface LaneRateRow extends Doc {
   loading: string;
   unloading: string;
   marketFreight: string | null;
+  tripAdvance?: string | null;
   transitDays: number | null;
   notes: string | null;
   createdBy: string | null;
@@ -114,6 +115,7 @@ export class RatesService {
         loading: input.loading ?? Number(current.loading),
         unloading: input.unloading ?? Number(current.unloading),
         marketFreight: input.marketFreight === undefined ? (current.marketFreight === null ? null : Number(current.marketFreight)) : input.marketFreight,
+        tripAdvance: input.tripAdvance === undefined ? (current.tripAdvance == null ? null : Number(current.tripAdvance)) : input.tripAdvance,
         transitDays: input.transitDays === undefined ? current.transitDays : input.transitDays,
         notes: input.notes ?? current.notes ?? undefined,
       });
@@ -242,6 +244,7 @@ export class RatesService {
       loading: find((k) => k.startsWith("loading") && !k.includes("point")),
       unloading: find((k) => k.startsWith("unloading")),
       market: find((k) => k.includes("market")),
+      advance: find((k) => k.includes("advance")),
       transit: find((k) => k.includes("transit")),
       vehicleType: find((k) => k.includes("vehicletype") || k === "vehicle"),
       cluster: find((k) => k.includes("cluster")),
@@ -283,6 +286,7 @@ export class RatesService {
         loading: (col_.loading >= 0 ? num(r.cells[col_.loading] ?? null) : null) ?? 0,
         unloading: (col_.unloading >= 0 ? num(r.cells[col_.unloading] ?? null) : null) ?? 0,
         marketFreight: col_.market >= 0 ? num(r.cells[col_.market] ?? null) : null,
+        tripAdvance: col_.advance >= 0 ? num(r.cells[col_.advance] ?? null) : null,
         transitDays: col_.transit >= 0 ? (num(r.cells[col_.transit] ?? null) === null ? null : Math.round(num(r.cells[col_.transit] ?? null)!)) : null,
       });
       const k = `${input.laneKey}|${input.vehicleType}`;
@@ -296,7 +300,7 @@ export class RatesService {
       if (!same) {
         writes.push({ kind: "insert", id: uuidv7(), doc: input });
         results.push({ sheet: "rates", row: r.row, outcome: "created", message: label });
-      } else if (same.freight !== input.freight || same.loading !== input.loading || same.unloading !== input.unloading || same.marketFreight !== input.marketFreight) {
+      } else if (same.freight !== input.freight || same.loading !== input.loading || same.unloading !== input.unloading || same.marketFreight !== input.marketFreight || (same.tripAdvance ?? null) !== input.tripAdvance) {
         writes.push({ kind: "update", id: same._id, doc: input });
         results.push({ sheet: "rates", row: r.row, outcome: "updated", message: `${label} (was ₹${Number(same.freight).toLocaleString("en-IN")})` });
       } else results.push({ sheet: "rates", row: r.row, outcome: "unchanged", message: label });
@@ -327,6 +331,7 @@ export class RatesService {
       loading: money(input.loading ?? 0)!,
       unloading: money(input.unloading ?? 0)!,
       marketFreight: money(input.marketFreight ?? null),
+      tripAdvance: money(input.tripAdvance ?? null),
       transitDays: input.transitDays ?? null,
       notes: input.notes?.trim() || null,
     };
@@ -349,6 +354,7 @@ export class RatesService {
       unloading: r.unloading,
       netFreight: (Number(r.freight) - Number(r.loading) - Number(r.unloading)).toFixed(2),
       marketFreight: r.marketFreight,
+      tripAdvance: r.tripAdvance ?? null,
       transitDays: r.transitDays,
       notes: r.notes,
       version: r.version,

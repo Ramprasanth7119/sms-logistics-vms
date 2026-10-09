@@ -53,7 +53,9 @@ async function main() {
   console.log(`imported in ${((Date.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(report.trips));
 
   let token = "";
-  const call = async <T = any>(method: string, path: string, body?: unknown): Promise<{ status: number; data: T }> => {
+  /** The admin's current access token; a slow database can make the run outlast its 15-minute life. */
+  const admin = { token: "" };
+  const call = async <T = any>(method: string, path: string, body?: unknown, retried = false): Promise<{ status: number; data: T }> => {
     const url = new URL(`http://localhost/api/v1${path}`);
     const res = await dispatch(
       new Request(url, {
@@ -64,6 +66,12 @@ async function main() {
       url.pathname.replace(/^\/api\/v1\//, "").split("/"),
     );
     const text = await res.text();
+    if (res.status === 401 && !retried && admin.token && token === admin.token) {
+      token = "";
+      const again = await call("POST", "/auth/login", { email: "admin@smslogistics.in", password }, true);
+      admin.token = token = again.data.accessToken;
+      return call<T>(method, path, body, true);
+    }
     return { status: res.status, data: text ? JSON.parse(text) : null };
   };
   const timed = async <T>(label: string, fn: () => Promise<T>) => {
@@ -75,7 +83,7 @@ async function main() {
 
   const login = await call("POST", "/auth/login", { email: "admin@smslogistics.in", password });
   check("login", login.status === 200 && !!login.data?.accessToken, `status ${login.status}`);
-  token = login.data.accessToken;
+  token = admin.token = login.data.accessToken;
 
   // ── board ──
   const board = await timed("GET /board", () => call("GET", "/board"));
@@ -158,6 +166,157 @@ async function main() {
   check("advance list (paid)", list.status === 200 && list.data.items.length > 0 && list.data.items.every((i: any) => i.status === "paid"));
   const searchAdv = await call("GET", `/advances?search=${encodeURIComponent(free.registrationNumber)}`);
   check("advance search by vehicle", searchAdv.data.items.some((i: any) => i.id === req.data.id));
+
+  // ── advances: settlement, recovery, the driver's own account ──
+  const settings = await call("GET", "/advances/settings");
+  check(
+    "settlement settings: unloading and trip are settled, food is not",
+    settings.status === 200 && settings.data.limits.unloading.settle === true && settings.data.limits.trip.settle === true && settings.data.limits.food.settle === false,
+    JSON.stringify({ from: settings.data?.settleFrom }),
+  );
+  // Track from the day the advance above was paid, whatever today is.
+  const fromDay = paid.data.paidOn as string;
+  const setFrom = await call("PUT", "/advances/settings", { limits: {}, settleFrom: fromDay });
+  check("track settlement from a date", setFrom.status === 200 && setFrom.data.settleFrom === fromDay && setFrom.data.limits.trip.max === 5000, `status ${setFrom.status}`);
+  const det0 = await call("GET", `/advances/${req.data.id}/detail`);
+  check("a paid advance carries its whole amount as outstanding", det0.status === 200 && det0.data.advance.balance?.state === "open" && Number(det0.data.advance.balance.outstanding) === 1800, JSON.stringify(det0.data.advance?.balance));
+  const openList = await call("GET", "/advances?balance=outstanding&limit=200");
+  check(
+    "outstanding list: this advance in, imported history before the start date out",
+    openList.status === 200 && openList.data.items.some((i: any) => i.id === req.data.id) && openList.data.items.every((i: any) => i.paidOn >= fromDay && Number(i.balance.outstanding) > 0),
+    `${openList.data.items?.length} outstanding`,
+  );
+  const imported = (await call("GET", "/advances?status=paid&limit=200")).data.items.find((i: any) => i.paidOn < fromDay);
+  if (imported) check("imported advances before the start date need no settlement", imported.balance?.tracked === false && imported.balance.state === "untracked", JSON.stringify(imported.balance));
+
+  const s1 = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "expense", amount: 1000, category: "unloading", note: "Salem FDC hamali" });
+  check(
+    "accounts record a settlement: approved at once, balance down",
+    s1.status === 201 && s1.data.settlements[0]?.status === "approved" && Number(s1.data.advance.balance.outstanding) === 800 && s1.data.advance.balance.state === "partly_settled",
+    `status ${s1.status} ${JSON.stringify(s1.data?.advance?.balance ?? s1.data).slice(0, 160)}`,
+  );
+  const over1 = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "expense", amount: 900, category: "diesel" });
+  check("settling more than is left is refused", over1.status === 422, over1.data?.errors?.[0]?.message ?? `status ${over1.status}`);
+  const zero = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "expense", amount: 0, category: "diesel" });
+  check("a zero settlement is refused", zero.status === 422, `status ${zero.status}`);
+  const noCat = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "expense", amount: 100 });
+  check("a settlement needs what it was spent on", noCat.status === 422, `status ${noCat.status}`);
+
+  // The driver signs in with their phone (development SMS log) and sees only their own advances.
+  const { smsService } = await import("@/server/infra/sms");
+  const grant = await call("POST", `/drivers/${driverId}/app-access`);
+  check("give the driver app access", grant.status === 200, `status ${grant.status} ${JSON.stringify(grant.data).slice(0, 160)}`);
+  const phone = grant.data.phone as string;
+  await call("POST", "/auth/otp/request", { phone });
+  const code = smsService.sent.filter((m) => m.to === phone).at(-1)?.text.match(/\d{6}/)?.[0];
+  token = "";
+  const otp = await call("POST", "/auth/otp/verify", { phone, code });
+  check("driver signs in with phone + code", otp.status === 200 && !!otp.data?.accessToken, `status ${otp.status}`);
+  const driverToken = otp.data?.accessToken as string;
+  const asDriver = async <T = any>(method: string, path: string, body?: unknown) => {
+    token = driverToken;
+    try {
+      return await call<T>(method, path, body);
+    } finally {
+      token = admin.token;
+    }
+  };
+  token = admin.token;
+
+  const acct = await asDriver("GET", "/account/advances");
+  const t = acct.data?.totals ?? {};
+  check(
+    "driver account: received = settled + recovered + outstanding + no settlement needed",
+    acct.status === 200 && Math.abs(Number(t.received) - Number(t.settled) - Number(t.recovered) - Number(t.outstanding) - Number(t.untracked)) < 0.01 && Number(t.outstanding) >= 800,
+    JSON.stringify(t),
+  );
+  check("driver account lists the open advance", acct.data.open.some((a: any) => a.id === req.data.id && Number(a.balance.outstanding) === 800));
+  const other = board.data.rows.find((r: any) => r.driver && r.driver.id !== driverId && r.status === "available");
+  const otherAdv = await call("POST", "/advances", { driverId: other.driver.id, type: "loading", amount: 700 });
+  const peek = await asDriver("GET", `/account/advances/${otherAdv.data.id}`);
+  check("a driver cannot open another driver's advance", peek.status === 404, `status ${peek.status}`);
+  const peekList = await asDriver("GET", "/account/advances/list?limit=200");
+  check("a driver's list holds only their own advances", peekList.status === 200 && peekList.data.items.length > 0 && peekList.data.items.every((i: any) => i.driver?.id === driverId), `${peekList.data.items?.length} items`);
+  check("a driver cannot use the office advances list", (await asDriver("GET", "/advances")).status === 403);
+  check("a driver cannot open another driver's account", (await asDriver("GET", `/drivers/${other.driver.id}/account`)).status === 403);
+  check("a driver cannot settle another driver's advance", (await asDriver("POST", `/account/advances/${otherAdv.data.id}/settlements`, { kind: "expense", amount: 100, category: "food" })).status === 404);
+
+  const ack = await asDriver("POST", `/account/advances/${req.data.id}/acknowledge`);
+  check("driver acknowledges receipt", ack.status === 200 && !!ack.data.advance.acknowledgedAt, `status ${ack.status}`);
+  const ack2 = await asDriver("POST", `/account/advances/${req.data.id}/acknowledge`);
+  check("acknowledging twice changes nothing", ack2.status === 200 && ack2.data.advance.acknowledgedAt === ack.data.advance.acknowledgedAt);
+  const ds = await asDriver("POST", `/account/advances/${req.data.id}/settlements`, { kind: "expense", amount: 300, category: "toll", note: "Krishnagiri" });
+  check(
+    "driver submits a settlement: waiting for accounts, balance unchanged",
+    ds.status === 201 && ds.data.settlements.at(-1)?.status === "submitted" && ds.data.settlements.at(-1)?.byRecipient === true && Number(ds.data.advance.balance.outstanding) === 800 && Number(ds.data.advance.balance.pending) === 300,
+    `status ${ds.status} ${JSON.stringify(ds.data?.advance?.balance ?? ds.data).slice(0, 160)}`,
+  );
+  const dsTwice = await asDriver("POST", `/account/advances/${req.data.id}/settlements`, { kind: "expense", amount: 300, category: "toll", note: "Krishnagiri" });
+  check("the same settlement submitted twice is refused", dsTwice.status === 409, `status ${dsTwice.status}`);
+  const dsOver = await asDriver("POST", `/account/advances/${req.data.id}/settlements`, { kind: "expense", amount: 600, category: "diesel" });
+  check("waiting settlements count against what is left", dsOver.status === 422, dsOver.data?.errors?.[0]?.message ?? `status ${dsOver.status}`);
+  const dsRec = await asDriver("POST", `/account/advances/${req.data.id}/settlements`, { kind: "recovery", amount: 100, mode: "cash" });
+  check("a driver cannot record a recovery", dsRec.status === 403, `status ${dsRec.status}`);
+  const q = await asDriver("POST", `/account/advances/${req.data.id}/query`, { text: "I received ₹1,700 only" });
+  check("driver raises a query (record unchanged)", q.status === 200 && q.data.advance.query?.text === "I received ₹1,700 only" && q.data.advance.amount === "1800.00", `status ${q.status}`);
+  check("a second open query is refused", (await asDriver("POST", `/account/advances/${req.data.id}/query`, { text: "Again" })).status === 409);
+  const sum2 = await call("GET", "/advances/summary");
+  check("office sees it to review", sum2.data.toReview >= 1 && (await call("GET", "/advances?review=true")).data.items.some((i: any) => i.id === req.data.id), JSON.stringify({ toReview: sum2.data.toReview }));
+
+  const pendingId = ds.data.settlements.at(-1).id as string;
+  const pendingVersion = ds.data.settlements.at(-1).version as number;
+  check("only accounts approve a settlement", (await asDriver("POST", `/advances/settlements/${pendingId}/approve`, { version: pendingVersion })).status === 403);
+  const appr = await call("POST", `/advances/settlements/${pendingId}/approve`, { version: pendingVersion });
+  check("accounts approve the driver's settlement", appr.status === 200 && Number(appr.data.advance.balance.outstanding) === 500 && Number(appr.data.advance.balance.pending) === 0, `status ${appr.status}`);
+  check("approving twice is refused", (await call("POST", `/advances/settlements/${pendingId}/approve`, { version: pendingVersion + 1 })).status === 409);
+  const ans = await call("POST", `/advances/${req.data.id}/query/resolve`, { reply: "₹1,800 sent; ₹100 was the bank charge on your side", version: appr.data.advance.version });
+  check("office answers the query", ans.status === 200 && !!ans.data.advance.query?.resolvedAt, `status ${ans.status} ${JSON.stringify(ans.data).slice(0, 120)}`);
+
+  const noRtnRef = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "recovery", amount: 500, mode: "bank_transfer" });
+  check("a bank recovery needs its reference", noRtnRef.status === 422, `status ${noRtnRef.status}`);
+  const rec = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "recovery", amount: 500, mode: "upi", reference: "RTN-SMOKE-501" });
+  check("accounts record ₹500 returned: settled, nothing outstanding", rec.status === 201 && rec.data.advance.balance.state === "settled" && Number(rec.data.advance.balance.outstanding) === 0, `status ${rec.status} ${JSON.stringify(rec.data?.advance?.balance ?? rec.data).slice(0, 160)}`);
+  const settledMore = await call("POST", `/advances/${req.data.id}/settlements`, { kind: "expense", amount: 1, category: "other" });
+  check("a settled advance takes no more settlements", settledMore.status === 422, `status ${settledMore.status}`);
+  const fe2 = (await call("GET", `/finance/entries?limit=200`)).data.items ?? [];
+  const advEntries = fe2.filter((e: any) => e.source === "advance" && (e.reference === "UTR4455667788" || e.reference === "RTN-SMOKE-501"));
+  const net = advEntries.reduce((s: number, e: any) => s + Number(e.total), 0);
+  check(
+    "finance: one driver expense for the advance and one −₹500 adjustment for the return (settled spending posts nothing)",
+    advEntries.length === 2 && Math.abs(net - 1300) < 0.01 && advEntries.every((e: any) => (e.trip?.id ?? null) === (paid.data.trip?.id ?? null)),
+    advEntries.map((e: any) => `${e.reference} ${e.total}`).join(" · "),
+  );
+  const det = await call("GET", `/advances/${req.data.id}/detail`);
+  const labels = det.data.history.map((h: any) => h.label);
+  check(
+    "history names who did each step",
+    ["Advance requested", "Payment recorded", "Settlement approved", "Settlement submitted", "Receipt acknowledged", "Query raised", "Query answered", "Money recovered"].every((l) => labels.includes(l)) &&
+      det.data.history.filter((h: any) => h.label !== "Receipt acknowledged" && h.label !== "Query raised" && h.label !== "Settlement submitted").every((h: any) => h.actor === "SMS Logistics Admin"),
+    labels.join(" → "),
+  );
+  const mine = await asDriver("GET", `/account/advances/${req.data.id}`);
+  check("driver sees the settled advance, the reply, and office steps as 'Office'", mine.status === 200 && mine.data.advance.balance.state === "settled" && !!mine.data.advance.query?.reply && mine.data.history.some((h: any) => h.actor === "Office") && mine.data.history.some((h: any) => h.actor === "You"));
+  const inbox = await asDriver("GET", "/notifications/inbox?limit=30");
+  check("driver is notified (settlement approved, reply, recovery)", inbox.status === 200 && inbox.data.items.filter((i: any) => /ADV-/.test(`${i.title} ${i.body}`)).length >= 3, `${inbox.data.items?.length} messages`);
+
+  // Paid on the spot (accounts), then a rejected settlement, then a type that needs no settlement.
+  const spot = await call("POST", "/advances", { driverId, type: "trip", amount: 2000, payment: { paymentReference: "UTR-SPOT-778899", paymentMode: "upi" } });
+  check("accounts create an advance already paid, in one step", spot.status === 201 && spot.data.status === "paid" && spot.data.paymentReference === "UTR-SPOT-778899" && Number(spot.data.balance.outstanding) === 2000, `status ${spot.status} ${spot.data.status}`);
+  check("driver with a sign-in is told when an advance is paid", (await asDriver("GET", "/notifications/inbox?limit=30")).data.items.some((i: any) => i.title.startsWith("Advance paid") && i.body.includes(spot.data.code)));
+  const spotAgain = await call("POST", "/advances", { driverId, type: "trip", amount: 2000, payment: { paymentReference: "UTR-SPOT-778899", paymentMode: "upi" } });
+  check("the same payment cannot be recorded twice", spotAgain.status === 422, `status ${spotAgain.status}`);
+  const fs1 = await asDriver("POST", `/account/advances/${spot.data.id}/settlements`, { kind: "expense", amount: 500, category: "food" });
+  const fsId = fs1.data.settlements[0].id as string;
+  check("rejecting a settlement needs a reason", (await call("POST", `/advances/settlements/${fsId}/reject`, { version: 1 })).status === 422);
+  const fsRej = await call("POST", `/advances/settlements/${fsId}/reject`, { version: 1, reason: "No bill for this" });
+  check("a rejected settlement leaves the balance as it was", fsRej.status === 200 && Number(fsRej.data.advance.balance.outstanding) === 2000 && Number(fsRej.data.advance.balance.pending) === 0, `status ${fsRej.status}`);
+  const food = await call("POST", "/advances", { driverId, type: "food", amount: 200, payment: { paymentReference: "UTR-FOOD-5544", paymentMode: "cash" } });
+  check("a food advance needs no settlement", food.status === 201 && food.data.balance?.state === "untracked", JSON.stringify(food.data.balance));
+  check("…and takes none", (await call("POST", `/advances/${food.data.id}/settlements`, { kind: "expense", amount: 100, category: "food" })).status === 409);
+  const officeView = await call("GET", `/drivers/${driverId}/account`);
+  const acct2 = await asDriver("GET", "/account/advances");
+  check("office preview shows the driver the same totals", officeView.status === 200 && JSON.stringify(officeView.data.totals) === JSON.stringify(acct2.data.totals), JSON.stringify(acct2.data.totals));
+  await call("PUT", "/advances/settings", { limits: {}, settleFrom: settings.data.settleFrom });
 
   // ── Excel upload ──
   const b64 = (p: string) => readFileSync(p).toString("base64");
@@ -402,6 +561,167 @@ async function main() {
     check("wizard: retrying the expense import does not duplicate", eRetry.data.counts?.created === 0 && eRetry.data.counts.unchanged === 2, JSON.stringify(eRetry.data.counts));
     const runs = await call("GET", "/imports");
     check("wizard: import history lists status, user and counts", runs.data.items.some((r: any) => r.dataset === "expenses" && r.status === "success" && r.importedBy && r.counts.created === 2), JSON.stringify(runs.data.items?.slice(0, 2)));
+
+    // ── import engine: identity by LR, changes vs conflicts, review before create, fingerprint, saved mapping, undo ──
+    {
+      const src = new ExcelJS.Workbook();
+      await src.xlsx.load(readFileSync(FILES.booking) as unknown as ArrayBuffer);
+      const ws = src.worksheets[0]!;
+      const headerRow = ws.getRow(1);
+      const colOf = (name: string) => {
+        let at = -1;
+        headerRow.eachCell((c, i) => {
+          if (String(c.value ?? "").replace(/\s+/g, " ").trim().toLowerCase() === name.toLowerCase()) at = i;
+        });
+        return at;
+      };
+      const C = { date: colOf("Date"), tripNo: colOf("Trip No"), lr: colOf("LR NO"), ship: colOf("Shipment ID"), veh: colOf("Vehicle No."), freight: colOf("Freight Amount"), mobile: colOf("Mobile No.") };
+      const cellText = (r: number, c: number) => {
+        const v = ws.getRow(r).getCell(c).value as any;
+        return String(v && typeof v === "object" && "result" in v ? v.result : (v ?? "")).trim();
+      };
+      // Pick rows by what VMS has: a trip still under way (freight not posted yet) and a completed one.
+      let running = 0;
+      let completed = 0;
+      let plain = 0;
+      for (let r = 2; r <= ws.rowCount && !(running && completed && plain); r++) {
+        const lr = cellText(r, C.lr);
+        if (!lr || /^n\/?a$/i.test(lr) || !Number(cellText(r, C.freight))) continue;
+        const t = (await call("GET", `/trips?view=all&search=${encodeURIComponent(lr)}&limit=5`)).data.items?.find((x: any) => x.lrNumber === lr);
+        if (!t) continue;
+        if (!running && ["running", "dispatched", "arrived"].includes(t.status)) running = r;
+        else if (!completed && t.status === "completed") completed = r;
+        else if (!plain) plain = r;
+      }
+      check("revised-file test: rows found (under way, completed, plain)", !!(running && completed && plain), JSON.stringify({ running, completed, plain }));
+      const setCell = (r: number, c: number, v: string | number) => {
+        ws.getRow(r).getCell(c).value = v;
+      };
+      const lrRunning = cellText(running, C.lr);
+      const newFreight = Math.round(Number(cellText(running, C.freight))) + 1000;
+      setCell(running, C.freight, newFreight);
+      setCell(completed, C.freight, Math.round(Number(cellText(completed, C.freight))) + 500);
+      setCell(plain, C.tripNo, 999);
+      // A booking for a truck VMS has never seen.
+      const extra = ws.getRow(ws.rowCount + 1);
+      ws.getRow(running).eachCell({ includeEmpty: true }, (c, i) => {
+        extra.getCell(i).value = (c.value && typeof c.value === "object" && "result" in (c.value as any) ? (c.value as any).result : c.value) as any;
+      });
+      extra.getCell(C.lr).value = "SMOKE-LR-1";
+      extra.getCell(C.ship).value = "SMOKE-SHIP-1";
+      extra.getCell(C.veh).value = "TN99ZZ9999";
+      extra.getCell(C.mobile).value = 9000000099;
+      extra.getCell(C.tripNo).value = 998;
+      extra.commit();
+      const revised = Buffer.from(await src.xlsx.writeBuffer()).toString("base64");
+      const rIns = await call("POST", "/imports/inspect", { fileName: "Today Booking (revised).xlsx", contentBase64: revised });
+      const rs = rIns.data.sheets[0];
+      const rReq = { fileName: "Today Booking (revised).xlsx", contentBase64: revised, sheetName: rs.name, dataset: "bookings", mapping: rs.suggestion.mapping };
+      const outcomeOf = (res: any, row: number) => res.data.rows.find((x: any) => x.row === row);
+      const v1 = await call("POST", "/imports/run", { ...rReq, mode: "validate" });
+      check("revised booking: a changed freight on a trip under way is 'changed'", outcomeOf(v1, running)?.outcome === "changed", JSON.stringify(outcomeOf(v1, running)));
+      check("revised booking: a freight already posted to finance is a conflict, not applied", outcomeOf(v1, completed)?.outcome === "conflict" && /already posted/.test(outcomeOf(v1, completed).message), JSON.stringify(outcomeOf(v1, completed)));
+      check("revised booking: a renumbered row is recognised by its LR (no duplicate trip)", outcomeOf(v1, plain)?.outcome === "unchanged", JSON.stringify(outcomeOf(v1, plain)));
+      check(
+        "revised booking: an unknown truck needs review; nothing is created without permission",
+        outcomeOf(v1, extra.number)?.outcome === "review" && v1.data.newRecords.vehicles.includes("TN99ZZ9999") && v1.data.counts.created === 0,
+        JSON.stringify({ row: outcomeOf(v1, extra.number), nr: v1.data.newRecords }),
+      );
+      check("revised booking: rows keep their own dates (period from the file)", v1.data.period?.from === "2026-10-01" && v1.data.period?.to === "2026-10-06", JSON.stringify(v1.data.period));
+      const c1 = await call("POST", "/imports/run", { ...rReq, mode: "commit", confirm: true });
+      const tripA = (await call("GET", `/trips?view=all&search=${encodeURIComponent(lrRunning)}&limit=5`)).data.items.find((x: any) => x.lrNumber === lrRunning);
+      check("commit without 'apply changes': the trip keeps its freight", c1.data.status === "success" && Number(tripA.incomeAmount) !== newFreight, `${c1.data.status} ${tripA?.incomeAmount}`);
+      const b1 = await call("GET", `/imports/${c1.data.runId}`);
+      check("the batch keeps the rows it did not apply for review", b1.status === 200 && b1.data.issues.length >= 3 && b1.data.issues.some((x: any) => x.outcome === "conflict"), `${b1.status} ${b1.data.issues?.length}`);
+      const v2 = await call("POST", "/imports/run", { ...rReq, mode: "validate" });
+      check("the same file again: recognised by its fingerprint", !!v2.data.previousImport && v2.data.previousImport.runId === c1.data.runId && v2.data.fileHash === c1.data.fileHash, JSON.stringify(v2.data.previousImport));
+      const rIns2 = await call("POST", "/imports/inspect", { fileName: "Today Booking (revised).xlsx", contentBase64: revised });
+      check("the column mapping is saved for this sheet layout", rIns2.data.sheets[0].suggestion.saved === true && rIns2.data.sheets[0].suggestion.dataset === "bookings");
+      const c2 = await call("POST", "/imports/run", { ...rReq, mode: "commit", confirm: true, applyChanges: true, allowNew: true });
+      const tripA2 = (await call("GET", `/trips?view=all&search=${encodeURIComponent(lrRunning)}&limit=5`)).data.items.find((x: any) => x.lrNumber === lrRunning);
+      const tripD = (await call("GET", `/trips?view=all&search=SMOKE-LR-1&limit=5`)).data.items.find((x: any) => x.lrNumber === "SMOKE-LR-1");
+      check(
+        "with 'apply changes' and 'create new': freight updated, new truck's trip created, conflict still not applied",
+        Number(tripA2.incomeAmount) === newFreight && !!tripD && outcomeOf(c2, running)?.outcome === "updated" && outcomeOf(c2, completed)?.outcome === "conflict" && outcomeOf(c2, extra.number)?.outcome === "created",
+        JSON.stringify({ a: tripA2?.incomeAmount, d: !!tripD, counts: c2.data.counts }),
+      );
+      const c3 = await call("POST", "/imports/run", { ...rReq, mode: "validate", applyChanges: true, allowNew: true });
+      check("importing it once more changes nothing", c3.data.counts.created === 0 && c3.data.counts.updated === 0 && outcomeOf(c3, extra.number)?.outcome === "unchanged", JSON.stringify(c3.data.counts));
+
+      // Undo the batch that created the new truck's trip.
+      const b2 = await call("GET", `/imports/${c2.data.runId}`);
+      check("undo plan: the new trip can be withdrawn; the applied change stays", b2.data.undo.reversible === true && b2.data.undo.trips === 1 && b2.data.undo.keptChanges >= 1, JSON.stringify(b2.data.undo));
+      check("undo needs a reason", (await call("POST", `/imports/${c2.data.runId}/reverse`, { reason: "", confirm: true })).status === 422);
+      const fin0 = (await call("GET", `/finance/entries?limit=200&tripId=${tripD.id}`)).data.items as any[];
+      const undo = await call("POST", `/imports/${c2.data.runId}/reverse`, { reason: "Smoke test: wrong file", confirm: true });
+      const goneTrip = (await call("GET", `/trips?view=all&search=SMOKE-LR-1&limit=5`)).data.items.find((x: any) => x.lrNumber === "SMOKE-LR-1");
+      const fin1 = (await call("GET", `/finance/entries?limit=200&tripId=${tripD.id}`)).data.items as any[];
+      const net = fin1.reduce((t, e) => t + Number(e.total), 0);
+      check(
+        "undo: trip withdrawn, its postings reversed (net ₹0), the batch marked undone",
+        undo.status === 200 && undo.data.status === "reversed" && !goneTrip && fin0.length > 0 && Math.abs(net) < 0.01,
+        `status ${undo.status} ${JSON.stringify({ before: fin0.length, after: fin1.length, net })}`,
+      );
+      const vehiclesAfter = (await call("GET", "/vehicles?search=TN99ZZ9999&limit=5")).data.items;
+      check("undo: the truck it created is withdrawn too", vehiclesAfter.length === 0, `${vehiclesAfter.length}`);
+      check("undo twice is refused", (await call("POST", `/imports/${c2.data.runId}/reverse`, { reason: "again", confirm: true })).status === 409);
+    }
+
+    // ── truck list never undoes a driver change made in VMS ──
+    {
+      const tw = new ExcelJS.Workbook();
+      await tw.xlsx.load(readFileSync(FILES.trucks) as unknown as ArrayBuffer);
+      const reg0 = String(tw.worksheets[0]!.getRow(2).getCell(2).value).trim();
+      const veh = (await call("GET", `/vehicles?search=${reg0}&limit=5`)).data.items.find((v: any) => v.registrationNumber === reg0);
+      const drivers = (await call("GET", "/drivers?limit=200&status=active")).data.items as any[];
+      const spare = drivers.find((d) => !d.vehicle && d.vendor?.id === veh?.vendor?.id && d.id !== veh?.driver?.id);
+      if (veh && spare) {
+        const ch = await call("POST", `/vehicles/${veh.id}/driver`, { driverId: spare.id, reason: "Smoke: changed in VMS" });
+        const tIns = await call("POST", "/imports/inspect", { fileName: "MRF truck details.xlsx", contentBase64: b64(FILES.trucks) });
+        const ts = tIns.data.sheets[0];
+        const tc = await call("POST", "/imports/run", { fileName: "MRF truck details.xlsx", contentBase64: b64(FILES.trucks), sheetName: ts.name, dataset: "trucks", mapping: ts.suggestion.mapping, mode: "commit", confirm: true });
+        const row2 = tc.data.rows.find((x: any) => x.row === 2);
+        const after = (await call("GET", `/vehicles?search=${reg0}&limit=5`)).data.items.find((v: any) => v.registrationNumber === reg0);
+        check("truck list after a driver change in VMS: conflict, the VMS driver stays", ch.status === 200 && row2?.outcome === "conflict" && after?.driver?.id === spare.id, JSON.stringify({ ch: ch.status, row2, driver: after?.driver?.name }));
+      } else check("truck list conflict test: a spare driver exists", false, `veh ${!!veh} spare ${!!spare}`);
+    }
+
+    // ── "SAM TPT" and "SAM TRANSPORT" are one transporter ──
+    const sam = (await call("GET", "/vendors?limit=100")).data.items.filter((v: any) => /^sam\b/i.test(v.name));
+    check("vendor name variants are one transporter (SAM TPT = SAM TRANSPORT)", sam.length === 1, JSON.stringify(sam.map((v: any) => v.name)));
+
+    // ── lane costs are counted once: a loading advance replaces the sheet's loading charge ──
+    {
+      const entries = (await call("GET", "/finance/entries?limit=200&kind=expense")).data.items as any[];
+      const sheetLine = entries.find((e) => e.description === "Loading charges" && e.trip && !e.reversedById && Number(e.total) <= 3000);
+      if (sheetLine) {
+        const adv = await call("POST", "/advances", {
+          payeeName: "Loading hamali",
+          vehicleId: sheetLine.vehicle.id,
+          tripId: sheetLine.trip.id,
+          type: "loading",
+          amount: Number(sheetLine.total),
+          payment: { paymentReference: "UTR-HAMALI-0001", paymentMode: "cash" },
+        });
+        const tripEntries = (await call("GET", `/finance/entries?limit=200&tripId=${sheetLine.trip.id}`)).data.items as any[];
+        const loadingNet = tripEntries.filter((e) => e.description === "Loading charges" || e.description?.startsWith("Reversal: Paid as advance") || e.source === "advance" && /Loading/.test(e.description ?? "")).reduce((t, e) => t + Number(e.total), 0);
+        check(
+          "a loading advance on a trip with the sheet's loading charge: the sheet line is reversed, the cost counts once",
+          adv.status === 201 && tripEntries.some((e) => e.id === sheetLine.id && e.reversedById) && Math.abs(loadingNet - Number(sheetLine.total)) < 0.01,
+          JSON.stringify({ status: adv.status, net: loadingNet, line: sheetLine.total }),
+        );
+      } else check("lane-cost test: an imported loading charge exists", false);
+    }
+
+    // ── the lane's usual trip advance ──
+    {
+      const rate = await call("POST", "/rates", { origin: "SMOKE ORIGIN", destination: "SMOKE DEST", effectiveFrom: "2026-10-01", freight: 20000, loading: 1100, unloading: 1500, tripAdvance: 1200 });
+      const look = await call("GET", "/rates/lookup?origin=SMOKE%20ORIGIN&destination=SMOKE%20DEST&on=2026-10-09");
+      check("rate card holds the lane's usual trip advance", rate.status === 201 && look.data?.tripAdvance === "1200.00" && look.data?.unloading === "1500.00", JSON.stringify(look.data));
+      const lc = (await call("GET", "/trips/lane-costs?origin=SMOKE%20ORIGIN&destination=SMOKE%20DEST")).data;
+      const adv = lc?.charges?.find((x: any) => x.key === "tripAdvance");
+      check("the advance form's lane charges take the rate card's trip advance first", adv?.amount === "1200.00" && adv?.source === "rate_card", JSON.stringify(lc?.charges));
+    }
   }
 
   // ── vehicle documents: upload, status in the vehicle list, download ──

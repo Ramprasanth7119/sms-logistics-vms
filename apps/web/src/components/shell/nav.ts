@@ -55,20 +55,19 @@ export interface NavSection {
 }
 
 /**
- * Sidebar for day-to-day fleet operations: what operations, accounts and fleet staff use every day
- * stays visible; set-up and occasional tools sit under "More". Nothing is removed — every page
- * keeps its address, and the search (Ctrl K) finds them all.
+ * Sidebar grouped by job: Operations (the day's work), Fleet (vehicles, drivers, compliance),
+ * Finance (advances, fuel and toll, expenses, billing), Analytics, Data (Excel imports) and Admin.
+ * Set-up and occasional tools sit under "More". Every page keeps its address, and the search
+ * (Ctrl K) finds them all.
  */
 export const NAV: NavSection[] = [
   {
-    title: "Today",
+    title: "Operations",
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Daily board", href: "/board", icon: ClipboardList, permission: "trip.read" },
       { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
-      { label: "Advances", href: "/advances", icon: HandCoins, permission: "advance.read" },
       { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
@@ -76,23 +75,35 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Vehicles", href: "/vehicles", icon: Car, permission: "vehicle.read" },
       { label: "Drivers", href: "/drivers", icon: UserSquare2, permission: "driver.read" },
-      { label: "Documents", href: "/documents", icon: FileText, permission: "document.read" },
-      { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
+      { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read" },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
     ],
   },
   {
-    title: "Money & reports",
+    title: "Finance",
     items: [
+      { label: "Advances & settlements", href: "/advances", icon: HandCoins, permission: "advance.read" },
+      { label: "Fuel & toll", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Expenses & income", href: "/finance", icon: Wallet, permission: "finance.read" },
-      { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
+      { label: "Billing & payments", href: "/billing", icon: Receipt, permission: "finance.read" },
     ],
+  },
+  {
+    title: "Analytics",
+    items: [
+      { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
+      { label: "Fleet & financial analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
+    ],
+  },
+  {
+    title: "Data",
+    items: [{ label: "Excel imports", href: "/imports", icon: FileUp, permission: "data.import" }],
   },
   {
     title: "Admin",
     items: [
-      { label: "Data import & documents", href: "/imports", icon: FileUp, permission: "data.import" },
       { label: "Users & access", href: "/organization/users", icon: Users, permission: "user.read" },
+      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
       { label: "Tenants", href: "/platform/tenants", icon: Gauge, platformOnly: true },
     ],
   },
@@ -101,23 +112,21 @@ export const NAV: NavSection[] = [
     secondary: true,
     items: [
       { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
       { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
       { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read" },
       { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
-      { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read" },
-      { label: "Analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
       { label: "GPS devices", href: "/devices", icon: Cpu, permission: "device.read" },
       { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
       { label: "Alert rules", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },
-      { label: "Branches", href: "/settings/branches", icon: Building },
-      { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
+      { label: "Branches", href: "/settings/branches", icon: Building, permission: ["tenant.settings.update", "vehicle.read"] },
     ],
   },
   {
     title: "Top bar",
     items: [
       { label: "Alerts", href: "/alerts", icon: Bell, permission: "alert.read", hidden: true },
-      { label: "Sync center", href: "/sync", icon: CloudCog, hidden: true },
+      { label: "Offline data on this device", href: "/sync", icon: CloudCog, hidden: true },
       { label: "Security", href: "/settings/security", icon: ShieldCheck, hidden: true },
       { label: "Appearance", href: "/settings/appearance", icon: Palette, hidden: true },
     ],

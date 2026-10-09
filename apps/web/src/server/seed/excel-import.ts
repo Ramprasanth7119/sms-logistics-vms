@@ -28,8 +28,18 @@ import type { TableName } from "./tables";
  *   has not been placed on a newer indent; every older booking is completed. A newer booking or
  *   placement completes the vehicle's earlier open trip.
  *
- * Re-running is safe: rows already imported are recognised by an import key and left alone (or
- * moved forward, e.g. a PENDING indent that is now PLACED).
+ * Re-running is safe: rows already imported are recognised and left alone (or moved forward, e.g.
+ * a PENDING indent that is now PLACED). Identity of a booking: its LR number, else its Shipment ID,
+ * else date + vehicle + destination (Trip No and row numbers are only used to recognise trips
+ * imported before these keys existed). The keys are kept on the trip (`importKeys`) with the
+ * values the file gave (`importSnapshot`), so a later file can be compared field by field:
+ *   - a value VMS has not changed since the import, different in the file → "changed" (applied
+ *     only with applyChanges);
+ *   - a value VMS changed since, or freight already posted to finance → "conflict" (never
+ *     applied from a file);
+ *   - a vehicle, driver, customer or market vendor VMS does not have → "review" unless allowNew.
+ * A truck list never replaces a regular driver that was changed in VMS. Rows missing from a later
+ * file delete nothing. Every record created carries the import batch id (provenance and undo).
  */
 
 export type SheetSource = string | Buffer;
@@ -65,12 +75,24 @@ export interface ExcelImportReport {
   financeEntries: number;
   rows: ImportRowResult[];
   skipped: string[];
+  /** Records named by the sheets that VMS does not have (created only with allowNew). */
+  newRecords: { vehicles: string[]; drivers: string[]; customers: string[]; vendors: string[] };
+  period: { from: string; to: string } | null;
 }
 
 export const IN_TRANSIT_DAYS = 2;
 export const MRF_VENDOR = { code: "MRF", name: "MRF", legalName: "MRF fleet (dedicated trucks)" };
 const OWN_VENDOR = { code: "SMS", name: "SMS Logistics" };
 const OWN_NAMES = new Set(["SMS LOGISTICS", "SMS LOGISTIC", "SMS"]);
+/** "SAM TPT", "Sam Transport", "SAM TRANSPORTS" → one transporter (confirmed by SMS Logistics, 2026-10-09). */
+const vendorKey = (name: string) =>
+  name
+    .trim()
+    .toUpperCase()
+    .replace(/[.,]/g, " ")
+    .replace(/\b(TRANSPORTS?|TPT|TRANSPORT CO)\b/g, "TPT")
+    .replace(/\s+/g, " ")
+    .trim();
 /** Licence details are required by the platform but are not in the source sheets. */
 const LICENCE_EXPIRY_PLACEHOLDER = "2099-12-31";
 const LICENCE_NOTE = "Licence number and expiry were not in the imported sheets — update them before relying on compliance reminders.";
@@ -202,6 +224,12 @@ export interface ImportSheetsOptions {
   actorId?: string | null;
   /** Build the report only; nothing is written (preview). */
   dryRun?: boolean;
+  /** Create vehicles, drivers, customers and market vendors the sheets name but VMS lacks (default true: first load). */
+  allowNew?: boolean;
+  /** Apply the differences a file shows for rows imported before (default false: reported as "changed"). */
+  applyChanges?: boolean;
+  /** The import batch the records belong to (provenance; lets the batch be undone). */
+  batch?: { id: string; fileName: string; sheet: string | null; fileHash: string };
 }
 
 /**
@@ -271,6 +299,9 @@ type TripState = {
   customerId: string | null;
   lrNumber: string | null;
   underway: boolean;
+  importKeys?: string[];
+  /** What the file said when the trip was imported (to tell VMS edits from file changes). */
+  importSnapshot?: { lr: string | null; freight: number | null; vehicleId: string | null; date: string } | null;
 };
 const OPEN_STATUSES = ["assigned", "dispatched", "running", "arrived"];
 
@@ -282,8 +313,10 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   const actor = opts.actorId ?? null;
   const now = db.now;
   const w = new Writes();
+  const allowNew = opts.allowNew ?? true;
+  const batchTag = opts.batch ? { importBatchId: opts.batch.id } : {};
   const build = (table: TableName, values: Row, extra: Document = {}): Document => {
-    const d = { ...doc(table, values, now), ...extra };
+    const d = { ...doc(table, values, now), ...(table === "finance_categories" ? {} : batchTag), ...extra };
     w.insert(table, d);
     return d;
   };
@@ -301,6 +334,14 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     financeEntries: 0,
     rows: [],
     skipped: [],
+    newRecords: { vehicles: [], drivers: [], customers: [], vendors: [] },
+    period: null,
+  };
+  /** Records a row needs but may not create (allowNew off): the row goes to review. */
+  let blocked: string[] = [];
+  const block = (kind: keyof ExcelImportReport["newRecords"], label: string) => {
+    if (!report.newRecords[kind].includes(label)) report.newRecords[kind].push(label);
+    blocked.push(label);
   };
   const note = (sheet: ImportSheet, row: Cell, outcome: ImportRowResult["outcome"], message: string) => {
     report.rows.push({ sheet, row: Number(row) || 0, outcome, message });
@@ -310,6 +351,19 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   // ── Load: everything the import compares against, in a few bulk reads ──
   const sheetDays = [...bookings.map((b) => day(b.date)), ...indents.map((r) => day(r.indentdate))].filter((d): d is string => !!d).sort();
   const firstDay = sheetDays[0] ?? referenceDate;
+  if (sheetDays.length) report.period = { from: sheetDays[0]!, to: sheetDays[sheetDays.length - 1]! };
+  // Every key the sheets could match, so trips outside the recent window are found too.
+  const candidateKeys = [
+    ...bookings.flatMap((b) => {
+      const d = day(b.date);
+      return [text(b.lrno) && `booking:lr:${text(b.lrno)}`, text(b.shipmentid) && `booking:ship:${text(b.shipmentid)}`, d && `booking:${d}:${reg(text(b.vehicleno))}:${title(text(b.destination)).toUpperCase()}`];
+    }),
+    ...indents.map((r) => {
+      const d = day(r.indentdate);
+      return d && `indent:${d}:${title(text(r.origin)).toUpperCase()}:${title(text(r.destination)).toUpperCase()}:${reg(text(r.vehicleno))}`;
+    }),
+  ].filter((k): k is string => !!k);
+  const candidateLrs = bookings.map((b) => text(b.lrno)).filter(Boolean);
   const sinceWindow = new Date(at(firstDay, 0).getTime() - 86_400_000);
   const [catRows, vendorRows, customerRows, driverRows, vehicleRows, assignmentRows, tripRows, counterRows] = await Promise.all([
     db.find<{ _id: string; code: string }>("finance_categories", { tenantId }),
@@ -317,21 +371,30 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     db.find<{ _id: string; name: string }>("customers", { tenantId }),
     db.find<{ _id: string; vendorId: string; name: string; phone: string }>("drivers", { tenantId, deletedAt: null }, { projection: { vendorId: 1, name: 1, phone: 1 } }),
     db.find<{ _id: string; registrationNumber: string; vendorId: string; operationalStatus: string }>("vehicles", { tenantId, deletedAt: null }, { projection: { registrationNumber: 1, vendorId: 1, operationalStatus: 1 } }),
-    db.find<{ _id: string; vehicleId: string; driverId: string }>("vehicle_driver_assignments", { tenantId, endsAt: null }),
+    db.find<{ _id: string; vehicleId: string; driverId: string; reason?: string | null; startsAt?: Date }>("vehicle_driver_assignments", { tenantId, endsAt: null }),
     db.find<TripState>(
       "trips",
-      { tenantId, deletedAt: null, $or: [{ status: { $in: OPEN_STATUSES } }, { plannedDepartureAt: { $gte: sinceWindow } }] },
-      { projection: { status: 1, vehicleId: 1, driverId: 1, plannedDepartureAt: 1, notes: 1, incomeAmount: 1, vendorId: 1, customerId: 1, lrNumber: 1, underway: 1 } },
+      {
+        tenantId,
+        deletedAt: null,
+        $or: [
+          { status: { $in: OPEN_STATUSES } },
+          { plannedDepartureAt: { $gte: sinceWindow } },
+          ...(candidateKeys.length ? [{ importKeys: { $in: candidateKeys } }] : []),
+          ...(candidateLrs.length ? [{ lrNumber: { $in: candidateLrs } }] : []),
+        ],
+      },
+      { projection: { status: 1, vehicleId: 1, driverId: 1, plannedDepartureAt: 1, notes: 1, incomeAmount: 1, vendorId: 1, customerId: 1, lrNumber: 1, underway: 1, importKeys: 1, importSnapshot: 1 } },
     ),
     db.find<{ key: string; value: number }>("tenant_counters", { tenantId }),
   ]);
   const sheetLrs = bookings.map((b) => text(b.lrno)).filter(Boolean);
   const [lrRows, incomeRows, advanceKeyRows, rateRows] = await Promise.all([
-    sheetLrs.length ? db.find<{ lrNumber: string }>("trips", { tenantId, lrNumber: { $in: sheetLrs } }, { projection: { lrNumber: 1 } }) : Promise.resolve([]),
+    sheetLrs.length ? db.find<{ lrNumber: string }>("trips", { tenantId, deletedAt: null, lrNumber: { $in: sheetLrs } }, { projection: { lrNumber: 1 } }) : Promise.resolve([]),
     tripRows.length
       ? db.find<{ sourceId: string }>("finance_entries", { tenantId, source: "trip", reversesId: null, sourceId: { $in: tripRows.map((t) => t._id) } }, { projection: { sourceId: 1 } })
       : Promise.resolve([]),
-    db.find<{ importKey: string }>("driver_advances", { tenantId, importKey: { $type: "string" }, requestDate: { $gte: firstDay } }, { projection: { importKey: 1 } }),
+    db.find<{ importKey: string }>("driver_advances", { tenantId, deletedAt: null, importKey: { $type: "string" }, requestDate: { $gte: firstDay } }, { projection: { importKey: 1 } }),
     db.find<{ origin: string; destination: string; customerId: string | null; effectiveFrom: string; freight: string }>("lane_rates", { tenantId, deletedAt: null }),
   ]);
 
@@ -358,32 +421,44 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   // Vendors (fleets): MRF, the other own trucks, one per market-hire transporter
   const vendorByKey = new Map<string, string>();
   for (const v of vendorRows) {
-    vendorByKey.set(v.name.toUpperCase(), v._id);
+    vendorByKey.set(vendorKey(v.name), v._id);
     vendorByKey.set(`#${v.code}`, v._id);
   }
   let marketSeq = vendorRows.filter((v) => v.code.startsWith("MKT")).length;
   const ensureVendor = (code: string, name: string, legalName: string | null = null): string => {
-    const found = vendorByKey.get(`#${code}`) ?? vendorByKey.get(name.toUpperCase());
+    const found = vendorByKey.get(`#${code}`) ?? vendorByKey.get(vendorKey(name));
     if (found) return found;
     const id = uuidv7();
     build("vendors", { id, tenantId, code, name, legalName, address: { country: "IN" } });
     vendorByKey.set(`#${code}`, id);
-    vendorByKey.set(name.toUpperCase(), id);
+    vendorByKey.set(vendorKey(name), id);
     report.vendors++;
     return id;
   };
   const mrfVendor = ensureVendor(MRF_VENDOR.code, MRF_VENDOR.name, MRF_VENDOR.legalName);
   const ownVendor = () => ensureVendor(OWN_VENDOR.code, OWN_VENDOR.name);
-  const marketVendor = (name: string) => vendorByKey.get(title(name).toUpperCase()) ?? ensureVendor(`MKT${String(++marketSeq).padStart(3, "0")}`, title(name));
+  const marketVendor = (name: string): string | null => {
+    const found = vendorByKey.get(vendorKey(name));
+    if (found) return found;
+    if (!allowNew) {
+      block("vendors", title(name));
+      return null;
+    }
+    return ensureVendor(`MKT${String(++marketSeq).padStart(3, "0")}`, title(name));
+  };
 
   // Customers (consignors)
   const customerByName = new Map(customerRows.map((c) => [c.name.toUpperCase(), c._id]));
   let customerSeq = customerByName.size;
-  const customerId = (name: string): string | null => {
+  const customerId = (name: string, always = false): string | null => {
     const key = title(name).toUpperCase();
     if (!key) return null;
     const found = customerByName.get(key);
     if (found) return found;
+    if (!allowNew && !always) {
+      block("customers", title(name));
+      return null;
+    }
     const id = uuidv7();
     build("customers", { id, tenantId, code: `CUST${String(++customerSeq).padStart(3, "0")}`, name: title(name), billingAddress: { country: "IN" } });
     customerByName.set(key, id);
@@ -401,6 +476,10 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     if (!ph || !name) return null;
     const found = driverByPhone.get(ph);
     if (found) return found;
+    if (!allowNew) {
+      block("drivers", `${name} (${ph})`);
+      return null;
+    }
     const id = uuidv7();
     const code = `DRV${String(++driverSeq).padStart(3, "0")}`;
     build("drivers", {
@@ -423,13 +502,18 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   // Vehicles (deduplicated by registration)
   type VehicleRef = { _id: string; registrationNumber: string; vendorId: string; operationalStatus: string };
   const vehicleByReg = new Map<string, VehicleRef>(vehicleRows.map((v) => [v.registrationNumber, v]));
-  const vehicleOf = (raw: string, vendor: () => string, market: boolean, source: string): VehicleRef | null => {
+  const vehicleOf = (raw: string, vendor: () => string | null, market: boolean, source: string): VehicleRef | null => {
     const r = reg(raw);
     if (!isReg(r)) return null;
     const found = vehicleByReg.get(r);
     if (found) return found;
-    const id = uuidv7();
+    if (!allowNew) {
+      block("vehicles", r);
+      return null;
+    }
     const vendorId = vendor();
+    if (!vendorId) return null;
+    const id = uuidv7();
     build("vehicles", {
       id,
       tenantId,
@@ -449,10 +533,32 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   // Trips known to the database (open ones, and recent ones the sheets may refer to)
   const trips: TripState[] = tripRows.map((t) => ({ ...t, underway: !!t.underway }));
   const tripByKey = new Map<string, TripState>();
-  for (const t of trips) for (const m of (t.notes ?? "").matchAll(/\[import:([^\]]+)\]/g)) tripByKey.set(m[1]!, t);
+  for (const t of trips) {
+    for (const m of (t.notes ?? "").matchAll(/\[import:([^\]]+)\]/g)) tripByKey.set(m[1]!, t);
+    for (const k of t.importKeys ?? []) tripByKey.set(k, t);
+  }
+  const tripByLr = new Map(trips.filter((t) => t.lrNumber).map((t) => [t.lrNumber!, t]));
   const lrUsed = new Set(lrRows.map((t) => t.lrNumber));
+  const fromBooking = (t: TripState) => /\[import:booking:/.test(t.notes ?? "") || (t.importKeys ?? []).some((k) => k.startsWith("booking:"));
+  const fromIndent = (t: TripState) => (t.notes ?? "").startsWith("[import:indent:") || (t.importKeys ?? []).some((k) => k.startsWith("indent:"));
+  const istDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  /** Remember new keys on a known trip (moves trips imported before onto importKeys). */
+  const addKeys = (t: TripState, keys: string[]) => {
+    const next = [...new Set([...(t.importKeys ?? []), ...keys])];
+    if (next.length !== (t.importKeys ?? []).length) setTrip(t, { importKeys: next });
+    for (const k of keys) tripByKey.set(k, t);
+  };
+  const source = (sheet: string, row: Cell) =>
+    opts.batch ? { batchId: opts.batch.id, fileName: opts.batch.fileName, sheet: opts.batch.sheet ?? sheet, row: Number(row) || null, fileHash: opts.batch.fileHash } : { sheet, row: Number(row) || null };
   const incomePosted = new Set(incomeRows.map((r) => r.sourceId));
   const advanceKeys = new Set(advanceKeyRows.map((r) => r.importKey));
+  // Loading / unloading already paid as an advance on a trip: the booking's charge would count it twice.
+  const paidCharges = new Set(
+    (tripRows.length
+      ? await db.find<{ tripId: string; type: string }>("driver_advances", { tenantId, deletedAt: null, status: "paid", type: { $in: ["loading", "unloading"] }, tripId: { $in: tripRows.map((t) => t._id) } }, { projection: { tripId: 1, type: 1 } })
+      : []
+    ).map((a) => `${a.tripId}:${a.type}`),
+  );
   const touchedVehicles = new Set<string>();
   const tripStatus = new Map<string, string>();
   const setTrip = (t: TripState, set: Document, phase: "early" | "late" = "late") => {
@@ -507,18 +613,27 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   };
 
   // ── 1) Truck list: the MRF fleet and each truck's regular driver ──
-  type Open = { _id: string; vehicleId: string; driverId: string };
+  type Open = { _id: string; vehicleId: string; driverId: string; reason?: string | null; startsAt?: Date };
+  const driverNameById = new Map(driverRows.map((d) => [d._id, d.name]));
+  /** Assignments made by an import (as opposed to a change made in VMS). */
+  const byImport = (a: Open) => !a.reason || /import/i.test(a.reason);
   const openByVehicle = new Map<string, Open>(assignmentRows.map((a) => [a.vehicleId, a]));
   const openByDriver = new Map<string, Open>(assignmentRows.map((a) => [a.driverId, a]));
   for (const t of trucks) {
     const raw = text(t.vehiclenumber);
     const before = report.vehicles;
+    blocked = [];
     const v = vehicleOf(raw, () => mrfVendor, false, "MRF truck details.xlsx");
     if (!v) {
-      note("trucks", t.__row, "skipped", `"${raw}" is not a registration number`);
+      if (blocked.length) note("trucks", t.__row, "review", `${reg(raw)} is not in VMS yet: allow new records to add it`);
+      else note("trucks", t.__row, "skipped", `"${raw}" is not a registration number`);
       continue;
     }
     const d = driverOf(text(t.drivername), t.mobilenumber, v.vendorId);
+    if (blocked.length) {
+      note("trucks", t.__row, "review", `${v.registrationNumber}: new driver ${blocked.join(", ")}: allow new records to add them`);
+      continue;
+    }
     if (!d) {
       note("trucks", t.__row, "skipped", `${v.registrationNumber}: driver name or a valid 10-digit mobile is missing`);
       continue;
@@ -526,6 +641,22 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     const current = openByVehicle.get(v._id);
     if (current?.driverId === d._id) {
       note("trucks", t.__row, "unchanged", `${v.registrationNumber} · ${d.name}`);
+      continue;
+    }
+    // VMS is the source of truth for the regular driver: a change made in VMS is never undone by a file.
+    if (current && !byImport(current)) {
+      const since = current.startsAt ? ` on ${istDay(current.startsAt)}` : "";
+      note(
+        "trucks",
+        t.__row,
+        "conflict",
+        `${v.registrationNumber}: VMS has ${driverNameById.get(current.driverId) ?? "another driver"} (changed in VMS${since}); the file says ${d.name}. Not changed — change the driver on the vehicle if the file is right.`,
+      );
+      continue;
+    }
+    const elsewhere = openByDriver.get(d._id);
+    if (elsewhere && elsewhere.vehicleId !== v._id && !byImport(elsewhere)) {
+      note("trucks", t.__row, "conflict", `${v.registrationNumber}: ${d.name} drives another vehicle since a change in VMS. Not changed.`);
       continue;
     }
     // End the vehicle's current assignment and the driver's assignment on another vehicle.
@@ -583,14 +714,14 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   // uploaded on its own must not repeat a load the Today Booking already brought in).
   const bookedKeys = new Set<string>();
   {
-    const booked = tripRows.filter((t) => t.vehicleId && /\[import:booking:/.test(t.notes ?? ""));
+    const booked = trips.filter((t) => t.vehicleId && fromBooking(t));
     const lastStops = booked.length
       ? await db.find<{ tripId: string; seq: number; name: string }>("trip_stops", { tenantId, tripId: { $in: booked.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1 } })
       : [];
     const destOf = new Map<string, { seq: number; name: string }>();
     for (const s of lastStops) if (!destOf.has(s.tripId) || destOf.get(s.tripId)!.seq < s.seq) destOf.set(s.tripId, s);
     for (const t of booked) {
-      const date = (t.notes ?? "").match(/\[import:booking:(\d{4}-\d{2}-\d{2}):/)?.[1];
+      const date = istDay(t.plannedDepartureAt);
       const dest = destOf.get(t._id)?.name;
       if (date && dest) bookedKeys.add(`${t.vehicleId}|${date}|${title(dest).toUpperCase()}`);
     }
@@ -599,19 +730,74 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   for (const x of parsed) {
     const { b } = x;
     const date = x.date!;
-    const importKey = `booking:${date}:${text(b.tripno) || b.__row}`;
+    const destination = title(text(b.destination)).toUpperCase();
+    const lrRaw = text(b.lrno);
+    const shipRaw = text(b.shipmentid);
+    const keys = [lrRaw && `booking:lr:${lrRaw}`, shipRaw && `booking:ship:${shipRaw}`, `booking:${date}:${x.reg}:${destination}`].filter((k): k is string => !!k);
+    /** Key used before 2026-10-09 (Trip No / row): only recognises trips imported then. */
+    const legacyKey = `booking:${date}:${text(b.tripno) || b.__row}`;
     const market = text(b.ownmarketvehicle).toUpperCase() === "MARKET";
     const vendorName = text(b.vendorname);
-    const v = vehicleOf(text(b.vehicleno), () => (market && vendorName && !OWN_NAMES.has(vendorName.toUpperCase()) ? marketVendor(vendorName) : ownVendor()), market, "Today Booking.xlsx")!;
-    const destination = title(text(b.destination)).toUpperCase();
-    bookedKeys.add(`${v._id}|${date}|${destination}`);
-    if (tripByKey.has(importKey)) {
-      note("bookings", b.__row, "unchanged", `trip ${text(b.tripno)} · ${v.registrationNumber} already imported`);
+    const label = `${lrRaw ? `LR ${lrRaw}` : `trip ${text(b.tripno)}`}`;
+    blocked = [];
+    const v = vehicleOf(text(b.vehicleno), () => (market && vendorName && !OWN_NAMES.has(vendorName.toUpperCase()) ? marketVendor(vendorName) : ownVendor()), market, "Today Booking.xlsx");
+    if (!v) {
+      note("bookings", b.__row, "review", `${label}: ${blocked.join(", ")} not in VMS yet: allow new records to add it`);
       continue;
     }
+    bookedKeys.add(`${v._id}|${date}|${destination}`);
+
+    // Already imported? LR, then Shipment ID, then date + vehicle + destination, then the old key.
+    const byKey = keys.map((k) => tripByKey.get(k)).find(Boolean) ?? (lrRaw ? tripByLr.get(lrRaw) : undefined);
+    const legacy = tripByKey.get(legacyKey);
+    const known = byKey ?? (legacy && legacy.vehicleId === v._id ? legacy : undefined);
+    if (known) {
+      const conflicts: string[] = [];
+      const changes: Document = {};
+      const said: string[] = [];
+      if (known.vehicleId !== v._id) conflicts.push(`vehicle in VMS is ${[...vehicleByReg.values()].find((y) => y._id === known.vehicleId)?.registrationNumber ?? "another"}, the file says ${v.registrationNumber}`);
+      if (lrRaw && known.lrNumber !== lrRaw) {
+        if (known.lrNumber) conflicts.push(`LR in VMS is ${known.lrNumber}, the file says ${lrRaw}`);
+        else if (lrUsed.has(lrRaw) && tripByLr.get(lrRaw) !== known) conflicts.push(`LR ${lrRaw} is already on another trip`);
+        else {
+          changes.lrNumber = lrRaw;
+          said.push(`LR ${lrRaw} added`);
+        }
+      }
+      const fileFreight = num(b.freightamount);
+      const current = known.incomeAmount == null ? null : Number(known.incomeAmount);
+      if (fileFreight !== null && (current === null || Math.abs(fileFreight - current) >= 0.01)) {
+        const snap = known.importSnapshot?.freight;
+        const fmt = (n: number | null) => (n === null ? "none" : `₹${Math.round(n).toLocaleString("en-IN")}`);
+        if (snap !== undefined && snap !== null && current !== null && Math.abs(current - snap) >= 0.01) conflicts.push(`freight was changed in VMS to ${fmt(current)} after the import; the file says ${fmt(fileFreight)}`);
+        else if (incomePosted.has(known._id)) conflicts.push(`freight ${fmt(current)} is already posted to Expenses & income; the file says ${fmt(fileFreight)} — reverse and re-enter it there if the file is right`);
+        else {
+          changes.incomeAmount = money(fileFreight);
+          changes.rateAmount = money(fileFreight);
+          said.push(`freight ${fmt(current)} → ${fmt(fileFreight)}`);
+        }
+      }
+      addKeys(known, keys);
+      if (conflicts.length) note("bookings", b.__row, "conflict", `${label} · ${v.registrationNumber}: ${conflicts.join("; ")}. Not changed.`);
+      else if (said.length && opts.applyChanges) {
+        setTrip(known, { ...changes, importSnapshot: { ...(known.importSnapshot ?? { vehicleId: known.vehicleId, date }), lr: (changes.lrNumber as string | undefined) ?? known.lrNumber, freight: fileFreight ?? known.importSnapshot?.freight ?? null } });
+        if (changes.lrNumber) {
+          lrUsed.add(lrRaw);
+          tripByLr.set(lrRaw, known);
+        }
+        note("bookings", b.__row, "updated", `${label} · ${v.registrationNumber}: ${said.join(", ")}`);
+      } else if (said.length) note("bookings", b.__row, "changed", `${label} · ${v.registrationNumber}: ${said.join(", ")} (apply the changes to save them)`);
+      else note("bookings", b.__row, "unchanged", `${label} · ${v.registrationNumber} already imported`);
+      continue;
+    }
+
     const d = driverOf(text(b.drivername), b.mobileno, v.vendorId);
-    defaultIfMissing("bookings", b.__row, v, d, "Booking import (driver on the booking)");
     const customer = customerId(text(b.consignor));
+    if (blocked.length) {
+      note("bookings", b.__row, "review", `${label} · ${v.registrationNumber}: ${blocked.join(", ")} not in VMS yet: allow new records to add them`);
+      continue;
+    }
+    defaultIfMissing("bookings", b.__row, v, d, "Booking import (driver on the booking)");
     const dayStart = at(date, 0);
     const dayEnd = at(date, 24);
 
@@ -635,9 +821,10 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     } else if (rate && freight !== null && Math.abs(freight - Number(rate.freight)) >= 1) {
       freightNote = ` · freight ₹${Math.round(freight).toLocaleString("en-IN")} differs from rate card ₹${Number(rate.freight).toLocaleString("en-IN")}`;
     }
-    let lr = text(b.lrno) || null;
-    if (lr && lrUsed.has(lr)) lr = null;
-    if (lr) lrUsed.add(lr);
+    const lr = lrRaw || null;
+    if (lr) {
+      lrUsed.add(lr);
+    }
     const departure = at(date);
     const weight = text(b.actualweight).match(/\d+(\.\d+)?/);
     const details = [
@@ -650,8 +837,9 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
 
     // A placed indent for this vehicle that day becomes this trip instead of a second one.
     const indentTrip = trips.find(
-      (t) => t.vehicleId === v._id && ["assigned", "scheduled", "dispatched"].includes(t.status) && (t.notes ?? "").startsWith("[import:indent:") && t.plannedDepartureAt >= dayStart && t.plannedDepartureAt < dayEnd,
+      (t) => t.vehicleId === v._id && ["assigned", "scheduled", "dispatched"].includes(t.status) && fromIndent(t) && t.plannedDepartureAt >= dayStart && t.plannedDepartureAt < dayEnd,
     );
+    const snapshot = { lr, freight: num(b.freightamount), vehicleId: v._id, date };
     let trip: TripState;
     if (indentTrip) {
       trip = indentTrip;
@@ -669,12 +857,16 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         rateAmount: freight === null ? null : money(freight),
         incomeAmount: freight === null ? null : money(freight),
         underway: running,
-        notes: `[import:${importKey}] ${trip.notes ?? ""} Booking: ${details.join(" ")}`.trim(),
+        notes: `${trip.notes ?? ""} Booking: ${details.join(" ")}`.trim(),
+        importSnapshot: snapshot,
+        importSource: { ...source("bookings", b.__row), tripNo: text(b.tripno) || null },
       });
-      note("bookings", b.__row, "updated", `trip ${text(b.tripno)} · ${v.registrationNumber}: placed indent ${running ? "now in transit" : "completed"}${freightNote}`);
+      addKeys(trip, keys);
+      if (lr) tripByLr.set(lr, trip);
+      note("bookings", b.__row, "updated", `${label} · ${v.registrationNumber}: placed indent ${running ? "now in transit" : "completed"}${freightNote}`);
     } else {
       const id = uuidv7();
-      const notes = [`[import:${importKey}] Imported from Today Booking.xlsx.`, ...details].join(" ");
+      const notes = [`Imported from ${opts.batch?.fileName ?? "Today Booking.xlsx"}.`, ...details].join(" ");
       build(
         "trips",
         {
@@ -698,13 +890,14 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
           incomeAmount: freight,
           notes,
         },
-        { underway: running },
+        { underway: running, importKeys: keys, importSnapshot: snapshot, importSource: { ...source("bookings", b.__row), tripNo: text(b.tripno) || null } },
       );
       addStops(id, v.vendorId, text(b.origin), text(b.destination), departure);
-      trip = { _id: id, status, vehicleId: v._id, driverId: d?._id ?? null, plannedDepartureAt: departure, notes, incomeAmount: freight, vendorId: v.vendorId, customerId: customer, lrNumber: lr, underway: running };
+      trip = { _id: id, status, vehicleId: v._id, driverId: d?._id ?? null, plannedDepartureAt: departure, notes, incomeAmount: freight, vendorId: v.vendorId, customerId: customer, lrNumber: lr, underway: running, importKeys: keys, importSnapshot: snapshot };
       trips.push(trip);
-      tripByKey.set(importKey, trip);
-      note("bookings", b.__row, "created", `trip ${text(b.tripno)} · ${v.registrationNumber} · ${title(text(b.origin))} → ${title(text(b.destination))} · ${running ? "in transit" : "completed"}${freightNote}`);
+      for (const k of keys) tripByKey.set(k, trip);
+      if (lr) tripByLr.set(lr, trip);
+      note("bookings", b.__row, "created", `${label} · ${v.registrationNumber} · ${title(text(b.origin))} → ${title(text(b.destination))} · ${running ? "in transit" : "completed"}${freightNote}`);
     }
     tripStatus.set(trip._id, status);
     touchedVehicles.add(v._id);
@@ -737,8 +930,8 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
       report.financeEntries++;
       return id;
     };
-    expense("misc", num(b.loadingcharges), "Loading charges");
-    expense("misc", num(b.unloadingcharges), "Unloading charges");
+    if (!paidCharges.has(`${trip._id}:loading`)) expense("misc", num(b.loadingcharges), "Loading charges");
+    if (!paidCharges.has(`${trip._id}:unloading`)) expense("misc", num(b.unloadingcharges), "Unloading charges");
     expense("misc", num(b.commssion), "Commission");
     expense("misc", num(b.vendorfreight), "Market vehicle hire (vendor freight)");
     expense("toll", num(b.tollcharges), "Toll charges");
@@ -746,8 +939,8 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
 
     // Trip advance → a paid driver advance with its driver expense
     const advance = num(b.tripadvance);
-    const advanceKey = `${importKey}:trip-advance`;
-    if (advance && advance > 0 && !advanceKeys.has(advanceKey)) {
+    const advanceKey = `${keys[0]}:trip-advance`;
+    if (advance && advance > 0 && !advanceKeys.has(advanceKey) && !advanceKeys.has(`${legacyKey}:trip-advance`)) {
       advanceKeys.add(advanceKey);
       const advanceId = uuidv7();
       const financeEntryId = expense("driver", advance, `Trip advance${d ? ` to ${d.name}` : ""}`);
@@ -776,6 +969,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         rejectReason: null,
         financeEntryId,
         importKey: advanceKey,
+        ...batchTag,
         createdBy: actor,
         updatedBy: actor,
         createdAt: now,
@@ -800,12 +994,23 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     const base = `indent:${date}:${origin}:${destination}`;
     const n = (occurrence.get(base) ?? 0) + 1;
     occurrence.set(base, n);
+    /** A pending indent has no vehicle: the nth indent of that day and route is all that tells it apart. */
     const importKey = `${base}:${n}`;
     const placed = text(r.status).toUpperCase() === "PLACED" && isReg(reg(text(r.vehicleno)));
+    blocked = [];
     const v = placed ? vehicleOf(text(r.vehicleno), ownVendor, false, "Indent Sheet.xlsx") : null;
     const d = v ? driverOf(text(r.drivername), r.mobilenumber, v.vendorId) : null;
+    if (blocked.length) {
+      note("indents", r.__row, "review", `${origin} → ${destination}: ${blocked.join(", ")} not in VMS yet: allow new records to add them`);
+      continue;
+    }
     if (v) defaultIfMissing("indents", r.__row, v, d, "Indent import (driver on the placed indent)");
-    const existing = tripByKey.get(importKey);
+    const vehicleKey = v ? `${base}:${v.registrationNumber}` : null;
+    const keyed = vehicleKey ? tripByKey.get(vehicleKey) : undefined;
+    const nth = tripByKey.get(importKey);
+    // The nth-indent key only counts when it does not belong to a different vehicle.
+    const existing = keyed ?? (nth && (!v || !nth.vehicleId || nth.vehicleId === v._id) ? nth : undefined);
+    if (existing && vehicleKey) addKeys(existing, [vehicleKey]);
 
     if (existing) {
       if (v && existing.status === "scheduled") {
@@ -825,8 +1030,9 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     const id = uuidv7();
     const vendor = v?.vendorId ?? mrfVendor;
     const status = v ? "assigned" : "scheduled";
-    const notes = `[import:${importKey}] Imported from Indent Sheet.xlsx (${text(r.type) || "ACTUAL"} indent, ${v ? "vehicle placed" : "vehicle pending"}).`;
-    const customer = customerId("MRF");
+    const notes = `Imported from ${opts.batch?.fileName ?? "Indent Sheet.xlsx"} (${text(r.type) || "ACTUAL"} indent, ${v ? "vehicle placed" : "vehicle pending"}).`;
+    const customer = customerId("MRF", true);
+    const keysOf = [importKey, ...(vehicleKey ? [vehicleKey] : [])];
     build(
       "trips",
       {
@@ -842,12 +1048,12 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         cargoDescription: "TYRES",
         notes,
       },
-      { underway: false },
+      { underway: false, importKeys: keysOf, importSource: source("indents", r.__row) },
     );
     addStops(id, vendor, origin, destination, at(date));
-    const trip: TripState = { _id: id, status, vehicleId: v?._id ?? null, driverId: d?._id ?? null, plannedDepartureAt: at(date), notes, incomeAmount: null, vendorId: vendor, customerId: customer, lrNumber: null, underway: false };
+    const trip: TripState = { _id: id, status, vehicleId: v?._id ?? null, driverId: d?._id ?? null, plannedDepartureAt: at(date), notes, incomeAmount: null, vendorId: vendor, customerId: customer, lrNumber: null, underway: false, importKeys: keysOf };
     trips.push(trip);
-    tripByKey.set(importKey, trip);
+    for (const k of keysOf) tripByKey.set(k, trip);
     tripStatus.set(id, status);
     if (v) touchedVehicles.add(v._id);
     note("indents", r.__row, "created", `${origin} → ${destination}${v ? ` · ${v.registrationNumber} placed` : " · vehicle pending"}`);

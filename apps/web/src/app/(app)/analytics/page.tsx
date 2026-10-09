@@ -288,7 +288,7 @@ export default function AnalyticsPage() {
   return (
     <>
       <PageHeader
-        title="Analytics"
+        title="Fleet & financial analytics"
         description="Profitability, efficiency, utilization and performance. Every figure reconciles with posted transactions; click through to vendors, vehicles and trips."
         actions={
           <>

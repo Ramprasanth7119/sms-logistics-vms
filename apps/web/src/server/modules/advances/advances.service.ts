@@ -2,10 +2,17 @@ import "server-only";
 import {
   ADVANCE_TYPE_LABELS,
   ADVANCE_TYPES,
+  type AdvanceAccount,
+  type AdvanceBalance,
+  type AdvanceDetail,
+  type AdvanceHistoryItem,
   type AdvanceInput,
   type AdvanceItem,
   type AdvanceLimits,
+  type AdvanceLimitsInput,
   type AdvanceListQuery,
+  type AdvanceSettings,
+  type AdvanceSettlementItem,
   type AdvanceSummary,
   type AdvanceType,
   type DriverAdvanceStatement,
@@ -13,7 +20,12 @@ import {
   type DriverBankInput,
   type Page,
   type PayAdvanceRequest,
+  RECOVERY_MODE_LABELS,
+  type RecoveryMode,
   type RejectAdvanceRequest,
+  SETTLEMENT_CATEGORY_LABELS,
+  type SettlementCategory,
+  type SettlementInput,
 } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
 import type { Filter } from "mongodb";
@@ -25,25 +37,38 @@ import { Errors } from "../../core/errors";
 import { eventsService } from "../../core/events";
 import { type Doc, col, sys, tx } from "../../core/mongo";
 import { assertVersion, bumpVersion, found, likeRegex } from "../../core/query";
+import { financeService } from "../finance/finance.service";
 import { postAutomatic } from "../finance/postings";
-import type { AdvanceRow, AdvanceSettingsRow } from "./collections";
+import type { AdvanceRow, AdvanceSettingsRow, SettlementRow } from "./collections";
 
 /**
  * Driver advances: operations request → accounts pay (with the UTR) or reject → operations see the
  * outcome. Limits per type stop over- and under-payments at request time (the "upper and lower"
  * control asked for on the client call). A paid advance is a driver expense in finance.
+ *
+ * After payment, advances of the types that need settlement carry a balance: the payee (from their
+ * own account) or the office submits what the money was spent on, accounts approve it, and accounts
+ * record money that comes back. Outstanding = amount − approved settlements − recoveries, checked
+ * on the server so it never goes below zero. A completed trip settles nothing by itself.
  */
 
-/** Defaults until the organization sets its own (Settings → Advance limits). */
+/** Defaults until the organization sets its own (Advances → Limits). */
 export const DEFAULT_LIMITS: AdvanceLimits = {
-  trip: { min: 500, max: 5000 },
-  food: { min: 100, max: 1000 },
-  loading: { min: 100, max: 3000 },
-  unloading: { min: 100, max: 5000 },
-  salary: { min: 500, max: 30000 },
-  maintenance: { min: 100, max: 25000 },
-  other: { min: 1, max: 10000 },
+  trip: { min: 500, max: 5000, settle: true },
+  food: { min: 100, max: 1000, settle: false },
+  loading: { min: 100, max: 3000, settle: true },
+  unloading: { min: 100, max: 5000, settle: true },
+  salary: { min: 500, max: 30000, settle: false },
+  maintenance: { min: 100, max: 25000, settle: true },
+  other: { min: 1, max: 10000, settle: true },
 };
+
+/**
+ * Settlement tracking started with this app. The advances imported from the AppSheet / Excel
+ * history before it were never settled there, so they count as settled unless the organization
+ * moves the date back.
+ */
+export const DEFAULT_SETTLE_FROM = "2026-10-09";
 
 interface BankStored {
   accountName: string;
@@ -57,6 +82,11 @@ const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slic
 /** ₹ amounts are stored as decimal strings with two places. */
 const money = (n: number) => n.toFixed(2);
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+/** Balances are added up in paise (integers), never in floating-point rupees. */
+const paise = (v: string | number | null | undefined) => Math.round(Number(v ?? 0) * 100);
+const fromPaise = (p: number) => (p / 100).toFixed(2);
+/** Recoveries that bring money back to the company (a salary deduction does not: the lower salary payment already does). */
+const POSTING_RECOVERY = new Set(["cash", "bank_transfer", "upi"]);
 
 async function nextTenantCounter(tenantId: string, key: string): Promise<number> {
   const c = await sys("tenant_counters").findOneAndUpdate({ _id: `${tenantId}:${key}` }, { $inc: { value: 1 }, $setOnInsert: { tenantId, key } }, { upsert: true, returnDocument: "after" });
@@ -64,29 +94,72 @@ async function nextTenantCounter(tenantId: string, key: string): Promise<number>
 }
 
 export class AdvancesService {
-  // ── limits ──
+  // ── limits and settlement settings ──
 
-  async limits(): Promise<AdvanceLimits> {
+  async settings(): Promise<AdvanceSettings> {
     const row = await col<AdvanceSettingsRow>("advance_settings").findOne({});
-    return { ...DEFAULT_LIMITS, ...((row?.limits ?? {}) as Partial<AdvanceLimits>) };
+    const limits = Object.fromEntries(
+      ADVANCE_TYPES.map((t) => {
+        const own = row?.limits?.[t];
+        const d = DEFAULT_LIMITS[t];
+        return [t, { min: own?.min ?? d.min, max: own?.max ?? d.max, settle: own?.settle ?? d.settle }];
+      }),
+    ) as AdvanceLimits;
+    return { limits, settleFrom: row?.settleFrom ?? DEFAULT_SETTLE_FROM };
   }
 
-  async setLimits(actor: AuthContext, limits: Partial<AdvanceLimits>): Promise<AdvanceLimits> {
+  async limits(): Promise<AdvanceLimits> {
+    return (await this.settings()).limits;
+  }
+
+  async setSettings(actor: AuthContext, input: AdvanceLimitsInput): Promise<AdvanceSettings> {
     await tx(async () => {
-      const before = await this.limits();
-      const merged = { ...before, ...limits };
+      const before = await this.settings();
+      const limits = Object.fromEntries(ADVANCE_TYPES.map((t) => [t, { ...before.limits[t], ...(input.limits[t] ?? {}) }])) as AdvanceLimits;
+      const settleFrom = input.settleFrom ?? before.settleFrom;
       const existing = await col("advance_settings").findOne({});
-      if (existing) await col("advance_settings").updateOne({ _id: existing._id }, { $set: { limits: merged, updatedBy: actor.userId }, $inc: bumpVersion });
-      else await col("advance_settings").insertOne({ _id: actor.tenantId!, id: actor.tenantId!, tenantId: actor.tenantId!, limits: merged, updatedBy: actor.userId });
-      await auditService.record({ action: "advance.limits_changed", entityType: "tenant", entityId: actor.tenantId!, before, after: merged });
+      if (existing) await col("advance_settings").updateOne({ _id: existing._id }, { $set: { limits, settleFrom, updatedBy: actor.userId }, $inc: bumpVersion });
+      else await col("advance_settings").insertOne({ _id: actor.tenantId!, id: actor.tenantId!, tenantId: actor.tenantId!, limits, settleFrom, updatedBy: actor.userId });
+      await auditService.record({ action: "advance.limits_changed", entityType: "tenant", entityId: actor.tenantId!, before, after: { limits, settleFrom } });
     });
-    return this.limits();
+    return this.settings();
+  }
+
+  private settleTypes(s: AdvanceSettings): AdvanceType[] {
+    return ADVANCE_TYPES.filter((t) => s.limits[t].settle);
+  }
+
+  /** Paid, of a type that is settled, and paid on or after the start of settlement tracking. */
+  private tracked(a: Pick<AdvanceRow, "status" | "type" | "paidOn" | "requestDate">, s: AdvanceSettings): boolean {
+    return a.status === "paid" && !!s.limits[a.type as AdvanceType]?.settle && (a.paidOn ?? a.requestDate) >= s.settleFrom;
+  }
+
+  private balance(a: AdvanceRow, s: AdvanceSettings): AdvanceBalance | null {
+    if (a.status !== "paid") return null;
+    const tracked = this.tracked(a, s);
+    const settled = paise(a.settledAmount);
+    const recovered = paise(a.recoveredAmount);
+    const outstanding = tracked ? Math.max(0, paise(a.amount) - settled - recovered) : 0;
+    return {
+      tracked,
+      state: !tracked ? "untracked" : outstanding === 0 ? "settled" : settled + recovered > 0 ? "partly_settled" : "open",
+      settled: fromPaise(settled),
+      recovered: fromPaise(recovered),
+      pending: fromPaise(paise(a.pendingAmount)),
+      outstanding: fromPaise(outstanding),
+    };
+  }
+
+  /** Filter for paid advances that still have money with the payee. */
+  private outstandingFilter(s: AdvanceSettings): Filter<Doc> {
+    return { status: "paid", type: { $in: this.settleTypes(s) }, paidOn: { $gte: s.settleFrom }, cleared: { $ne: true } };
   }
 
   // ── list / read ──
 
   async list(actor: AuthContext, query: AdvanceListQuery): Promise<Page<AdvanceItem>> {
     const filter: Filter<Doc> = { deletedAt: null };
+    const and: Filter<Doc>[] = [];
     for (const k of ["status", "type", "driverId", "vehicleId", "vendorId"] as const) if (query[k]) filter[k] = query[k];
     if (query.from || query.to) filter.requestDate = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
     if (query.search) {
@@ -95,8 +168,15 @@ export class AdvancesService {
         col("drivers").find({ $or: [{ name: re }, { phone: re }, { code: re }] }, { projection: { _id: 1 }, limit: 200 }).toArray(),
         col("vehicles").find({ registrationNumber: likeRegex(query.search.replace(/\s+/g, "").toUpperCase()) }, { projection: { _id: 1 }, limit: 200 }).toArray(),
       ]);
-      filter.$or = [{ code: re }, { payeeName: re }, { paymentReference: re }, { narration: re }, { driverId: { $in: drivers.map((d) => d._id) } }, { vehicleId: { $in: vehicles.map((v) => v._id) } }];
+      and.push({ $or: [{ code: re }, { payeeName: re }, { paymentReference: re }, { narration: re }, { driverId: { $in: drivers.map((d) => d._id) } }, { vehicleId: { $in: vehicles.map((v) => v._id) } }] });
     }
+    if (query.balance) {
+      const s = await this.settings();
+      if (query.balance === "outstanding") and.push(this.outstandingFilter(s));
+      else and.push({ status: "paid" }, { $or: [{ cleared: true }, { type: { $nin: this.settleTypes(s) } }, { paidOn: { $lt: s.settleFrom } }] });
+    }
+    if (query.review) filter.needsReview = true;
+    if (and.length) filter.$and = and;
     if (query.cursor) filter._id = { $lt: query.cursor };
     const rows = await col<AdvanceRow>("driver_advances").find(filter, { sort: { _id: -1 }, limit: query.limit + 1 }).toArray();
     const page = rows.slice(0, query.limit);
@@ -111,6 +191,7 @@ export class AdvancesService {
   async summary(): Promise<AdvanceSummary> {
     const today = todayIST();
     const month = `${today.slice(0, 8)}01`;
+    const s = await this.settings();
     const [row] = await col("driver_advances")
       .aggregate<{ requested: { n: number; a: number }[]; paidToday: { n: number; a: number }[]; paidMonth: { n: number; a: number }[]; rejected: { n: number }[] }>([
         { $match: { deletedAt: null, $or: [{ status: "requested" }, { requestDate: { $gte: month } }, { paidOn: { $gte: month } }] } },
@@ -123,8 +204,19 @@ export class AdvancesService {
           },
         },
       ]);
+    const open = await col<AdvanceRow>("driver_advances")
+      .find({ deletedAt: null, ...this.outstandingFilter(s) }, { projection: { amount: 1, settledAmount: 1, recoveredAmount: 1 } })
+      .toArray();
+    const toReview = await col("driver_advances").countDocuments({ deletedAt: null, needsReview: true });
     const pick = (x: { n: number; a: number }[] | undefined) => ({ count: x?.[0]?.n ?? 0, amount: money(x?.[0]?.a ?? 0) });
-    return { requested: pick(row?.requested), paidToday: pick(row?.paidToday), paidThisMonth: pick(row?.paidMonth), rejectedThisMonth: row?.rejected?.[0]?.n ?? 0 };
+    return {
+      requested: pick(row?.requested),
+      paidToday: pick(row?.paidToday),
+      paidThisMonth: pick(row?.paidMonth),
+      rejectedThisMonth: row?.rejected?.[0]?.n ?? 0,
+      outstanding: { count: open.length, amount: fromPaise(open.reduce((t, a) => t + Math.max(0, paise(a.amount) - paise(a.settledAmount) - paise(a.recoveredAmount)), 0)) },
+      toReview,
+    };
   }
 
   /** A driver's advances in one month (YYYY-MM), with totals per type and the last six months. */
@@ -157,9 +249,54 @@ export class AdvancesService {
     };
   }
 
+  /** One advance with its settlements and who did what (from the audit log). */
+  async detail(actor: AuthContext, id: string, self?: { driverId: string }): Promise<AdvanceDetail> {
+    const row = found(await col<AdvanceRow>("driver_advances").findOne({ _id: id, deletedAt: null, ...(self ? { driverId: self.driverId } : {}) }), "Advance");
+    const settlements = await col<SettlementRow>("advance_settlements").find({ advanceId: id }, { sort: { submittedAt: 1 } }).toArray();
+    const audits = await col("audit_logs")
+      .find({ entityId: { $in: [id, ...settlements.map((x) => x._id)] } }, { sort: { occurredAt: 1 }, projection: { action: 1, occurredAt: 1, actorId: 1, actorName: 1, after: 1 } })
+      .toArray();
+    const who = (actorId: unknown, name: unknown) => (self ? (actorId === actor.userId ? "You" : "Office") : ((name as string | null) ?? null));
+    const history: AdvanceHistoryItem[] = [];
+    const seen = new Set(audits.map((a) => a.action as string));
+    // Imported advances have no audit rows for these steps: show them from the record itself.
+    if (!seen.has("advance.requested")) history.push({ at: row.requestedAt.toISOString(), label: "Advance recorded", detail: row.importKey ? "Imported from the Excel sheet" : null, actor: null });
+    if (row.status === "paid" && !seen.has("advance.paid") && row.decidedAt)
+      history.push({ at: row.decidedAt.toISOString(), label: "Payment recorded", detail: [row.paymentReference, row.paidOn].filter(Boolean).join(" · ") || null, actor: null });
+    for (const a of audits) {
+      const after = (a.after ?? {}) as Record<string, unknown>;
+      const amt = after.amount != null ? rupees(Number(after.amount)) : null;
+      const label = AUDIT_LABELS[a.action as string];
+      if (!label) continue;
+      const detail =
+        a.action === "advance.requested"
+          ? [amt, ADVANCE_TYPE_LABELS[after.type as AdvanceType]].filter(Boolean).join(" · ")
+          : a.action === "advance.paid"
+            ? [after.paymentReference, after.paidOn].filter(Boolean).join(" · ")
+            : a.action === "advance.rejected"
+              ? ((after.reason as string | null) ?? null)
+              : a.action === "advance.query_raised"
+                ? ((after.text as string) ?? null)
+                : a.action === "advance.query_resolved"
+                  ? ((after.reply as string) ?? null)
+                  : String(a.action).startsWith("advance.settlement") || a.action === "advance.recovery_recorded"
+                    ? [amt, after.label, after.reason].filter(Boolean).join(" · ")
+                    : null;
+      history.push({ at: (a.occurredAt as Date).toISOString(), label, detail: detail || null, actor: who(a.actorId, a.actorName) });
+    }
+    history.sort((x, y) => x.at.localeCompare(y.at));
+    const names = await this.userNames(settlements.flatMap((x) => [x.submittedBy, x.decidedBy]));
+    return {
+      advance: (await this.toItems(actor, [row]))[0]!,
+      settlements: settlements.map((x) => this.settlementItem(x, self ? (uid) => (uid === actor.userId ? "You" : uid ? "Office" : null) : (uid) => (uid ? (names.get(uid) ?? null) : null))),
+      history,
+    };
+  }
+
   // ── request / decide ──
 
   async create(actor: AuthContext, input: AdvanceInput): Promise<AdvanceItem> {
+    if (input.payment && !actor.permissions.has("advance.pay" as never)) throw Errors.forbidden("Only accounts can record the payment.");
     const id = uuidv7();
     await tx(async () => {
       const limits = await this.limits();
@@ -215,6 +352,10 @@ export class AdvancesService {
       });
       await auditService.record({ action: "advance.requested", entityType: "advance", entityId: id, after: { code, type: input.type, amount: input.amount, driverId: driver?._id ?? null } });
       await eventsService.emit({ type: "advance.requested", aggregateType: "advance", aggregateId: id, vendorId, payload: { advanceId: id, code, amount: money(input.amount) } });
+      if (input.payment) {
+        if ((input.payment.paidOn ?? todayIST()) < requestDate) throw Errors.validation([{ path: "payment.paidOn", message: "The payment date cannot be before the advance date." }]);
+        await this.markPaid(actor, found(await col<AdvanceRow>("driver_advances").findOne({ _id: id }), "Advance"), input.payment);
+      }
     });
     return this.get(actor, id);
   }
@@ -223,41 +364,65 @@ export class AdvancesService {
     await tx(async () => {
       const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: id, deletedAt: null }), "Advance");
       assertVersion(a, input.version);
-      if (a.status !== "requested") throw Errors.conflict(`This advance is already ${a.status}.`);
-      const reused = await col("driver_advances").findOne({ _id: { $ne: id }, paymentReference: input.paymentReference, importKey: null, deletedAt: null }, { projection: { code: 1 } });
-      if (reused) throw Errors.validation([{ path: "paymentReference", message: `This UTR is already recorded on ${reused.code as string}.` }]);
-      const paidOn = input.paidOn ?? todayIST();
-      let financeEntryId: string | null = null;
-      if (a.vendorId) {
-        await postAutomatic({
-          tenantId: a.tenantId,
-          vendorId: a.vendorId,
-          kind: "expense",
-          categoryCode: "driver",
-          source: "advance",
-          sourceId: a._id,
-          at: new Date(`${paidOn}T12:00:00+05:30`),
-          amount: a.amount,
-          total: a.amount,
-          vehicleId: a.vehicleId,
-          tripId: a.tripId,
-          driverId: a.driverId,
-          reference: input.paymentReference,
-          description: `${ADVANCE_TYPE_LABELS[a.type as AdvanceType] ?? a.type} advance ${a.code}`,
-        });
-        financeEntryId = ((await sys("finance_entries").findOne({ tenantId: a.tenantId, source: "advance", sourceId: a._id }, { projection: { _id: 1 } }))?._id as string | undefined) ?? null;
-      }
-      await col("driver_advances").updateOne(
-        { _id: id },
-        {
-          $set: { status: "paid", paymentReference: input.paymentReference, paymentMode: input.paymentMode, paidOn, decidedBy: actor.userId, decidedAt: new Date(), financeEntryId, updatedBy: actor.userId },
-          $inc: bumpVersion,
-        },
-      );
-      await auditService.record({ action: "advance.paid", entityType: "advance", entityId: id, before: { status: a.status }, after: { status: "paid", paymentReference: input.paymentReference, paidOn } });
-      await eventsService.emit({ type: "advance.paid", aggregateType: "advance", aggregateId: id, vendorId: a.vendorId, payload: { advanceId: id, code: a.code, amount: a.amount } });
+      await this.markPaid(actor, a, input);
     });
     return this.get(actor, id);
+  }
+
+  /** Record the money sent (inside the caller's transaction): posts the driver expense once. */
+  private async markPaid(actor: AuthContext, a: AdvanceRow, input: PayAdvanceRequest): Promise<void> {
+    if (a.status !== "requested") throw Errors.conflict(`This advance is already ${a.status}.`);
+    const reused = await col("driver_advances").findOne({ _id: { $ne: a._id }, paymentReference: input.paymentReference, importKey: null, deletedAt: null }, { projection: { code: 1 } });
+    if (reused) throw Errors.validation([{ path: "paymentReference", message: `This UTR is already recorded on ${reused.code as string}.` }]);
+    const paidOn = input.paidOn ?? todayIST();
+    let financeEntryId: string | null = null;
+    if (a.vendorId) {
+      await postAutomatic({
+        tenantId: a.tenantId,
+        vendorId: a.vendorId,
+        kind: "expense",
+        categoryCode: "driver",
+        source: "advance",
+        sourceId: a._id,
+        at: new Date(`${paidOn}T12:00:00+05:30`),
+        amount: a.amount,
+        total: a.amount,
+        vehicleId: a.vehicleId,
+        tripId: a.tripId,
+        driverId: a.driverId,
+        reference: input.paymentReference,
+        description: `${ADVANCE_TYPE_LABELS[a.type as AdvanceType] ?? a.type} advance ${a.code}`,
+      });
+      financeEntryId = ((await sys("finance_entries").findOne({ tenantId: a.tenantId, source: "advance", sourceId: a._id, reversesId: null }, { projection: { _id: 1 } }))?._id as string | undefined) ?? null;
+    }
+    await col("driver_advances").updateOne(
+      { _id: a._id },
+      {
+        $set: { status: "paid", paymentReference: input.paymentReference, paymentMode: input.paymentMode, paidOn, decidedBy: actor.userId, decidedAt: new Date(), financeEntryId, updatedBy: actor.userId },
+        $inc: bumpVersion,
+      },
+    );
+    await auditService.record({ action: "advance.paid", entityType: "advance", entityId: a._id, before: { status: a.status }, after: { status: "paid", paymentReference: input.paymentReference, paymentMode: input.paymentMode, paidOn } });
+    await this.replaceSheetCharge(actor, a);
+    await eventsService.emit({ type: "advance.paid", aggregateType: "advance", aggregateId: a._id, vendorId: a.vendorId, payload: { advanceId: a._id, code: a.code, amount: a.amount } });
+    await this.notify(a.driverId, `Advance paid · ${rupees(Number(a.amount))}`, `${a.code}: ${ADVANCE_TYPE_LABELS[a.type as AdvanceType] ?? a.type} advance sent on ${paidOn} (ref ${input.paymentReference}).`);
+  }
+
+  /**
+   * Loading and unloading are lane costs: the booking sheet may already carry them for the trip
+   * (imported as an expense). When the same charge is paid as an advance, the payment is the real
+   * cost: the sheet's line is reversed so the trip is not charged twice.
+   */
+  private async replaceSheetCharge(actor: AuthContext, a: AdvanceRow): Promise<void> {
+    if (!a.tripId || (a.type !== "loading" && a.type !== "unloading")) return;
+    const description = a.type === "loading" ? "Loading charges" : "Unloading charges";
+    const lines = await col("finance_entries")
+      .find({ tripId: a.tripId, kind: "expense", source: "manual", description, status: "posted", reversesId: null, reversedById: null }, { projection: { version: 1, total: 1 } })
+      .toArray();
+    for (const e of lines) {
+      await financeService.reverse(actor, e._id as string, { reason: `Paid as advance ${a.code}`, version: Number(e.version ?? 1) });
+      await auditService.record({ action: "advance.replaced_sheet_charge", entityType: "advance", entityId: a._id, after: { entryId: e._id, total: e.total, description } });
+    }
   }
 
   async reject(actor: AuthContext, id: string, input: RejectAdvanceRequest & { version: number }): Promise<AdvanceItem> {
@@ -277,6 +442,271 @@ export class AdvancesService {
       await auditService.record({ action: `advance.${status}`, entityType: "advance", entityId: id, before: { status: a.status }, after: { status, reason } });
     });
     return this.get(actor, id);
+  }
+
+  // ── settlements and recoveries ──
+
+  /**
+   * Account for part of a paid advance. Accounts (advance.pay) record approved settlements and
+   * recoveries directly; the payee and operations submit settlements for accounts to approve.
+   * Submitted and approved amounts together can never exceed the advance.
+   */
+  async addSettlement(actor: AuthContext, advanceId: string, input: SettlementInput, self?: { driverId: string }): Promise<AdvanceDetail> {
+    const accounts = !self && actor.permissions.has("advance.pay" as never);
+    if (!self && !accounts && !actor.permissions.has("advance.request" as never)) throw Errors.forbidden();
+    if (input.kind === "recovery" && !accounts) throw Errors.forbidden("Only accounts record money coming back.");
+    const id = uuidv7();
+    await tx(async () => {
+      const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: advanceId, deletedAt: null, ...(self ? { driverId: self.driverId } : {}) }), "Advance");
+      if (a.status !== "paid") throw Errors.conflict("Only a paid advance can be settled.");
+      const s = await this.settings();
+      if (!this.tracked(a, s)) throw Errors.conflict("This advance needs no settlement: its type is not settled, or it was paid before settlement tracking started.");
+      const date = input.date ?? todayIST();
+      if (date > todayIST()) throw Errors.validation([{ path: "date", message: "The date cannot be in the future." }]);
+      if (date < (a.paidOn ?? a.requestDate)) throw Errors.validation([{ path: "date", message: `The advance was paid on ${a.paidOn}; use that day or later.` }]);
+      // Taking the advance's version first makes concurrent settlements on it run one after another.
+      await col("driver_advances").updateOne({ _id: a._id }, { $inc: bumpVersion });
+      const rows = await col<SettlementRow>("advance_settlements").find({ advanceId: a._id, status: { $in: ["submitted", "approved"] } }).toArray();
+      const used = rows.reduce((t, r) => t + paise(r.amount), 0);
+      const left = paise(a.amount) - used;
+      if (paise(input.amount) > left) {
+        throw Errors.validation([{ path: "amount", message: left > 0 ? `Only ${rupees(left / 100)} of this advance is left to settle.` : "Nothing is left to settle on this advance." }]);
+      }
+      const amount = money(input.amount);
+      const recent = Date.now() - 10 * 60_000;
+      const twin = rows.find(
+        (r) => r.kind === input.kind && r.amount === amount && r.date === date && (r.category ?? null) === (input.category ?? null) && (r.mode ?? null) === (input.mode ?? null) && r.submittedAt.getTime() > recent,
+      );
+      if (twin) throw Errors.conflict("This settlement was just recorded. Check the list before adding it again.");
+      if (input.kind === "recovery" && input.reference) {
+        const reused = await col("advance_settlements").findOne({ kind: "recovery", reference: input.reference, status: { $ne: "rejected" } }, { projection: { _id: 1 } });
+        if (reused) throw Errors.validation([{ path: "reference", message: "This reference is already recorded on another recovery." }]);
+      }
+      const now = new Date();
+      const approved = accounts;
+      const row: Omit<SettlementRow, "createdAt" | "updatedAt"> = {
+        _id: id,
+        id,
+        tenantId: a.tenantId,
+        vendorId: a.vendorId,
+        advanceId: a._id,
+        driverId: a.driverId,
+        kind: input.kind,
+        status: approved ? "approved" : "submitted",
+        amount,
+        category: input.kind === "expense" ? (input.category ?? "other") : null,
+        mode: input.kind === "recovery" ? (input.mode ?? null) : null,
+        reference: input.reference || null,
+        date,
+        note: input.note || null,
+        byRecipient: !!self,
+        submittedBy: actor.userId,
+        submittedAt: now,
+        decidedBy: approved ? actor.userId : null,
+        decidedAt: approved ? now : null,
+        rejectReason: null,
+        financeEntryId: null,
+        version: 1,
+      };
+      await col("advance_settlements").insertOne(row);
+      if (approved && input.kind === "recovery") await this.postRecovery(a, row as SettlementRow);
+      const label = settlementLabel(row as SettlementRow);
+      await auditService.record({
+        action: input.kind === "recovery" ? "advance.recovery_recorded" : approved ? "advance.settlement_approved" : "advance.settlement_submitted",
+        entityType: "advance_settlement",
+        entityId: id,
+        after: { advanceId: a._id, code: a.code, amount, label, status: row.status, byRecipient: !!self },
+      });
+      await this.recalc(a._id);
+      if (approved && !self) await this.notify(a.driverId, `${input.kind === "recovery" ? "Recovery" : "Settlement"} recorded · ${rupees(input.amount)}`, `${a.code}: ${label}.`);
+    });
+    return this.detail(actor, advanceId, self);
+  }
+
+  /** Accounts approve or reject a submitted settlement. */
+  async decideSettlement(actor: AuthContext, settlementId: string, approve: boolean, input: { version: number; reason?: string }): Promise<AdvanceDetail> {
+    if (!approve && (input.reason?.trim().length ?? 0) < 3) throw Errors.validation([{ path: "reason", message: "Give a reason" }]);
+    let advanceId = "";
+    await tx(async () => {
+      const x = found(await col<SettlementRow>("advance_settlements").findOne({ _id: settlementId }), "Settlement");
+      assertVersion(x, input.version);
+      if (x.status !== "submitted") throw Errors.conflict(`This settlement is already ${x.status}.`);
+      advanceId = x.advanceId;
+      const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: x.advanceId, deletedAt: null }), "Advance");
+      await col("driver_advances").updateOne({ _id: a._id }, { $inc: bumpVersion });
+      const status = approve ? "approved" : "rejected";
+      await col("advance_settlements").updateOne(
+        { _id: x._id },
+        { $set: { status, decidedBy: actor.userId, decidedAt: new Date(), rejectReason: approve ? null : input.reason!.trim() }, $inc: bumpVersion },
+      );
+      await auditService.record({
+        action: approve ? "advance.settlement_approved" : "advance.settlement_rejected",
+        entityType: "advance_settlement",
+        entityId: x._id,
+        before: { status: x.status },
+        after: { advanceId: a._id, code: a.code, amount: x.amount, label: settlementLabel(x), status, reason: approve ? null : input.reason!.trim() },
+      });
+      await this.recalc(a._id);
+      await this.notify(
+        a.driverId,
+        `Settlement ${approve ? "approved" : "not accepted"} · ${rupees(Number(x.amount))}`,
+        `${a.code}: ${settlementLabel(x)}${approve ? "" : ` — ${input.reason!.trim()}`}.`,
+        approve ? "info" : "warning",
+      );
+    });
+    return this.detail(actor, advanceId);
+  }
+
+  /** A cash, bank or UPI return lowers the driver expense the payment posted (same trip and vehicle). */
+  private async postRecovery(a: AdvanceRow, x: SettlementRow): Promise<void> {
+    if (!a.vendorId || !POSTING_RECOVERY.has(x.mode ?? "")) return;
+    const negative = `-${x.amount}`;
+    await postAutomatic({
+      tenantId: a.tenantId,
+      vendorId: a.vendorId,
+      kind: "expense",
+      categoryCode: "driver",
+      source: "advance",
+      sourceId: x._id,
+      at: new Date(`${x.date}T12:00:00+05:30`),
+      amount: negative,
+      total: negative,
+      vehicleId: a.vehicleId,
+      tripId: a.tripId,
+      driverId: a.driverId,
+      reference: x.reference,
+      description: `Recovered from advance ${a.code} (${RECOVERY_MODE_LABELS[x.mode as RecoveryMode] ?? x.mode})`,
+    });
+    const entry = await sys("finance_entries").findOne({ tenantId: a.tenantId, source: "advance", sourceId: x._id, reversesId: null }, { projection: { _id: 1 } });
+    await col("advance_settlements").updateOne({ _id: x._id }, { $set: { financeEntryId: (entry?._id as string | undefined) ?? null } });
+  }
+
+  /** Keep the advance's totals in step with its settlement rows (inside the caller's transaction). */
+  private async recalc(advanceId: string): Promise<void> {
+    const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: advanceId }), "Advance");
+    const rows = await col<SettlementRow>("advance_settlements").find({ advanceId }, { projection: { kind: 1, status: 1, amount: 1 } }).toArray();
+    const sum = (f: (r: SettlementRow) => boolean) => rows.filter(f).reduce((t, r) => t + paise(r.amount), 0);
+    const settled = sum((r) => r.kind === "expense" && r.status === "approved");
+    const recovered = sum((r) => r.kind === "recovery" && r.status === "approved");
+    const pending = sum((r) => r.status === "submitted");
+    if (settled + recovered > paise(a.amount)) throw Errors.conflict("Settlements would exceed the advance.");
+    const openQuery = !!a.query && !a.query.resolvedAt;
+    await col("driver_advances").updateOne(
+      { _id: advanceId },
+      { $set: { settledAmount: fromPaise(settled), recoveredAmount: fromPaise(recovered), pendingAmount: fromPaise(pending), cleared: settled + recovered >= paise(a.amount), needsReview: pending > 0 || openQuery } },
+    );
+  }
+
+  // ── the payee's side: acknowledge, query ──
+
+  async acknowledge(actor: AuthContext, id: string, self: { driverId: string }): Promise<AdvanceDetail> {
+    await tx(async () => {
+      const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: id, driverId: self.driverId, deletedAt: null }), "Advance");
+      if (a.status !== "paid") throw Errors.conflict("Only a paid advance can be acknowledged.");
+      if (a.acknowledgedAt) return;
+      await col("driver_advances").updateOne({ _id: id }, { $set: { acknowledgedAt: new Date(), acknowledgedBy: actor.userId }, $inc: bumpVersion });
+      await auditService.record({ action: "advance.acknowledged", entityType: "advance", entityId: id, after: { code: a.code, amount: a.amount } });
+    });
+    return this.detail(actor, id, self);
+  }
+
+  /** The payee says something is wrong (amount, not received…). The record itself is not changed. */
+  async raiseQuery(actor: AuthContext, id: string, text: string, self: { driverId: string }): Promise<AdvanceDetail> {
+    await tx(async () => {
+      const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: id, driverId: self.driverId, deletedAt: null }), "Advance");
+      if (a.query && !a.query.resolvedAt) throw Errors.conflict("You already have an open query on this advance. The office will reply to it.");
+      await col("driver_advances").updateOne(
+        { _id: id },
+        { $set: { query: { text, raisedAt: new Date(), raisedBy: actor.userId, reply: null, resolvedAt: null, resolvedBy: null }, needsReview: true }, $inc: bumpVersion },
+      );
+      await auditService.record({ action: "advance.query_raised", entityType: "advance", entityId: id, after: { code: a.code, text } });
+    });
+    return this.detail(actor, id, self);
+  }
+
+  async resolveQuery(actor: AuthContext, id: string, input: { reply: string; version: number }): Promise<AdvanceDetail> {
+    if (!["advance.request", "advance.pay"].some((p) => actor.permissions.has(p as never))) throw Errors.forbidden();
+    await tx(async () => {
+      const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: id, deletedAt: null }), "Advance");
+      assertVersion(a, input.version);
+      if (!a.query || a.query.resolvedAt) throw Errors.conflict("There is no open query on this advance.");
+      await col("driver_advances").updateOne(
+        { _id: id },
+        { $set: { "query.reply": input.reply, "query.resolvedAt": new Date(), "query.resolvedBy": actor.userId, needsReview: paise(a.pendingAmount) > 0 }, $inc: bumpVersion },
+      );
+      await auditService.record({ action: "advance.query_resolved", entityType: "advance", entityId: id, after: { code: a.code, reply: input.reply } });
+      await this.notify(a.driverId, `Reply on ${a.code}`, input.reply);
+    });
+    return this.detail(actor, id);
+  }
+
+  // ── the payee's account ──
+
+  /** The driver linked to the signed-in user (drivers sign in with their phone). */
+  async selfDriver(actor: AuthContext): Promise<{ driverId: string }> {
+    const d = await col("drivers").findOne({ userId: actor.userId, deletedAt: null }, { projection: { _id: 1 } });
+    if (!d) throw Errors.forbidden("This sign-in is not linked to a driver.");
+    return { driverId: d._id };
+  }
+
+  async account(actor: AuthContext, driverId: string): Promise<AdvanceAccount> {
+    const d = found(await col("drivers").findOne({ _id: driverId, deletedAt: null }, { projection: { name: 1, phone: 1 } }), "Driver");
+    const s = await this.settings();
+    const [rows, assignment, settlements] = await Promise.all([
+      col<AdvanceRow>("driver_advances").find({ driverId, deletedAt: null }, { sort: { _id: -1 }, limit: 1000 }).toArray(),
+      col("vehicle_driver_assignments").findOne({ driverId, endsAt: null }, { projection: { vehicleId: 1 } }),
+      col<SettlementRow>("advance_settlements").find({ driverId }, { sort: { submittedAt: -1 }, limit: 20 }).toArray(),
+    ]);
+    const vehicle = assignment ? await col("vehicles").findOne({ _id: assignment.vehicleId as string }, { projection: { registrationNumber: 1 } }) : null;
+    const t = { received: 0, receivedCount: 0, settled: 0, recovered: 0, outstanding: 0, untracked: 0, pending: 0, pendingCount: 0 };
+    const paid = rows.filter((r) => r.status === "paid");
+    for (const r of paid) {
+      t.received += paise(r.amount);
+      t.receivedCount++;
+      if (!this.tracked(r, s)) {
+        t.untracked += paise(r.amount);
+        continue;
+      }
+      t.settled += paise(r.settledAmount);
+      t.recovered += paise(r.recoveredAmount);
+      t.outstanding += Math.max(0, paise(r.amount) - paise(r.settledAmount) - paise(r.recoveredAmount));
+      t.pending += paise(r.pendingAmount);
+    }
+    t.pendingCount = await col("advance_settlements").countDocuments({ driverId, status: "submitted" });
+    const open = paid.filter((r) => this.tracked(r, s) && !r.cleared && paise(r.amount) - paise(r.settledAmount) - paise(r.recoveredAmount) > 0).reverse();
+    const codes = new Map(rows.map((r) => [r._id, r.code]));
+    const movements: AdvanceAccount["movements"] = [
+      ...paid.filter((r) => r.decidedAt).map((r) => ({ at: r.decidedAt!.toISOString(), kind: "paid" as const, amount: r.amount, advanceId: r._id, code: r.code, label: `${ADVANCE_TYPE_LABELS[r.type as AdvanceType] ?? r.type} advance paid` })),
+      ...settlements.map((x) => ({
+        at: (x.decidedAt ?? x.submittedAt).toISOString(),
+        kind: x.status === "submitted" ? ("submitted" as const) : x.status === "rejected" ? ("rejected" as const) : x.kind === "recovery" ? ("recovered" as const) : ("settled" as const),
+        amount: x.amount,
+        advanceId: x.advanceId,
+        code: codes.get(x.advanceId) ?? "",
+        label: settlementLabel(x),
+      })),
+    ]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 12);
+    const items = await this.toItems(actor, [...open, ...rows.slice(0, 10)]);
+    const byId = new Map(items.map((i) => [i.id, i]));
+    return {
+      driver: { id: d._id, name: d.name as string, phone: d.phone as string, vehicle: (vehicle?.registrationNumber as string | undefined) ?? null },
+      totals: {
+        received: fromPaise(t.received),
+        receivedCount: t.receivedCount,
+        settled: fromPaise(t.settled),
+        recovered: fromPaise(t.recovered),
+        outstanding: fromPaise(t.outstanding),
+        untracked: fromPaise(t.untracked),
+        pending: fromPaise(t.pending),
+        pendingCount: t.pendingCount,
+      },
+      open: open.map((r) => byId.get(r._id)!),
+      recent: rows.slice(0, 10).map((r) => byId.get(r._id)!),
+      movements,
+      settleFrom: s.settleFrom,
+    };
   }
 
   // ── driver bank account ──
@@ -324,11 +754,74 @@ export class AdvancesService {
     return { accountName: b.accountName, accountNumber, ifsc: b.ifsc, bankName: b.bankName };
   }
 
+  /** In-app message to the driver's own sign-in (their bell / account page), when they have one. */
+  private async notify(driverId: string | null, title: string, body: string, severity: "info" | "warning" = "info"): Promise<void> {
+    if (!driverId) return;
+    const d = await col("drivers").findOne({ _id: driverId }, { projection: { userId: 1, tenantId: 1 } });
+    if (!d?.userId) return;
+    const id = uuidv7();
+    const now = new Date();
+    await col("notification_deliveries").insertOne({
+      _id: id,
+      id,
+      tenantId: d.tenantId as string,
+      alertId: null,
+      kind: "advance",
+      channel: "in_app",
+      userId: d.userId as string,
+      targetId: null,
+      address: null,
+      title,
+      body,
+      severity,
+      status: "delivered",
+      attempts: 0,
+      nextAttemptAt: now,
+      provider: "in_app",
+      providerMessageId: null,
+      error: null,
+      sentAt: now,
+      deliveredAt: now,
+      readAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  private async userNames(ids: (string | null)[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter((x): x is string => !!x))];
+    if (!unique.length) return new Map();
+    const users = await sys("users").find({ _id: { $in: unique } }, { projection: { name: 1 } }).toArray();
+    return new Map(users.map((u) => [u._id as string, u.name as string]));
+  }
+
+  private settlementItem(x: SettlementRow, name: (userId: string | null) => string | null): AdvanceSettlementItem {
+    return {
+      id: x._id,
+      kind: x.kind,
+      status: x.status,
+      amount: x.amount,
+      category: (x.category as SettlementCategory | null) ?? null,
+      mode: (x.mode as RecoveryMode | null) ?? null,
+      reference: x.reference,
+      date: x.date,
+      note: x.note,
+      byRecipient: x.byRecipient,
+      submittedBy: name(x.submittedBy),
+      submittedAt: x.submittedAt.toISOString(),
+      decidedBy: name(x.decidedBy),
+      decidedAt: x.decidedAt?.toISOString() ?? null,
+      rejectReason: x.rejectReason,
+      financeEntryId: x.financeEntryId,
+      version: x.version,
+    };
+  }
+
   private async toItems(actor: AuthContext, rows: AdvanceRow[]): Promise<AdvanceItem[]> {
     if (!rows.length) return [];
     const ids = (k: "driverId" | "vehicleId" | "tripId") => [...new Set(rows.map((r) => r[k]).filter((x): x is string => !!x))];
     const month = `${todayIST().slice(0, 8)}01`;
-    const [drivers, vehicles, trips, monthTotals] = await Promise.all([
+    const [drivers, vehicles, trips, monthTotals, settings] = await Promise.all([
       col("drivers").find({ _id: { $in: ids("driverId") } }, { projection: { name: 1, phone: 1, bankAccount: 1 } }).toArray(),
       col("vehicles").find({ _id: { $in: ids("vehicleId") } }, { projection: { registrationNumber: 1 } }).toArray(),
       col("trips").find({ _id: { $in: ids("tripId") } }, { projection: { code: 1 } }).toArray(),
@@ -337,6 +830,7 @@ export class AdvancesService {
           { $match: { driverId: { $in: ids("driverId") }, status: "paid", requestDate: { $gte: month }, deletedAt: null } },
           { $group: { _id: "$driverId", total: { $sum: { $toDouble: "$amount" } } } },
         ]),
+      this.settings(),
     ]);
     const driver = new Map(drivers.map((d) => [d._id, d]));
     const vehicle = new Map(vehicles.map((v) => [v._id, v]));
@@ -370,10 +864,34 @@ export class AdvancesService {
         rejectReason: r.rejectReason,
         bank: this.bank(actor, d?.bankAccount as BankStored | undefined),
         payeeMonthTotal: money(Math.max(0, (r.driverId ? (monthTotal.get(r.driverId) ?? 0) : 0) - own)),
+        balance: this.balance(r, settings),
+        acknowledgedAt: r.acknowledgedAt?.toISOString() ?? null,
+        query: r.query
+          ? { text: r.query.text, raisedAt: r.query.raisedAt.toISOString(), reply: r.query.reply, resolvedAt: r.query.resolvedAt?.toISOString() ?? null, resolvedBy: r.query.resolvedBy }
+          : null,
         version: r.version,
       };
     });
   }
+}
+
+const AUDIT_LABELS: Record<string, string> = {
+  "advance.requested": "Advance requested",
+  "advance.paid": "Payment recorded",
+  "advance.rejected": "Request rejected",
+  "advance.cancelled": "Request cancelled",
+  "advance.acknowledged": "Receipt acknowledged",
+  "advance.query_raised": "Query raised",
+  "advance.query_resolved": "Query answered",
+  "advance.settlement_submitted": "Settlement submitted",
+  "advance.settlement_approved": "Settlement approved",
+  "advance.settlement_rejected": "Settlement not accepted",
+  "advance.recovery_recorded": "Money recovered",
+};
+
+function settlementLabel(x: Pick<SettlementRow, "kind" | "category" | "mode" | "note">): string {
+  const base = x.kind === "recovery" ? (RECOVERY_MODE_LABELS[x.mode as RecoveryMode] ?? "Recovered") : `Spent on ${(SETTLEMENT_CATEGORY_LABELS[x.category as SettlementCategory] ?? "other").toLowerCase()}`;
+  return x.note ? `${base} (${x.note})` : base;
 }
 
 export const advancesService = new AdvancesService();

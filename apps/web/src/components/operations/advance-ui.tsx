@@ -6,24 +6,29 @@ import {
   ADVANCE_TYPES,
   type AdvanceItem,
   type AdvanceLimits,
+  type AdvanceSettings,
   type AdvanceType,
   type DriverBankAccount,
   type DriverListItem,
+  type LaneCosts,
   type Page,
+  type TripListItem,
   type VehicleListItem,
 } from "@vms/contracts";
-import { Ban, CheckCircle2, Clock, Copy, Loader2, XCircle } from "lucide-react";
-import { useState } from "react";
+import { Ban, CheckCircle2, Clock, Copy, Loader2, UserRound, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
+import { FormDialog } from "@/components/common/form-dialog";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
-import { formatMoney, formatPhone } from "@/lib/format";
+import { useCan } from "@/lib/auth/session";
+import { formatDate, formatMoney, formatPhone } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +59,27 @@ export function useAdvanceLimits() {
   return useQuery({ queryKey: [tenant, "advances", "limits"], queryFn: () => api<AdvanceLimits>("/advances/limits"), staleTime: 5 * 60_000 });
 }
 
+export function useAdvanceSettings() {
+  const tenant = useTenantKey();
+  return useQuery({ queryKey: [tenant, "advances", "settings"], queryFn: () => api<AdvanceSettings>("/advances/settings"), staleTime: 5 * 60_000 });
+}
+
+const driverOptionsKey = (tenant: unknown) => [tenant, "drivers", "options"] as const;
+const vehicleOptionsKey = (tenant: unknown) => [tenant, "vehicles", "options"] as const;
+const fetchDriverOptions = async () => (await api<Page<DriverListItem>>("/drivers", { query: { status: "active", limit: 200 } })).items;
+const fetchVehicleOptions = async () => (await api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } })).items;
+
+/** Load the drivers and vehicles in the background (Advances page), so the request form opens ready. */
+export function usePrefetchAdvanceForm(enabled: boolean) {
+  const tenant = useTenantKey();
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    void qc.prefetchQuery({ queryKey: driverOptionsKey(tenant), queryFn: fetchDriverOptions, staleTime: 60_000 });
+    void qc.prefetchQuery({ queryKey: vehicleOptionsKey(tenant), queryFn: fetchVehicleOptions, staleTime: 60_000 });
+  }, [enabled, qc, tenant]);
+}
+
 export interface AdvancePreset {
   driverId?: string;
   vehicleId?: string;
@@ -64,30 +90,38 @@ export interface AdvancePreset {
 /**
  * Raise an advance request. Picking a vehicle fills its driver and picking a driver fills their
  * vehicle (the driver is the default, as on the AppSheet form); the amount shows the allowed range.
+ * Accounts can record the payment in the same step when the money has already gone. The request
+ * is reviewed before it is sent; sending it is not a payment until accounts record the UTR.
  */
 export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: boolean; onOpenChange: (o: boolean) => void; preset?: AdvancePreset }) {
   const tenant = useTenantKey();
   const invalidate = useInvalidateAdvances();
   const limits = useAdvanceLimits();
+  const can = useCan();
+  const payer = can("advance.pay");
   const [payeeMode, setPayeeMode] = useState<"driver" | "other">("driver");
+  const [paidNow, setPaidNow] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const f = useFormState({
     driverId: preset?.driverId ?? "",
     vehicleId: preset?.vehicleId ?? "",
+    tripId: preset?.tripId ?? "",
     payeeName: "",
     type: (preset?.type ?? "trip") as string,
     amount: "",
     requestDate: localToday(),
     narration: "",
+    paymentReference: "",
+    paymentMode: "bank_transfer",
+    paidOn: localToday(),
   });
-  const drivers = useQuery({
-    queryKey: [tenant, "drivers", "options"],
-    queryFn: async () => (await api<Page<DriverListItem>>("/drivers", { query: { status: "active", limit: 200 } })).items,
-    staleTime: 60_000,
-  });
-  const vehicles = useQuery({
-    queryKey: [tenant, "vehicles", "options"],
-    queryFn: async () => (await api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } })).items,
-    staleTime: 60_000,
+  const drivers = useQuery({ queryKey: driverOptionsKey(tenant), queryFn: fetchDriverOptions, staleTime: 60_000 });
+  const vehicles = useQuery({ queryKey: vehicleOptionsKey(tenant), queryFn: fetchVehicleOptions, staleTime: 60_000 });
+  const trips = useQuery({
+    queryKey: [tenant, "trips", "for-advance", f.values.vehicleId],
+    queryFn: async () => (await api<Page<TripListItem>>("/trips", { query: { vehicleId: f.values.vehicleId, view: "all", limit: 8 } })).items,
+    enabled: !!f.values.vehicleId,
+    staleTime: 30_000,
   });
   const save = useMutation({
     mutationFn: () =>
@@ -96,36 +130,116 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         body: {
           ...(payeeMode === "driver" ? { driverId: f.values.driverId || undefined } : { payeeName: f.values.payeeName.trim() || undefined }),
           vehicleId: f.values.vehicleId || undefined,
-          tripId: preset?.tripId,
+          tripId: f.values.tripId || undefined,
           type: f.values.type,
           amount: Number(f.values.amount),
           requestDate: f.values.requestDate,
           narration: f.values.narration.trim() || undefined,
+          ...(payer && paidNow
+            ? { payment: { paymentReference: f.values.paymentReference.trim(), paymentMode: f.values.paymentMode, paidOn: f.values.paidOn } }
+            : {}),
         },
       }),
     onSuccess: (a) => {
       invalidate();
-      toast.success(`${a.code} requested · ${formatMoney(a.amount)} for ${payeeName(a)}`);
+      toast.success(a.status === "paid" ? `${a.code} paid · ${formatMoney(a.amount)} to ${payeeName(a)}` : `${a.code} requested · ${formatMoney(a.amount)} for ${payeeName(a)}`);
       onOpenChange(false);
     },
-    onError: f.fail,
+    onError: (e) => {
+      setReviewing(false);
+      f.fail(e);
+    },
   });
 
   const limit = limits.data?.[f.values.type as AdvanceType];
   const amount = Number(f.values.amount);
   const outOfRange = !!limit && !!f.values.amount && (amount < limit.min || amount > limit.max);
   const driver = drivers.data?.find((d) => d.id === f.values.driverId);
+  const vehicle = vehicles.data?.find((v) => v.id === f.values.vehicleId);
+  const trip = trips.data?.find((t) => t.id === f.values.tripId);
+  // The lane of the trip (chosen, else the vehicle's open trip): what is usually paid on it, from one
+  // source — /trips/lane-costs (the rate card where it has the lane, else earlier trips from the sheets).
+  const laneTrip = trip ?? trips.data?.find((t) => ["assigned", "dispatched", "running", "arrived"].includes(t.status));
+  const laneField = f.values.type === "trip" ? "tripAdvance" : f.values.type === "loading" ? "loading" : f.values.type === "unloading" ? "unloading" : null;
+  const laneCosts = useQuery({
+    queryKey: [tenant, "trips", "lane-costs", laneTrip?.origin.name, laneTrip?.destination.name, laneTrip?.customer?.id],
+    queryFn: () =>
+      api<LaneCosts>("/trips/lane-costs", {
+        query: { origin: laneTrip!.origin.name, destination: laneTrip!.destination.name, ...(laneTrip!.customer ? { customerId: laneTrip!.customer.id } : {}) },
+      }),
+    enabled: !!laneTrip && !!laneField,
+    staleTime: 60_000,
+  });
+  const laneCharge = laneField ? laneCosts.data?.charges.find((c) => c.key === laneField) : undefined;
+  const laneAmount = Number(laneCharge?.amount ?? 0) || null;
+  const laneSource = laneCharge?.source === "rate_card" ? "Rate card" : laneCharge?.source === "all_trips" ? "Usual per trip" : "Usual";
+  const [amountTyped, setAmountTyped] = useState(false);
+  useEffect(() => {
+    if (!amountTyped && laneAmount) f.setValue("amount", String(laneAmount));
+    // f.setValue is stable enough for this one-way fill; re-run only when the lane figure changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneAmount, amountTyped]);
+  const recipient = payeeMode === "driver" ? driver?.name : f.values.payeeName.trim();
+  const readyToReview = !!recipient && amount > 0 && !outOfRange && (!paidNow || f.values.paymentReference.trim().length >= 4);
+
+  if (reviewing) {
+    const rows: [string, string][] = [
+      ["Paid to", `${recipient}${driver ? ` · ${formatPhone(driver.phone)}` : ""}`],
+      ["Type", ADVANCE_TYPE_LABELS[f.values.type as AdvanceType]],
+      ["Amount", formatMoney(String(amount))],
+      ["Date", formatDate(f.values.requestDate)],
+      ["Vehicle", vehicle?.registrationNumber ?? "—"],
+      ["Trip", (() => {
+        const t = trip ?? laneTrip;
+        return t ? [t.code, t.lrNumber && `LR ${t.lrNumber}`, `${t.origin.short} → ${t.destination.short}`, !trip && "open trip"].filter(Boolean).join(" · ") : "—";
+      })()],
+      ...(f.values.narration.trim() ? ([["Note", f.values.narration.trim()]] as [string, string][]) : []),
+      ...(paidNow
+        ? ([
+            ["Payment", `${f.values.paymentMode === "upi" ? "UPI" : f.values.paymentMode === "cash" ? "Cash" : "Bank transfer"} on ${formatDate(f.values.paidOn)}`],
+            ["UTR / ref.", f.values.paymentReference.trim()],
+          ] as [string, string][])
+        : []),
+    ];
+    return (
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Check and confirm"
+        description={paidNow ? "This records an advance that has already been paid." : "Accounts see it in their payment list. It is not paid until they record the UTR."}
+        submitLabel={paidNow ? "Confirm — record as paid" : "Confirm — send request"}
+        busy={save.isPending}
+        error={f.formError}
+        onSubmit={() => save.mutate()}
+      >
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className={cn("min-w-0 break-words", k === "Amount" && "text-base font-semibold")}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <Button type="button" variant="outline" className="justify-self-start" onClick={() => setReviewing(false)}>
+          Change something
+        </Button>
+      </FormDialog>
+    );
+  }
 
   return (
-    <SheetForm
+    <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Request an advance"
-      description="Accounts see it in their payment list straight away."
-      submitLabel="Send request"
+      title="New advance"
+      description="Check the details on the next step before it is sent."
+      submitLabel="Review"
       busy={save.isPending}
       error={f.formError}
-      onSubmit={() => save.mutate()}
+      onSubmit={() => {
+        if (readyToReview) setReviewing(true);
+        else f.fail(new Error(!recipient ? "Choose who is paid." : !amount ? "Enter an amount." : outOfRange ? "The amount is outside the allowed range." : "Enter the UTR / payment reference."));
+      }}
     >
       <div role="radiogroup" aria-label="Paid to" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
         {(["driver", "other"] as const).map((m) => (
@@ -142,42 +256,68 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         ))}
       </div>
       {payeeMode === "driver" ? (
-        <FormRow>
-          <Field label="Driver" error={f.errors.driverId}>
-            {(id) => (
-              <SearchSelect
-                id={id}
-                value={f.values.driverId}
-                loading={drivers.isLoading}
-                invalid={!!f.errors.driverId}
-                placeholder="Search name or phone"
-                options={(drivers.data ?? []).map((d) => ({ value: d.id, label: d.name, hint: [formatPhone(d.phone), d.vehicle?.registrationNumber].filter(Boolean).join(" · ") }))}
-                onChange={(v) => {
-                  f.setValue("driverId", v);
-                  const d = drivers.data?.find((x) => x.id === v);
-                  if (d?.vehicle) f.setValue("vehicleId", d.vehicle.id);
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Vehicle" error={f.errors.vehicleId} hint={driver?.vehicle ? undefined : "Optional"}>
-            {(id) => (
-              <SearchSelect
-                id={id}
-                value={f.values.vehicleId}
-                loading={vehicles.isLoading}
-                clearable
-                placeholder="Vehicle number"
-                options={(vehicles.data ?? []).map((v) => ({ value: v.id, label: v.registrationNumber, hint: v.driver?.name ?? v.vendor.name }))}
-                onChange={(v) => {
-                  f.setValue("vehicleId", v);
-                  const veh = vehicles.data?.find((x) => x.id === v);
-                  if (veh?.driver && !f.values.driverId) f.setValue("driverId", veh.driver.id);
-                }}
-              />
-            )}
-          </Field>
-        </FormRow>
+        <>
+          <FormRow>
+            <Field label="Vehicle" error={f.errors.vehicleId} hint={vehicle ? undefined : "Pick the vehicle: its driver fills in"}>
+              {(id) => (
+                <SearchSelect
+                  id={id}
+                  value={f.values.vehicleId}
+                  loading={vehicles.isLoading}
+                  clearable
+                  placeholder="Vehicle number"
+                  searchPlaceholder="Vehicle number, e.g. 2165"
+                  options={(vehicles.data ?? []).map((v) => ({
+                    value: v.id,
+                    label: v.registrationNumber,
+                    hint: [v.currentTrip?.driver?.name ?? v.driver?.name ?? "No driver", v.currentTrip ? v.currentTrip.code : null].filter(Boolean).join(" · "),
+                  }))}
+                  onChange={(v) => {
+                    f.setValue("vehicleId", v);
+                    f.setValue("tripId", "");
+                    // the driver on the vehicle's trip (may be a replacement), else its regular driver
+                    const veh = vehicles.data?.find((x) => x.id === v);
+                    const d = veh?.currentTrip?.driver ?? veh?.driver;
+                    f.setValue("driverId", d?.id ?? "");
+                  }}
+                />
+              )}
+            </Field>
+            <Field label="Driver" error={f.errors.driverId} hint={vehicle && !driver ? "This vehicle has no driver: choose one" : undefined}>
+              {(id) => (
+                <SearchSelect
+                  id={id}
+                  value={f.values.driverId}
+                  loading={drivers.isLoading}
+                  invalid={!!f.errors.driverId}
+                  placeholder="Search name or phone"
+                  options={(drivers.data ?? []).map((d) => ({ value: d.id, label: d.name, hint: [formatPhone(d.phone), d.vehicle?.registrationNumber].filter(Boolean).join(" · ") }))}
+                  onChange={(v) => {
+                    f.setValue("driverId", v);
+                    const d = drivers.data?.find((x) => x.id === v);
+                    if (d?.vehicle && !f.values.vehicleId) f.setValue("vehicleId", d.vehicle.id);
+                  }}
+                />
+              )}
+            </Field>
+          </FormRow>
+          {driver && (
+            <div className="flex min-w-0 items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
+              <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{driver.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {[formatPhone(driver.phone), driver.code, vehicle?.currentTrip?.driver?.id === driver.id ? `on ${vehicle.currentTrip.code}` : vehicle?.driver?.id === driver.id ? "regular driver" : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <a href={`tel:${driver.phone}`} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">
+                Call
+              </a>
+            </div>
+          )}
+        </>
       ) : (
         <Field label="Paid to" error={f.errors.payeeName}>
           {(id) => <TextInput id={id} value={f.values.payeeName} onChange={f.set("payeeName")} placeholder="Name of the person" />}
@@ -198,10 +338,26 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         <Field
           label="Amount (₹)"
           error={f.errors.amount ?? (outOfRange && limit ? `Allowed: ${formatMoney(String(limit.min))} – ${formatMoney(String(limit.max))}` : undefined)}
-          hint={limit ? `Allowed ${formatMoney(String(limit.min))} – ${formatMoney(String(limit.max))}` : undefined}
+          hint={[
+            laneAmount && laneTrip ? `${laneSource} for ${laneTrip.origin.short} → ${laneTrip.destination.short}: ${formatMoney(String(laneAmount))}` : null,
+            limit ? `Allowed ${formatMoney(String(limit.min))} – ${formatMoney(String(limit.max))}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined}
         >
           {(id, describedBy) => (
-            <TextInput id={id} aria-describedby={describedBy} aria-invalid={outOfRange || !!f.errors.amount} inputMode="decimal" value={f.values.amount} onChange={f.set("amount")} placeholder="1500" />
+            <TextInput
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={outOfRange || !!f.errors.amount}
+              inputMode="decimal"
+              value={f.values.amount}
+              onChange={(e) => {
+                setAmountTyped(true);
+                f.set("amount")(e);
+              }}
+              placeholder="1500"
+            />
           )}
         </Field>
       </FormRow>
@@ -209,11 +365,50 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         <Field label="Date" error={f.errors.requestDate}>
           {(id) => <TextInput id={id} type="date" value={f.values.requestDate} max={localToday()} onChange={f.set("requestDate")} />}
         </Field>
-        <Field label="Note (optional)" error={f.errors.narration}>
-          {(id) => <TextInput id={id} value={f.values.narration} onChange={f.set("narration")} placeholder="e.g. Unloading at Salem FDC" />}
+        <Field label="Trip (optional)" error={f.errors.tripId} hint={f.values.vehicleId ? "Left empty: the vehicle's open trip" : "Pick a vehicle first"}>
+          {(id) => (
+            <NativeSelect id={id} value={f.values.tripId} onChange={f.set("tripId")} disabled={!f.values.vehicleId}>
+              <option value="">{f.values.vehicleId ? "Open trip of the vehicle" : "—"}</option>
+              {(trips.data ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {[t.code, t.lrNumber && `LR ${t.lrNumber}`, t.destination.short].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
         </Field>
       </FormRow>
-    </SheetForm>
+      <Field label="Note (optional)" error={f.errors.narration}>
+        {(id) => <TextInput id={id} value={f.values.narration} onChange={f.set("narration")} placeholder="e.g. Unloading at Salem FDC" />}
+      </Field>
+      {payer && (
+        <div className="grid gap-3 rounded-lg border border-border p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />
+            Already paid — record the payment now
+          </label>
+          {paidNow && (
+            <FormRow>
+              <Field label="UTR / payment reference" error={f.errors["payment.paymentReference"] ?? f.errors.paymentReference}>
+                {(id) => <TextInput id={id} value={f.values.paymentReference} onChange={f.set("paymentReference")} placeholder="From the bank / UPI app" />}
+              </Field>
+              <Field label="Paid by" error={f.errors["payment.paymentMode"]}>
+                {(id) => (
+                  <NativeSelect id={id} value={f.values.paymentMode} onChange={f.set("paymentMode")}>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="upi">UPI</option>
+                    <option value="cash">Cash</option>
+                  </NativeSelect>
+                )}
+              </Field>
+              <Field label="Paid on" error={f.errors["payment.paidOn"]}>
+                {(id) => <TextInput id={id} type="date" min={f.values.requestDate} max={localToday()} value={f.values.paidOn} onChange={f.set("paidOn")} />}
+              </Field>
+            </FormRow>
+          )}
+        </div>
+      )}
+    </FormDialog>
   );
 }
 
@@ -342,12 +537,19 @@ export function DriverBankEditor({
 
 const limitKey = (t: AdvanceType, k: "min" | "max") => `${t}.${k}`;
 
-/** Lower and upper amount per advance type; the server refuses a request outside its range. */
+/**
+ * Lower and upper amount per advance type (the server refuses a request outside its range), which
+ * types are settled afterwards, and from which day settlement is tracked.
+ */
 export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const tenant = useTenantKey();
   const qc = useQueryClient();
-  const limits = useAdvanceLimits();
+  const tenant = useTenantKey();
+  const settings = useAdvanceSettings();
+  const limits = { data: settings.data?.limits, isLoading: settings.isLoading };
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [settleEdits, setSettleEdits] = useState<Partial<Record<AdvanceType, boolean>>>({});
+  const [settleFrom, setSettleFrom] = useState<string | null>(null);
+  const settle = (t: AdvanceType) => settleEdits[t] ?? limits.data?.[t].settle ?? false;
   const value = (t: AdvanceType, k: "min" | "max") => edits[limitKey(t, k)] ?? String(limits.data?.[t][k] ?? "");
   const bad = !limits.data ? [] : ADVANCE_TYPES.filter((t) => {
     const [lo, hi] = [value(t, "min"), value(t, "max")];
@@ -355,28 +557,39 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
   });
   const save = useMutation({
     mutationFn: () =>
-      api<AdvanceLimits>("/advances/limits", {
+      api<AdvanceSettings>("/advances/settings", {
         method: "PUT",
-        body: { limits: Object.fromEntries(ADVANCE_TYPES.map((t) => [t, { min: Number(value(t, "min")), max: Number(value(t, "max")) }])) },
+        body: {
+          limits: Object.fromEntries(ADVANCE_TYPES.map((t) => [t, { min: Number(value(t, "min")), max: Number(value(t, "max")), settle: settle(t) }])),
+          ...(settleFrom ? { settleFrom } : {}),
+        },
       }),
-    onSuccess: (l) => {
-      qc.setQueryData([tenant, "advances", "limits"], l);
-      toast.success("Advance limits saved");
+    onSuccess: (st) => {
+      qc.setQueryData([tenant, "advances", "settings"], st);
+      qc.setQueryData([tenant, "advances", "limits"], st.limits);
+      void qc.invalidateQueries({ queryKey: [tenant, "advances"] });
+      toast.success("Advance settings saved");
       setEdits({});
+      setSettleEdits({});
+      setSettleFrom(null);
       onOpenChange(false);
     },
   });
   const close = (o: boolean) => {
-    if (!o) setEdits({});
+    if (!o) {
+      setEdits({});
+      setSettleEdits({});
+      setSettleFrom(null);
+    }
     onOpenChange(o);
   };
   return (
     <SheetForm
       open={open}
       onOpenChange={close}
-      title="Advance limits"
-      description="A request below the lower or above the upper amount for its type is refused."
-      submitLabel="Save limits"
+      title="Advance limits and settlement"
+      description="A request below the lower or above the upper amount for its type is refused. Types marked Settle carry a balance after payment until it is settled or returned."
+      submitLabel="Save"
       busy={save.isPending || limits.isLoading}
       error={
         bad.length
@@ -393,6 +606,7 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
             <th scope="col" className="pb-1 font-medium">Type</th>
             <th scope="col" className="pb-1 pl-2 font-medium">Lower (₹)</th>
             <th scope="col" className="pb-1 pl-2 font-medium">Upper (₹)</th>
+            <th scope="col" className="pb-1 pl-2 text-center font-medium">Settle</th>
           </tr>
         </thead>
         <tbody>
@@ -415,11 +629,29 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
                   />
                 </td>
               ))}
+              <td className="py-1.5 pl-2 text-center">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--primary)]"
+                  aria-label={`${ADVANCE_TYPE_LABELS[t]} advances need settlement`}
+                  disabled={limits.isLoading}
+                  checked={settle(t)}
+                  onChange={(e) => setSettleEdits({ ...settleEdits, [t]: e.target.checked })}
+                />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="text-xs text-muted-foreground">Changes apply to new requests. Requests already waiting for payment keep their amount.</p>
+      <Field
+        label="Track settlement from"
+        hint="Advances paid before this day count as settled (history from before the app). Move it back to settle older advances here too."
+      >
+        {(id, d) => (
+          <TextInput id={id} aria-describedby={d} type="date" className="sm:w-48" max={localToday()} value={settleFrom ?? settings.data?.settleFrom ?? ""} onChange={(e) => setSettleFrom(e.target.value)} />
+        )}
+      </Field>
     </SheetForm>
   );
 }

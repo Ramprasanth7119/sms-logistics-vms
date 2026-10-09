@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type EfficiencyMetrics, type EfficiencyResponse, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem, type Page } from "@vms/contracts";
+import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem, type Page } from "@vms/contracts";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Droplets, Fuel, Gauge, IndianRupee, Plus, Receipt, Route } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,7 +22,7 @@ import { formatInt, formatMoney, formatRegistration } from "@/lib/format";
 import { openFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
-type Tab = "overview" | "transactions" | "anomalies";
+type Tab = "overview" | "transactions" | "anomalies" | "toll";
 const n1 = (v: number | null) => (v === null ? "—" : v.toFixed(2));
 
 function Change({ now, before, better }: { now: number | null; before: number | null; better: "up" | "down" }) {
@@ -323,12 +323,13 @@ function FuelScreen() {
     { key: "overview", label: "Efficiency" },
     { key: "transactions", label: "Fuel records", count: report.data?.pendingApproval },
     { key: "anomalies", label: "Anomalies", count: report.data?.openAnomalies },
+    ...(can("finance.read") ? [{ key: "toll" as Tab, label: "Toll" }] : []),
   ];
   return (
     <>
       <PageHeader
-        title="Fuel & mileage"
-        description="Fuel bills, tank sensors and distance driven: mileage, cost per km and anomalies."
+        title="Fuel & toll"
+        description="Fuel bills, tank sensors and distance driven: mileage, cost per km and anomalies. Tolls paid are on the Toll tab."
         actions={
           <>
             {(vendors.data?.length ?? 0) > 1 && (
@@ -372,8 +373,77 @@ function FuelScreen() {
       {tab === "overview" && (report.data ? <Overview data={report.data} /> : <Skeleton className="h-[420px] rounded-[var(--radius)]" />)}
       {tab === "transactions" && <Transactions vendorId={vendorId} />}
       {tab === "anomalies" && <Anomalies />}
+      {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}
       {adding && <FuelDialog onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+/**
+ * Tolls paid: expense entries in the Toll / FASTag category (recorded in Expenses & income or from
+ * the booking sheet's toll column), with the per-trip estimate from the lane distance one click away.
+ */
+function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
+  const tenant = useTenantKey();
+  const categories = useQuery({ queryKey: [tenant, "finance", "categories"], queryFn: () => api<CategoryItem[]>("/finance/categories"), staleTime: 10 * 60_000 });
+  const toll = categories.data?.find((c) => c.code === "toll");
+  const [now] = useState(() => Date.now());
+  const from = new Date(now - days * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const entries = useQuery({
+    queryKey: [tenant, "finance", "toll", from, vendorId, toll?.id],
+    queryFn: () => api<Page<EntryItem>>("/finance/entries", { query: { kind: "expense", categoryId: toll!.id, from, limit: 200, ...(vendorId ? { vendorId } : {}) } }),
+    enabled: !!toll,
+  });
+  const rows = (entries.data?.items ?? []).filter((e) => e.status === "posted");
+  const total = rows.reduce((t, e) => t + Number(e.total), 0);
+  return (
+    <Panel
+      title="Tolls paid"
+      description={`Toll / FASTag expenses since ${new Date(`${from}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${formatMoney(String(total))}`}
+      actions={
+        <span className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/reports?report=toll" />}>
+            Toll estimate per trip
+          </Button>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/finance" />}>
+            Record a toll
+          </Button>
+        </span>
+      }
+      bodyClassName="p-0"
+    >
+      {entries.isLoading || categories.isLoading ? (
+        <Skeleton className="m-4 h-32" />
+      ) : !rows.length ? (
+        <EmptyState icon={Receipt} title="No tolls recorded" text="Tolls entered in Expenses & income (category Toll / FASTag) or imported from the booking sheet appear here." />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-sm">
+            <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-2 font-medium">Date</th>
+                <th scope="col" className="px-3 py-2 font-medium">Vehicle · trip</th>
+                <th scope="col" className="px-3 py-2 font-medium">Details</th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((e) => (
+                <tr key={e.id}>
+                  <td className="px-4 py-2 whitespace-nowrap">{new Date(`${e.entryDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
+                  <td className="px-3 py-2 text-xs">
+                    <span className="font-mono">{e.vehicle ? formatRegistration(e.vehicle.registrationNumber) : "—"}</span>
+                    {e.trip && <span className="block text-muted-foreground">{e.trip.code}</span>}
+                  </td>
+                  <td className="px-3 py-2 text-xs">{[e.description, e.reference].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{formatMoney(e.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
   );
 }
 

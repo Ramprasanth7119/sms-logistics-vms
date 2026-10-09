@@ -64,7 +64,7 @@ test.describe("fleet (Phase 2)", () => {
 
   test("compliance page and global search", async ({ page }) => {
     await signIn(page, "admin@demo.smslogistics.in");
-    await page.getByRole("link", { name: "Documents", exact: true }).click();
+    await page.getByRole("link", { name: "Documents & compliance", exact: true }).click();
     await expect(page.getByText("Vehicles with expired documents")).toBeVisible();
     await expect(page.getByRole("cell").first()).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/compliance.png`, fullPage: true });
