@@ -3,6 +3,38 @@
 **Date:** 2026-10-08
 **Status:** paused at the user's request (to limit token use). Nothing is running. Wait for the user's command before resuming.
 
+> **Excel import wizard, documents status, replacement driver, audit (2026-10-09, not committed):**
+> - **Import wizard** at `/imports`, renamed "Data import & documents". Tabs: Import Excel | Import history | Vehicle & driver documents.
+>   - **Routes:**
+>     - `POST /imports/inspect`: sheets, header row, columns, samples, suggested type and mapping.
+>     - `POST /imports/run` with `mode: validate | commit`; commit needs `confirm: true`.
+>     - `POST /imports/report`: an xlsx of the rows to fix.
+>   - **The file:** never stored; the browser resends it at each step.
+>   - **Datasets:** bookings, indents and trucks reuse `importSheets`; the mapping renames columns to the importer's header keys (`remap`). Fuel and expenses go row by row through `fuelService` and `financeService`. Rates keep their fixed layout.
+>   - **Retries:** fuel rows get a stable UUIDv8 id; expenses use the `import_keys` collection; so retries never duplicate.
+>   - **Logging:** every commit is logged in `import_runs` (status success, partial or failed, plus user, counts and message) and audited.
+>   - **Files:** `.xls` is refused with "Save As .xlsx" advice. Formulas are never run (the last calculated value is used). 5 MB / 5,000 rows.
+>   - **Code:** `modules/imports/wizard.ts`, pure helpers in `sheet-tools.ts` (unit-tested), types in `packages/contracts/src/data-import.ts`, UI in `components/imports/import-wizard.tsx`.
+>   - **Fix:** the import history now shows who imported (`sys("users")`; it was always blank).
+> - **Vehicle documents:**
+>   - `documentAlerts.missing` counts required types not on file; stats add `vehiclesMissing` and `vehiclesNeedingAttention`; the `docs` filter adds `missing` and `attention`. The offline model computes the same.
+>   - The list's Documents column shows Complete, Expiring (n), Missing (n) or Expired (n), linking to Vehicle 360 → Documents & compliance. Before this it said "OK" when nothing was uploaded.
+> - **Vehicle 360 tabs:** Overview, Drivers & assignments, Trips, Fuel, Expenses & revenue, Maintenance, Documents & compliance, Performance (new; finance.read; same endpoints as the dashboard), GPS & devices, Alerts.
+> - **Replacement driver:**
+>   - The board's Load dialog has a "Driver for this trip" field (default driver preselected); `boardLoadRequest.driverId`.
+>   - `assignTx` refuses a replacement who is on another trip under way (409). The default driver stays unchanged.
+> - **Layout audit** (390, 768 and 1440 px, 14 pages; script `scratchpad/walk/audit.cjs`) is clean after these shared fixes:
+>   - scroll boxes are `position: relative` (sr-only labels escaped them and widened the page; the board at 768 px was 254 px too wide);
+>   - phone edge-to-edge strips use `-mx-3` (pages are padded `px-3`);
+>   - grid lists with truncated text use `grid-cols-1`;
+>   - the sync label is hidden below `lg`.
+> - **Tests:**
+>   - Smoke: 120 checks. It now pins `referenceDate: "2026-10-08"` (`ExcelImportOptions.referenceDate`), because on later days the sheets' trips are no longer "in transit".
+>   - Vitest: 37 tests, including new sheet-tools tests. The 5 offline sync tests failed since the migration (relative API URL); fixed via `env` in `vitest.config.mts`.
+>   - New `e2e/mrf.spec.ts`: 4 tests, read-only against the real data. Run with `E2E_EMAIL=… E2E_PASSWORD=… E2E_CHROME="C:/Program Files/Google/Chrome/Application/chrome.exe" npx playwright test`. The old demo-account specs run only with `E2E_DEMO=1`.
+>   - `next build` passes (with `NODE_OPTIONS=--max-old-space-size=6144`).
+>   - Lint: 0 errors.
+
 > **Fleet intelligence dashboard (2026-10-09, replaces the old dashboard):**
 > - **API, aggregation only, no new collections** (`modules/dashboard`):
 >   - `GET /dashboard/money` (finance.read): KPIs with the previous period, daily series, expense breakdown (Misc split by description), per-vehicle performance, toll, route and category filter options.

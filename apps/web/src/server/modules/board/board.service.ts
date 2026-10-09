@@ -310,7 +310,7 @@ export class BoardService {
       rateType: freight ? "fixed" : null,
       rateAmount: freight ? freight.toFixed(2) : null,
       vehicleId: input.vehicleId,
-      driverId: null,
+      driverId: input.driverId ?? null,
     });
     if (!input.start) return trip;
     return tripsService.act(actor, trip.id, "start", { version: trip.version });

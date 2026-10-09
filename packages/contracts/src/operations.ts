@@ -104,6 +104,8 @@ export const boardLoadRequest = z.object({
   lrNumber: z.string().trim().max(40).optional(),
   freightAmount: z.number().positive().max(10_000_000).optional(),
   loadingDate: day.optional(),
+  /** A replacement driver for this trip only (default: the vehicle's default driver, which stays unchanged). */
+  driverId: uuid.optional(),
   /** Also start the trip (truck already left). */
   start: z.boolean().default(false),
 });

@@ -228,14 +228,21 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 }
 
 /** Download a file the API generates (e.g. a CSV export), with the session's credentials. */
-export async function downloadFile(path: string, query: Record<string, string | undefined> = {}, fallbackName = "export.csv"): Promise<void> {
+/** Saves a file the API returns; with `body` the request is a POST (e.g. a report built from an upload). */
+export async function downloadFile(path: string, query: Record<string, string | undefined> = {}, fallbackName = "export.csv", body?: unknown): Promise<void> {
   const url = new URL(`${API_BASE}${path}`);
   for (const [k, v] of Object.entries(query)) if (v) url.searchParams.set(k, v);
-  const get = () => fetch(url, { credentials: "include", headers: { ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), [CSRF_HEADER]: CSRF_HEADER_VALUE } });
+  const get = () =>
+    fetch(url, {
+      credentials: "include",
+      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+      headers: { ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), [CSRF_HEADER]: CSRF_HEADER_VALUE },
+    });
   let res = await get();
   if (res.status === 401 && (await refreshSession())) res = await get();
   if (!res.ok) throw await parseError(res);
-  const name = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
+  const raw = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1];
+  const name = raw ? decodeURIComponent(raw) : fallbackName;
   const href = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = href;

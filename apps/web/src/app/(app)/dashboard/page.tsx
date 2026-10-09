@@ -193,7 +193,7 @@ function Dashboard() {
 
       {(finance || ops) && <KpiStrip items={kpis} loading={(finance && money.isLoading) || (ops && fleetQ.isLoading && !f)} />}
 
-      <div className="grid grid-flow-row-dense gap-3 md:grid-cols-2 xl:grid-cols-12">
+      <div className="grid grid-flow-row-dense grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 xl:grid-cols-12">
         {finance && (
           <DashCard
             title="Revenue vs expenses"

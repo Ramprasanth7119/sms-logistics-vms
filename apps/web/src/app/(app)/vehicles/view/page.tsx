@@ -4,10 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AssignmentItem, OWNERSHIP_LABELS, type Page, type TripListItem, VEHICLE_TYPE_LABELS, type VehicleDetail, type VehicleLive, type EfficiencyMetrics, type FuelEventItem, type FuelTransactionItem, FUEL_EVENT_LABELS } from "@vms/contracts";
 import {
   ArrowLeft,
+  BarChart3,
   Bell,
+  FileText,
   Fuel,
   Gauge,
-  History,
   IndianRupee,
   MapPinned,
   MoreHorizontal,
@@ -31,6 +32,7 @@ import { VehicleFinancePanel } from "@/components/finance/finance-ui";
 import { VehicleAlertsPanel } from "@/components/alerts/vehicle-alerts";
 import { VehicleMaintenancePanel } from "@/components/maintenance/maintenance-views";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
+import { VehiclePerformanceTab } from "@/components/dashboard/vehicle-performance";
 import { AssignDriverDialog, InstallDeviceDialog, LifecycleDialog } from "@/components/fleet/vehicle-dialogs";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
 import { VehicleControlCentre, useVehicleOverview } from "@/components/operations/vehicle-control";
@@ -49,16 +51,18 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { formatDate, formatDateTime, formatKm, formatMoney, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Tab = "overview" | "driver" | "documents" | "devices" | "trips" | "fuel" | "finance" | "maintenance" | "alerts";
-const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number }[] = [
+type Tab = "overview" | "driver" | "documents" | "devices" | "trips" | "fuel" | "finance" | "maintenance" | "performance" | "alerts";
+// Overview carries "right now", this month and the recent history; the rest go one level deeper.
+const TABS: { key: Tab; label: string; icon: typeof Truck; phase?: number; permission?: string }[] = [
   { key: "overview", label: "Overview", icon: Truck },
-  { key: "driver", label: "Driver", icon: UserRound },
-  { key: "documents", label: "Documents", icon: History },
-  { key: "devices", label: "Devices", icon: Radio },
+  { key: "driver", label: "Drivers & assignments", icon: UserRound },
   { key: "trips", label: "Trips", icon: Route },
   { key: "fuel", label: "Fuel", icon: Fuel },
-  { key: "finance", label: "Finance & P&L", icon: IndianRupee },
+  { key: "finance", label: "Expenses & revenue", icon: IndianRupee },
   { key: "maintenance", label: "Maintenance", icon: Wrench },
+  { key: "documents", label: "Documents & compliance", icon: FileText },
+  { key: "performance", label: "Performance", icon: BarChart3, permission: "finance.read" },
+  { key: "devices", label: "GPS & devices", icon: Radio },
   { key: "alerts", label: "Alerts", icon: Bell },
 ];
 
@@ -552,7 +556,7 @@ function Vehicle360() {
       </section>
 
       <div role="tablist" aria-label="Vehicle sections" className="no-print mb-4 flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.permission || can(t.permission as never)).map((t) => (
           <button
             key={t.key}
             role="tab"
@@ -578,7 +582,7 @@ function Vehicle360() {
         {tab === "overview" && <Overview v={v} startLoad={action === "load"} />}
         {tab === "driver" && <DriverTab v={v} canAssign={can("vehicle.assign")} onAssign={() => setAssigning(true)} />}
         {tab === "documents" && (
-          <Panel title="Documents" description="Current documents, missing required ones and renewal history.">
+          <Panel title="Documents & compliance" description="Upload, replace or download RC, insurance, PUC, fitness and permits. Missing required documents and renewal history are listed here.">
             <DocumentsPanel ownerType="vehicle" ownerId={v.id} canManage={can("document.manage")} />
           </Panel>
         )}
@@ -587,6 +591,7 @@ function Vehicle360() {
         {tab === "fuel" && <FuelTab v={v} />}
         {tab === "finance" && <VehicleFinancePanel vehicle={{ id: v.id, vendorId: v.vendor.id }} />}
         {tab === "maintenance" && <VehicleMaintenancePanel vehicleId={v.id} />}
+        {tab === "performance" && can("finance.read") && <VehiclePerformanceTab vehicleId={v.id} />}
         {tab === "alerts" && <VehicleAlertsPanel vehicle={{ id: v.id, vendorId: v.vendor.id, registrationNumber: v.registrationNumber }} />}
       </div>
 

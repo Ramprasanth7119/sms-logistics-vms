@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the smoke test reads loosely typed JSON responses */
 /**
  * End-to-end check of the operations APIs (board, advances, Excel import) through the real router,
  * against a throwaway database built from the sheets. Run from apps/web:
@@ -45,6 +46,8 @@ async function main() {
     adminEmail: "admin@smslogistics.in",
     adminName: "SMS Logistics Admin",
     adminPassword: password,
+    // The sheets are from 1–8 Oct 2026: judge "in transit" as on 8 Oct so the checks do not age.
+    referenceDate: "2026-10-08",
     reset: true,
   });
   console.log(`imported in ${((Date.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(report.trips));
@@ -313,6 +316,139 @@ async function main() {
   check("list shows the new default driver and the trip's own driver", listed?.driver?.id === spare?.id && listed?.currentTrip?.lrNumber === "SMOKE-DRV" && listed?.currentTrip?.driver?.id === pick.driver.id, JSON.stringify({ d: listed?.driver?.name, t: listed?.currentTrip }));
   const v360b = await call("GET", `/vehicles/${pick.vehicleId}/overview`);
   check("Vehicle 360 still shows the trip and its driver", v360b.status === 200 && v360b.data.board?.trip?.lrNumber === "SMOKE-DRV" && v360b.data.board?.driver?.id === pick.driver.id, `status ${v360b.status}`);
+
+  // ── Excel import wizard ──
+  {
+    const fetchFile = async (method: string, path: string, body: unknown) => {
+      const u = new URL(`http://localhost/api/v1${path}`);
+      const res = await dispatch(
+        new Request(u, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "x-forwarded-for": "10.0.0.1" }, body: JSON.stringify(body) }),
+        u.pathname.replace(/^\/api\/v1\//, "").split("/"),
+      );
+      return { status: res.status, buffer: Buffer.from(await res.arrayBuffer()) };
+    };
+    const xlsxB64 = async (rows: (string | number | Date | null)[][]) => {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Data");
+      for (const r of rows) ws.addRow(r);
+      return Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+    };
+    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const ins = await call("POST", "/imports/inspect", { fileName: "Today Booking.xlsx", contentBase64: b64(FILES.booking) });
+    const bSheet = ins.data.sheets?.[0];
+    check("wizard inspect: Today Booking recognised, columns and samples listed", ins.status === 200 && bSheet?.suggestion.dataset === "bookings" && bSheet.columns.length >= 50 && bSheet.sample.length > 0 && "vehicleno" in bSheet.suggestion.mapping, `${ins.status} ${bSheet?.suggestion.dataset} ${bSheet?.columns.length} cols`);
+    const insI = await call("POST", "/imports/inspect", { fileName: "Indent Sheet.xlsx", contentBase64: b64(FILES.indent) });
+    const insT = await call("POST", "/imports/inspect", { fileName: "MRF truck details.xlsx", contentBase64: b64(FILES.trucks) });
+    check("wizard inspect: indent sheet and truck list recognised", insI.data.sheets?.[0]?.suggestion.dataset === "indents" && insT.data.sheets?.[0]?.suggestion.dataset === "trucks", `${insI.data.sheets?.[0]?.suggestion.dataset} / ${insT.data.sheets?.[0]?.suggestion.dataset}`);
+    const runReq = { fileName: "Today Booking.xlsx", contentBase64: b64(FILES.booking), sheetName: bSheet.name, dataset: "bookings", mapping: bSheet.suggestion.mapping };
+    const val = await timed("POST /imports/run (validate bookings)", () => call("POST", "/imports/run", { ...runReq, mode: "validate" }));
+    check("wizard validate: an already-imported booking sheet adds no new rows", val.status === 200 && val.data.status === "preview" && val.data.counts.total === bSheet.rowCount && val.data.counts.created === 0 && val.data.counts.unchanged + val.data.counts.updated > 0, JSON.stringify(val.data.counts ?? val.data));
+    const noReq = await call("POST", "/imports/run", { ...runReq, mapping: { lrno: bSheet.suggestion.mapping.lrno }, mode: "validate" });
+    check("wizard: unmapped required fields are named", noReq.status === 200 && noReq.data.missingRequired.includes("Vehicle number") && noReq.data.counts.total === 0, JSON.stringify(noReq.data.missingRequired));
+    const unconfirmed = await call("POST", "/imports/run", { ...runReq, mode: "commit" });
+    check("wizard: commit needs explicit confirmation", unconfirmed.status === 422, `status ${unconfirmed.status}`);
+    const xls = await call("POST", "/imports/inspect", { fileName: "old.xls", contentBase64: Buffer.from("d0cf11e0a1b11ae1000000000000", "hex").toString("base64") });
+    check("wizard: old .xls is refused with Save-As advice", xls.status === 422 && /Save As/.test(JSON.stringify(xls.data)), `status ${xls.status}`);
+
+    // Diesel fills from an Excel sheet: one good row, the same row again, an unknown truck.
+    const truck = (await call("GET", "/vehicles?limit=1&status=available")).data.items?.[0] ?? (await call("GET", "/vehicles?limit=1")).data.items[0];
+    const fuelB64 = await xlsxB64([
+      ["Truck No", "Bill Date", "Diesel Ltrs", "Amount", "KM Reading", "Bill No"],
+      [truck.registrationNumber, today, 210, 19404, 152340, "XL-FUEL-1"],
+      [truck.registrationNumber, today, 210, 19404, 152340, "XL-FUEL-1"],
+      ["TN00XX0000", today, 100, 9200, null, "XL-FUEL-2"],
+    ]);
+    const fIns = await call("POST", "/imports/inspect", { fileName: "diesel.xlsx", contentBase64: fuelB64 });
+    const fs0 = fIns.data.sheets[0];
+    check("wizard inspect: a diesel sheet maps to fuel fills", fs0.suggestion.dataset === "fuel" && ["vehicle", "date", "litres", "totalcost", "odometer", "billno"].every((k) => k in fs0.suggestion.mapping), JSON.stringify(fs0.suggestion));
+    const fReq = { fileName: "diesel.xlsx", contentBase64: fuelB64, sheetName: fs0.name, dataset: "fuel", mapping: fs0.suggestion.mapping };
+    const fVal = await call("POST", "/imports/run", { ...fReq, mode: "validate" });
+    check("wizard validate fuel: 1 new · 1 duplicate · 1 invalid (unknown truck)", fVal.data.counts?.created === 1 && fVal.data.counts.duplicate === 1 && fVal.data.counts.invalid === 1, JSON.stringify(fVal.data.rows));
+    const before = (await call("GET", "/fuel/transactions?limit=200")).data.items.length;
+    const afterVal = (await call("GET", "/fuel/transactions?limit=200")).data.items.length;
+    check("wizard: validate (preview only) saves nothing", before === afterVal, `${before} → ${afterVal}`);
+    const fCommit = await call("POST", "/imports/run", { ...fReq, mode: "commit", confirm: true });
+    const saved = (await call("GET", "/fuel/transactions?limit=200")).data.items;
+    check("wizard commit fuel: the fill is saved and the run is logged", fCommit.data.status === "success" && fCommit.data.counts.created === 1 && !!fCommit.data.runId && saved.some((x: any) => x.billNumber === "XL-FUEL-1" && x.odometerKm), JSON.stringify(fCommit.data.counts));
+    const fRetry = await call("POST", "/imports/run", { ...fReq, mode: "commit", confirm: true });
+    check("wizard: re-importing the same file adds nothing", fRetry.data.counts?.created === 0 && fRetry.data.counts.unchanged === 1 && (await call("GET", "/fuel/transactions?limit=200")).data.items.length === saved.length, JSON.stringify(fRetry.data.counts));
+    const fOne = await call("POST", "/imports/run", { ...fReq, rows: [4], mode: "validate" });
+    check("wizard: selected rows only", fOne.data.counts?.total === 1 && fOne.data.rows[0].row === 4, JSON.stringify(fOne.data.counts));
+    const rep = await fetchFile("POST", "/imports/report", { ...fReq, mode: "validate" });
+    const repBook = new ExcelJS.Workbook();
+    await repBook.xlsx.load(rep.buffer as unknown as ArrayBuffer);
+    const toFix = repBook.getWorksheet("Rows to fix");
+    check("wizard validation report: rows to fix with reasons", rep.status === 200 && !!toFix && toFix.rowCount === 3 && String(toFix.getRow(3).getCell(3).value).includes("not in VMS"), `${rep.status} rows ${toFix?.rowCount}`);
+
+    // Expenses: toll and parking match categories; an unknown category is refused, not guessed.
+    const expB64 = await xlsxB64([
+      ["Date", "Vehicle No", "Expense Type", "Amount", "Remarks"],
+      [today, truck.registrationNumber, "Toll", 455, "Krishnagiri plaza"],
+      [today, truck.registrationNumber, "Parking", 120, "Hosur yard"],
+      [today, truck.registrationNumber, "Flowers", 50, "Pooja"],
+    ]);
+    const eIns = await call("POST", "/imports/inspect", { fileName: "expenses.xlsx", contentBase64: expB64 });
+    const es0 = eIns.data.sheets[0];
+    const eReq = { fileName: "expenses.xlsx", contentBase64: expB64, sheetName: es0.name, dataset: "expenses", mapping: es0.suggestion.mapping };
+    check("wizard inspect: an expense sheet maps to expenses", es0.suggestion.dataset === "expenses", JSON.stringify(es0.suggestion));
+    const eCommit = await call("POST", "/imports/run", { ...eReq, mode: "commit", confirm: true });
+    const unknownRow = eCommit.data.rows?.find((r: any) => r.row === 4);
+    check("wizard commit expenses: 2 posted, unknown category refused with the list", eCommit.data.counts?.created === 2 && unknownRow?.outcome === "invalid" && /Toll/.test(unknownRow.message), JSON.stringify(eCommit.data.counts));
+    const tollEntries = (await call("GET", `/finance/entries?limit=100&vehicleId=${truck.id}`)).data.items.filter((e: any) => e.description === "Krishnagiri plaza");
+    check("wizard: imported toll is a posted expense on the vehicle", tollEntries.length === 1 && tollEntries[0].status === "posted" && tollEntries[0].category.code === "toll", JSON.stringify(tollEntries.map((e: any) => e.status)));
+    const eRetry = await call("POST", "/imports/run", { ...eReq, mode: "commit", confirm: true });
+    check("wizard: retrying the expense import does not duplicate", eRetry.data.counts?.created === 0 && eRetry.data.counts.unchanged === 2, JSON.stringify(eRetry.data.counts));
+    const runs = await call("GET", "/imports");
+    check("wizard: import history lists status, user and counts", runs.data.items.some((r: any) => r.dataset === "expenses" && r.status === "success" && r.importedBy && r.counts.created === 2), JSON.stringify(runs.data.items?.slice(0, 2)));
+  }
+
+  // ── vehicle documents: upload, status in the vehicle list, download ──
+  {
+    const raw = async (method: string, path: string, body: Buffer | undefined, headers: Record<string, string> = {}) => {
+      const u = new URL(`http://localhost${path}`);
+      const res = await dispatch(new Request(u, { method, headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "10.0.0.1", ...headers }, body: body ? new Uint8Array(body) : undefined }), u.pathname.replace(/^\/api\/v1\//, "").split("/"));
+      return { status: res.status, buffer: Buffer.from(await res.arrayBuffer()) };
+    };
+    const list0 = (await call("GET", "/vehicles?limit=200")).data.items as any[];
+    const target = list0.find((v) => v.documentAlerts.missing > 0 && v.documentAlerts.expired === 0)!;
+    check("vehicle list: missing required documents are counted", target?.documentAlerts.missing === 4, JSON.stringify(target?.documentAlerts));
+    const badType = await call("POST", "/files/uploads", { ownerType: "vehicle", ownerId: target.id, fileName: "rc.html", contentType: "text/html", sizeBytes: 100 });
+    check("document upload refuses a non-PDF / non-image file", badType.status === 422, `status ${badType.status}`);
+    const pdf = Buffer.from(["%PDF-1.4", "1 0 obj<<>>endobj", "trailer<<>>", "%%EOF", ""].join(String.fromCharCode(10)));
+    const up = await call("POST", "/files/uploads", { ownerType: "vehicle", ownerId: target.id, fileName: "RC.pdf", contentType: "application/pdf", sizeBytes: pdf.length });
+    const put = await raw("PUT", new URL(up.data.uploadUrl, "http://localhost").pathname, pdf, up.data.headers);
+    const done = await call("POST", `/files/${up.data.fileId}/complete`);
+    check("document file uploaded and verified", up.status === 201 && put.status < 300 && done.status === 200, `${up.status} ${put.status} ${done.status} ${JSON.stringify(done.data).slice(0, 120)}`);
+    const soon = new Date(Date.now() + 5.5 * 3_600_000 + 10 * 86_400_000).toISOString().slice(0, 10);
+    const doc = await call("POST", "/documents", { ownerType: "vehicle", ownerId: target.id, docType: "rc", number: "RC-SMOKE-1", expiresOn: soon, fileId: up.data.fileId });
+    check("RC attached to the vehicle with its expiry", doc.status === 201, `status ${doc.status} ${JSON.stringify(doc.data).slice(0, 160)}`);
+    const after = ((await call("GET", "/vehicles?limit=200")).data.items as any[]).find((v) => v.id === target.id);
+    check("vehicle list: RC now on file (3 missing) and expiring soon", after?.documentAlerts.missing === 3 && after.documentAlerts.expiringSoon === 1, JSON.stringify(after?.documentAlerts));
+    const attention = (await call("GET", "/vehicles?limit=200&docs=expiring")).data.items as any[];
+    check("vehicle list: documents filter finds it", attention.some((v) => v.id === target.id), `${attention.length} vehicles`);
+    const link = await call("GET", `/files/${up.data.fileId}/download-url`);
+    const got = link.status === 200 ? await raw("GET", new URL(link.data.url ?? link.data.downloadUrl, "http://localhost").pathname, undefined) : { status: link.status, buffer: Buffer.alloc(0) };
+    check("document downloads with the same bytes", got.status === 200 && got.buffer.equals(pdf), `${link.status} ${got.status} ${got.buffer.length} bytes`);
+  }
+
+  // ── replacement driver for one trip ──
+  {
+    const board2 = (await call("GET", "/board")).data.rows as any[];
+    const freeTruck = board2.find((r) => r.status === "available" && r.driver);
+    const drivers = (await call("GET", `/drivers?limit=200&status=active&vendorId=${freeTruck?.vendorId}`)).data.items as any[];
+    const busyIds = new Set(board2.filter((r) => r.trip && ["in_transit", "waiting_unloading"].includes(r.status)).map((r) => r.driver?.id));
+    const spare = drivers.find((d) => d.id !== freeTruck?.driver?.id && !d.vehicle && !busyIds.has(d.id)) ?? drivers.find((d) => d.id !== freeTruck?.driver?.id && !busyIds.has(d.id) && !board2.some((r) => r.trip && r.driver?.id === d.id));
+    const busyDriver = board2.find((r) => r.status === "in_transit" && r.driver && r.vendorId === freeTruck?.vendorId)?.driver;
+    if (freeTruck && busyDriver) {
+      const clash = await call("POST", "/board/load", { vehicleId: freeTruck.vehicleId, origin: "MRF TCR", destination: "SALEM FDC", driverId: busyDriver.id });
+      check("replacement driver already on a trip is refused", clash.status === 409, `status ${clash.status} ${JSON.stringify(clash.data).slice(0, 120)}`);
+    }
+    if (freeTruck && spare) {
+      const repl = await call("POST", "/board/load", { vehicleId: freeTruck.vehicleId, origin: "MRF TCR", destination: "SALEM FDC", lrNumber: "SMOKE-REPL", driverId: spare.id });
+      const veh = await call("GET", `/vehicles/${freeTruck.vehicleId}`);
+      check("replacement driver drives this trip; the default driver stays", repl.status === 201 && repl.data.driver?.id === spare.id && veh.data.driver?.id === freeTruck.driver.id, `status ${repl.status} trip ${repl.data.driver?.name} default ${veh.data.driver?.name}`);
+    } else check("replacement driver drives this trip; the default driver stays", false, "no free truck or spare driver in the data");
+  }
 
   // ── fleet intelligence dashboard ──
   {

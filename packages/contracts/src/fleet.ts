@@ -77,7 +77,8 @@ export const vehicleListQuery = cursorPageQuery.extend({
   status: z.enum([...VEHICLE_DISPLAY_STATUSES, "on_trip"]).optional(),
   /** With or without a default (assigned) driver. */
   driver: z.enum(["with", "without"]).optional(),
-  docs: z.enum(["expired", "expiring", "ok"]).optional(),
+  /** ok = every required document present and in date; attention = anything else. */
+  docs: z.enum(["expired", "expiring", "missing", "attention", "ok"]).optional(),
   gps: z.enum(["yes", "no"]).optional(),
 });
 export type VehicleListQuery = z.input<typeof vehicleListQuery>;
@@ -97,7 +98,8 @@ export const vehicleListItem = z.object({
   odometerKm: z.string().nullable(),
   hasGps: z.boolean(),
   hasFuelSensor: z.boolean(),
-  documentAlerts: z.object({ expired: z.number().int(), expiringSoon: z.number().int() }),
+  /** Current documents expired / expiring soon, and required document types (RC, insurance…) not on file. */
+  documentAlerts: z.object({ expired: z.number().int(), expiringSoon: z.number().int(), missing: z.number().int() }),
   /** The trip the vehicle is on or loaded for; its driver can differ from the default `driver`. */
   currentTrip: z
     .object({
@@ -416,7 +418,7 @@ export const vehicleStats = z.object({
   total: z.number().int(),
   byStatus: z.record(z.enum(VEHICLE_DISPLAY_STATUSES), z.number().int()),
   withoutGps: z.number().int(),
-  documentAlerts: z.object({ vehiclesWithExpired: z.number().int(), vehiclesExpiringSoon: z.number().int() }),
+  documentAlerts: z.object({ vehiclesWithExpired: z.number().int(), vehiclesExpiringSoon: z.number().int(), vehiclesMissing: z.number().int(), vehiclesNeedingAttention: z.number().int() }),
 });
 export type VehicleStats = z.infer<typeof vehicleStats>;
 

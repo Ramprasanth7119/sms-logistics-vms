@@ -147,7 +147,7 @@ function Segmented({ items, label }: { items: { key: string; label: string; valu
 function LegendRows({ items, onPick }: { items: { key: string; label: string; value: number; color: string; href?: string }[]; onPick?: (href: string) => void }) {
   const total = items.reduce((t, x) => t + x.value, 0);
   return (
-    <ul className="grid gap-0.5 text-sm">
+    <ul className="grid grid-cols-1 gap-0.5 text-sm">
       {items.map((i) => {
         const body = (
           <>
@@ -673,7 +673,7 @@ export function ExpenseBreakdown({ m, reportHref }: { m: DashboardMoney; reportH
       <p>
         <span className="text-2xl font-semibold tabular-nums">{compactINR(total)}</span> <span className="text-xs text-muted-foreground">total expenses</span>
       </p>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {rows.map((e) => {
           const share = Math.round((e.amount / total) * 1000) / 10;
           const inner = (
@@ -769,7 +769,7 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
         </ResponsiveContainer>
       </div>
       {fuel.flagged.length > 0 && (
-        <ul className="grid gap-1 border-t border-border pt-2 text-xs">
+        <ul className="grid grid-cols-1 gap-1 border-t border-border pt-2 text-xs">
           {fuel.flagged.map((x) => (
             <li key={x.id} className="flex items-center gap-1.5">
               <AlertTriangle className="size-3.5 shrink-0 text-status-warning" aria-hidden />
@@ -883,7 +883,7 @@ export function Attention({ o }: { o: OperationsOverview }) {
   const items = o.attention.slice(0, 5);
   if (!items.length) return <Empty icon={CheckCircle2} title="All clear" text="No unpaid advances, stuck trucks or missing drivers right now." className="py-6" />;
   return (
-    <ul className="grid gap-1">
+    <ul className="grid grid-cols-1 gap-1">
       {items.map((a) => {
         const S = SEVERITY[a.severity];
         return (
@@ -909,7 +909,7 @@ const ACTIVITY_ICON = { trip: Route, advance: HandCoins, fuel: Fuel, expense: Re
 export function Activity({ f }: { f: DashboardFleet }) {
   if (!f.activity.length) return <Empty icon={Route} title="Nothing yet" text="Trip moves, advances, diesel and expenses appear here as they happen." className="py-6" />;
   return (
-    <ol className="relative grid gap-0.5 before:absolute before:top-2 before:bottom-2 before:left-[0.95rem] before:w-px before:bg-border">
+    <ol className="relative grid grid-cols-1 gap-0.5 before:absolute before:top-2 before:bottom-2 before:left-[0.95rem] before:w-px before:bg-border">
       {f.activity.map((a, i) => {
         const Icon = ACTIVITY_ICON[a.kind];
         const body = (
@@ -958,7 +958,7 @@ export function TollPanel({ toll }: { toll: NonNullable<DashboardMoney["toll"]> 
           <dd className="font-semibold tabular-nums">{toll.perTrip !== null ? fullINR(toll.perTrip) : "—"}</dd>
         </div>
       </dl>
-      <ul className="grid gap-1.5">
+      <ul className="grid grid-cols-1 gap-1.5">
         {toll.byVehicle.map((v) => (
           <li key={v.id} className="grid grid-cols-[7rem_minmax(0,1fr)_4rem] items-center gap-2 text-xs">
             <Link href={`/vehicles/view?id=${v.id}`} className="truncate font-medium hover:underline">

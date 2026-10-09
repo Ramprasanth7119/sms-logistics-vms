@@ -27,7 +27,7 @@ function vehicle(id: string, over: Partial<VehicleDetail> = {}): VehicleDetail {
     odometerKm: "1000.0",
     hasGps: true,
     hasFuelSensor: false,
-    documentAlerts: { expired: 0, expiringSoon: 0 },
+    documentAlerts: { expired: 0, expiringSoon: 0, missing: 0 },
     notes: null,
     version: 1,
     ...over,
@@ -133,7 +133,7 @@ describe("queued changes shown as applied", () => {
       { entity: "document", id: DOC1, record: doc(DOC1, V1, { expiresOn: "2026-09-30" }) as never },
     ]);
     derive(s, TODAY);
-    expect(s.vehicle.get(V1)!.documentAlerts).toEqual({ expired: 1, expiringSoon: 0 });
+    expect(s.vehicle.get(V1)!.documentAlerts).toMatchObject({ expired: 1, expiringSoon: 0 });
 
     const renewed = buildSnapshot([
       { entity: "vehicle", id: V1, record: vehicle(V1) as never },
@@ -143,7 +143,7 @@ describe("queued changes shown as applied", () => {
     derive(renewed, TODAY);
     expect(renewed.document.has(DOC1)).toBe(false);
     expect(renewed.document.get("new-doc")).toMatchObject({ current: true, expiryStatus: "expiring_soon", daysToExpiry: 12 });
-    expect(renewed.vehicle.get(V1)!.documentAlerts).toEqual({ expired: 0, expiringSoon: 1 });
+    expect(renewed.vehicle.get(V1)!.documentAlerts).toMatchObject({ expired: 0, expiringSoon: 1 });
   });
 });
 

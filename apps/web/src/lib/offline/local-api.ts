@@ -54,6 +54,8 @@ function vehicleStats(s: Snapshot): VehicleStats {
     documentAlerts: {
       vehiclesWithExpired: active.filter((v) => v.documentAlerts.expired > 0).length,
       vehiclesExpiringSoon: active.filter((v) => v.documentAlerts.expiringSoon > 0).length,
+      vehiclesMissing: active.filter((v) => v.documentAlerts.missing > 0).length,
+      vehiclesNeedingAttention: active.filter((v) => v.documentAlerts.expired + v.documentAlerts.expiringSoon + v.documentAlerts.missing > 0).length,
     },
   };
 }

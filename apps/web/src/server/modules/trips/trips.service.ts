@@ -565,7 +565,10 @@ export class TripsService {
     const status = nextOrFail(trip.status as TripStatus, "assign");
     if (!trip.plannedDepartureAt) throw Errors.validation([{ path: "plannedDepartureAt", message: "Plan the departure before assigning a vehicle" }]);
     const vehicle = await usableVehicle(input.vehicleId, trip.vendorId);
-    const driver = await usableDriver(input.driverId ?? (await currentDriverOf(vehicle._id)), trip.vendorId, trip.plannedDepartureAt);
+    const defaultDriver = await currentDriverOf(vehicle._id);
+    const driver = await usableDriver(input.driverId ?? defaultDriver, trip.vendorId, trip.plannedDepartureAt);
+    // A replacement driver must not be out on another trip; the default driver stays the vehicle's.
+    if (input.driverId && input.driverId !== defaultDriver) await assertDriverFree(driver._id, trip._id);
     await setTrip(trip, { status, vehicleId: vehicle._id, driverId: driver._id, updatedBy: actor.system ? null : actor.userId });
     const payload = { tripId: trip._id, vehicleId: vehicle._id, registrationNumber: vehicle.registrationNumber, driverId: driver._id, driverName: driver.name };
     await this.timeline(trip, "assign", new Date(), payload);

@@ -10,7 +10,7 @@ import type {
   VehicleStats,
   VehicleUpdate,
 } from "@vms/contracts";
-import { VEHICLE_TYPE_LABELS } from "@vms/contracts";
+import { REQUIRED_DOCUMENTS, VEHICLE_TYPE_LABELS } from "@vms/contracts";
 import {
   EXPIRING_SOON_DAYS,
   normalizeRegistration,
@@ -129,13 +129,15 @@ export class VehiclesService {
     if (query.docs) {
       const settings = await tenantSettings();
       const current = { ownerType: "vehicle", isCurrent: 1, deletedAt: null };
-      const expired = await col("documents").distinct("ownerId", { ...current, expiresOn: { $lt: settings.today } });
+      const expired = (await col("documents").distinct("ownerId", { ...current, expiresOn: { $lt: settings.today } })) as string[];
+      const expiring = (await col("documents").distinct("ownerId", { ...current, expiresOn: { $gte: settings.today, $lte: addDays(settings.today, EXPIRING_SOON_DAYS) } })) as string[];
+      const complete = await this.vehiclesWithAllRequired();
+      // Same precedence as the badge: expired, expiring soon, missing, else complete.
       if (query.docs === "expired") and.push({ _id: { $in: expired } });
-      else {
-        const expiring = await col("documents").distinct("ownerId", { ...current, expiresOn: { $gte: settings.today, $lte: addDays(settings.today, EXPIRING_SOON_DAYS) } });
-        // Same precedence as the badge: expired first, then expiring soon, else OK.
-        and.push(query.docs === "expiring" ? { _id: { $in: expiring, $nin: expired } } : { _id: { $nin: [...expired, ...expiring] } });
-      }
+      else if (query.docs === "expiring") and.push({ _id: { $in: expiring, $nin: expired } });
+      else if (query.docs === "missing") and.push({ _id: { $nin: [...expired, ...expiring, ...complete] } });
+      else if (query.docs === "attention") and.push({ $or: [{ _id: { $in: [...expired, ...expiring] } }, { _id: { $nin: complete } }] });
+      else and.push({ _id: { $in: complete, $nin: [...expired, ...expiring] } });
     }
     if (query.vendorId) and.push({ vendorId: query.vendorId });
     if (query.branchId) and.push({ branchId: query.branchId });
@@ -196,11 +198,17 @@ export class VehiclesService {
       : [];
     const expired = new Set(docs.filter((d) => d.expiresOn! < settings.today).map((d) => d.ownerId));
     const expiring = new Set(docs.filter((d) => d.expiresOn! >= settings.today && d.expiresOn! <= soon).map((d) => d.ownerId));
+    const complete = new Set(await this.vehiclesWithAllRequired(active));
     return {
       total: rows.reduce((s2, r) => s2 + r.n, 0),
       byStatus,
       withoutGps: active.length - withGps.length,
-      documentAlerts: { vehiclesWithExpired: expired.size, vehiclesExpiringSoon: expiring.size },
+      documentAlerts: {
+        vehiclesWithExpired: expired.size,
+        vehiclesExpiringSoon: expiring.size,
+        vehiclesMissing: active.length - complete.size,
+        vehiclesNeedingAttention: active.filter((id) => expired.has(id) || expiring.has(id) || !complete.has(id)).length,
+      },
     };
   }
 
@@ -591,6 +599,18 @@ export class VehiclesService {
     return vehicles.filter((v) => vendorName.has(v.vendorId)).map((v) => ({ v, vendorName: vendorName.get(v.vendorId)!, branchName: (v.branchId && branchName.get(v.branchId)) || null }));
   }
 
+  /** Vehicles (of `among`, or all) that have every required document type on file. */
+  private async vehiclesWithAllRequired(among?: string[]): Promise<string[]> {
+    const required = REQUIRED_DOCUMENTS.vehicle ?? [];
+    if (!required.length) return among ?? ((await col("vehicles").distinct("_id", { deletedAt: null })) as string[]);
+    const rows = await col("documents").aggregate<{ _id: string; n: number }>([
+      { $match: { ownerType: "vehicle", isCurrent: 1, deletedAt: null, docType: { $in: [...required] }, ...(among ? { ownerId: { $in: among } } : {}) } },
+      { $group: { _id: "$ownerId", types: { $addToSet: "$docType" } } },
+      { $project: { n: { $size: "$types" } } },
+    ]);
+    return rows.filter((r) => r.n >= required.length).map((r) => String(r._id));
+  }
+
   /** Vehicles with an open (endsAt null) row in an assignment collection matching `filter`. */
   private async vehiclesWithOpen(collection: "vehicle_driver_assignments" | "device_assignments", filter: Filter<Doc>): Promise<string[]> {
     return col(collection).distinct("vehicleId", { ...filter, endsAt: null }) as Promise<string[]>;
@@ -651,6 +671,10 @@ export class VehiclesService {
         { projection: { ownerId: 1, expiresOn: 1 } },
       )
       .toArray();
+    const required = REQUIRED_DOCUMENTS.vehicle ?? [];
+    const present = await col<DocumentRow>("documents")
+      .find({ ownerType: "vehicle", ownerId: { $in: ids }, isCurrent: 1, deletedAt: null, docType: { $in: [...required] } }, { projection: { ownerId: 1, docType: 1 } })
+      .toArray();
     const states = await col<Doc>("vehicle_states")
       .find({ vehicleId: { $in: ids } }, { projection: { vehicleId: 1, connectivity: 1, motion: 1 } })
       .toArray();
@@ -682,6 +706,7 @@ export class VehiclesService {
         documentAlerts: {
           expired: own.filter((d) => d.expiresOn! < settings.today).length,
           expiringSoon: own.filter((d) => d.expiresOn! >= settings.today && d.expiresOn! <= soon).length,
+          missing: required.length - new Set(present.filter((d) => d.ownerId === v.id).map((d) => d.docType)).size,
         },
         currentTrip: trips.get(v.id) ?? null,
       };

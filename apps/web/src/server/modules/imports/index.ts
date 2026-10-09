@@ -1,16 +1,17 @@
 // Module "imports": the daily Excel feed (Today Booking, Indent sheet, truck list) uploaded in the app.
 import "server-only";
-import { type ImportResult, type ImportSheet, importRequest } from "@vms/contracts";
+import { type ImportResult, type ImportSheet, importInspectRequest, importRequest, importRunRequest } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
 import { Errors } from "../../core/errors";
-import { col, dbNameFor, defineCollection, mongoClient } from "../../core/mongo";
+import { col, dbNameFor, defineCollection, mongoClient, sys } from "../../core/mongo";
 import { route } from "../../core/router";
 import { SeedDb } from "../../seed/db";
 import { importSheets } from "../../seed/excel-import";
 import { backfillSyncLog } from "../../seed/sync-backfill";
 import { ratesService } from "../rates/rates.service";
+import { inspectWorkbook, runImport as runWizardImport, validationReport } from "./wizard";
 
 /**
  * Upload → preview (nothing saved; every row's outcome is listed) → confirm (saved in one
@@ -80,20 +81,63 @@ route({
   handler: ({ auth, body }) => runImport(auth!, body),
 });
 
+// ── the import wizard (inspect → validate → commit) ──
+route({
+  method: "POST",
+  path: "/imports/inspect",
+  access: { permissions: ["data.import"] },
+  status: 200,
+  bodyLimit: 8_000_000,
+  body: importInspectRequest,
+  handler: ({ auth, body }) => inspectWorkbook(auth!, body),
+});
+
+route({
+  method: "POST",
+  path: "/imports/run",
+  access: { permissions: ["data.import"] },
+  status: 200,
+  bodyLimit: 8_000_000,
+  body: importRunRequest,
+  handler: ({ auth, body }) => runWizardImport(auth!, body),
+});
+
+route({
+  method: "POST",
+  path: "/imports/report",
+  access: { permissions: ["data.import"] },
+  status: 200,
+  bodyLimit: 8_000_000,
+  body: importRunRequest,
+  handler: async ({ auth, body }) => {
+    const file = await validationReport(auth!, body);
+    return new Response(new Uint8Array(file.buffer), {
+      headers: {
+        "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "content-disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,
+      },
+    });
+  },
+});
+
 route({
   method: "GET",
   path: "/imports",
   access: { permissions: ["data.import"] },
   handler: async () => {
     const runs = await col("import_runs").find({}, { sort: { createdAt: -1 }, limit: 30 }).toArray();
-    const users = await col("users").find({ _id: { $in: [...new Set(runs.map((r) => r.importedBy as string))] } }, { projection: { name: 1 } }).toArray().catch(() => []);
+    const users = await sys("users").find({ _id: { $in: [...new Set(runs.map((r) => r.importedBy as string))] } }, { projection: { name: 1 } }).toArray().catch(() => []);
     const name = new Map(users.map((u) => [u._id, u.name as string]));
     return {
       items: runs.map((r) => ({
         id: r._id,
         sheet: r.sheet,
+        dataset: (r.dataset ?? r.sheet) as string,
+        sheetName: (r.sheetName as string | undefined) ?? null,
         fileName: r.fileName,
+        status: (r.status as string | undefined) ?? "success",
         counts: r.counts,
+        message: (r.message as string | undefined) ?? null,
         importedBy: name.get(r.importedBy as string) ?? null,
         importedAt: (r.createdAt as Date).toISOString(),
       })),

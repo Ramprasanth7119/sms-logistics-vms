@@ -308,7 +308,7 @@ function AdvancesScreen() {
               ))}
             </NativeSelect>
           </div>
-          <div className="-mx-4 mb-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+          <div className="-mx-3 mb-4 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
             <FilterChips
               scrollOnPhone
               label="Status"

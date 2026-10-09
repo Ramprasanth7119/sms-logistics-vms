@@ -48,6 +48,8 @@ export interface ExcelImportOptions {
   adminEmail: string;
   adminName: string;
   adminPassword: string;
+  /** "Today" for the in-transit rule (default: today in India). Tests pin it to the sheets' dates. */
+  referenceDate?: string;
 }
 
 export interface ExcelImportReport {
@@ -189,7 +191,7 @@ export async function importExcel(db: SeedDb, o: ExcelImportOptions): Promise<Ex
     }
     return tenant._id;
   });
-  return importSheets(db, tenantId, { trucks: o.trucksFile, bookings: o.bookingFile, indents: o.indentFile });
+  return importSheets(db, tenantId, { trucks: o.trucksFile, bookings: o.bookingFile, indents: o.indentFile }, { referenceDate: o.referenceDate });
 }
 
 // ── the import ──

@@ -89,7 +89,7 @@ export const NAV: NavSection[] = [
   {
     title: "Admin",
     items: [
-      { label: "Import data", href: "/imports", icon: FileUp, permission: "data.import" },
+      { label: "Data import & documents", href: "/imports", icon: FileUp, permission: "data.import" },
       { label: "Users & access", href: "/organization/users", icon: Users, permission: "user.read" },
       { label: "Tenants", href: "/platform/tenants", icon: Gauge, platformOnly: true },
     ],

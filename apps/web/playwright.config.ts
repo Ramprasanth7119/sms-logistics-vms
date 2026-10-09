@@ -20,7 +20,13 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /responsive.spec.ts/ },
+    // The older specs sign in with the demo accounts (E2E_DEMO=1); by default only the MRF spec,
+    // which runs read-only against the real data, is run.
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, ...(process.env.E2E_CHROME ? { launchOptions: { executablePath: process.env.E2E_CHROME } } : {}) },
+      ...(process.env.E2E_DEMO ? { testIgnore: /responsive.spec.ts/ } : { testMatch: /mrf\.spec\.ts/ }),
+    },
     { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /responsive\.spec\.ts/ },
   ],
 });

@@ -173,6 +173,9 @@
   html { @apply font-sans; }
   /* Tailwind 4 leaves buttons with the arrow cursor; everything clickable shows the hand. */
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="tab"], select:not(:disabled), summary, label[for] { cursor: pointer; }
+  /* Scroll boxes contain absolutely positioned children (e.g. sr-only labels in table cells);
+     without this they escape the box and make the whole page scroll sideways. */
+  :where(.overflow-x-auto, .overflow-auto, .overflow-x-scroll) { position: relative; }
 }
 
 /* ── App-level utility classes ──────────────────────── */

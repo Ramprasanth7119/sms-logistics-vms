@@ -209,7 +209,14 @@ export function LoadDialog({ row, onClose }: { row: BoardRow; onClose: () => voi
     queryFn: async () => (await api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } })).items,
     staleTime: 5 * 60_000,
   });
-  const f = useFormState({ customerId: "", origin: "", destination: "", lrNumber: "", freightAmount: "", loadingDate: localToday(), start: "" });
+  const f = useFormState({ customerId: "", origin: "", destination: "", lrNumber: "", freightAmount: "", loadingDate: localToday(), start: "", driverId: row.driver?.id ?? "" });
+  // Active drivers of the fleet, for a replacement when the default driver is away.
+  const drivers = useQuery({
+    queryKey: [tenant, "drivers", "options", "fleet", row.vendorId],
+    queryFn: async () => (await api<Page<{ id: string; name: string; code: string; phone: string; vehicle: { registrationNumber: string } | null }>>("/drivers", { query: { limit: 200, vendorId: row.vendorId, status: "active" } })).items,
+    staleTime: 5 * 60_000,
+  });
+  const replacement = !!f.values.driverId && f.values.driverId !== row.driver?.id;
   const mrf = customers.data?.find((c) => c.name.toUpperCase() === "MRF");
   // Rate card for the lane being typed (debounced): shown under Freight and used when it is left blank.
   const [lane, setLane] = useState({ origin: "", destination: "" });
@@ -236,6 +243,7 @@ export function LoadDialog({ row, onClose }: { row: BoardRow; onClose: () => voi
           lrNumber: f.values.lrNumber.trim() || undefined,
           freightAmount: f.values.freightAmount.trim() ? Number(f.values.freightAmount) : undefined,
           loadingDate: f.values.loadingDate,
+          driverId: replacement ? f.values.driverId : undefined,
           start: f.values.start === "yes",
         },
       }),
@@ -262,6 +270,26 @@ export function LoadDialog({ row, onClose }: { row: BoardRow; onClose: () => voi
           }}
         >
           {f.formError && <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{f.formError}</p>}
+          <Field
+            label="Driver for this trip"
+            error={f.errors.driverId}
+            hint={replacement ? `Replacement for this trip only. ${row.driver ? `${row.driver.name} stays the vehicle's default driver.` : ""}` : "The vehicle's default driver. Pick another if they are away."}
+          >
+            {(id) => (
+              <SearchSelect
+                id={id}
+                value={f.values.driverId}
+                loading={drivers.isLoading}
+                placeholder="Choose a driver"
+                options={(drivers.data ?? []).map((d) => ({
+                  value: d.id,
+                  label: d.id === row.driver?.id ? `${d.name} (default)` : d.name,
+                  hint: [d.code, d.vehicle && d.id !== row.driver?.id ? `drives ${d.vehicle.registrationNumber}` : null].filter(Boolean).join(" · "),
+                }))}
+                onChange={(v) => f.setValue("driverId", v)}
+              />
+            )}
+          </Field>
           <Field label="Customer" error={f.errors.customerId}>
             {(id) => (
               <SearchSelect

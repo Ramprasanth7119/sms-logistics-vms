@@ -11,6 +11,7 @@ import type {
   VehicleDetail,
   VendorDetail,
 } from "@vms/contracts";
+import { REQUIRED_DOCUMENTS } from "@vms/contracts";
 import {
   daysBetween,
   documentExpiryStatus,
@@ -390,10 +391,17 @@ export function derive(s: Snapshot, today: string): Snapshot {
       alerts.set(doc.ownerId, a);
     }
   }
+  // Required document types (RC, insurance…) on file per vehicle, for the "missing" count.
+  const required = REQUIRED_DOCUMENTS.vehicle ?? [];
+  const present = new Map<string, Set<string>>();
+  for (const doc of s.document.values()) {
+    if (doc.ownerType !== "vehicle" || !required.includes(doc.docType)) continue;
+    present.set(doc.ownerId, (present.get(doc.ownerId) ?? new Set()).add(doc.docType));
+  }
   // Without synced documents (no document.read), keep the server's alert counts.
   const haveDocuments = s.document.size > 0;
   for (const v of s.vehicle.values()) {
-    if (haveDocuments) v.documentAlerts = alerts.get(v.id) ?? { expired: 0, expiringSoon: 0 };
+    if (haveDocuments) v.documentAlerts = { ...(alerts.get(v.id) ?? { expired: 0, expiringSoon: 0 }), missing: required.length - (present.get(v.id)?.size ?? 0) };
     setDisplayStatus(v);
   }
   for (const d of s.driver.values()) d.licenseStatus = documentExpiryStatus(d.licenseExpiry, today);

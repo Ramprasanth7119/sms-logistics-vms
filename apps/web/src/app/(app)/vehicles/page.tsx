@@ -50,14 +50,23 @@ function StatusBadge({ v }: { v: VehicleListItem }) {
   return <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium", s.cls)}>{s.label}</span>;
 }
 
+/**
+ * Document status of a vehicle, worst first: Expired → Expiring → Missing (a required type such as
+ * RC or insurance is not on file) → Complete.
+ */
+function docState(v: VehicleListItem) {
+  const { expired, expiringSoon, missing } = v.documentAlerts;
+  const n = (k: number, what: string) => `${k} ${what}${k > 1 ? "s" : ""}`;
+  if (expired) return { key: "expired", label: "Expired", detail: n(expired, "document") + " expired", icon: XCircle, cls: "text-status-critical" };
+  if (expiringSoon) return { key: "expiring", label: "Expiring", detail: n(expiringSoon, "document") + " expiring within 30 days", icon: TriangleAlert, cls: "text-status-warning" };
+  if (missing) return { key: "missing", label: "Missing", detail: n(missing, "required document") + " not on file", icon: TriangleAlert, cls: "text-status-warning" };
+  return { key: "complete", label: "Complete", detail: "All required documents on file and valid", icon: CheckCircle2, cls: "text-status-good" };
+}
+
 /** Docs / GPS / Fuel as three quiet indicators: green when fine, amber/red when documents need attention. */
 function Indicators({ v }: { v: VehicleListItem }) {
-  const { expired, expiringSoon } = v.documentAlerts;
-  const docs = expired
-    ? { icon: XCircle, cls: "text-status-critical", title: `${expired} document${expired > 1 ? "s" : ""} expired` }
-    : expiringSoon
-      ? { icon: TriangleAlert, cls: "text-status-warning", title: `${expiringSoon} document${expiringSoon > 1 ? "s" : ""} expiring soon` }
-      : { icon: CheckCircle2, cls: "text-status-good", title: "Documents OK" };
+  const d = docState(v);
+  const docs = { icon: d.icon, cls: d.cls, title: d.detail };
   const items = [
     { label: "Docs", ...docs },
     { label: "GPS", icon: Radio, cls: v.hasGps ? "text-status-good" : "text-subtle", title: v.hasGps ? "GPS device installed" : "No GPS device", off: !v.hasGps },
@@ -185,7 +194,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
               {virtualItems.map((row) => {
                 const v = items[row.index]!;
                 const td = tripDriver(v);
-                const docs = v.documentAlerts;
+                const docs = docState(v);
                 return (
                   <div
                     key={v.id}
@@ -211,14 +220,17 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
                       {v.currentTrip ? <span className="font-medium text-[var(--series-1)]">{tripLabel(v.currentTrip)}</span> : <span className="text-subtle">—</span>}
                     </span>
                     <span role="cell" className="tabular-nums">{formatKm(v.odometerKm)}</span>
-                    <span role="cell" className="text-xs">
-                      {docs.expired ? (
-                        <span className="font-medium text-status-critical">{docs.expired} expired</span>
-                      ) : docs.expiringSoon ? (
-                        <span className="font-medium text-status-warning">{docs.expiringSoon} expiring</span>
-                      ) : (
-                        <span className="text-status-good">OK</span>
-                      )}
+                    <span role="cell" className="min-w-0 text-xs">
+                      <Link
+                        href={`/vehicles/view?id=${v.id}&tab=documents`}
+                        onClick={(e) => e.stopPropagation()}
+                        title={docs.detail}
+                        className={cn("inline-flex items-center gap-1 font-medium hover:underline", docs.cls)}
+                      >
+                        <docs.icon className="size-3.5 shrink-0" aria-hidden />
+                        {docs.label}
+                        {docs.key !== "complete" && <span className="font-normal text-muted-foreground">({docs.key === "expired" ? v.documentAlerts.expired : docs.key === "expiring" ? v.documentAlerts.expiringSoon : v.documentAlerts.missing})</span>}
+                      </Link>
                     </span>
                     <span role="cell">
                       <QuickActions v={v} />
@@ -244,7 +256,7 @@ function FleetSummary({ stats }: { stats: VehicleStats | undefined }) {
     { label: "Assigned", value: n(s?.assigned), dot: "bg-[var(--series-1)]/50" },
     { label: "Available", value: n(s?.available), dot: "bg-status-good" },
     { label: "Maintenance", value: n(s?.maintenance), dot: "bg-status-warning" },
-    { label: "Docs expired", value: stats?.documentAlerts.vehiclesWithExpired ?? "—", dot: "bg-status-critical" },
+    { label: "Documents need attention", value: stats?.documentAlerts.vehiclesNeedingAttention ?? "—", dot: "bg-status-critical" },
     { label: "Offline", value: n(s?.offline), dot: "bg-muted-foreground", hideZero: true },
     { label: "Inactive", value: n(s?.inactive), dot: "bg-muted-foreground", hideZero: true },
   ];
@@ -343,7 +355,7 @@ function VehiclesScreen() {
           />
           {list.isFetching && !list.isFetchingNextPage && q !== "" && <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-subtle" aria-hidden />}
         </div>
-        <div className="max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4">
+        <div className="max-sm:-mx-3 max-sm:overflow-x-auto max-sm:px-3">
           <FilterChips
             label="Status"
             value={status}
@@ -428,9 +440,11 @@ function VehiclesScreen() {
           </NativeSelect>
           <NativeSelect aria-label="Documents" value={more.docs} onChange={(e) => setFilter("docs", e.target.value)}>
             <option value="">Any documents</option>
+            <option value="attention">Need attention</option>
             <option value="expired">Expired</option>
             <option value="expiring">Expiring soon</option>
-            <option value="ok">All valid</option>
+            <option value="missing">Missing a required document</option>
+            <option value="ok">Complete</option>
           </NativeSelect>
           <NativeSelect aria-label="GPS" value={more.gps} onChange={(e) => setFilter("gps", e.target.value)}>
             <option value="">Any GPS</option>
