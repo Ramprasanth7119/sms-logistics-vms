@@ -2,31 +2,36 @@ import { z } from "zod";
 import { isoDateTime, uuid } from "./common";
 import { isoDate } from "./master-data";
 
-export const REPORT_FILTERS = ["period", "vendor", "vehicle", "driver", "customer", "status", "category"] as const;
+export const REPORT_FILTERS = ["period", "vendor", "vehicle", "driver", "customer", "status", "category", "station"] as const;
 export type ReportFilter = (typeof REPORT_FILTERS)[number];
 
-/** The standard reports (specification 12), grouped as on the reports page. */
+/**
+ * The reports, grouped as on the reports page. The two daily ones come first; `hidden` reports stay
+ * available by link (the dashboard opens some) but are not listed, to keep the list short.
+ */
 export const REPORTS = [
+  { key: "fuel_by_bunk", group: "Daily", title: "Daily fuel by bunk", description: "Diesel filled at each petrol bunk on a day: vehicle, litres, rate, amount and bill, with a total per bunk to send to the bunk.", filters: ["period", "vendor", "vehicle", "station"] },
+  { key: "toll", group: "Daily", title: "Toll report", description: "Toll plazas and toll per trip: the toll recorded for the trip, otherwise an estimate from the road distance at NHAI rates.", filters: ["period", "vendor", "vehicle", "category"] },
   { key: "fleet_summary", group: "Fleet", title: "Fleet summary", description: "Vehicles, trips, distance and profit per vendor.", filters: ["period", "vendor"] },
-  { key: "vehicle_utilization", group: "Fleet", title: "Vehicle utilization", description: "Days on trips, distance and hours per vehicle.", filters: ["period", "vendor", "vehicle"] },
+  { key: "vehicle_utilization", group: "Fleet", title: "Vehicle utilization", description: "Days on trips, distance and hours per vehicle.", filters: ["period", "vendor", "vehicle"], hidden: true },
   { key: "trip_history", group: "Trips", title: "Vehicle trip history", description: "Every trip with route, timing, distance and income.", filters: ["period", "vendor", "vehicle", "driver", "customer", "status"] },
-  { key: "trip_profitability", group: "Trips", title: "Trip profitability", description: "Income against the trip's own costs for completed trips.", filters: ["period", "vendor", "vehicle", "customer"] },
+  { key: "trip_profitability", group: "Trips", title: "Trip profitability", description: "Income against the trip's own costs for completed trips.", filters: ["period", "vendor", "vehicle", "customer"], hidden: true },
   { key: "driver_performance", group: "Trips", title: "Driver performance", description: "Trips, on-time arrivals, distance and safety events per driver.", filters: ["period", "vendor", "driver"] },
-  { key: "fuel_efficiency", group: "Fuel", title: "Fuel efficiency", description: "Mileage and fuel cost per km per vehicle.", filters: ["period", "vendor", "vehicle"] },
+  { key: "fuel_efficiency", group: "Fuel", title: "Fuel efficiency", description: "Mileage and fuel cost per km per vehicle.", filters: ["period", "vendor", "vehicle"], hidden: true },
   { key: "fuel_cost", group: "Fuel", title: "Fuel cost", description: "Fuel fills with litres, price and cost.", filters: ["period", "vendor", "vehicle", "driver", "status"] },
   { key: "expense_summary", group: "Finance", title: "Expense summary", description: "Posted expenses by category and vendor.", filters: ["period", "vendor", "vehicle", "category"] },
   { key: "income_summary", group: "Finance", title: "Income summary", description: "Posted income by category and customer.", filters: ["period", "vendor", "customer", "category"] },
-  { key: "vendor_pnl", group: "Finance", title: "Vendor P&L", description: "Revenue, expenses and profit per vendor.", filters: ["period", "vendor"] },
+  { key: "vendor_pnl", group: "Finance", title: "Vendor P&L", description: "Revenue, expenses and profit per vendor.", filters: ["period", "vendor"], hidden: true },
   { key: "vehicle_pnl", group: "Finance", title: "Vehicle P&L", description: "Revenue, expenses, shared costs and profit per vehicle.", filters: ["period", "vendor", "vehicle"] },
-  { key: "invoices", group: "Billing", title: "Invoices", description: "GST invoices with tax and balance.", filters: ["period", "customer", "status"] },
-  { key: "bills", group: "Billing", title: "Bills", description: "Supplier bills with tax and balance.", filters: ["period", "vendor", "status"] },
-  { key: "payments", group: "Billing", title: "Payments", description: "Receipts and supplier payments.", filters: ["period", "customer", "status"] },
-  { key: "gps_history", group: "Tracking", title: "GPS history", description: "Positions of one vehicle (choose a vehicle and up to 7 days).", filters: ["period", "vehicle"] },
-  { key: "geofence_events", group: "Tracking", title: "Geofence events", description: "Entries, exits and dwell at geofences.", filters: ["period", "vendor", "vehicle"] },
-  { key: "alert_history", group: "Tracking", title: "Alert history", description: "Alerts with how long they took to acknowledge and resolve.", filters: ["period", "vendor", "vehicle", "status", "category"] },
+  { key: "invoices", group: "Billing", title: "Invoices", description: "GST invoices with tax and balance.", filters: ["period", "customer", "status"], hidden: true },
+  { key: "bills", group: "Billing", title: "Bills", description: "Supplier bills with tax and balance.", filters: ["period", "vendor", "status"], hidden: true },
+  { key: "payments", group: "Billing", title: "Payments", description: "Receipts and supplier payments.", filters: ["period", "customer", "status"], hidden: true },
+  { key: "gps_history", group: "Tracking", title: "GPS history", description: "Positions of one vehicle (choose a vehicle and up to 7 days).", filters: ["period", "vehicle"], hidden: true },
+  { key: "geofence_events", group: "Tracking", title: "Geofence events", description: "Entries, exits and dwell at geofences.", filters: ["period", "vendor", "vehicle"], hidden: true },
+  { key: "alert_history", group: "Tracking", title: "Alert history", description: "Alerts with how long they took to acknowledge and resolve.", filters: ["period", "vendor", "vehicle", "status", "category"], hidden: true },
   { key: "compliance", group: "Compliance", title: "Compliance", description: "Current documents with expiry status.", filters: ["vendor", "vehicle", "status"] },
-  { key: "maintenance", group: "Compliance", title: "Maintenance", description: "Work orders with parts, labour and cost.", filters: ["period", "vendor", "vehicle", "status"] },
-] as const satisfies readonly { key: string; group: string; title: string; description: string; filters: readonly ReportFilter[] }[];
+  { key: "maintenance", group: "Compliance", title: "Maintenance", description: "Work orders with parts, labour and cost.", filters: ["period", "vendor", "vehicle", "status"], hidden: true },
+] as const satisfies readonly { key: string; group: string; title: string; description: string; filters: readonly ReportFilter[]; hidden?: boolean }[];
 export type ReportKey = (typeof REPORTS)[number]["key"];
 export const REPORT_KEYS = REPORTS.map((r) => r.key) as [ReportKey, ...ReportKey[]];
 
@@ -39,6 +44,8 @@ export const reportQuery = z.object({
   customerId: uuid.optional(),
   status: z.string().trim().max(30).optional(),
   category: z.string().trim().max(40).optional(),
+  /** Petrol bunk (fuel station name) for the daily fuel report. */
+  station: z.string().trim().max(120).optional(),
 });
 export type ReportQuery = z.infer<typeof reportQuery>;
 

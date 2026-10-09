@@ -43,7 +43,7 @@ defineCollection("import_keys", {
   indexes: [{ key: { tenantId: 1, dataset: 1 }, name: "import_keys_dataset" }],
 });
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_ROWS = 5000;
 
 const defOf = (d: ImportDataset): ImportDatasetDef => IMPORT_DATASET_DEFS.find((x) => x.key === d)!;
@@ -54,7 +54,7 @@ async function loadWorkbook(req: ImportInspectRequest): Promise<{ wb: ExcelJS.Wo
   if (!/\.(xlsx|xlsm|xls)$/.test(name)) throw Errors.validation([{ path: "fileName", message: "Choose an Excel file (.xlsx)." }]);
   const buffer = Buffer.from(req.contentBase64, "base64");
   if (!buffer.length) throw Errors.validation([{ path: "contentBase64", message: "The file is empty." }]);
-  if (buffer.length > MAX_BYTES) throw Errors.validation([{ path: "contentBase64", message: "The file is larger than 5 MB. Split it or remove unused sheets." }]);
+  if (buffer.length > MAX_BYTES) throw Errors.validation([{ path: "contentBase64", message: "The file is larger than 3 MB. Split it or remove unused sheets." }]);
   // Old binary .xls (OLE compound file) cannot be read safely here: ask for .xlsx.
   if (buffer.subarray(0, 4).toString("hex") === "d0cf11e0")
     throw Errors.validation([{ path: "fileName", message: "This is an older .xls workbook. Open it in Excel, choose File → Save As → Excel Workbook (.xlsx) and upload that file." }]);

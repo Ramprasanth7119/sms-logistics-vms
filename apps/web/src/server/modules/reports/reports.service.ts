@@ -10,6 +10,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { cmpDec, decOut, fixed } from "@/server/modules/finance/decimal";
 import { financeService } from "@/server/modules/finance/finance.service";
 import { idsOf, isNullFlag, lookup, num, routeEnds, zonedMidnight } from "./shared";
+import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
 // Port of apps/api/src/modules/reports/reports.service.ts. The SQL joins become lookups by id
 // through col() (scoped like RLS: an inner join drops rows whose joined row is not visible),
@@ -39,6 +40,8 @@ interface Ctx {
 
 /** Permission needed besides report.read, by report. */
 const NEEDS: Partial<Record<ReportKey, Permission>> = {
+  fuel_by_bunk: "fuel.read",
+  toll: "trip.read",
   fleet_summary: "vehicle.read",
   vehicle_utilization: "trip.read",
   trip_history: "trip.read",
@@ -79,7 +82,7 @@ const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
  */
 export class ReportsService {
   catalog(actor: AuthContext) {
-    return REPORTS.filter((r) => this.allowed(actor, r.key)).map((r) => ({ ...r }));
+    return REPORTS.filter((r) => !("hidden" in r && r.hidden) && this.allowed(actor, r.key)).map((r) => ({ ...r }));
   }
 
   allowed(actor: AuthContext, key: ReportKey): boolean {
@@ -94,7 +97,7 @@ export class ReportsService {
     if (key === "gps_history" && !q.vehicleId) throw Errors.validation([{ path: "vehicleId", message: "Choose a vehicle" }]);
     const settings = await tenantSettings();
     const to = q.to ?? settings.today;
-    const from = q.from ?? addDays(to, key === "gps_history" ? -1 : -30);
+    const from = q.from ?? (key === "fuel_by_bunk" ? to : addDays(to, key === "gps_history" ? -1 : -30));
     if (from > to) throw Errors.validation([{ path: "to", message: "The end must be after the start" }]);
     if (key === "gps_history" && Date.parse(to) - Date.parse(from) > 7 * 86_400_000) throw Errors.validation([{ path: "from", message: "GPS history covers at most 7 days" }]);
     const ctx: Ctx = {
@@ -140,6 +143,106 @@ export class ReportsService {
     const tsRange = { $gte: c.fromTs, $lt: c.toTs };
     const dateRange = { $gte: c.from, $lte: c.to };
     switch (key) {
+      case "fuel_by_bunk": {
+        // One block per bunk: a heading row with the bunk's totals, then its fills in time order.
+        const found = await col("fuel_transactions")
+          .find(
+            { filledAt: tsRange, status: { $ne: "rejected" }, ...eqIf("vendorId", q.vendorId), ...eqIf("vehicleId", q.vehicleId), ...(q.station ? { stationName: q.station } : {}) },
+            { sort: { filledAt: 1 }, limit: MAX_ROWS + 1 },
+          )
+          .toArray();
+        const vehicles = await lookup("vehicles", idsOf(found, "vehicleId"), { registrationNumber: 1 });
+        const fills = found.filter((f) => vehicles.has(String(f.vehicleId)));
+        const drivers = await lookup("drivers", idsOf(fills, "driverId"), { name: 1 });
+        const bunkOf = (f: Document) => (str(f.stationName)?.trim() || "Bunk not recorded");
+        const bunks = [...new Set(fills.map(bunkOf))].sort((a, b) => (a === "Bunk not recorded" ? 1 : b === "Bunk not recorded" ? -1 : a.localeCompare(b)));
+        const rows: Row[] = [];
+        const links: (string | null)[] = [];
+        for (const bunk of bunks) {
+          const mine = fills.filter((f) => bunkOf(f) === bunk);
+          const items = mine.map((r) => ({
+            filledAt: (r.filledAt as Date).toISOString(),
+            vehicle: vehicles.get(String(r.vehicleId))!.registrationNumber as string,
+            driver: str(drivers.get(String(r.driverId))?.name),
+            litres: n(r.litres),
+            price: m2(r.pricePerLitre),
+            cost: m2(r.totalCost),
+            bill: str(r.billNumber),
+          }));
+          rows.push({ _kind: "group", filledAt: bunk, vehicle: `${items.length} fill${items.length === 1 ? "" : "s"}`, driver: null, litres: sumNum(items, "litres", 2), price: null, cost: sumMoney(items, "cost"), bill: null });
+          links.push(null);
+          for (const [i, it] of items.entries()) {
+            rows.push(it);
+            links.push(`/vehicles/view?id=${mine[i]!.vehicleId}&tab=fuel`);
+          }
+        }
+        const fillRows = rows.filter((r) => r._kind !== "group");
+        return {
+          columns: [column("filledAt", "Time", "datetime"), column("vehicle", "Vehicle"), column("driver", "Driver"), column("litres", "Litres", "number"), column("price", "₹ / litre", "money"), column("cost", "Amount", "money"), column("bill", "Bill no.")],
+          rows,
+          totals: { litres: sumNum(fillRows, "litres", 2), cost: sumMoney(fillRows, "cost") },
+          links,
+        };
+      }
+
+      case "toll": {
+        const cls: TollClass = q.category && q.category in TOLL_CLASSES ? (q.category as TollClass) : "mav";
+        const trips = await col("trips")
+          .find(
+            {
+              deletedAt: null,
+              status: { $ne: "cancelled" },
+              vehicleId: { $ne: null },
+              ...eqIf("vendorId", q.vendorId),
+              ...eqIf("vehicleId", q.vehicleId),
+              $or: [{ startedAt: tsRange }, { completedAt: tsRange }, { startedAt: null, plannedDepartureAt: tsRange }],
+            },
+            { projection: { code: 1, lrNumber: 1, vehicleId: 1, plannedDepartureAt: 1, startedAt: 1, actualDistanceKm: 1, estimatedDistanceKm: 1 }, sort: { plannedDepartureAt: 1 }, limit: MAX_ROWS + 1 },
+          )
+          .toArray();
+        const ids = trips.map((t) => String(t._id));
+        const vehicles = await lookup("vehicles", idsOf(trips, "vehicleId"), { registrationNumber: 1 });
+        const ends = await routeEnds(ids);
+        const tollCat = await col("finance_categories").findOne({ code: "toll" }, { projection: { _id: 1 } });
+        const recorded = new Map(
+          tollCat && ids.length
+            ? (
+                await col("finance_entries").aggregate<{ _id: string; amount: unknown }>([
+                  { $match: { status: "posted", deletedAt: null, categoryId: String(tollCat._id), tripId: { $in: ids } } },
+                  { $group: { _id: "$tripId", amount: { $sum: { $toDecimal: "$amount" } } } },
+                ])
+              ).map((r) => [String(r._id), Number(String(r.amount))])
+            : [],
+        );
+        const rows: Row[] = [];
+        const links: (string | null)[] = [];
+        for (const t of trips) {
+          const v = vehicles.get(String(t.vehicleId));
+          if (!v) continue;
+          const e = ends.get(String(t._id));
+          const km = n(t.actualDistanceKm) ?? n(t.estimatedDistanceKm) ?? roadKm(e?.origin ?? null, e?.destination ?? null);
+          const est = km ? estimateToll(km, cls) : null;
+          const paid = recorded.get(String(t._id));
+          rows.push({
+            date: todayIn(c.tz, (t.startedAt ?? t.plannedDepartureAt) as Date),
+            trip: t.lrNumber ? `LR ${t.lrNumber}` : String(t.code),
+            vehicle: v.registrationNumber as string,
+            route: `${e?.origin ?? "—"} → ${e?.destination ?? "—"}`,
+            km,
+            plazas: est?.plazas ?? null,
+            toll: paid !== undefined ? fixed(String(paid), 2) : est ? fixed(String(est.amount), 2) : null,
+            basis: paid !== undefined ? "Recorded" : est ? "Estimated" : "Place not known",
+          });
+          links.push(`/trips/view?id=${t._id}`);
+        }
+        return {
+          columns: [column("date", "Date", "date"), column("trip", "Trip"), column("vehicle", "Vehicle"), column("route", "Route"), column("km", "Road km", "km"), column("plazas", "Plazas", "number"), column("toll", "Toll", "money"), column("basis", "Basis")],
+          rows,
+          totals: { km: sumNum(rows, "km"), plazas: sumNum(rows, "plazas"), toll: sumMoney(rows, "toll") },
+          links,
+        };
+      }
+
       case "fleet_summary": {
         const vendors = await col("vendors").find({ deletedAt: null, ...eqIf("_id", q.vendorId) }, { sort: { name: 1 } }).toArray();
         const vendorIds = vendors.map((v) => String(v._id));

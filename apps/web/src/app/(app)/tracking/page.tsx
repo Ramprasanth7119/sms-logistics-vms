@@ -23,14 +23,50 @@ import { cn } from "@/lib/utils";
 
 type Filter = "all" | "moving" | "idle" | "stopped" | "offline" | "overspeed";
 
-const FILTERS: { key: Filter; label: string; test: (v: VehicleLive) => boolean }[] = [
+/** Status legend = filter. Colours match the map markers (lib/map statusColors, red overspeed halo). */
+const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; test: (v: VehicleLive) => boolean }[] = [
   { key: "all", label: "All", test: () => true },
-  { key: "moving", label: "Moving", test: (v) => v.motion === "moving" && v.connectivity !== "offline" },
-  { key: "idle", label: "Idle", test: (v) => v.motion === "idle" && v.connectivity !== "offline" },
-  { key: "stopped", label: "Stopped", test: (v) => v.motion === "stopped" && v.connectivity !== "offline" },
-  { key: "offline", label: "No signal", test: (v) => v.connectivity !== "online" },
-  { key: "overspeed", label: "Overspeed", test: (v) => v.overspeed },
+  { key: "moving", label: "Moving", color: "var(--series-1)", test: (v) => v.motion === "moving" && v.connectivity !== "offline" },
+  { key: "idle", label: "Idle", color: "var(--status-warning)", test: (v) => v.motion === "idle" && v.connectivity !== "offline" },
+  { key: "stopped", label: "Stopped", color: "var(--status-good)", test: (v) => v.motion === "stopped" && v.connectivity !== "offline" },
+  { key: "offline", label: "No signal", color: "var(--muted-foreground)", test: (v) => v.connectivity !== "online" },
+  { key: "overspeed", label: "Overspeed", color: "var(--status-critical)", ring: true, test: (v) => v.overspeed },
 ];
+
+/** One line across the top of the map: what each colour means and how many vehicles are in it; tap to filter. */
+function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, number>; filter: Filter; setFilter: (f: Filter) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Vehicle status"
+      className="absolute top-3 left-3 z-10 flex w-fit max-w-[calc(100%-4.5rem)] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-card/95 p-1 text-xs shadow-md backdrop-blur [scrollbar-width:none]"
+    >
+      {FILTERS.map((f) => (
+        <button
+          key={f.key}
+          type="button"
+          role="radio"
+          aria-checked={filter === f.key}
+          onClick={() => setFilter(f.key)}
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground",
+            filter === f.key && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+          )}
+        >
+          {f.color && (
+            <span
+              className={cn("size-2.5 shrink-0 rounded-full", f.ring && "ring-2 ring-[var(--status-critical)]/35")}
+              style={{ background: f.color }}
+              aria-hidden
+            />
+          )}
+          {f.label}
+          <span className={cn("tabular-nums", filter === f.key ? "opacity-90" : "font-semibold text-foreground")}>{counts[f.key]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Fit the map to the vehicles once, and fly to the selected one. */
 function Camera({ vehicles, selected, follow }: { vehicles: VehicleLive[]; selected: VehicleLive | null; follow: boolean }) {
@@ -193,7 +229,7 @@ function TrackingScreen() {
   const counts = Object.fromEntries(FILTERS.map((f) => [f.key, all.filter(f.test).length])) as Record<Filter, number>;
 
   return (
-    <div className="-mx-4 -my-6 flex h-[calc(100dvh-4rem)] flex-col sm:-mx-6 lg:-mx-8 lg:flex-row">
+    <div className="-mx-3 -mt-4 flex h-[calc(100dvh-4rem)] flex-col sm:-mx-5 lg:-mx-6 lg:-mb-4 lg:flex-row">
       <aside className="order-2 flex max-h-[42dvh] flex-col border-t border-border bg-card lg:order-1 lg:max-h-none lg:w-[340px] lg:border-t-0 lg:border-r">
         <div className="space-y-3 border-b border-border p-3">
           <div className="flex items-center justify-between">
@@ -206,20 +242,6 @@ function TrackingScreen() {
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
             <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-9 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Status">
-            {FILTERS.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                role="radio"
-                aria-checked={filter === f.key}
-                onClick={() => setFilter(f.key)}
-                className={cn("rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted", filter === f.key && "bg-primary text-primary-foreground hover:bg-primary")}
-              >
-                {f.label} <span className="tabular-nums opacity-75">{counts[f.key]}</span>
-              </button>
-            ))}
           </div>
           {(vendors.data?.length ?? 0) > 1 && (
             <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-9">
@@ -265,8 +287,9 @@ function TrackingScreen() {
           <VehiclesLayer vehicles={shown} selectedId={selectedId} onSelect={setSelectedId} />
           <Camera vehicles={all} selected={selected} follow={follow} />
         </MapView>
+        <StatusLegend counts={counts} filter={filter} setFilter={setFilter} />
         {history && track.data && (
-          <div className="absolute top-3 left-3 rounded-lg bg-card/95 px-3 py-2 text-xs shadow-md">
+          <div className="absolute top-14 left-3 rounded-lg bg-card/95 px-3 py-2 text-xs shadow-md">
             Last 6 hours: {track.data.distanceKm.toFixed(1)} km driven{track.data.sampled ? " (simplified)" : ""}
           </div>
         )}

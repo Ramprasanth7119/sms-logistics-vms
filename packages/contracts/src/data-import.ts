@@ -143,8 +143,8 @@ export const IMPORT_DATASET_DEFS: ImportDatasetDef[] = [
 
 export const importInspectRequest = z.object({
   fileName: z.string().trim().min(1).max(200),
-  /** The workbook, base64 encoded (≤ 5 MB). */
-  contentBase64: z.string().min(1).max(7_000_000),
+  /** The workbook, base64 encoded (≤ 3 MB: the request must stay under the 4.5 MB hosting limit). */
+  contentBase64: z.string().min(1).max(4_300_000),
 });
 export type ImportInspectRequest = z.infer<typeof importInspectRequest>;
 

@@ -30,7 +30,8 @@ export const envSchema = z
 
     SMTP_URL: z.string().default("smtp://localhost:1026"),
     MAIL_FROM: z.string().default("VMS <no-reply@vms.local>"),
-    SMS_PROVIDER: z.enum(["log"]).default("log"),
+    /** log: development only (codes go to the server log). none: no SMS; text-message sign-in is off. Default: log in development, none in production. */
+    SMS_PROVIDER: z.enum(["log", "none"]).optional(),
     TELEGRAM_API_URL: z.url().default("https://api.telegram.org"),
     WHATSAPP_API_URL: z.url().default("https://graph.facebook.com/v21.0"),
     WHATSAPP_VERIFY_TOKEN: z.string().min(8).optional(),
@@ -58,7 +59,8 @@ export const envSchema = z
     if (env.NODE_ENV !== "production") return;
     if (!env.MFA_ENFORCEMENT) ctx.addIssue({ code: "custom", path: ["MFA_ENFORCEMENT"], message: "MFA enforcement cannot be disabled in production" });
     if (env.SMS_PROVIDER === "log") ctx.addIssue({ code: "custom", path: ["SMS_PROVIDER"], message: "The log SMS provider is for development only" });
-  });
+  })
+  .transform((env) => ({ ...env, SMS_PROVIDER: env.SMS_PROVIDER ?? (env.NODE_ENV === "production" ? "none" : "log") }));
 
 export type Env = z.infer<typeof envSchema>;
 

@@ -20,7 +20,7 @@ import { formatDate, formatDateTime, formatMoney, formatRegistration } from "@/l
 import { cn } from "@/lib/utils";
 
 type Catalog = (typeof REPORTS)[number];
-type Filters = Partial<Record<"from" | "to" | "vendorId" | "vehicleId" | "driverId" | "customerId" | "status" | "category", string>>;
+type Filters = Partial<Record<"from" | "to" | "vendorId" | "vehicleId" | "driverId" | "customerId" | "status" | "category" | "station", string>>;
 
 const STATUSES: Partial<Record<ReportKey, { value: string; label: string }[]>> = {
   trip_history: ["scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled"].map((s) => ({ value: s, label: s[0]!.toUpperCase() + s.slice(1) })),
@@ -66,6 +66,13 @@ const STATUSES: Partial<Record<ReportKey, { value: string; label: string }[]>> =
   ],
 };
 
+/** Vehicle classes for the toll estimate (NHAI categories; MRF's container trucks are multi-axle). */
+const TOLL_CLASSES = [
+  { value: "mav", label: "Multi-axle truck (4–6 axles)" },
+  { value: "three_axle", label: "3-axle truck" },
+  { value: "two_axle", label: "2-axle truck" },
+];
+
 const PRESETS = [
   { label: "7 days", days: 7 },
   { label: "30 days", days: 30 },
@@ -76,7 +83,8 @@ function cell(v: string | number | null | undefined, c: ReportColumn, tz?: strin
   if (v === null || v === undefined || v === "") return "—";
   switch (c.type) {
     case "money":
-      return formatMoney(String(v));
+      // Rates per litre need the paise (₹92.40); amounts are shown in whole rupees.
+      return c.key === "price" ? `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : formatMoney(String(v));
     case "km":
     case "number":
       return typeof v === "number" ? v.toLocaleString("en-IN") : String(v);
@@ -106,6 +114,104 @@ function StatusCell({ value }: { value: string }) {
       <span className={cn("size-2 shrink-0 rounded-full", STATUS_TONE[value] ?? "bg-subtle")} aria-hidden />
       {label[0]!.toUpperCase() + label.slice(1)}
     </span>
+  );
+}
+
+/**
+ * Example fills for "Daily fuel by bunk", shown only on screen to preview the layout, print and
+ * messages. Built in the browser; nothing is saved and no other screen sees them.
+ */
+function sampleFuelByBunk(day: string): ReportResult {
+  const PRICE = 92.4;
+  const fills: [string, string, string, number, string][] = [
+    ["BPCL Arakkonam", "06:40", "TN36BS9347", 210, "NIBIN PAUL A"],
+    ["BPCL Arakkonam", "08:15", "TN36BS8084", 180, "NANDHA KUMAR M"],
+    ["BPCL Arakkonam", "11:05", "TN36BT8827", 225, "POONGAWANAM P"],
+    ["BPCL Arakkonam", "16:30", "TN36BS7527", 160, "SENTHILNADHAN J"],
+    ["HP Perambalur", "05:55", "TN36BS9355", 240, "Rashid Usman"],
+    ["HP Perambalur", "09:20", "TN36BT8632", 200, "PATHMANABAN M R"],
+    ["HP Perambalur", "13:45", "TN36BV7405", 190, "MANOJ KUMAR V S"],
+    ["HP Perambalur", "18:10", "TN36BS8120", 215, "MEHABOOB C M"],
+    ["IOCL Krishnagiri", "07:30", "TN36BS9707", 230, "S Seenivasan"],
+    ["IOCL Krishnagiri", "10:50", "TN36BS7509", 175, "Arunkumar"],
+    ["IOCL Krishnagiri", "14:25", "TN36BT8438", 205, "SivaLingam"],
+    ["IOCL Krishnagiri", "20:40", "TN36BS3139", 185, "Ramamoorthy"],
+  ];
+  const rows: ReportResult["rows"] = [];
+  const links: (string | null)[] = [];
+  let bill = 4801;
+  for (const bunk of [...new Set(fills.map((f) => f[0]))]) {
+    const mine = fills.filter((f) => f[0] === bunk);
+    const litres = mine.reduce((t, f) => t + f[3], 0);
+    rows.push({ _kind: "group", filledAt: bunk, vehicle: `${mine.length} fills`, driver: null, litres, price: null, cost: (litres * PRICE).toFixed(2), bill: null });
+    links.push(null);
+    for (const [, time, vehicle, l, driver] of mine) {
+      rows.push({ filledAt: new Date(`${day}T${time}:00+05:30`).toISOString(), vehicle, driver, litres: l, price: PRICE.toFixed(2), cost: (l * PRICE).toFixed(2), bill: `SMPL-${bill++}` });
+      links.push(null);
+    }
+  }
+  const total = fills.reduce((t, f) => t + f[3], 0);
+  return {
+    key: "fuel_by_bunk",
+    title: "Daily fuel by bunk",
+    from: day,
+    to: day,
+    columns: [
+      { key: "filledAt", label: "Time", type: "datetime" },
+      { key: "vehicle", label: "Vehicle", type: "text" },
+      { key: "driver", label: "Driver", type: "text" },
+      { key: "litres", label: "Litres", type: "number" },
+      { key: "price", label: "₹ / litre", type: "money" },
+      { key: "cost", label: "Amount", type: "money" },
+      { key: "bill", label: "Bill no.", type: "text" },
+    ],
+    rows,
+    totals: { litres: total, cost: (total * PRICE).toFixed(2) },
+    links,
+    truncated: false,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/** One message per bunk with the day's fills, to copy or send on WhatsApp. */
+function BunkMessages({ r }: { r: ReportResult }) {
+  const blocks: { bunk: string; lines: string[]; total: string }[] = [];
+  for (const row of r.rows) {
+    if (row._kind === "group") {
+      blocks.push({ bunk: String(row.filledAt), lines: [], total: `${Number(row.litres ?? 0).toLocaleString("en-IN")} L · ${formatMoney(String(row.cost ?? "0"))}` });
+      continue;
+    }
+    const b = blocks[blocks.length - 1];
+    if (!b) continue;
+    const t = new Date(String(row.filledAt)).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    b.lines.push(`${b.lines.length + 1}. ${formatRegistration(String(row.vehicle))} · ${t} · ${Number(row.litres ?? 0).toLocaleString("en-IN")} L · ${formatMoney(String(row.cost ?? "0"))}${row.bill ? ` · Bill ${row.bill}` : ""}`);
+  }
+  if (!blocks.length) return null;
+  const period = r.from && r.to ? (r.from === r.to ? formatDate(r.from) : `${formatDate(r.from)} – ${formatDate(r.to)}`) : "";
+  const text = (b: (typeof blocks)[number]) => [`SMS Logistics — diesel filled at ${b.bunk}, ${period}`, ...b.lines, `Total: ${b.total}`].join("\n");
+  return (
+    <section className="border-t border-border px-4 py-3 print:hidden" aria-label="Messages for the bunks">
+      <h3 className="mb-2 text-sm font-semibold">Message for each bunk</h3>
+      <ul className="grid gap-2 md:grid-cols-2">
+        {blocks.map((b) => (
+          <li key={b.bunk} className="rounded-lg border border-border p-3">
+            <pre className="max-h-40 overflow-auto font-sans text-xs whitespace-pre-wrap">{text(b)}</pre>
+            <div className="mt-2 flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void navigator.clipboard?.writeText(text(b)).then(() => toast.success(`Message for ${b.bunk} copied`), () => toast.error("Could not copy"))}
+              >
+                Copy
+              </Button>
+              <Button size="sm" variant="outline" nativeButton={false} render={<a href={`https://wa.me/?text=${encodeURIComponent(text(b))}`} target="_blank" rel="noreferrer" />}>
+                WhatsApp
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -151,6 +257,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
   const cats = useQuery({ queryKey: [tenant, "finance", "categories"], queryFn: () => api<CategoryItem[]>("/finance/categories"), enabled: report.key === "expense_summary" || report.key === "income_summary" });
   const [exporting, setExporting] = useState(false);
   const has = (f: string) => (report.filters as readonly string[]).includes(f);
+  const stations = useQuery({ queryKey: [tenant, "fuel", "stations"], queryFn: () => api<string[]>("/fuel/stations"), enabled: has("station"), staleTime: 5 * 60_000 });
   const needsVehicle = report.key === "gps_history" && !filters.vehicleId;
   const result = useQuery({
     queryKey: [tenant, "reports", report.key, filters],
@@ -159,9 +266,12 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
     retry: false,
   });
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value || undefined, ...(k === "vendorId" ? { vehicleId: undefined } : {}) });
-  const r = result.data;
+  // "Show sample" (daily fuel report only): example fills to preview the layout; never saved.
+  const [sample, setSample] = useState(false);
+  const showSample = sample && report.key === "fuel_by_bunk";
+  const r = showSample ? sampleFuelByBunk(localDay()) : result.data;
   const statuses = STATUSES[report.key];
-  const categories = report.key === "alert_history" ? ALERT_TYPES.map((t) => ({ value: t, label: ALERT_TYPE_LABELS[t] })) : (cats.data ?? []).filter((c) => c.kind === (report.key === "income_summary" ? "income" : "expense")).map((c) => ({ value: c.code, label: c.name }));
+  const categories = report.key === "toll" ? TOLL_CLASSES : report.key === "alert_history" ? ALERT_TYPES.map((t) => ({ value: t, label: ALERT_TYPE_LABELS[t] })) : (cats.data ?? []).filter((c) => c.kind === (report.key === "income_summary" ? "income" : "expense")).map((c) => ({ value: c.code, label: c.name }));
   // More than seven columns do not fit a portrait A4 page.
   const wide = (r?.columns.length ?? 0) > 7;
   useEffect(() => {
@@ -186,6 +296,7 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
     ...(filters.customerId ? [{ label: "Customer", value: optionName([tenant, "customers", "options"], filters.customerId)! }] : []),
     ...(filters.status ? [{ label: report.key === "payments" ? "Direction" : "Status", value: statuses?.find((x) => x.value === filters.status)?.label ?? filters.status }] : []),
     ...(filters.category ? [{ label: report.key === "alert_history" ? "Type" : "Category", value: categories.find((c) => c.value === filters.category)?.label ?? filters.category }] : []),
+    ...(showSample ? [{ label: "Data", value: "SAMPLE — example fills, not real" }] : []),
     { label: "Rows", value: `${(r?.rows.length ?? 0).toLocaleString("en-IN")}${r?.truncated ? " (first 5,000)" : ""}` },
     { label: "Printed", value: formatDateTime(new Date().toISOString(), tz) },
     ...(me ? [{ label: "Printed by", value: me.user.name }] : []),
@@ -215,12 +326,17 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
         description={report.description}
         className="mb-3 print:hidden"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {report.key === "fuel_by_bunk" && (
+              <Button variant={showSample ? "default" : "ghost"} size="sm" aria-pressed={showSample} onClick={() => setSample(!showSample)}>
+                {showSample ? "Back to real data" : "Show sample"}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!r}>
               <Printer aria-hidden /> Print / PDF
             </Button>
             {can("report.export") && (
-              <Button size="sm" onClick={() => void exportCsv()} disabled={!r || exporting}>
+              <Button size="sm" onClick={() => void exportCsv()} disabled={!r || exporting || showSample} title={showSample ? "Sample data is for viewing only" : undefined}>
                 {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />} Excel / CSV
               </Button>
             )}
@@ -292,11 +408,25 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
               )}
             </Field>
           )}
-          {has("category") && categories.length > 0 && (
-            <Field label={report.key === "alert_history" ? "Type" : "Category"}>
+          {has("station") && (
+            <Field label="Petrol bunk">
               {(id) => (
-                <NativeSelect id={id} value={filters.category ?? ""} onChange={set("category")}>
-                  <option value="">All</option>
+                <NativeSelect id={id} value={filters.station ?? ""} onChange={set("station")}>
+                  <option value="">All bunks</option>
+                  {(stations.data ?? []).map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Field>
+          )}
+          {has("category") && categories.length > 0 && (
+            <Field label={report.key === "toll" ? "Vehicle class" : report.key === "alert_history" ? "Type" : "Category"}>
+              {(id) => (
+                <NativeSelect id={id} value={filters.category ?? (report.key === "toll" ? "mav" : "")} onChange={set("category")}>
+                  {report.key !== "toll" && <option value="">All</option>}
                   {categories.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
@@ -309,6 +439,22 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
         </div>
         {has("period") && (
           <div className="mt-3 flex flex-wrap gap-1.5">
+            {[
+              { label: "Today", back: 0 },
+              { label: "Yesterday", back: 1 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="rounded-full border border-border px-2.5 py-1 text-xs hover:bg-muted"
+                onClick={() => {
+                  const day = new Date(Date.parse(`${localDay()}T00:00:00Z`) - p.back * 86_400_000).toISOString().slice(0, 10);
+                  setFilters({ ...filters, from: day, to: day });
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
             {PRESETS.map((p) => (
               <button
                 key={p.days}
@@ -340,11 +486,16 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
         <PrintHeader eyebrow={`${report.group} report`} title={report.title} facts={facts} highlights={highlights} />
       </div>
       <section className="vms-card vms-report-sheet overflow-hidden" aria-live="polite">
+        {showSample && (
+          <p className="border-b border-status-warning/40 bg-status-warning/12 px-4 py-2 text-xs font-medium text-status-warning-text" role="status">
+            SAMPLE DATA — 12 example fills to show the layout. Not real, not saved, not in any other report.
+          </p>
+        )}
         {needsVehicle ? (
           <EmptyState icon={FileBarChart} title="Choose a vehicle" text="GPS history is shown for one vehicle at a time, up to 7 days." />
-        ) : result.isLoading ? (
+        ) : result.isLoading && !showSample ? (
           <Skeleton className="m-5 h-64" />
-        ) : result.error ? (
+        ) : result.error && !showSample ? (
           <p className="p-5 text-sm text-status-critical" role="alert">
             {errorMessage(result.error)}
           </p>
@@ -372,6 +523,16 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
                 <tbody>
                   {r.rows.map((row, i) => {
                     const link = r.links[i];
+                    if (row._kind === "group")
+                      return (
+                        <tr key={i} data-kind="group" className="border-t-2 border-border bg-brand-soft font-semibold">
+                          {r.columns.map((c, j) => (
+                            <td key={c.key} className={cn("px-3 py-2 whitespace-nowrap", j > 0 && c.type !== "text" && "text-right tabular-nums")}>
+                              {j === 0 ? String(row[c.key] ?? "") : row[c.key] === null || row[c.key] === undefined ? "" : cell(row[c.key], c, tz)}
+                            </td>
+                          ))}
+                        </tr>
+                      );
                     return (
                       <tr key={i} className={cn("border-t border-border", link && "cursor-pointer hover:bg-muted/50")} onClick={() => link && router.push(link)}>
                         {r.columns.map((c, j) => (
@@ -404,6 +565,12 @@ function ReportRunner({ report, filters, setFilters }: { report: Catalog; filter
                 )}
               </table>
             </div>
+            {report.key === "toll" && (
+              <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+                Estimated toll: road distance (map distance × 1.25) × NHAI user-fee rate for the class (2007-08 base rate × about 2.05 after yearly revisions), on about 85% of the lane; one plaza per ~60 km. A recorded toll expense on the trip always replaces the estimate.
+              </p>
+            )}
+            {report.key === "fuel_by_bunk" && <BunkMessages r={r} />}
             <PrintFooter note={report.description} />
           </>
         )}
@@ -419,7 +586,7 @@ function ReportsScreen() {
   const catalog = useQuery({ queryKey: [tenant, "reports", "catalog"], queryFn: () => api<Catalog[]>("/reports"), staleTime: 10 * 60_000 });
   const key = (params.get("report") as ReportKey | null) ?? catalog.data?.[0]?.key ?? null;
   const report = catalog.data?.find((r) => r.key === key) ?? null;
-  const filters: Filters = Object.fromEntries(["from", "to", "vendorId", "vehicleId", "driverId", "customerId", "status", "category"].map((k) => [k, params.get(k) ?? undefined]).filter(([, v]) => v));
+  const filters: Filters = Object.fromEntries(["from", "to", "vendorId", "vehicleId", "driverId", "customerId", "status", "category", "station"].map((k) => [k, params.get(k) ?? undefined]).filter(([, v]) => v));
   const go = (k: string, f: Filters) => {
     const sp = new URLSearchParams({ report: k, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) as Record<string, string> });
     router.replace(`/reports?${sp.toString()}`);

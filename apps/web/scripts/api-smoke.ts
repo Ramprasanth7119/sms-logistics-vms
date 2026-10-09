@@ -450,6 +450,42 @@ async function main() {
     } else check("replacement driver drives this trip; the default driver stays", false, "no free truck or spare driver in the data");
   }
 
+  // ── scheduled jobs from a cron service (Vercel Cron: GET + Bearer) ──
+  {
+    const secret = process.env.CRON_SECRET ?? "";
+    const cronCall = async (auth: string) => {
+      const u = new URL("http://localhost/api/v1/internal/cron/housekeeping");
+      const res = await dispatch(new Request(u, { headers: { authorization: auth, "x-forwarded-for": "10.0.0.2" } }), ["internal", "cron", "housekeeping"]);
+      return res.status;
+    };
+    const ok = secret ? await cronCall(`Bearer ${secret}`) : -1;
+    const bad = await cronCall("Bearer wrong-secret-0000000000");
+    check("cron: Vercel-style GET with the secret runs a job; a wrong secret is refused", ok === 200 && bad === 403, `ok ${ok} bad ${bad}${secret ? "" : " (no CRON_SECRET in .env.local)"}`);
+  }
+
+  // ── daily reports: fuel by bunk, toll ──
+  {
+    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const catalog = (await call("GET", "/reports")).data as any[];
+    check("reports list: the two daily reports first, the rarely used ones hidden", catalog[0]?.key === "fuel_by_bunk" && catalog[1]?.key === "toll" && !catalog.some((r) => r.key === "gps_history" || r.key === "invoices") && catalog.length <= 12, catalog.map((r) => r.key).join(","));
+    const fb = await call("GET", `/reports/fuel_by_bunk?from=${today}&to=${today}`);
+    const groups = (fb.data.rows ?? []).filter((r: any) => r._kind === "group");
+    const iocl = groups.find((g: any) => g.filledAt === "IOCL Krishnagiri");
+    const fills = (fb.data.rows ?? []).filter((r: any) => r._kind !== "group");
+    check("fuel by bunk: one heading per bunk with its subtotal, totals match the fills", fb.status === 200 && !!iocl && Number(iocl.litres) >= 180 && Math.abs(Number(fb.data.totals.litres) - fills.reduce((t: number, r: any) => t + Number(r.litres), 0)) < 0.01, `${groups.length} bunks · ${fills.length} fills`);
+    const oneBunk = await call("GET", `/reports/fuel_by_bunk?from=${today}&to=${today}&station=${encodeURIComponent("IOCL Krishnagiri")}`);
+    check("fuel by bunk: filter to one bunk", oneBunk.data.rows.filter((r: any) => r._kind === "group").length === 1);
+    const stations = await call("GET", "/fuel/stations");
+    check("bunk list for the filter", stations.status === 200 && stations.data.includes("IOCL Krishnagiri"), JSON.stringify(stations.data));
+    const toll = await call("GET", "/reports/toll?from=2026-10-01&to=2026-10-31");
+    const est = (toll.data.rows ?? []).filter((r: any) => r.basis === "Estimated");
+    const akm = est.find((r: any) => /^AKM|ARAKKONAM/.test(r.route) && /SALEM/.test(r.route));
+    check("toll report: estimates per trip from the lane distance", toll.status === 200 && est.length > 10 && est.every((r: any) => r.km > 0 && Number(r.toll) > 0), `${toll.data.rows?.length} trips · ${est.length} estimated`);
+    check("toll estimate is plausible for Arakkonam → Salem (≈280 km, 4 plazas, ≈₹1,700)", !akm || (akm.km >= 240 && akm.km <= 330 && akm.plazas >= 3 && akm.plazas <= 5 && Number(akm.toll) >= 1300 && Number(akm.toll) <= 2200), JSON.stringify(akm));
+    const toll3 = await call("GET", "/reports/toll?from=2026-10-01&to=2026-10-31&category=three_axle");
+    check("toll: a 3-axle truck pays less than a multi-axle one", Number(toll3.data.totals.toll) < Number(toll.data.totals.toll), `${toll3.data.totals.toll} < ${toll.data.totals.toll}`);
+  }
+
   // ── fleet intelligence dashboard ──
   {
     const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);

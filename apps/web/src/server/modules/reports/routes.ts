@@ -3,7 +3,7 @@ import { analyticsQuery, REPORT_KEYS, type ReportKey, reportQuery } from "@vms/c
 import { z } from "zod";
 import { auditService } from "@/server/core/audit";
 import { Errors } from "@/server/core/errors";
-import { tx } from "@/server/core/mongo";
+import { col, tx } from "@/server/core/mongo";
 import { route } from "@/server/core/router";
 import { analyticsService } from "./analytics.service";
 import { reportsService } from "./reports.service";
@@ -17,6 +17,14 @@ const reportKey = (key: string): ReportKey => {
 };
 
 route({ method: "GET", path: "/reports", access: { permissions: ["report.read"] }, handler: ({ auth }) => reportsService.catalog(auth!) });
+
+/** Petrol bunks named on fuel fills, for the daily fuel report's filter. */
+route({
+  method: "GET",
+  path: "/fuel/stations",
+  access: { permissions: ["fuel.read"] },
+  handler: async () => ((await col("fuel_transactions").distinct("stationName")) as (string | null)[]).filter((x): x is string => !!x && !!x.trim()).sort(),
+});
 
 route({
   method: "GET",

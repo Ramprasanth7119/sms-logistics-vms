@@ -120,7 +120,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
               {(id) => <TextInput id={id} type="date" value={v.expiresOn} onChange={f.set("expiresOn")} />}
             </Field>
           </FormRow>
-          <Field label="Scan or photo (PDF or image, up to 20 MB)" error={f.errors.fileId}>
+          <Field label="Scan or photo (PDF or image, up to 4 MB)" error={f.errors.fileId}>
             {(id) => (
               <input
                 id={id}

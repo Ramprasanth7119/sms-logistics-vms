@@ -77,6 +77,8 @@ export const NAV: NavSection[] = [
       { label: "Documents", href: "/documents", icon: FileText, permission: "document.read" },
       { label: "Fuel & mileage", href: "/fuel", icon: Fuel, permission: ["fuel.read", "fuel.create"] },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
+      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
@@ -104,8 +106,6 @@ export const NAV: NavSection[] = [
       { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
       { label: "Billing & GST", href: "/billing", icon: Receipt, permission: "finance.read" },
       { label: "Analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
-      { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
       { label: "GPS devices", href: "/devices", icon: Cpu, permission: "device.read" },
       { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
       { label: "Alert rules", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },

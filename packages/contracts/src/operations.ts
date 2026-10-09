@@ -311,8 +311,8 @@ export const IMPORT_SHEET_LABELS: Record<ImportSheet, string> = {
 export const importRequest = z.object({
   sheet: z.enum(IMPORT_SHEETS),
   fileName: z.string().trim().min(1).max(200),
-  /** The .xlsx file, base64 encoded (≤ 5 MB). */
-  contentBase64: z.string().min(1).max(7_000_000),
+  /** The .xlsx file, base64 encoded (≤ 3 MB). */
+  contentBase64: z.string().min(1).max(4_300_000),
   /** Preview only: nothing is saved. */
   dryRun: z.boolean().default(true),
   /** Rate card only: the customer the rates are agreed with, and the date they apply from when the sheet does not say. */

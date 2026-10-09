@@ -387,6 +387,13 @@
   .vms-report-table tbody td[data-wrap] { white-space: normal !important; }
   .vms-report-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--primary) 5%, #fff); }
   .vms-report-table a { color: inherit !important; text-decoration: none !important; }
+  /* Group headings (one per petrol bunk) with their subtotal. */
+  .vms-report-table tbody tr[data-kind="group"] td {
+    background: color-mix(in srgb, var(--primary) 12%, #fff) !important;
+    border-top: 1.5px solid var(--primary);
+    font-weight: 700;
+  }
+  .vms-report-table tbody tr[data-kind="group"] { break-after: avoid; }
   /* Totals print once, at the end, not at the foot of every page. */
   .vms-report-table tfoot { position: static !important; display: table-row-group; }
   .vms-report-table tfoot td {

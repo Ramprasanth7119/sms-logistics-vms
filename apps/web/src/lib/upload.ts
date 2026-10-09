@@ -7,7 +7,7 @@ const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", 
 
 function assertUploadable(file: File): void {
   if (!ALLOWED.has(file.type)) throw new Error("Upload a PDF or an image (JPG, PNG, WebP, HEIC).");
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error("Files must be 20 MB or smaller.");
+  if (file.size > MAX_UPLOAD_BYTES) throw new Error("Files must be 4 MB or smaller. Scan at a lower resolution or compress the PDF.");
 }
 
 /** Upload a file straight to storage via a signed URL, then let the API verify it. Returns the file id. */

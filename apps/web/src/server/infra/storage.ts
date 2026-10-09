@@ -172,7 +172,7 @@ export class StorageService {
 }
 
 function tooLarge(): AppError {
-  return new AppError(413, "payload_too_large", "Payload too large", "Files must be 20 MB or smaller.");
+  return new AppError(413, "payload_too_large", "Payload too large", "Files must be 4 MB or smaller.");
 }
 
 export const storageService = new StorageService();

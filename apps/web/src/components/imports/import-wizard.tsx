@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
  * browser and is sent with each step; the server never stores it.
  */
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 3 * 1024 * 1024;
 const STEPS = ["Upload", "Sheet & data type", "Map columns", "Review", "Done"] as const;
 type Step = 0 | 1 | 2 | 3 | 4;
 
@@ -131,7 +131,7 @@ export function ImportWizard() {
   const read = useMutation({
     mutationFn: async (f: File) => {
       if (!/\.(xlsx|xlsm|xls)$/i.test(f.name)) throw new Error("Choose an Excel file (.xlsx).");
-      if (f.size > MAX_BYTES) throw new Error("The file is larger than 5 MB. Split it or remove unused sheets.");
+      if (f.size > MAX_BYTES) throw new Error("The file is larger than 3 MB. Split it or remove unused sheets.");
       const content = await toBase64(f);
       const res = await api<ImportInspectResult>("/imports/inspect", { method: "POST", body: { fileName: f.name, contentBase64: content } });
       return { res, upload: { name: f.name, content, size: f.size } };
@@ -203,7 +203,7 @@ export function ImportWizard() {
           >
             {read.isPending ? <Loader2 className="size-8 animate-spin text-primary" aria-hidden /> : <FileUp className="size-8 text-primary" aria-hidden />}
             <span className="text-sm font-medium">{read.isPending ? "Reading the workbook…" : "Drop the file here or choose it"}</span>
-            <span className="text-xs text-muted-foreground">.xlsx, up to 5 MB. Older .xls files: save them as .xlsx in Excel first.</span>
+            <span className="text-xs text-muted-foreground">.xlsx, up to 3 MB. Older .xls files: save them as .xlsx in Excel first.</span>
             <input
               ref={input}
               type="file"

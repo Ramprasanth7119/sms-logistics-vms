@@ -27,14 +27,14 @@ defineCollection("import_runs", {
   indexes: [{ key: { tenantId: 1, createdAt: -1 }, name: "import_runs_recent" }],
 });
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 3 * 1024 * 1024;
 const SHEET_KEY: Record<Exclude<ImportSheet, "rates">, "bookings" | "indents" | "trucks"> = { bookings: "bookings", indents: "indents", trucks: "trucks" };
 
 async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileName: string; contentBase64: string; dryRun: boolean; customerId?: string; effectiveFrom?: string }): Promise<ImportResult> {
   if (actor.scope !== "tenant" || !actor.tenantId) throw Errors.forbidden();
   const buffer = Buffer.from(input.contentBase64, "base64");
   if (!buffer.length) throw Errors.validation([{ path: "contentBase64", message: "The file is empty" }]);
-  if (buffer.length > MAX_BYTES) throw Errors.validation([{ path: "contentBase64", message: "The file is larger than 5 MB" }]);
+  if (buffer.length > MAX_BYTES) throw Errors.validation([{ path: "contentBase64", message: "The file is larger than 3 MB" }]);
   if (buffer.subarray(0, 2).toString("latin1") !== "PK") throw Errors.validation([{ path: "fileName", message: "Upload the Excel file itself (.xlsx). Older .xls and CSV files are not supported." }]);
 
   if (input.sheet === "rates") {
@@ -76,7 +76,7 @@ route({
   path: "/imports",
   access: { permissions: ["data.import"] },
   status: 200,
-  bodyLimit: 8_000_000,
+  bodyLimit: 4_500_000,
   body: importRequest,
   handler: ({ auth, body }) => runImport(auth!, body),
 });
@@ -87,7 +87,7 @@ route({
   path: "/imports/inspect",
   access: { permissions: ["data.import"] },
   status: 200,
-  bodyLimit: 8_000_000,
+  bodyLimit: 4_500_000,
   body: importInspectRequest,
   handler: ({ auth, body }) => inspectWorkbook(auth!, body),
 });
@@ -97,7 +97,7 @@ route({
   path: "/imports/run",
   access: { permissions: ["data.import"] },
   status: 200,
-  bodyLimit: 8_000_000,
+  bodyLimit: 4_500_000,
   body: importRunRequest,
   handler: ({ auth, body }) => runWizardImport(auth!, body),
 });
@@ -107,7 +107,7 @@ route({
   path: "/imports/report",
   access: { permissions: ["data.import"] },
   status: 200,
-  bodyLimit: 8_000_000,
+  bodyLimit: 4_500_000,
   body: importRunRequest,
   handler: async ({ auth, body }) => {
     const file = await validationReport(auth!, body);

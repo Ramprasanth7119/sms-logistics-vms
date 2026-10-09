@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-maplibre-worker.mjs && next dev --port 3000",
+    "env:init": "node scripts/env-init.mjs",
     "build": "node scripts/copy-maplibre-worker.mjs && tsc --noEmit && next build && node scripts/build-sw.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

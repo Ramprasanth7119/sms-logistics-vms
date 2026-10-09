@@ -126,6 +126,7 @@ export class AuthService {
 
   /** Always succeeds from the caller's point of view, so it cannot be used to discover phone numbers. */
   async requestOtp(phone: string, ip: string | null): Promise<void> {
+    if (!smsService.available) throw Errors.forbidden("Sign-in with a text-message code is not set up yet. Sign in with your email and password.");
     await ensureCatalog();
     const sentInWindow = await this.hit(`otp-window:${phone}`, OTP_WINDOW_SECONDS);
     if (sentInWindow > OTP_MAX_PER_WINDOW) return;

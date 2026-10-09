@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { isoDateTime, uuid } from "./common";
 
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+/** Uploads pass through the app, and hosted functions accept request bodies up to 4.5 MB. */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export const ALLOWED_UPLOAD_TYPES = [
   "image/jpeg",

@@ -120,7 +120,7 @@ function Dashboard() {
             good: "up",
             spark: m?.daily.map((d) => d.profit),
             sparkColor: C.profit,
-            href: report("trip_profitability"),
+            href: report("vehicle_pnl"),
             note: m?.totals.marginPct !== null && m?.totals.marginPct !== undefined ? `${m.totals.marginPct}% margin` : undefined,
           },
           {
@@ -131,7 +131,7 @@ function Dashboard() {
             format: (n: number) => `₹${n.toFixed(2)}`,
             delta: change(m?.totals.costPerKm, p?.costPerKm),
             good: "down",
-            href: report("vehicle_utilization"),
+            href: report("trip_history"),
             missing: "Needs km readings",
             note: m && m.totals.costPerKm === null ? "Add trip km or odometer readings" : undefined,
           },

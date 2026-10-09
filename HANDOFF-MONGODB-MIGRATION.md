@@ -3,7 +3,28 @@
 **Date:** 2026-10-08
 **Status:** paused at the user's request (to limit token use). Nothing is running. Wait for the user's command before resuming.
 
-> **Excel import wizard, documents status, replacement driver, audit (2026-10-09, not committed):**
+> **Vercel, reports, tracking (2026-10-09, later):**
+> - **Vercel deployment:**
+>   - Import with **Root Directory `apps/web`** as a single Next.js project; ignore the multi-service suggestion (`apps/api` is retired).
+>   - `apps/web/vercel.json` builds through turbo from the repo root (`--env-mode=loose`) and runs a daily cron to `/api/v1/internal/cron/all`. The old static-export `vercel.json` at the root was removed.
+>   - The cron accepts `GET` with `Authorization: Bearer CRON_SECRET` (Vercel) as well as `POST` with `x-cron-secret`.
+>   - The API route has `maxDuration = 60`.
+>   - `SMS_PROVIDER` now accepts `none`, the production default: text-message sign-in is switched off with a clear message. Before this, production refused to start because `log` was the only provider.
+>   - Upload limits for Vercel's 4.5 MB request cap: Excel imports 3 MB, documents 4 MB.
+>   - `apps/web/.env.example` is complete; `npm run env:init` (in apps/web) creates `.env.local` with generated keys.
+> - **Reports:**
+>   - Two new reports at the top, group "Daily":
+>     - `fuel_by_bunk`: one day by default; a heading row per bunk with subtotals (`_kind: "group"` rows); a station filter fed by `GET /fuel/stations`; a per-bunk message to copy or send on WhatsApp; a "Show sample" button with 12 example fills built in the browser only.
+>     - `toll`: per trip, the recorded toll entry if any, else an estimate (`reports/toll-estimate.ts`: place coordinates, road km = map distance × 1.25, NHAI base rate × 2.05, 85 % tolled, one plaza per 60 km). The vehicle class comes from the `category` filter.
+>   - 11 rarely used reports are `hidden` (still reachable by link); the dashboard's links point to listed reports.
+> - **Live tracking and Geofences** are in the Fleet section. The status filters are one legend line over the map, with marker colours.
+> - **Checks:**
+>   - Smoke: 129 checks.
+>   - E2E: 4 tests.
+>   - The turbo build (as on Vercel) passes.
+> - **Admin password change requested:** the chosen password was refused by the password rule (it contains the email name "admin"); not changed, pending the user's choice.
+
+> **Excel import wizard, documents status, replacement driver, audit (2026-10-09):**
 > - **Import wizard** at `/imports`, renamed "Data import & documents". Tabs: Import Excel | Import history | Vehicle & driver documents.
 >   - **Routes:**
 >     - `POST /imports/inspect`: sheets, header row, columns, samples, suggested type and mapping.
