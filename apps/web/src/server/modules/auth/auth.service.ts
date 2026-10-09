@@ -83,7 +83,7 @@ export class AuthService {
     }
     if (user.status !== "active") throw Errors.accountDisabled();
 
-    await sys("users").updateOne({ _id: user._id }, { $set: { failedLoginCount: 0, lockedUntil: null } });
+    if (user.failedLoginCount || user.lockedUntil) await sys("users").updateOne({ _id: user._id }, { $set: { failedLoginCount: 0, lockedUntil: null } });
     if (argon2.needsRehash(user.passwordHash, ARGON2_OPTIONS)) {
       const rehashed = await this.hashPassword(req.password);
       await sys("users").updateOne({ _id: user._id }, { $set: { passwordHash: rehashed } });

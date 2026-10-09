@@ -1,5 +1,6 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import {
   type AggregateOptions,
   type AnyBulkWriteOperation,
@@ -204,15 +205,28 @@ export function collectionSpec(name: string): CollectionSpec {
   return spec;
 }
 
+/**
+ * Creates the registered indexes. A new server process (every cold start on a serverless host)
+ * first compares a signature of the index definitions with the one stored in `app_meta`, so it
+ * costs one round trip when nothing changed; otherwise the collections are indexed in parallel.
+ */
 async function ensureIndexes(db: Db): Promise<void> {
-  for (const [name, spec] of registry) {
-    if (!spec.indexes?.length) continue;
-    try {
-      await db.collection(name).createIndexes(spec.indexes);
-    } catch (err) {
-      console.error(`Index creation failed for ${name}`, err);
-    }
-  }
+  const specs = [...registry].filter(([, spec]) => spec.indexes?.length).map(([name, spec]) => [name, spec.indexes!] as const);
+  const signature = createHash("sha256").update(JSON.stringify(specs)).digest("hex");
+  const meta = db.collection<{ _id: string; signature: string; at: Date }>("app_meta");
+  if ((await meta.findOne({ _id: "indexes" }))?.signature === signature) return;
+  const results = await Promise.all(
+    specs.map(async ([name, indexes]) => {
+      try {
+        await db.collection(name).createIndexes(indexes);
+        return true;
+      } catch (err) {
+        console.error(`Index creation failed for ${name}`, err);
+        return false;
+      }
+    }),
+  );
+  if (results.every(Boolean)) await meta.updateOne({ _id: "indexes" }, { $set: { signature, at: new Date() } }, { upsert: true });
 }
 
 /** Re-run index creation (after modules registered more collections, e.g. in the seed script). */

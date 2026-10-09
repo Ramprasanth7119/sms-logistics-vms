@@ -48,7 +48,8 @@ export const envSchema = z
 
     API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(600),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(5).max(1000).default(30),
-    MFA_ENFORCEMENT: bool.default(true),
+    /** Require two-factor sign-in for admin roles. Off unless set to true (the organization's choice). */
+    MFA_ENFORCEMENT: bool.default(false),
 
     /** Shared secret for /api/v1/internal/cron/* (scheduled jobs on hosts without a long-running process). */
     CRON_SECRET: z.string().min(16).optional(),
@@ -57,7 +58,6 @@ export const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;
-    if (!env.MFA_ENFORCEMENT) ctx.addIssue({ code: "custom", path: ["MFA_ENFORCEMENT"], message: "MFA enforcement cannot be disabled in production" });
     if (env.SMS_PROVIDER === "log") ctx.addIssue({ code: "custom", path: ["SMS_PROVIDER"], message: "The log SMS provider is for development only" });
   })
   .transform((env) => ({ ...env, SMS_PROVIDER: env.SMS_PROVIDER ?? (env.NODE_ENV === "production" ? "none" : "log") }));

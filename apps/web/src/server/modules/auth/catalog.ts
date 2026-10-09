@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { uuidv7 } from "@vms/domain";
 import { type Permission, PERMISSIONS, SYSTEM_ROLE_KEYS, SYSTEM_ROLES } from "@vms/permissions";
 import type { Doc } from "@/server/core/mongo";
@@ -14,6 +15,10 @@ import "./collections";
  */
 export async function syncCatalog(mode: DataMode = "live"): Promise<void> {
   const db = await database(mode);
+  // Unchanged catalog (the usual case on every cold start): one round trip instead of hundreds.
+  const signature = createHash("sha256").update(JSON.stringify({ PERMISSIONS, SYSTEM_ROLES })).digest("hex");
+  const meta = db.collection<{ _id: string; signature: string; at: Date }>("app_meta");
+  if ((await meta.findOne({ _id: "catalog" }))?.signature === signature) return;
   const client = await mongoClient();
   // Own session: never joins a transaction that happens to be in progress for the caller.
   const session = client.startSession();
@@ -25,13 +30,12 @@ export async function syncCatalog(mode: DataMode = "live"): Promise<void> {
       const o = { session };
 
       const keys = Object.keys(PERMISSIONS) as Permission[];
-      for (const key of keys) {
-        await permissions.updateOne(
-          { _id: key },
-          { $set: { key, module: PERMISSIONS[key].module, description: PERMISSIONS[key].description } },
-          { upsert: true, ...o },
-        );
-      }
+      await permissions.bulkWrite(
+        keys.map((key) => ({
+          updateOne: { filter: { _id: key }, update: { $set: { key, module: PERMISSIONS[key].module, description: PERMISSIONS[key].description } }, upsert: true },
+        })),
+        o,
+      );
 
       for (const key of SYSTEM_ROLE_KEYS) {
         const def = SYSTEM_ROLES[key];
@@ -65,13 +69,13 @@ export async function syncCatalog(mode: DataMode = "live"): Promise<void> {
 
         const wanted = [...new Set(def.permissions)];
         await rolePermissions.deleteMany({ roleId, permissionKey: { $nin: wanted } }, o);
-        for (const permissionKey of wanted) {
-          await rolePermissions.updateOne(
-            { _id: `${roleId}:${permissionKey}` },
-            { $setOnInsert: { roleId, permissionKey } },
-            { upsert: true, ...o },
+        if (wanted.length)
+          await rolePermissions.bulkWrite(
+            wanted.map((permissionKey) => ({
+              updateOne: { filter: { _id: `${roleId}:${permissionKey}` }, update: { $setOnInsert: { roleId, permissionKey } }, upsert: true },
+            })),
+            o,
           );
-        }
       }
 
       // Permissions removed from the catalog disappear from all roles (cascade).
@@ -81,6 +85,7 @@ export async function syncCatalog(mode: DataMode = "live"): Promise<void> {
       const stale = await roles.find({ tenantId: null, key: { $nin: [...SYSTEM_ROLE_KEYS] } }, { projection: { _id: 1 }, ...o }).toArray();
       if (stale.length > 0) await rolePermissions.deleteMany({ roleId: { $in: stale.map((r) => r._id) } }, o);
     });
+    await meta.updateOne({ _id: "catalog" }, { $set: { signature, at: new Date() } }, { upsert: true });
   } finally {
     await session.endSession();
   }
