@@ -150,6 +150,7 @@ function Detail({ id }: { id: string }) {
             displayStatus: t.live.connectivity === "offline" ? "offline" : (t.live.speedKph ?? 0) >= 5 ? "running" : "idle",
             overspeed: false,
             geofences: [],
+            simulated: false,
           },
         ]
       : [];

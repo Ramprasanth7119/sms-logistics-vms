@@ -1,11 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import type { GeofenceItem, Page, TrackResponse, VehicleLive } from "@vms/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AlertSummary, GeofenceItem, Page, TrackingDemoAction, TrackingDemoStatus, TrackResponse, VehicleLive } from "@vms/contracts";
 import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Phone, Radio, Search, Truck, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
@@ -13,7 +14,8 @@ import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layer
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { formatWhen, ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api/client";
+import { Switch } from "@/components/ui/switch";
+import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
@@ -21,7 +23,7 @@ import { useLiveFleet } from "@/lib/live";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "moving" | "idle" | "stopped" | "offline" | "overspeed";
+type Filter = "all" | "moving" | "idle" | "stopped" | "offline" | "overspeed" | "geofence";
 
 /** Status legend = filter. Colours match the map markers (lib/map statusColors, red overspeed halo). */
 const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; test: (v: VehicleLive) => boolean }[] = [
@@ -31,7 +33,109 @@ const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; tes
   { key: "stopped", label: "Stopped", color: "var(--status-good)", test: (v) => v.motion === "stopped" && v.connectivity !== "offline" },
   { key: "offline", label: "No signal", color: "var(--muted-foreground)", test: (v) => v.connectivity !== "online" },
   { key: "overspeed", label: "Overspeed", color: "var(--status-critical)", ring: true, test: (v) => v.overspeed },
+  { key: "geofence", label: "In geofence", color: "var(--primary)", test: (v) => v.geofences.length > 0 },
 ];
+
+/** A position from the Demo simulation: never presented as live GPS. */
+function SimulatedTag() {
+  return <span className="shrink-0 rounded bg-[var(--series-1)]/12 px-1 py-px text-[0.65rem] font-medium text-[var(--series-1)]">Simulated</span>;
+}
+
+/**
+ * Demo simulation (server: tracking/demo.ts): seven vehicles with simulated positions through the
+ * real GPS pipeline. While it is on, this status is polled every 15 s and each poll advances it.
+ */
+function DemoBar({ empty }: { empty: boolean }) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const qc = useQueryClient();
+  const canRun = can("device.manage") && can("geofence.manage");
+  const [confirming, setConfirming] = useState(false);
+  const demo = useQuery({
+    queryKey: [tenant, "tracking-demo"],
+    queryFn: () => api<TrackingDemoStatus>("/gps/demo"),
+    refetchInterval: (q) => (q.state.data?.on ? 15_000 : false),
+  });
+  const on = !!demo.data?.on;
+  // each status poll moves the demo vehicles: refresh the map with it
+  useEffect(() => {
+    if (on) void qc.invalidateQueries({ queryKey: ["live", tenant] });
+  }, [demo.dataUpdatedAt, on, qc, tenant]);
+  const act = useMutation({
+    mutationFn: (action: TrackingDemoAction["action"]) => api<TrackingDemoStatus>("/gps/demo", { method: "POST", body: { action } }),
+    onSuccess: (d, action) => {
+      setConfirming(false);
+      qc.setQueryData([tenant, "tracking-demo"], d);
+      void qc.invalidateQueries({ queryKey: ["live", tenant] });
+      void qc.invalidateQueries({ queryKey: [tenant, "geofences"] });
+      void qc.invalidateQueries({ queryKey: [tenant, "alerts"] });
+      toast.success(
+        action === "seed" ? `Demo loaded: ${d.vehicles.length} vehicles` : action === "clear" ? "Demo removed" : action === "start" ? "Simulated movement on" : "Simulated movement off",
+      );
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (!demo.data || (!demo.data.present && !(canRun && empty))) return null;
+  const busy = act.isPending;
+  const link = "font-medium text-[var(--series-1)] hover:underline disabled:opacity-50";
+  return (
+    <div className="rounded-lg border border-dashed border-[var(--series-1)]/50 bg-[var(--series-1)]/[0.06] px-3 py-2 text-xs" data-testid="demo-bar">
+      {demo.data.present ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold text-foreground">Demo simulation</p>
+            {canRun && (
+              <label className="inline-flex items-center gap-2 text-muted-foreground">
+                {on ? "Moving" : "Paused"}
+                <Switch size="sm" checked={on} disabled={busy} onCheckedChange={(c) => act.mutate(c ? "start" : "stop")} aria-label="Simulated movement" />
+              </label>
+            )}
+          </div>
+          <p className="mt-0.5 text-muted-foreground">
+            {demo.data.vehicles.length} vehicles with simulated positions, not live GPS.{" "}
+            {on ? "Two trucks keep driving while this page is open." : "Movement is paused; the last positions are kept."}
+          </p>
+          {canRun && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {busy ? (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden /> Working…
+                </span>
+              ) : confirming ? (
+                <>
+                  <span className="text-foreground">Remove all demo data?</span>
+                  <button type="button" className={cn(link, "text-status-critical-text")} onClick={() => act.mutate("clear")}>
+                    Yes, remove
+                  </button>
+                  <button type="button" className={link} onClick={() => setConfirming(false)}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className={link} onClick={() => act.mutate("seed")}>
+                    Reload demo
+                  </button>
+                  <button type="button" className={link} onClick={() => setConfirming(true)}>
+                    Remove demo
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-muted-foreground">No tracker reports yet. Load 7 demo vehicles with simulated positions to show tracking and geofencing.</p>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => act.mutate("seed")}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
+            {busy ? "Loading…" : "Load demo"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** One line across the top of the map: what each colour means and how many vehicles are in it; tap to filter. */
 function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, number>; filter: Filter; setFilter: (f: Filter) => void }) {
@@ -100,8 +204,12 @@ function VehicleRow({ v, active, onClick }: { v: VehicleLive; active: boolean; o
       className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted/60", active && "bg-brand-soft")}
     >
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold tracking-wide">{formatRegistration(v.registrationNumber)}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold tracking-wide">
+          <span className="truncate">{formatRegistration(v.registrationNumber)}</span>
+          {v.simulated && <SimulatedTag />}
+        </p>
         <p className="truncate text-xs text-muted-foreground">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
+        {v.geofences.length > 0 && <p className="truncate text-xs text-[var(--primary)]">In {v.geofences.map((g) => g.name).join(", ")}</p>}
       </div>
       <div className="shrink-0 text-right">
         <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
@@ -132,7 +240,9 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
           <div className="mt-2 flex flex-wrap gap-1.5">
             <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
             <StatusPill styles={CONNECTIVITY_STATUS} value={v.connectivity} />
+            {v.simulated && <SimulatedTag />}
           </div>
+          {v.simulated && <p className="mt-1.5 text-xs text-muted-foreground">Demo simulation: this position is simulated, not from a real tracker.</p>}
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close details">
           <X aria-hidden />
@@ -227,6 +337,12 @@ function TrackingScreen() {
     enabled: history && !!selectedId,
   });
   const counts = Object.fromEntries(FILTERS.map((f) => [f.key, all.filter(f.test).length])) as Record<Filter, number>;
+  const alerts = useQuery({
+    queryKey: [tenant, "alerts", "summary"],
+    queryFn: () => api<AlertSummary>("/alerts/summary"),
+    enabled: can("alert.read"),
+    refetchInterval: 60_000,
+  });
 
   return (
     <div className="-mx-3 -mt-4 flex h-[calc(100dvh-4rem)] flex-col sm:-mx-5 lg:-mx-6 lg:-mb-4 lg:flex-row">
@@ -239,6 +355,20 @@ function TrackingScreen() {
               {live.stream === "live" ? "Live" : live.stream === "connecting" ? "Connecting" : "Refreshing every minute"}
             </span>
           </div>
+          {all.length > 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="tracking-summary">
+              {all.length} vehicles · {counts.moving} moving · {counts.offline} without signal · {counts.geofence} in a geofence
+              {alerts.data && (
+                <>
+                  {" · "}
+                  <Link href="/alerts" className={cn("hover:underline", alerts.data.active > 0 && "font-medium text-status-critical-text")}>
+                    {alerts.data.active} open alert{alerts.data.active === 1 ? "" : "s"}
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+          <DemoBar empty={!live.isLoading && all.length === 0} />
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
             <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-9 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />

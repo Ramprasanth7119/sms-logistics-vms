@@ -100,6 +100,14 @@ export class GpsService {
     const tripRows = await col("trips").find({ vehicleId: { $in: ids }, status: { $in: UNDERWAY }, deletedAt: null }).toArray();
     const fenceIds = [...new Set(rows.flatMap((r) => Object.keys((r.s.insideGeofences as object) ?? {})))];
     const fenceRows = fenceIds.length ? await col("geofences").find({ _id: { $in: fenceIds } }, { projection: { _id: 1, name: 1 } }).toArray() : [];
+    // positions from the Demo simulation's devices (demo.ts) are marked, never shown as real GPS
+    const demoDevices = new Set(
+      (
+        await col("devices")
+          .find({ _id: { $in: rows.map((r) => String(r.s.deviceId ?? "")) }, provider: "mockgps", identifier: { $regex: "^DEMO-SIM-" } }, { projection: { _id: 1 } })
+          .toArray()
+      ).map((d) => String(d._id)),
+    );
     const stopRows = tripRows.length
       ? await col("trip_stops")
           .find({ tripId: { $in: tripRows.map((t) => String(t._id)) } }, { sort: { seq: 1 }, projection: { tripId: 1, seq: 1, name: 1, latitude: 1, longitude: 1 } })
@@ -161,6 +169,7 @@ export class GpsService {
         }),
         overspeed: (s.speedKph ?? 0) > settings.overspeedKph && s.connectivity !== "offline",
         geofences: fenceRows.filter((f) => inside.includes(String(f._id))).map((f) => ({ id: String(f._id), name: String(f.name) })),
+        simulated: demoDevices.has(String(s.deviceId ?? "")),
       };
     });
   }

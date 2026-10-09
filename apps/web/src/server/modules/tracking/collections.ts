@@ -115,3 +115,13 @@ defineCollection("telemetry_jobs", {
     { key: { expireAt: 1 }, name: "telemetry_jobs_expire_idx", expireAfterSeconds: 0 },
   ],
 });
+
+/**
+ * The tenant's Demo simulation (_id = tenantId): which vehicles, devices and geofences it set up,
+ * and whether simulated movement is on. Everything it created is removed with it (demo.ts).
+ */
+defineCollection("tracking_demo", {
+  policy: { kind: "tenant" },
+  timestamps: true,
+  defaults: () => ({ on: false, pausedAt: null, lastStepAt: null, notes: [] }),
+});

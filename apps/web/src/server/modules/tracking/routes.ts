@@ -7,11 +7,14 @@ import {
   type GeofenceUpdate,
   geofenceUpdate,
   gpsAccountInput,
+  type TrackingDemoAction,
+  trackingDemoAction,
   gpsAccountUpdate,
   trackQuery,
 } from "@vms/contracts";
 import type { z } from "zod";
 import { route } from "../../core/router";
+import { trackingDemoService } from "./demo";
 import { geofencesService } from "./geofences.service";
 import { gpsService } from "./gps.service";
 import { liveBus } from "./live-bus.service";
@@ -32,7 +35,35 @@ route({
     telemetryIngest.receive(params.provider!, header("x-vms-token") ?? (query as { token?: string }).token, body),
 });
 
-route({ method: "GET", path: "/gps/live", access: { permissions: ["tracking.read"] }, handler: () => gpsService.live() });
+route({
+  method: "GET",
+  path: "/gps/live",
+  access: { permissions: ["tracking.read"] },
+  handler: async () => {
+    await trackingDemoService.stepIfDue();
+    return gpsService.live();
+  },
+});
+
+/** Demo simulation: its status (advancing it when it is on); the tracking page polls this while it is on. */
+route({
+  method: "GET",
+  path: "/gps/demo",
+  access: { permissions: ["tracking.read"] },
+  handler: async () => {
+    await trackingDemoService.stepIfDue();
+    return trackingDemoService.status();
+  },
+});
+/** Load (or reload) the demo, turn its movement on or off, or remove everything it created. */
+route<TrackingDemoAction>({
+  method: "POST",
+  path: "/gps/demo",
+  access: { permissions: ["device.manage", "geofence.manage"] },
+  body: trackingDemoAction,
+  status: 200,
+  handler: ({ auth, body }) => trackingDemoService.act(auth!, body.action),
+});
 
 /** Live updates (Server-Sent Events): vehicle positions, trip and alert changes visible to the caller, plus a 25 s ping. */
 route({

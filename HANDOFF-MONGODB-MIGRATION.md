@@ -3,6 +3,19 @@
 **Date:** 2026-10-08
 **Status:** paused at the user's request (to limit token use). Nothing is running. Wait for the user's command before resuming.
 
+> **Live tracking & Geofencing demo simulation (2026-10-09, on request):** `modules/tracking/demo.ts`, `GET/POST /gps/demo` (`seed` / `start` / `stop` / `clear`; POST needs `device.manage` + `geofence.manage`, tenant scope).
+> - **Vehicles:** seven existing vehicles get a demo GPS device (`DEMO-SIM-1…7`, provider mockgps, on the "Demo simulation" GPS account). Their positions go through the real pipeline (`telemetryProcessor`), so events and alerts are computed by the engine, not inserted.
+> - **Geofences:** three, named "… (demo)": the plant depot (dwell 45 min), Salem FDC and a restricted no-entry polygon. Their coordinates are approximate.
+> - **Scenarios:** moving, stationary (idle), inside (dwell, alert acknowledged), exited, restricted entry (critical alert, open), offline (3 h silent), completed (stale).
+> - **Safety:**
+>   - Skips vehicles with a real tracker, and vehicles on a trip with mapped stops.
+>   - Sends no fuel level or odometer.
+>   - Loading again replaces the demo positions instead of adding to them.
+>   - `clear` deletes everything the demo created: devices (soft delete, audited), geofences, positions, states, events, alerts and their deliveries, and the GPS account.
+> - **UI:** the tracking page shows a "Demo simulation" bar (Load / on-off / Reload / Remove), a "Simulated" tag on each demo vehicle, an "In geofence" filter and an open-alerts count.
+> - **Movement:** while on, `GET /gps/demo` and `GET /gps/live` advance it, at most every 10 s. There is no background timer.
+> - **Check:** `scripts/tracking-demo-check.ts` runs on a throwaway `_demo` database.
+
 > **Structure, Excel imports and sync (2026-10-09, on request):** the audit, design and module status are in `docs/mrf-data-audit.md` (§10).
 > - **Modules 1–5 done:**
 >   - Navigation regrouped; `/legacy` removed.

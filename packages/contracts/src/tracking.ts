@@ -30,8 +30,40 @@ export const vehicleLive = z.object({
   displayStatus: z.enum(VEHICLE_DISPLAY_STATUSES),
   overspeed: z.boolean(),
   geofences: z.array(z.object({ id: uuid, name: z.string() })),
+  /** Position from the Demo simulation (not a real tracker). */
+  simulated: z.boolean(),
 });
 export type VehicleLive = z.infer<typeof vehicleLive>;
+
+// ── Demo simulation (demonstration data through the real GPS pipeline) ──────
+
+export const TRACKING_DEMO_SCENARIOS = ["moving", "stationary", "inside", "exited", "restricted", "offline", "completed"] as const;
+export type TrackingDemoScenario = (typeof TRACKING_DEMO_SCENARIOS)[number];
+export const TRACKING_DEMO_SCENARIO_LABELS: Record<TrackingDemoScenario, string> = {
+  moving: "Moving normally",
+  stationary: "Stationary, engine on",
+  inside: "Inside the plant geofence",
+  exited: "Left the plant geofence",
+  restricted: "Entered a restricted zone",
+  offline: "GPS offline",
+  completed: "Trip completed, GPS delayed",
+};
+
+export const trackingDemoAction = z.object({ action: z.enum(["seed", "start", "stop", "clear"]) });
+export type TrackingDemoAction = z.infer<typeof trackingDemoAction>;
+
+export const trackingDemoStatus = z.object({
+  present: z.boolean(),
+  /** Simulated movement on (positions advance while the tracking page is open). */
+  on: z.boolean(),
+  seededAt: isoDateTime.nullable(),
+  lastStepAt: isoDateTime.nullable(),
+  vehicles: z.array(z.object({ vehicleId: uuid, registrationNumber: z.string(), scenario: z.enum(TRACKING_DEMO_SCENARIOS) })),
+  geofences: z.array(z.object({ id: uuid, name: z.string() })),
+  /** What could not be set up (e.g. fewer vehicles than scenarios). */
+  notes: z.array(z.string()),
+});
+export type TrackingDemoStatus = z.infer<typeof trackingDemoStatus>;
 
 export const liveResponse = z.object({
   items: z.array(vehicleLive),
