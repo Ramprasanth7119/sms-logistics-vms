@@ -32,6 +32,16 @@ const DEMO_PREFIX = "DEMO-SIM-";
 const DEMO_NOTE = "Demo simulation: approximate location for demonstration, not surveyed. Removed with the demo.";
 const ACCOUNT_NAME = "Demo simulation";
 const STEP_EVERY_MS = 10_000;
+/**
+ * Work per request while loading. API requests on Vercel stop at 60 s (maxDuration), and loading
+ * all seven histories takes minutes on a remote database, so loading goes in resumable stages and
+ * the page asks again until it is done; a request cut off midway is simply continued.
+ */
+const LOAD_BUDGET_MS = 15_000;
+/** The last stage (connectivity, acknowledgement) needs this much of the budget left, else it is the next request's. */
+const FINISH_NEEDS_MS = 10_000;
+/** Positions per pipeline call while loading (each call is one short transaction). */
+const LOAD_BATCH = 4;
 /** Alert types the demo's positions can raise (the ones removed with it). */
 const DEMO_ALERT_TYPES = ["geofence_entry", "geofence_exit", "geofence_dwell", "gps_offline", "gps_stale", "overspeed", "route_deviation"];
 
@@ -136,7 +146,8 @@ const HEARTBEAT: Partial<Record<TrackingDemoScenario, boolean>> = { stationary: 
 
 interface DemoVehicle {
   vehicleId: string;
-  deviceId: string;
+  /** Null until the device is installed (while loading). */
+  deviceId: string | null;
   identifier: string;
   scenario: TrackingDemoScenario;
   /** Movers: the time their (virtual) drive started; shifted by pauses. */
@@ -155,6 +166,13 @@ interface DemoDoc extends Doc {
   pausedAt: Date | null;
   lastStepAt: Date | null;
   notes: string[];
+  /** The "now" the histories are planned from. */
+  planNow: number;
+  /** Loading: "devices" then "positions" (next vehicle in loadingNext); null when ready. */
+  stage: "devices" | "positions" | null;
+  loadingNext: number;
+  /** Positions of vehicle loadingNext already fed. */
+  loadingPoint?: number;
 }
 
 /** The scenario plan, relative to `now`: each vehicle's history and the state the simulation continues from. */
@@ -164,7 +182,7 @@ function plan(scenario: TrackingDemoScenario, now: number): { points: Point[]; a
       // 40 minutes up NH38 from Trichy; keeps going while the demo is on.
       const anchorAt = now - 40 * MIN;
       const points: Point[] = [];
-      for (let t = anchorAt; t <= now - 30_000; t += 60_000) {
+      for (let t = anchorAt; t <= now - 30_000; t += 120_000) {
         const s = pingPong(NH38, (48 * (t - anchorAt)) / 3_600_000);
         points.push(point(t, s.at, 48 + Math.round(Math.sin(t / 97_000) * 4), s.heading, true));
       }
@@ -173,23 +191,23 @@ function plan(scenario: TrackingDemoScenario, now: number): { points: Point[]; a
     case "stationary": {
       // Drove up NH38, standing at a roadside stop near Perambalur for 35 minutes, engine on.
       const stop = NH38[5]!;
-      const d = drive([NH38[3]!, NH38[4]!, stop], now - 55 * MIN, 45, 60);
-      return { points: [...d.points, ...park(stop, d.arrivedAt + 3 * MIN, now - MIN, 180, true)], at: stop };
+      const d = drive([NH38[3]!, NH38[4]!, stop], now - 55 * MIN, 45, 120);
+      return { points: [...d.points, ...park(stop, d.arrivedAt + 3 * MIN, now - MIN, 600, true)], at: stop };
     }
     case "inside": {
       // Came to the plant about 80 minutes ago and is waiting inside (engine off): longer than the plant's 45-minute dwell time.
       const road = [...PLANT_ROAD].reverse();
-      const d = drive(road, now - 100 * MIN, 30, 60);
+      const d = drive(road, now - 100 * MIN, 30, 120);
       const spot = p(PLANT.lat + 0.0006, PLANT.lng - 0.001);
-      return { points: [...d.points, ...park(spot, d.arrivedAt + 5 * MIN, now - 2 * MIN, 300, false)], at: spot };
+      return { points: [...d.points, ...park(spot, d.arrivedAt + 5 * MIN, now - 2 * MIN, 600, false)], at: spot };
     }
     case "exited": {
       // Loaded at the plant, left it 18 minutes ago towards Trichy; keeps driving while the demo is on.
       const road = [...PLANT_ROAD].reverse();
-      const arrive = drive(road, now - 130 * MIN, 30, 60);
+      const arrive = drive(road, now - 130 * MIN, 30, 120);
       const depart = now - 18 * MIN;
-      const points = [...arrive.points, ...park(PLANT, arrive.arrivedAt + 5 * MIN, depart - MIN, 300, false)];
-      for (let t = depart; t <= now - 30_000; t += 30_000) {
+      const points = [...arrive.points, ...park(PLANT, arrive.arrivedAt + 5 * MIN, depart - MIN, 900, false)];
+      for (let t = depart; t <= now - 30_000; t += 60_000) {
         const s = pingPong(PLANT_ROAD, (26 * (t - depart)) / 3_600_000);
         points.push(point(t, s.at, 26, s.heading, true));
       }
@@ -197,19 +215,19 @@ function plan(scenario: TrackingDemoScenario, now: number): { points: Point[]; a
     }
     case "restricted": {
       // Drove into the city centre no-entry zone 15 minutes ago and is standing there, engine on.
-      const d = drive(CITY_ROAD, now - 30 * MIN, 25, 30);
+      const d = drive(CITY_ROAD, now - 30 * MIN, 25, 60);
       const end = CITY_ROAD[CITY_ROAD.length - 1]!;
-      return { points: [...d.points, ...park(end, d.arrivedAt + 3 * MIN, now - MIN, 180, true)], at: end };
+      return { points: [...d.points, ...park(end, d.arrivedAt + 3 * MIN, now - MIN, 300, true)], at: end };
     }
     case "offline": {
       // Last report three hours ago near Namakkal; nothing since.
-      const d = drive(NAMAKKAL_ROAD, now - 230 * MIN, 45, 120);
-      return { points: [...d.points, ...park(NAMAKKAL_ROAD[2]!, d.arrivedAt + 2 * MIN, now - 180 * MIN, 120, false)] };
+      const d = drive(NAMAKKAL_ROAD, now - 230 * MIN, 45, 300);
+      return { points: [...d.points, ...park(NAMAKKAL_ROAD[2]!, d.arrivedAt + 2 * MIN, now - 180 * MIN, 600, false)] };
     }
     case "completed": {
       // Delivered at Salem FDC, parked inside it (engine off); the tracker last reported 25 minutes ago.
-      const d = drive(SALEM_ROAD, now - 100 * MIN, 30, 60);
-      return { points: [...d.points, ...park(SALEM_FDC, d.arrivedAt + 5 * MIN, now - 25 * MIN, 300, false)] };
+      const d = drive(SALEM_ROAD, now - 100 * MIN, 30, 120);
+      return { points: [...d.points, ...park(SALEM_FDC, d.arrivedAt + 5 * MIN, now - 25 * MIN, 900, false)] };
     }
     default:
       throw new Error(`Unknown demo scenario ${String(scenario)}`);
@@ -223,15 +241,18 @@ class TrackingDemoService {
 
   async status(): Promise<TrackingDemoStatus> {
     const d = await this.doc();
-    if (!d) return { present: false, on: false, seededAt: null, lastStepAt: null, vehicles: [], geofences: [], notes: [] };
+    if (!d) return { present: false, on: false, loading: null, seededAt: null, lastStepAt: null, vehicles: [], geofences: [], notes: [] };
     const [vehicles, fences] = await Promise.all([
       col("vehicles").find({ _id: { $in: d.vehicles.map((v) => v.vehicleId) } }, { projection: { registrationNumber: 1 } }).toArray(),
       col("geofences").find({ _id: { $in: Object.values(d.geofenceIds) }, deletedAt: null }, { projection: { name: 1 } }).toArray(),
     ]);
     const reg = new Map(vehicles.map((v) => [String(v._id), String(v.registrationNumber)]));
+    const total = d.vehicles.length * 2;
+    const done = d.vehicles.filter((v) => v.deviceId).length + (d.stage === "positions" ? d.loadingNext : 0);
     return {
       present: true,
       on: d.on,
+      loading: d.stage ? { done, total } : null,
       seededAt: d.seededAt.toISOString(),
       lastStepAt: d.lastStepAt?.toISOString() ?? null,
       vehicles: d.vehicles.map((v) => ({ vehicleId: v.vehicleId, registrationNumber: reg.get(v.vehicleId) ?? "—", scenario: v.scenario })),
@@ -247,6 +268,7 @@ class TrackingDemoService {
     else {
       const d = await this.doc();
       if (!d) throw Errors.conflict("Load the demo first.");
+      if (d.stage) throw Errors.conflict("The demo is still loading.");
       const now = new Date();
       if (action === "start" && !d.on) {
         // Movers continue from where they stopped: shift their drive by the time they were paused.
@@ -304,8 +326,47 @@ class TrackingDemoService {
     });
   }
 
+  /**
+   * Load (or reload) the demo in resumable stages within LOAD_BUDGET_MS; status().loading says
+   * whether to call again. A "seed" while a load is under way continues it.
+   */
   private async seed(actor: AuthContext): Promise<void> {
-    const existing = await this.doc();
+    const started = Date.now();
+    const left = () => LOAD_BUDGET_MS - (Date.now() - started);
+    let d = await this.doc();
+    if (!d || !d.stage) {
+      await this.setup(actor, d);
+      d = (await this.doc())!;
+    }
+    // 1. a demo GPS device on each vehicle (through the device service)
+    if (d.stage === "devices") {
+      for (const [i, v] of d.vehicles.entries()) {
+        if (v.deviceId) continue;
+        if (left() <= 0) return;
+        const deviceId = await this.ensureDevice(actor, v.identifier, v.vehicleId);
+        await tx(() => col("tracking_demo").updateOne({ _id: d!._id }, { $set: { [`vehicles.${i}.deviceId`]: deviceId } }));
+      }
+      await tx(() => col("tracking_demo").updateOne({ _id: d!._id }, { $set: { stage: "positions", loadingNext: 0 } }));
+      d = (await this.doc())!;
+    }
+    // 2. positions through the real pipeline, one vehicle after another, oldest first. Points stored
+    //    by a request that was cut off are recognised as duplicates when the vehicle is fed again.
+    for (let i = d.loadingNext; i < d.vehicles.length; i++) {
+      const v = d.vehicles[i]!;
+      const pts = plan(v.scenario, d.planNow).points.map(({ t, ...x }) => ({ ...x, deviceIdentifier: v.identifier, timestamp: new Date(t) }));
+      for (let k = i === d.loadingNext ? (d.loadingPoint ?? 0) : 0; k < pts.length; k += LOAD_BATCH) {
+        if (left() <= 0) return;
+        await this.feed(actor.tenantId!, d.accountId, pts.slice(k, k + LOAD_BATCH));
+        await tx(() => col("tracking_demo").updateOne({ _id: d!._id }, { $set: { loadingNext: i, loadingPoint: k + LOAD_BATCH } }));
+      }
+      await tx(() => col("tracking_demo").updateOne({ _id: d!._id }, { $set: { loadingNext: i + 1, loadingPoint: 0 } }));
+    }
+    if (left() < FINISH_NEEDS_MS) return;
+    await this.finish(actor, d);
+  }
+
+  /** Start a new load: clear the previous demo's positions, set up the account, geofences and vehicles. */
+  private async setup(actor: AuthContext, existing: DemoDoc | null): Promise<void> {
     const notes: string[] = [];
     // Off while loading: a simulation step taken now (any viewer's request) would post current
     // positions before the history, and the engine would then treat the history as late.
@@ -313,11 +374,9 @@ class TrackingDemoService {
       await tx(() => col("tracking_demo").updateOne({ _id: existing._id }, { $set: { on: false } }));
       await this.purge(existing);
     }
-
     // GPS account the positions are booked to (its token is never used: positions do not come from outside).
     const accounts = await gpsService.listAccounts();
     const accountId = accounts.find((a) => a.name === ACCOUNT_NAME && a.provider === "mockgps")?.id ?? (await gpsService.createAccount(actor, { provider: "mockgps", name: ACCOUNT_NAME })).id;
-
     // Geofences: reuse the demo ones by name, else create them through the geofence service.
     const geofenceIds: Partial<Record<FenceKey, string>> = {};
     for (const key of Object.keys(FENCES) as FenceKey[]) {
@@ -325,46 +384,38 @@ class TrackingDemoService {
       const found = await col("geofences").findOne({ name: f.name, deletedAt: null }, { projection: { _id: 1 } });
       geofenceIds[key] = found ? String(found._id) : (await geofencesService.create(actor, { ...f, vendorId: null, notes: DEMO_NOTE })).id;
     }
-
-    const vehicles = await this.pickVehicles(existing, notes);
-    const now = Date.now();
-    const demoVehicles: DemoVehicle[] = [];
-    for (const [i, v] of vehicles.entries()) {
-      const identifier = `${DEMO_PREFIX}${i + 1}`;
-      const deviceId = await this.ensureDevice(actor, identifier, v.vehicleId);
-      const pl = plan(v.scenario, now);
-      demoVehicles.push({ vehicleId: v.vehicleId, deviceId, identifier, scenario: v.scenario, ...(pl.anchorAt ? { anchorAt: pl.anchorAt } : {}), ...(pl.at ? { at: pl.at } : {}) });
-    }
-
+    const planNow = Date.now();
+    const vehicles: DemoVehicle[] = (await this.pickVehicles(existing, notes)).map((v, i) => {
+      const pl = plan(v.scenario, planNow);
+      return { vehicleId: v.vehicleId, deviceId: null, identifier: `${DEMO_PREFIX}${i + 1}`, scenario: v.scenario, ...(pl.anchorAt ? { anchorAt: pl.anchorAt } : {}), ...(pl.at ? { at: pl.at } : {}) };
+    });
     const since = existing?.since ?? new Date();
     await tx(() =>
       col("tracking_demo").updateOne(
         { _id: actor.tenantId! },
-        { $set: { accountId, vehicles: demoVehicles, geofenceIds, seededAt: new Date(), since, on: false, pausedAt: null, lastStepAt: null, notes } },
+        { $set: { accountId, vehicles, geofenceIds, seededAt: new Date(), since, planNow, stage: "devices", loadingNext: 0, loadingPoint: 0, on: false, pausedAt: null, lastStepAt: null, notes } },
         { upsert: true },
       ),
     );
+  }
 
-    // Positions through the real pipeline, one vehicle after another, oldest first.
-    for (const v of demoVehicles) {
-      const pts = plan(v.scenario, now).points;
-      await this.feed(actor.tenantId!, accountId, pts.map(({ t, ...x }) => ({ ...x, deviceIdentifier: v.identifier, timestamp: new Date(t) })));
-    }
-    // In the simulated timeline each position arrived when it was taken; then the existing rule
-    // decides online / stale / offline from the last one.
+  /** Histories in place: connectivity by the existing rule, one alert acknowledged, movement on. */
+  private async finish(actor: AuthContext, d: DemoDoc): Promise<void> {
+    // In the simulated timeline each position arrived when it was taken, and the timeline ends now
+    // (loading may have taken minutes); then the existing rule decides online / stale / offline.
+    const lag = Date.now() - d.planNow;
     await tx(async () => {
-      for (const v of demoVehicles) {
+      for (const v of d.vehicles) {
         const s = await col("vehicle_states").findOne({ _id: v.vehicleId, deviceId: v.deviceId }, { projection: { lastAt: 1 } });
-        if (s) await col("vehicle_states").updateOne({ _id: v.vehicleId }, { $set: { receivedAt: s.lastAt } });
+        if (s) await col("vehicle_states").updateOne({ _id: v.vehicleId }, { $set: { receivedAt: new Date((s.lastAt as Date).getTime() + lag) } });
       }
     });
     await checkConnectivity("live");
-
     // One alert acknowledged (dwell at the plant), the restricted-zone alert left open.
-    const dwell = await col("alerts").findOne({ type: "geofence_dwell", status: "open", vehicleId: demoVehicles.find((v) => v.scenario === "inside")?.vehicleId ?? "-" });
+    const dwell = await col("alerts").findOne({ type: "geofence_dwell", status: "open", vehicleId: d.vehicles.find((v) => v.scenario === "inside")?.vehicleId ?? "-" });
     if (dwell) await alertsService.act(actor, String(dwell._id), "acknowledge", { note: "Demo: seen by the office" });
-    // history in place: movement on, continuing from the seed's "now"
-    await tx(() => col("tracking_demo").updateOne({ _id: actor.tenantId! }, { $set: { on: true, lastStepAt: new Date(now) } }));
+    // movement on, continuing from the planned "now"
+    await tx(() => col("tracking_demo").updateOne({ _id: d._id }, { $set: { stage: null, on: true, lastStepAt: new Date(d.planNow) } }));
   }
 
   /** Seven distinct vehicles: open trips (without stop coordinates) for the moving ones, a completed trip for the last. */
@@ -372,7 +423,9 @@ class TrackingDemoService {
     const vehicles = await col("vehicles")
       .find({ deletedAt: null, lifecycleStatus: { $ne: "archived" } }, { projection: { _id: 1, vendorId: 1, registrationNumber: 1 }, sort: { registrationNumber: 1 } })
       .toArray();
-    const demoDevices = new Set(existing?.vehicles.map((v) => v.deviceId) ?? []);
+    const demoDevices = new Set(
+      (await col("devices").find({ provider: "mockgps", identifier: { $regex: `^${DEMO_PREFIX}` } }, { projection: { _id: 1 } }).toArray()).map((x) => String(x._id)),
+    );
     // vehicles with a real tracker (installed device or a GPS state that is not the demo's) are left alone
     const realDevices = await col("device_assignments").find({ endsAt: null, deviceKind: "gps" }, { projection: { vehicleId: 1, deviceId: 1 } }).toArray();
     const realStates = await col("vehicle_states").find({}, { projection: { _id: 1, deviceId: 1 } }).toArray();
@@ -444,7 +497,7 @@ class TrackingDemoService {
   /** Remove the demo's GPS records (positions, states, events, alerts), keeping its set-up. */
   private async purge(d: DemoDoc): Promise<void> {
     const vehicleIds = d.vehicles.map((v) => v.vehicleId);
-    const deviceIds = d.vehicles.map((v) => v.deviceId);
+    const deviceIds = d.vehicles.map((v) => v.deviceId).filter((x): x is string => !!x);
     const fenceIds = Object.values(d.geofenceIds);
     await tx(async () => {
       await col("telemetry_points").deleteMany({ deviceId: { $in: deviceIds } });
@@ -466,12 +519,14 @@ class TrackingDemoService {
     await tx(() => col("tracking_demo").updateOne({ _id: d._id }, { $set: { on: false } }));
     await this.purge(d);
     for (const v of d.vehicles) {
-      const open = await col("device_assignments").findOne({ deviceId: v.deviceId, endsAt: null }, { projection: { _id: 1 } });
-      if (open) await devicesService.remove(actor, v.deviceId, { reason: "Demo simulation removed" });
+      if (!v.deviceId) continue;
+      const deviceId = v.deviceId;
+      const open = await col("device_assignments").findOne({ deviceId, endsAt: null }, { projection: { _id: 1 } });
+      if (open) await devicesService.remove(actor, deviceId, { reason: "Demo simulation removed" });
       // the device service uninstalls; the demo's own devices are then deleted (soft, audited)
       await tx(async () => {
-        const res = await col("devices").updateOne({ _id: v.deviceId, deletedAt: null }, { $set: { deletedAt: new Date(), updatedBy: actor.userId } });
-        if (res.modifiedCount) await auditService.record({ action: "device.deleted", entityType: "device", entityId: v.deviceId, after: { identifier: v.identifier, reason: "Demo simulation removed" } });
+        const res = await col("devices").updateOne({ _id: deviceId, deletedAt: null }, { $set: { deletedAt: new Date(), updatedBy: actor.userId } });
+        if (res.modifiedCount) await auditService.record({ action: "device.deleted", entityType: "device", entityId: deviceId, after: { identifier: v.identifier, reason: "Demo simulation removed" } });
       });
     }
     for (const id of Object.values(d.geofenceIds)) {
@@ -480,7 +535,7 @@ class TrackingDemoService {
     }
     await tx(async () => {
       // anything a step that was already running wrote after the purge
-      const deviceIds = d.vehicles.map((v) => v.deviceId);
+      const deviceIds = d.vehicles.map((v) => v.deviceId).filter((x): x is string => !!x);
       await col("telemetry_points").deleteMany({ deviceId: { $in: deviceIds } });
       await col("vehicle_states").deleteMany({ deviceId: { $in: deviceIds } });
       const account = await col("gps_accounts").findOne({ _id: d.accountId, name: ACCOUNT_NAME }, { projection: { _id: 1 } });

@@ -61,8 +61,27 @@ function DemoBar({ empty }: { empty: boolean }) {
   useEffect(() => {
     if (on) void qc.invalidateQueries({ queryKey: ["live", tenant] });
   }, [demo.dataUpdatedAt, on, qc, tenant]);
+  const post = (action: TrackingDemoAction["action"]) => api<TrackingDemoStatus>("/gps/demo", { method: "POST", body: { action } });
   const act = useMutation({
-    mutationFn: (action: TrackingDemoAction["action"]) => api<TrackingDemoStatus>("/gps/demo", { method: "POST", body: { action } }),
+    // Loading goes in steps (each request is kept short): ask again until it is done.
+    // A step cut off by the server's time limit (or the network) is continued, not restarted.
+    mutationFn: async (action: TrackingDemoAction["action"]) => {
+      if (action !== "seed") return post(action);
+      let d: TrackingDemoStatus | null = null;
+      for (let i = 0, failures = 0; i < 80 && (!d || d.loading); i++) {
+        try {
+          d = await post("seed");
+          failures = 0;
+          qc.setQueryData([tenant, "tracking-demo"], d);
+        } catch (e) {
+          if (++failures > 4) throw e;
+          await new Promise((r) => setTimeout(r, 2000));
+          const now = await api<TrackingDemoStatus>("/gps/demo").catch(() => null);
+          if (now && !now.loading && now.present && d) return now;
+        }
+      }
+      return d!;
+    },
     onSuccess: (d, action) => {
       setConfirming(false);
       qc.setQueryData([tenant, "tracking-demo"], d);
@@ -77,6 +96,7 @@ function DemoBar({ empty }: { empty: boolean }) {
   });
   if (!demo.data || (!demo.data.present && !(canRun && empty))) return null;
   const busy = act.isPending;
+  const loading = demo.data.loading;
   const link = "font-medium text-[var(--series-1)] hover:underline disabled:opacity-50";
   return (
     <div className="rounded-lg border border-dashed border-[var(--series-1)]/50 bg-[var(--series-1)]/[0.06] px-3 py-2 text-xs" data-testid="demo-bar">
@@ -92,15 +112,26 @@ function DemoBar({ empty }: { empty: boolean }) {
             )}
           </div>
           <p className="mt-0.5 text-muted-foreground">
-            {demo.data.vehicles.length} vehicles with simulated positions, not live GPS.{" "}
-            {on ? "Two trucks keep driving while this page is open." : "Movement is paused; the last positions are kept."}
+            {loading
+              ? `Loading the demo: step ${loading.done} of ${loading.total}. Positions are simulated, not live GPS.`
+              : `${demo.data.vehicles.length} vehicles with simulated positions, not live GPS. ${on ? "Two trucks keep driving while this page is open." : "Movement is paused; the last positions are kept."}`}
           </p>
           {canRun && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
               {busy ? (
                 <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden /> Working…
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden /> {loading ? `Loading… ${loading.done}/${loading.total}` : "Working…"}
                 </span>
+              ) : loading && !confirming ? (
+                <>
+                  <span className="text-foreground">Loading stopped before it finished.</span>
+                  <button type="button" className={link} onClick={() => act.mutate("seed")}>
+                    Continue loading
+                  </button>
+                  <button type="button" className={link} onClick={() => setConfirming(true)}>
+                    Remove demo
+                  </button>
+                </>
               ) : confirming ? (
                 <>
                   <span className="text-foreground">Remove all demo data?</span>

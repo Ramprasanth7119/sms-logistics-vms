@@ -56,6 +56,8 @@ export const trackingDemoStatus = z.object({
   present: z.boolean(),
   /** Simulated movement on (positions advance while the tracking page is open). */
   on: z.boolean(),
+  /** While loading (in steps): how far it got; call "seed" again until this is null. */
+  loading: z.object({ done: z.number().int(), total: z.number().int() }).nullable(),
   seededAt: isoDateTime.nullable(),
   lastStepAt: isoDateTime.nullable(),
   vehicles: z.array(z.object({ vehicleId: uuid, registrationNumber: z.string(), scenario: z.enum(TRACKING_DEMO_SCENARIOS) })),

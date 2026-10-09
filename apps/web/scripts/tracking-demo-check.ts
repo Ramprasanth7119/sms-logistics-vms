@@ -76,7 +76,20 @@ async function main() {
   const t0 = Date.now();
   // an open tracking page keeps polling while the demo loads (it must not step a half-loaded demo)
   let loading = true;
-  const seeding = call("POST", "/gps/demo", { action: "seed" }).finally(() => (loading = false));
+  // as the page does: ask again while it is loading; each request must stay well under Vercel's 60 s
+  let longest = 0;
+  let requests = 0;
+  const seedAll = async () => {
+    for (;;) {
+      const s0 = Date.now();
+      const r = await call("POST", "/gps/demo", { action: "seed" });
+      longest = Math.max(longest, Date.now() - s0);
+      requests++;
+      console.log(`      seed request ${requests}: ${((Date.now() - s0) / 1000).toFixed(1)} s, ${r.data?.loading ? `step ${r.data.loading.done}/${r.data.loading.total}` : "done"}`);
+      if (r.status !== 200 || !r.data.loading) return r;
+    }
+  };
+  const seeding = seedAll().finally(() => (loading = false));
   let polls = 0;
   while (loading) {
     await sleep(15_000);
@@ -88,6 +101,7 @@ async function main() {
   }
   const seeded = await seeding;
   console.log(`      polled ${polls} times while loading`);
+  check("loading in steps: every request under Vercel's 60 s", longest < 60_000, `${requests} requests, longest ${(longest / 1000).toFixed(1)} s`);
   console.log(`      seed: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   check("demo loaded: 7 vehicles, 3 geofences, movement on", seeded.status === 200 && seeded.data.vehicles.length === 7 && seeded.data.geofences.length === 3 && seeded.data.on, JSON.stringify(seeded.data).slice(0, 300));
   const scen = new Map<string, string>(seeded.data.vehicles.map((v: any) => [v.scenario, v.vehicleId]));
@@ -158,7 +172,7 @@ async function main() {
     accounts: await db.collection("gps_accounts").countDocuments({}),
   });
   const c1 = await count();
-  await call("POST", "/gps/demo", { action: "seed" });
+  await seedAll();
   const c2 = await count();
   check("loading again creates no duplicates", JSON.stringify(c1) === JSON.stringify(c2), `${JSON.stringify(c1)} vs ${JSON.stringify(c2)}`);
 
@@ -168,6 +182,7 @@ async function main() {
 
   // removing while a page keeps polling (it must not leave positions behind)
   let clearing = true;
+  const clearStart = Date.now();
   const clearCall = call("POST", "/gps/demo", { action: "clear" }).finally(() => (clearing = false));
   while (clearing) {
     await sleep(5_000);
@@ -177,6 +192,7 @@ async function main() {
     }
   }
   const cleared = await clearCall;
+  console.log(`      remove: ${((Date.now() - clearStart) / 1000).toFixed(1)} s`);
   const c3 = await count();
   check("remove: everything the demo created is gone", cleared.data.present === false && c3.devices === 0 && c3.fences === 0 && c3.events === 0 && c3.alerts === 0 && c3.states === 0 && c3.accounts === 0, JSON.stringify(c3));
   check("remove: trips still unchanged", (await tripsSnapshot()) === trips0);
