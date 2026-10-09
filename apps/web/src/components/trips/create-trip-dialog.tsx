@@ -61,6 +61,12 @@ const placesKey = (tenant: unknown) => [tenant, "trips", "places"] as const;
 const fetchBoard = () => api<BoardResponse>("/board");
 const fetchPlaces = () => api<TripPlace[]>("/trips/places");
 
+/** The daily board (one row per truck), shared with the Trips page's "No load" count. */
+export function useTripBoard(enabled: boolean) {
+  const tenant = useTenantKey();
+  return useQuery({ queryKey: boardKey(tenant), queryFn: fetchBoard, enabled, staleTime: 30_000 });
+}
+
 /** Load the vehicles and places in the background (Trips page), so the form opens with its lists ready. */
 export function usePrefetchCreateTrip(enabled: boolean) {
   const tenant = useTenantKey();

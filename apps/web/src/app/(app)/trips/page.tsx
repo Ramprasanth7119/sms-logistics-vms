@@ -11,6 +11,7 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  CircleDot,
   Loader2,
   MapPin,
   Navigation,
@@ -19,7 +20,6 @@ import {
   Plus,
   Route,
   Search,
-  Send,
   Timer,
   Truck,
   UserRound,
@@ -31,7 +31,7 @@ import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FilterChips, TRIP_STATUS } from "@/components/common/status";
-import { CreateTripDialog, usePrefetchCreateTrip } from "@/components/trips/create-trip-dialog";
+import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripForm } from "@/components/trips/trip-form";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -354,6 +354,7 @@ function TripsScreen() {
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
   const [adding, setAdding] = useState<false | "quick" | "full">(false);
   usePrefetchCreateTrip(can("trip.create") && can("trip.assign"));
+  const board = useTripBoard(can("vehicle.read"));
   const q = useDebounced(search);
   const vendors = useVendorOptions();
 
@@ -418,27 +419,39 @@ function TripsScreen() {
       />
       <SummaryStrip
         items={[
+          // the day as the client reads it: no load → waiting for load → in transit (trucks, as on the daily
+          // board) → completed today; then the exceptions (trips)
           {
-            label: "On hold",
-            value: s?.onHold ?? "—",
-            icon: PauseCircle,
-            tone: "amber",
+            label: "No load",
+            value: board.data?.counts.available ?? "—",
+            icon: CircleDot,
+            tone: "emerald",
+            onClick: () => router.push("/board?status=available"),
+          },
+          {
+            label: "Waiting for load",
+            // trucks, counted as on the daily board (a load queued behind a running trip is not a waiting truck)
+            value: board.data?.counts.waiting_loading ?? (s ? s.assigned + s.dispatched : "—"),
+            icon: CalendarClock,
+            tone: "violet",
+            onClick: () => setView("upcoming"),
+            active: view === "upcoming",
           },
           {
             label: "In transit",
-            value: s?.running ?? "—",
+            value: board.data?.counts.in_transit ?? s?.running ?? "—",
             icon: Navigation,
             tone: "blue",
             onClick: () => setView("active"),
             active: view === "active" && !delayed,
           },
           {
-            label: "Waiting for load",
-            value: s ? s.draft + s.scheduled + s.assigned : "—",
-            icon: CalendarClock,
+            label: "Completed today",
+            value: s?.completedToday ?? "—",
+            icon: CheckCircle2,
             tone: "slate",
-            onClick: () => setView("upcoming"),
-            active: view === "upcoming",
+            onClick: () => setView("history"),
+            active: view === "history",
           },
           {
             label: "Delayed",
@@ -449,18 +462,10 @@ function TripsScreen() {
             active: delayed,
           },
           {
-            label: "Dispatched",
-            value: s?.dispatched ?? "—",
-            icon: Send,
-            tone: "violet",
-          },
-          {
-            label: "Completed today",
-            value: s?.completedToday ?? "—",
-            icon: CheckCircle2,
-            tone: "emerald",
-            onClick: () => setView("history"),
-            active: view === "history",
+            label: "On hold",
+            value: s?.onHold ?? "—",
+            icon: PauseCircle,
+            tone: "amber",
           },
         ]}
       />
