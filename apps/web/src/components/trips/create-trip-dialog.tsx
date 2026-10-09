@@ -564,7 +564,7 @@ export function CreateTripDialog({
                         <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={f.values.start === "yes"} onChange={(e) => f.setValue("start", e.target.checked ? "yes" : "")} />
                         <span>
                           Truck has already left
-                          <span className="block text-xs text-muted-foreground">Starts the trip now (in transit).</span>
+                          <span className="block text-xs text-muted-foreground">Starts the trip now (Moving).</span>
                         </span>
                       </label>
                     </div>

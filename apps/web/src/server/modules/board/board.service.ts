@@ -246,7 +246,7 @@ export class BoardService {
     const unloadingLong = rows.filter((r) => r.status === "waiting_unloading" && hours(r.trip?.reachedAt ?? null) > 12);
     add({ key: "unloading", severity: "warning", count: unloadingLong.length, title: `${unloadingLong.length} waiting to unload for over 12 h`, detail: unloadingLong.slice(0, 4).map((r) => r.registrationNumber).join(", "), href: "/board?status=waiting_unloading" });
     const transitLong = rows.filter((r) => r.status === "in_transit" && hours(r.trip?.startedAt ?? null) > 72);
-    add({ key: "transit", severity: "warning", count: transitLong.length, title: `${transitLong.length} in transit for over 3 days`, detail: "Check whether they reached and mark them on the board.", href: "/board?status=in_transit" });
+    add({ key: "transit", severity: "warning", count: transitLong.length, title: `${transitLong.length} moving for over 3 days`, detail: "Check whether they reached and mark them on the board.", href: "/board?status=in_transit" });
     const loadingLong = rows.filter((r) => r.status === "waiting_loading" && hours(r.trip?.loadingAt ?? null) > 24);
     add({ key: "loading", severity: "info", count: loadingLong.length, title: `${loadingLong.length} placed for loading over a day ago`, detail: "Start the trip once the truck leaves the plant.", href: "/board?status=waiting_loading" });
     add({ key: "no_driver", severity: "warning", count: board.counts.no_driver, title: `${board.counts.no_driver} truck${board.counts.no_driver === 1 ? "" : "s"} without a driver`, detail: "Assign a driver from the board.", href: "/board?status=no_driver" });
