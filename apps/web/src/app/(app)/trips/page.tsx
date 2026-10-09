@@ -122,22 +122,21 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         rowTone(t),
       )}
     >
-      {/* LR / vehicle (the trip number is on the trip page) */}
+      {/* Vehicle, then the LR (the trip number is on the trip page) */}
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">
-          {t.lrNumber ?? (
-            <span className="font-normal text-muted-foreground">No LR yet</span>
-          )}
-        </p>
-        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-          <Truck className="size-3.5 shrink-0" aria-hidden />
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+          <Truck className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">
-            {t.vehicle
-              ? formatRegistration(t.vehicle.registrationNumber)
-              : "No vehicle"}{" "}
-            · {t.vendor.name}
-            {t.swapped && " · swapped"}
+            {t.vehicle ? (
+              formatRegistration(t.vehicle.registrationNumber)
+            ) : (
+              <span className="font-normal text-muted-foreground">No vehicle</span>
+            )}
           </span>
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {t.lrNumber ? `LR ${t.lrNumber}` : "No LR yet"} · {t.vendor.name}
+          {t.swapped && " · swapped"}
         </p>
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
@@ -160,7 +159,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Route: short names, full ones on hover */}
       <div className="min-w-0 max-lg:col-span-2">
-        <p className="flex min-w-0 items-center gap-2 text-sm font-medium">
+        <p className="flex min-w-0 items-center gap-2 text-[0.95rem] font-semibold text-foreground">
           <Place name={t.origin.short ?? t.origin.name} full={t.origin.name} />
           <ArrowRight
             className="size-3.5 shrink-0 text-muted-foreground"
@@ -185,11 +184,8 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Departure */}
       <div className={cn("text-sm tabular-nums lg:text-center", WIDE)}>
-        <p className="font-semibold">
+        <p className="font-medium">
           {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t.startedAt ? "Dep" : "Plan"}
         </p>
       </div>
 
@@ -197,7 +193,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       <div className="text-sm tabular-nums max-lg:text-right lg:text-center">
         <p
           className={cn(
-            "font-semibold",
+            "font-medium",
             late && !arrived
               ? t.delayMinutes >= 60
                 ? "text-status-critical"
@@ -207,18 +203,15 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         >
           {formatWhen(eta)}
         </p>
-        <p
-          className={cn(
-            "text-xs",
-            late ? "text-status-warning" : "text-muted-foreground",
-          )}
-        >
-          {late
-            ? `+${t.delayMinutes >= 60 ? `${Math.floor(t.delayMinutes / 60)} h ${t.delayMinutes % 60}` : t.delayMinutes} min`
-            : arrived
-              ? "Arrived"
-              : "ETA"}
-        </p>
+        {late ? (
+          <p className="text-xs text-status-warning">
+            +{t.delayMinutes >= 60 ? `${Math.floor(t.delayMinutes / 60)} h ${t.delayMinutes % 60}` : t.delayMinutes} min
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground lg:hidden">
+            {arrived ? "Arrived" : "ETA"}
+          </p>
+        )}
         <p className={cn("text-xs text-muted-foreground", COMPACT)}>
           {t.startedAt ? "Dep" : "Plan"}{" "}
           {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
@@ -292,7 +285,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       {t.driver && (
         <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
-          <span className="font-medium text-foreground">{t.driver.name}</span>
+          <span>{t.driver.name}</span>
           {t.driver.phone && (
             <span className="tabular-nums">
               · {formatPhone(t.driver.phone)}
@@ -320,11 +313,8 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         </p>
         {t.driver ? (
           <>
-            <p className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-foreground">
-              <UserRound
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
+            <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <UserRound className="size-3.5 shrink-0" aria-hidden />
               <span className="truncate">{t.driver.name}</span>
             </p>
             {t.driver.phone && (
@@ -528,7 +518,7 @@ function TripsScreen() {
           BOARD_COLS,
         )}
       >
-        <span>LR / vehicle</span>
+        <span>Vehicle / LR</span>
         <span>Route</span>
         <span className={cn("text-center", WIDE)}>Dep</span>
         <span className="text-center">
