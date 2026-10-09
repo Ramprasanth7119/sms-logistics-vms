@@ -240,7 +240,7 @@ Only three distinct MRF workbooks are available. `Desktop/vone_vms/data/MRF truc
 
 | Group | Pages (existing route) | Change |
 |---|---|---|
-| **Operations** | Dashboard `/dashboard`, Daily board `/board`, Trips `/trips`, Live tracking `/tracking` | Geofences moves into Live tracking (as a tab or "Manage areas" link) |
+| **Operations** | Dashboard `/dashboard`, Daily board `/board`, Trips `/trips`, Live tracking `/tracking` | Geofences sits under Live tracking in Operations (the client wants it in plain sight; it was briefly under "More") |
 | **Fleet** | Vehicles, Drivers, Documents & compliance `/documents`, Maintenance, GPS devices | Documents leaves the import page |
 | **Finance** | Advances & settlements `/advances`, Fuel & toll `/fuel`, Expenses & income `/finance`, Billing & payments `/billing`, Rate card `/rates` | Finance gathered in one group; Fuel gets a Toll tab |
 | **Analytics** | Reports `/reports` (Analytics `/analytics` becomes a tab) | One entry |

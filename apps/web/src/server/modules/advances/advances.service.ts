@@ -177,10 +177,36 @@ export class AdvancesService {
     }
     if (query.review) filter.needsReview = true;
     if (and.length) filter.$and = and;
-    if (query.cursor) filter._id = { $lt: query.cursor };
-    const rows = await col<AdvanceRow>("driver_advances").find(filter, { sort: { _id: -1 }, limit: query.limit + 1 }).toArray();
-    const page = rows.slice(0, query.limit);
-    return { items: await this.toItems(actor, page), nextCursor: rows.length > query.limit ? page[page.length - 1]!._id : null };
+    const find = (f: Filter<Doc>, cursor: string | undefined, limit: number) =>
+      col<AdvanceRow>("driver_advances")
+        .find({ ...f, ...(cursor ? { _id: { $lt: cursor } } : {}) }, { sort: { _id: -1 }, limit: limit + 1 })
+        .toArray();
+    if (filter.status) {
+      const rows = await find(filter, query.cursor, query.limit);
+      const page = rows.slice(0, query.limit);
+      return { items: await this.toItems(actor, page), nextCursor: rows.length > query.limit ? page[page.length - 1]!._id : null };
+    }
+    // "All": advances waiting for payment come first, then the rest, newest first in each part.
+    // The cursor says which part it continues ("p:<id>" waiting, "r:<id>" the rest).
+    const inRest = query.cursor?.startsWith("r:") ?? false;
+    const after = query.cursor?.replace(/^[pr]:/, "") || undefined;
+    let page: AdvanceRow[] = [];
+    let nextCursor: string | null = null;
+    if (!inRest) {
+      const waiting = await find({ ...filter, status: "requested" }, after, query.limit);
+      page = waiting.slice(0, query.limit);
+      if (waiting.length > query.limit) nextCursor = `p:${page[page.length - 1]!._id}`;
+    }
+    if (!nextCursor && page.length < query.limit) {
+      const room = query.limit - page.length;
+      const rest = await find({ ...filter, status: { $ne: "requested" } }, inRest ? after : undefined, room);
+      page = [...page, ...rest.slice(0, room)];
+      if (rest.length > room) nextCursor = `r:${page[page.length - 1]!._id}`;
+    } else if (!nextCursor && (await col("driver_advances").countDocuments({ ...filter, status: { $ne: "requested" } }, { limit: 1 }))) {
+      // the waiting part exactly filled this page; the rest starts on the next one
+      nextCursor = "r:";
+    }
+    return { items: await this.toItems(actor, page), nextCursor };
   }
 
   async get(actor: AuthContext, id: string): Promise<AdvanceItem> {

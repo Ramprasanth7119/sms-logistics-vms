@@ -152,6 +152,22 @@ async function main() {
   const paidTwice = await call("POST", `/advances/${req.data.id}/pay`, { paymentReference: "UTR000111", version: paid.data.version });
   check("cannot pay twice", paidTwice.status === 409, `status ${paidTwice.status}`);
   const req2 = await call("POST", "/advances", { driverId, type: "food", amount: 300 });
+  {
+    // "All" lists the advances waiting for payment first; paging through it returns each advance once.
+    const all = (await call("GET", "/advances?limit=200")).data.items as any[];
+    const firstOther = all.findIndex((a) => a.status !== "requested");
+    const lastWaiting = all.map((a) => a.status).lastIndexOf("requested");
+    check("'All' shows advances waiting for payment first", all.some((a) => a.id === req2.data.id) && (firstOther === -1 || lastWaiting < firstOther), all.map((a) => a.status).join(","));
+    const seen: string[] = [];
+    let cursor = "";
+    for (let i = 0; i < 200; i++) {
+      const pg = (await call("GET", `/advances?limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).data;
+      seen.push(...pg.items.map((a: any) => a.id));
+      if (!pg.nextCursor) break;
+      cursor = pg.nextCursor;
+    }
+    check("'All' pages through every advance once, in the same order", seen.join() === all.map((a) => a.id).join(), `${seen.length} vs ${all.length}`);
+  }
   const reuse = await call("POST", `/advances/${req2.data.id}/pay`, { paymentReference: "UTR4455667788", version: req2.data.version });
   check("a UTR cannot be used twice", reuse.status === 422, `status ${reuse.status}`);
   const rej = await call("POST", `/advances/${req2.data.id}/reject`, { reason: "Already given in cash", version: req2.data.version });

@@ -68,6 +68,7 @@ export const NAV: NavSection[] = [
       { label: "Daily board", href: "/board", icon: ClipboardList, permission: "trip.read" },
       { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
       { label: "Live tracking", href: "/tracking", icon: MapPinned, permission: "tracking.read" },
+      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
     ],
   },
   {
@@ -112,7 +113,6 @@ export const NAV: NavSection[] = [
     secondary: true,
     items: [
       { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
-      { label: "Geofences", href: "/geofences", icon: Hexagon, permission: "geofence.read" },
       { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
       { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read" },
       { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },

@@ -49,7 +49,7 @@
 >     - `fuel_by_bunk`: one day by default; a heading row per bunk with subtotals (`_kind: "group"` rows); a station filter fed by `GET /fuel/stations`; a per-bunk message to copy or send on WhatsApp; a "Show sample" button with 12 example fills built in the browser only.
 >     - `toll`: per trip, the recorded toll entry if any, else an estimate (`reports/toll-estimate.ts`: place coordinates, road km = map distance × 1.25, NHAI base rate × 2.05, 85 % tolled, one plaza per 60 km). The vehicle class comes from the `category` filter.
 >   - 11 rarely used reports are `hidden` (still reachable by link); the dashboard's links point to listed reports.
-> - **Live tracking and Geofences** are in the Fleet section. The status filters are one legend line over the map, with marker colours.
+> - **Live tracking and Geofences** are in the Operations section. The status filters are one legend line over the map, with marker colours.
 > - **Checks:**
 >   - Smoke: 129 checks.
 >   - E2E: 4 tests.

@@ -80,8 +80,9 @@ function AdvancesScreen() {
   const userId = useSession((s) => s.me?.user.id);
   const payer = can("advance.pay");
   const [status, setStatus] = usePersistentState<StatusFilter>(
-    `advances.status.${payer ? "pay" : "view"}`,
-    payer ? "requested" : "all",
+    // "All" opens first, with the advances waiting for payment at the top.
+    "advances.status.v2",
+    "all",
   );
   const [type, setType] = usePersistentState<AdvanceType | "">(
     "advances.type",
@@ -334,6 +335,7 @@ function AdvancesScreen() {
               value={status}
               onChange={setStatus}
               options={[
+                { value: "all" as StatusFilter, label: "All" },
                 ...(payer
                   ? [
                       {
@@ -343,7 +345,6 @@ function AdvancesScreen() {
                       },
                     ]
                   : []),
-                { value: "all" as StatusFilter, label: "All" },
                 { value: "outstanding" as StatusFilter, label: "Outstanding", count: s?.outstanding.count },
                 { value: "review" as StatusFilter, label: "To review", count: s?.toReview || undefined },
                 ...ADVANCE_STATUSES.filter(
