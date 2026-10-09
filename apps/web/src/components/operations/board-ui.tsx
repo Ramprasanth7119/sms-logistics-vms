@@ -33,18 +33,62 @@ export const BOARD_STATUS = {
 };
 
 export type TripMove = "dispatch" | "start" | "arrive" | "complete" | "cancel";
-export const MOVE: Record<TripMove, { label: string; title: string; icon: typeof Play; km?: "start" | "end"; reason?: boolean }> = {
-  dispatch: { label: "Dispatch", title: "Dispatch", icon: Play },
-  start: { label: "Start trip", title: "Start the trip", icon: Play, km: "start" },
-  arrive: { label: "Mark reached", title: "Reached the destination", icon: MapPinCheck },
-  complete: { label: "Unloaded", title: "Unloaded — complete the trip", icon: PackageCheck, km: "end" },
-  cancel: { label: "Cancel load", title: "Cancel this load", icon: XCircle, reason: true },
+/** The trip steps a row can take, named for what happened, with what follows (shown before confirming). */
+export const MOVE: Record<TripMove, { label: string; title: string; icon: typeof Play; next: string; km?: "start" | "end"; reason?: boolean }> = {
+  dispatch: { label: "Dispatch", title: "Dispatch", icon: Play, next: "The truck is sent for loading; start the trip once it is loaded." },
+  start: { label: "Start trip", title: "Start the trip", icon: Play, km: "start", next: "The truck is loaded and leaves: it moves to In transit." },
+  arrive: { label: "Record arrival", title: "Record arrival at the destination", icon: MapPinCheck, next: "The truck has reached the destination: it moves to Waiting for unloading." },
+  complete: { label: "Complete trip", title: "Unloaded — complete the trip", icon: PackageCheck, km: "end", next: "The trip is closed and moves to Trip History; the truck shows as No load, ready for the next trip." },
+  cancel: { label: "Cancel trip", title: "Cancel this trip", icon: XCircle, reason: true, next: "The trip is cancelled and the truck is free again. This cannot be undone." },
 };
 
+/** The permission each step needs (the server checks it again). */
+export const MOVE_PERMISSION: Record<TripMove, "trip.start" | "trip.assign" | "trip.complete" | "trip.cancel"> = {
+  dispatch: "trip.assign",
+  start: "trip.start",
+  arrive: "trip.complete",
+  complete: "trip.complete",
+  cancel: "trip.cancel",
+};
+
+/** The one next step of the truck's trip, from the actions its status allows (loading is not a separate step: a trip starts from assigned). */
 export function primaryMove(r: BoardRow): TripMove | null {
   const next = r.trip?.nextActions ?? [];
   for (const m of ["start", "arrive", "complete", "dispatch"] as const) if (next.includes(m)) return m;
   return null;
+}
+
+/** Trip stages the application records, in order. */
+const STAGES = [
+  { label: "Assigned", at: (r: BoardRow) => r.trip?.loadingAt ?? null },
+  { label: "In transit", at: (r: BoardRow) => r.trip?.startedAt ?? null },
+  { label: "Arrived", at: (r: BoardRow) => r.trip?.reachedAt ?? null },
+  { label: "Completed", at: () => null },
+] as const;
+const STAGE_OF: Partial<Record<BoardRow["status"], number>> = { waiting_loading: 0, in_transit: 1, waiting_unloading: 2 };
+
+/**
+ * Where the truck's trip is: Assigned → In transit → Arrived → Completed, as four short segments with
+ * the current stage and since when. A trip on hold says so (it keeps its stage).
+ */
+export function TripProgress({ row }: { row: BoardRow }) {
+  const i = STAGE_OF[row.status];
+  if (!row.trip || i === undefined) return <span className="text-xs text-muted-foreground">—</span>;
+  const held = row.trip.status === "on_hold";
+  const since = shortDate(STAGES[i]!.at(row));
+  return (
+    <div className="grid min-w-32 gap-1" role="img" aria-label={`Trip progress: ${STAGES[i]!.label}${held ? ", on hold" : ""}, step ${i + 1} of ${STAGES.length}`} title={STAGES.map((s) => s.label).join(" → ")}>
+      <div className="flex gap-0.5" aria-hidden>
+        {STAGES.map((s, k) => (
+          <span key={s.label} className={cn("h-1.5 flex-1 rounded-full", k < i ? "bg-primary/70" : k === i ? (held ? "bg-status-warning" : "bg-primary") : "bg-muted")} />
+        ))}
+      </div>
+      <p className="text-xs">
+        <span className="font-medium">{held ? "On hold" : STAGES[i]!.label}</span>
+        {since && <span className="text-muted-foreground"> · {since}</span>}
+      </p>
+    </div>
+  );
 }
 
 export const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : null);
@@ -108,9 +152,10 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            m.mutate();
+            if (!m.isPending) m.mutate();
           }}
         >
+          <p className={cn("rounded-lg px-3 py-2 text-sm", move === "cancel" ? "bg-destructive/8 text-status-critical" : "bg-muted text-muted-foreground")}>{spec.next}</p>
           {spec.km && (
             <Field
               label={`${spec.km === "start" ? "Opening" : "Closing"} KM (optional)`}

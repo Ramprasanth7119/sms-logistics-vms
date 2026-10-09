@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { BOARD_STATUS_LABELS, BOARD_STATUSES, type BoardResponse, type BoardRow, type BoardStatus, type VehicleDetail } from "@vms/contracts";
-import { Clock, ExternalLink, FileUp, Fuel, HandCoins, MapPin, MoreHorizontal, Phone, RefreshCw, Search, Truck, UserRound, XCircle } from "lucide-react";
+import { Clock, ExternalLink, FileText, FileUp, Fuel, HandCoins, History, MapPin, MoreHorizontal, Phone, Plus, RefreshCw, Search, Truck, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useMemo, useState } from "react";
@@ -12,14 +12,26 @@ import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet, type AdvancePreset } from "@/components/operations/advance-ui";
-import { AdvancesMonth, BOARD_STATUS, BoardDriverDialog, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import {
+  AdvancesMonth,
+  BOARD_STATUS,
+  BoardDriverDialog,
+  LoadDialog,
+  MOVE,
+  MOVE_PERMISSION,
+  MoveDialog,
+  PositionDialog,
+  primaryMove,
+  TripProgress,
+  type TripMove,
+} from "@/components/operations/board-ui";
 import { timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatInt, formatMoney, formatPhone } from "@/lib/format";
+import { formatInt, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +48,9 @@ const BOARD_DOT: Record<BoardStatus, string> = {
 
 /**
  * Daily board: every truck and where it is in the day — the screen that replaces the AppSheet
- * "MRF Tracking" sheet. Each row offers the one next step (start, reached, unloaded, load) plus
- * quick updates (place / KM, driver, advance), so the board stays current without opening trips.
+ * "MRF Tracking" sheet. Each row offers one next step from the truck's actual state (assign trip,
+ * start trip, record arrival, complete trip, assign driver, or view a trip on hold); everything
+ * else (place / KM, driver, advance, diesel, history, documents, cancel) is in the row's menu.
  */
 
 export default function BoardPage() {
@@ -120,18 +133,25 @@ function BoardScreen() {
 
   const actions = (r: BoardRow, compact = false) => {
     const move = primaryMove(r);
+    const size = cn("min-w-[8.5rem]", compact && "flex-1");
+    // one primary action from the truck's actual state (GPS status never decides it)
     const primary =
-      move && can(move === "start" ? "trip.start" : move === "dispatch" ? "trip.assign" : "trip.complete") ? (
-        <Button size="sm" className={cn(compact && "flex-1")} onClick={() => setDialog({ kind: "move", row: r, move })}>
+      move && can(MOVE_PERMISSION[move]) ? (
+        <Button size="sm" className={size} onClick={() => setDialog({ kind: "move", row: r, move })}>
           {MOVE[move].label}
         </Button>
       ) : r.status === "available" && can("trip.create") ? (
-        <Button size="sm" variant="outline" className={cn(compact && "flex-1")} onClick={() => setDialog({ kind: "load", row: r })}>
-          <Truck aria-hidden /> Load
+        <Button size="sm" className={size} onClick={() => setDialog({ kind: "load", row: r })}>
+          <Plus aria-hidden /> Assign trip
         </Button>
       ) : r.status === "no_driver" && can("vehicle.assign") ? (
-        <Button size="sm" variant="outline" className={cn(compact && "flex-1")} disabled={openDriver.isPending} onClick={() => openDriver.mutate(r.vehicleId)}>
+        <Button size="sm" variant="outline" className={size} disabled={openDriver.isPending} onClick={() => openDriver.mutate(r.vehicleId)}>
           <UserRound aria-hidden /> Assign driver
+        </Button>
+      ) : r.trip ? (
+        // e.g. a trip on hold: its next step (resume) is on the trip page
+        <Button size="sm" variant="outline" className={size} nativeButton={false} render={<Link href={`/trips/view?id=${r.trip.id}`} />}>
+          View trip
         </Button>
       ) : null;
     return (
@@ -162,20 +182,31 @@ function BoardScreen() {
                 <Fuel aria-hidden /> Record diesel
               </DropdownMenuItem>
             )}
-            {r.trip?.nextActions.includes("cancel") && can("trip.cancel") && (
-              <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "move", row: r, move: "cancel" })}>
-                <XCircle aria-hidden /> Cancel load
-              </DropdownMenuItem>
-            )}
             <DropdownMenuSeparator />
             {r.trip && (
               <DropdownMenuItem render={<Link href={`/trips/view?id=${r.trip.id}`} />}>
-                <ExternalLink aria-hidden /> Open trip {r.trip.code}
+                <ExternalLink aria-hidden /> Trip details · {r.trip.code}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem render={<Link href={`/vehicles/view?id=${r.vehicleId}`} />}>
-              <Truck aria-hidden /> Vehicle 360
+              <Truck aria-hidden /> Vehicle details
             </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href={`/vehicles/view?id=${r.vehicleId}&tab=trips`} />}>
+              <History aria-hidden /> Trip history
+            </DropdownMenuItem>
+            {can("document.read") && (
+              <DropdownMenuItem render={<Link href={`/vehicles/view?id=${r.vehicleId}&tab=documents`} />}>
+                <FileText aria-hidden /> Documents
+              </DropdownMenuItem>
+            )}
+            {r.trip?.nextActions.includes("cancel") && can("trip.cancel") && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "move", row: r, move: "cancel" })}>
+                  <XCircle aria-hidden /> Cancel trip
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -298,9 +329,14 @@ function BoardScreen() {
                   <p className="mt-2 text-sm font-medium">
                     {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
                     <span className="block text-xs font-normal text-muted-foreground">
-                      {[r.trip.customerName, r.trip.lrNumber && `LR ${r.trip.lrNumber}`, shortDate(r.trip.loadingAt) && `loaded ${shortDate(r.trip.loadingAt)}`].filter(Boolean).join(" · ")}
+                      {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                     </span>
                   </p>
+                )}
+                {r.trip && (
+                  <div className="mt-2">
+                    <TripProgress row={r} />
+                  </div>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {r.driver ? (
@@ -337,8 +373,8 @@ function BoardScreen() {
                     <th scope="col" className="px-4 py-2 font-medium">Vehicle</th>
                     <th scope="col" className="px-3 py-2 font-medium">Status</th>
                     <th scope="col" className="px-3 py-2 font-medium">Driver</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Load</th>
-                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Loaded · reached</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Load / trip</th>
+                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Trip progress</th>
                     <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Place · KM</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Advances (month)</th>
                     <th scope="col" className="px-4 py-2">
@@ -375,7 +411,9 @@ function BoardScreen() {
                       <td className="px-3 py-2.5">
                         {r.driver ? (
                           <>
-                            <p className="font-medium">{r.driver.name}</p>
+                            <p className="max-w-44 truncate font-medium" title={r.driver.name}>
+                              {r.driver.name}
+                            </p>
                             <a href={`tel:${r.driver.phone}`} className="text-xs text-muted-foreground hover:text-foreground">
                               {formatPhone(r.driver.phone)}
                             </a>
@@ -390,7 +428,7 @@ function BoardScreen() {
                             <p className="font-medium">
                               {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
                             </p>
-                            <p className="truncate text-xs text-muted-foreground">
+                            <p className="truncate text-xs text-muted-foreground" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
                               {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                             </p>
                           </>
@@ -398,15 +436,8 @@ function BoardScreen() {
                           <span className="text-muted-foreground">No load</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-xs whitespace-nowrap">
-                        {r.trip ? (
-                          <>
-                            <p>{shortDate(r.trip.loadingAt) ?? "—"}</p>
-                            <p className="text-muted-foreground">{r.trip.reachedAt ? `reached ${shortDate(r.trip.reachedAt)}` : r.trip.startedAt ? "on the way" : "not started"}</p>
-                          </>
-                        ) : (
-                          "—"
-                        )}
+                      <td className="px-3 py-2.5">
+                        <TripProgress row={r} />
                       </td>
                       <td className="px-3 py-2.5 text-xs">
                         {r.location ? (

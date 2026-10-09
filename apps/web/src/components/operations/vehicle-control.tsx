@@ -25,7 +25,7 @@ import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet } from "@/components/operations/advance-ui";
-import { AdvancesMonth, BOARD_STATUS, LoadDialog, MOVE, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import { AdvancesMonth, BOARD_STATUS, LoadDialog, MOVE, MOVE_PERMISSION, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
 import { formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -92,9 +92,9 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                   </p>
                   <ol className="mt-3 grid grid-cols-3 gap-2 text-xs">
                     {[
-                      { label: "Loaded", at: r.trip.loadingAt },
-                      { label: "Started", at: r.trip.startedAt },
-                      { label: "Reached", at: r.trip.reachedAt },
+                      { label: "Assigned", at: r.trip.loadingAt },
+                      { label: "In transit", at: r.trip.startedAt },
+                      { label: "Arrived", at: r.trip.reachedAt },
                     ].map((s) => (
                       <li key={s.label} className={cn("rounded-lg border px-2.5 py-1.5", s.at ? "border-status-good/40 bg-status-good/8" : "border-border text-muted-foreground")}>
                         <span className="flex items-center gap-1 font-medium">
@@ -136,12 +136,10 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 </div>
               </dl>
               <div className="flex flex-wrap gap-2">
-                {move && can(move === "start" ? "trip.start" : move === "dispatch" ? "trip.assign" : "trip.complete") && (
-                  <Button onClick={() => setDialog({ kind: "move", move })}>{MOVE[move].label}</Button>
-                )}
+                {move && can(MOVE_PERMISSION[move]) && <Button onClick={() => setDialog({ kind: "move", move })}>{MOVE[move].label}</Button>}
                 {r.status === "available" && can("trip.create") && (
                   <Button onClick={() => setDialog({ kind: "load" })}>
-                    <Truck aria-hidden /> Load
+                    <Truck aria-hidden /> Assign trip
                   </Button>
                 )}
                 {can("trip.update") && (
