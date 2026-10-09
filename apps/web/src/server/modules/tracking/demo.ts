@@ -133,6 +133,8 @@ function drive(path: Path, from: number, speedKph: number, everyS: number): { po
 function park(at: LatLng, from: number, to: number, everyS: number, ignition: boolean, heading = 0): Point[] {
   const out: Point[] = [];
   for (let t = from; t <= to; t += everyS * 1000) out.push(point(t, at, 0, heading, ignition));
+  // the last report is at the end of the window (online / stale / offline depend on it)
+  if (to >= from && (out.length === 0 || out[out.length - 1]!.t < to)) out.push(point(to, at, 0, heading, ignition));
   return out;
 }
 
