@@ -21,6 +21,7 @@ import {
   MOVE_PERMISSION,
   MoveDialog,
   PositionDialog,
+  onTrip,
   primaryMove,
   TripProgress,
   type TripMove,
@@ -133,7 +134,7 @@ function BoardScreen() {
 
   const actions = (r: BoardRow, compact = false) => {
     const move = primaryMove(r);
-    const size = cn("min-w-[8.5rem]", compact && "flex-1");
+    const size = cn("min-w-[7.5rem]", compact && "flex-1");
     // one primary action from the truck's actual state (GPS status never decides it)
     const primary =
       move && can(MOVE_PERMISSION[move]) ? (
@@ -371,11 +372,10 @@ function BoardScreen() {
                 <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-4 py-2 font-medium">Vehicle</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Status</th>
                     <th scope="col" className="px-3 py-2 font-medium">Driver</th>
                     <th scope="col" className="px-3 py-2 font-medium">Load / trip</th>
-                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Trip progress</th>
-                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Place · KM</th>
+                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Status · trip progress</th>
+                    <th scope="col" className="hidden px-3 py-2 font-medium whitespace-nowrap min-[1440px]:table-cell">Place · KM</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Advances (month)</th>
                     <th scope="col" className="px-4 py-2">
                       <span className="sr-only">Actions</span>
@@ -387,7 +387,7 @@ function BoardScreen() {
                     <Fragment key={r.vehicleId}>
                     {heading(i) && (
                       <tr className="bg-muted/50">
-                        <th colSpan={8} scope="rowgroup" className="px-4 py-1.5 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        <th colSpan={7} scope="rowgroup" className="px-4 py-1.5 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                           <span className="inline-flex items-center gap-2">
                             <span className="size-2 rounded-full" style={{ background: BOARD_DOT[r.status] }} aria-hidden />
                             {BOARD_STATUS_LABELS[r.status]} · {rows.counts[r.status]}
@@ -406,12 +406,9 @@ function BoardScreen() {
                         </p>
                       </td>
                       <td className="px-3 py-2.5">
-                        <StatusPill styles={BOARD_STATUS} value={r.status} />
-                      </td>
-                      <td className="px-3 py-2.5">
                         {r.driver ? (
                           <>
-                            <p className="max-w-44 truncate font-medium" title={r.driver.name}>
+                            <p className="max-w-40 truncate font-medium" title={r.driver.name}>
                               {r.driver.name}
                             </p>
                             <a href={`tel:${r.driver.phone}`} className="text-xs text-muted-foreground hover:text-foreground">
@@ -422,7 +419,7 @@ function BoardScreen() {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className="max-w-64 px-3 py-2.5">
+                      <td className="max-w-56 px-3 py-2.5">
                         {r.trip ? (
                           <>
                             <p className="font-medium">
@@ -435,11 +432,16 @@ function BoardScreen() {
                         ) : (
                           <span className="text-muted-foreground">No load</span>
                         )}
+                        {/* under 1440 px the place and KM sit here instead of their own column */}
+                        {(r.location || r.odometerKm !== null) && (
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground min-[1440px]:hidden" title={r.location ?? undefined}>
+                            <MapPin className="mr-0.5 inline size-3" aria-hidden />
+                            {[r.location && `${r.location} · ${timeAgo(r.locationAt)}`, r.odometerKm !== null && `${formatInt(r.odometerKm)} km`].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
                       </td>
-                      <td className="px-3 py-2.5">
-                        <TripProgress row={r} />
-                      </td>
-                      <td className="px-3 py-2.5 text-xs">
+                      <td className="px-3 py-2.5">{onTrip(r) ? <TripProgress row={r} /> : <StatusPill styles={BOARD_STATUS} value={r.status} />}</td>
+                      <td className="hidden px-3 py-2.5 text-xs min-[1440px]:table-cell">
                         {r.location ? (
                           <>
                             <p className="text-sm">{r.location}</p>

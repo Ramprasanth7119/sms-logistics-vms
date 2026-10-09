@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BOARD_STATUS_LABELS, type BoardRow, type TripDetail, type VehicleDetail } from "@vms/contracts";
 import { CircleDot, Loader2, MapPinCheck, Navigation, PackageCheck, PackageOpen, Play, UserX, Wrench, XCircle } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, TextInput } from "@/components/common/field";
 import { AssignDriverDialog } from "@/components/fleet/vehicle-dialogs";
@@ -67,9 +67,12 @@ const STAGES = [
 ] as const;
 const STAGE_OF: Partial<Record<BoardRow["status"], number>> = { waiting_loading: 0, in_transit: 1, waiting_unloading: 2 };
 
+/** The truck is on a trip that is assigned, under way or arrived (so it has a progress to show). */
+export const onTrip = (r: BoardRow) => !!r.trip && STAGE_OF[r.status] !== undefined;
+
 /**
- * Where the truck's trip is: Assigned → In transit → Arrived → Completed, as four short segments with
- * the current stage and since when. A trip on hold says so (it keeps its stage).
+ * Where the truck's trip is: Assigned → In transit → Arrived → Completed, as four short segments, with
+ * the board status in the client's words and since when. A trip on hold says so (it keeps its stage).
  */
 export function TripProgress({ row }: { row: BoardRow }) {
   const i = STAGE_OF[row.status];
@@ -77,14 +80,14 @@ export function TripProgress({ row }: { row: BoardRow }) {
   const held = row.trip.status === "on_hold";
   const since = shortDate(STAGES[i]!.at(row));
   return (
-    <div className="grid min-w-32 gap-1" role="img" aria-label={`Trip progress: ${STAGES[i]!.label}${held ? ", on hold" : ""}, step ${i + 1} of ${STAGES.length}`} title={STAGES.map((s) => s.label).join(" → ")}>
+    <div className="grid min-w-36 gap-1" role="img" aria-label={`Trip progress: ${STAGES[i]!.label}${held ? ", on hold" : ""}, step ${i + 1} of ${STAGES.length}`} title={STAGES.map((s) => s.label).join(" → ")}>
       <div className="flex gap-0.5" aria-hidden>
         {STAGES.map((s, k) => (
           <span key={s.label} className={cn("h-1.5 flex-1 rounded-full", k < i ? "bg-primary/70" : k === i ? (held ? "bg-status-warning" : "bg-primary") : "bg-muted")} />
         ))}
       </div>
       <p className="text-xs">
-        <span className="font-medium">{held ? "On hold" : STAGES[i]!.label}</span>
+        <span className="font-medium">{held ? "On hold" : BOARD_STATUS_LABELS[row.status]}</span>
         {since && <span className="text-muted-foreground"> · {since}</span>}
       </p>
     </div>
@@ -121,6 +124,8 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
   const spec = MOVE[move];
   const [km, setKm] = useState("");
   const [reason, setReason] = useState("");
+  // a second click before the first re-render must not send the step twice (the server would refuse it: 409)
+  const sent = useRef(false);
   const m = useMutation({
     mutationFn: () =>
       api<TripDetail>(`/trips/${row.trip!.id}/${move}`, {
@@ -132,7 +137,10 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
       toast.success(`${row.registrationNumber}: ${spec.label.toLowerCase()}`);
       onClose();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => {
+      sent.current = false;
+      toast.error(errorMessage(e));
+    },
   });
   const lastKm = row.odometerKm;
   const kmInvalid = !!km.trim() && (!/^\d{1,7}(\.\d)?$/.test(km.trim()) || (lastKm !== null && Number(km) < lastKm));
@@ -152,7 +160,9 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!m.isPending) m.mutate();
+            if (sent.current) return;
+            sent.current = true;
+            m.mutate();
           }}
         >
           <p className={cn("rounded-lg px-3 py-2 text-sm", move === "cancel" ? "bg-destructive/8 text-status-critical" : "bg-muted text-muted-foreground")}>{spec.next}</p>
