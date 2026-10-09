@@ -13,6 +13,7 @@ import { api } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
+import { CustomFieldsEditor, checkFields, draftsFrom, type FieldDraft } from "./custom-fields";
 import { useInvalidateTrips } from "./trip-ui";
 
 interface StopDraft {
@@ -69,6 +70,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   });
   const [stops, setStops] = useState<StopDraft[]>(() => stopsFrom(trip));
   const [draft, setDraft] = useState(false);
+  const [extra, setExtra] = useState<FieldDraft[]>(() => draftsFrom(trip?.customFields));
+  const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
   const v = f.values;
 
   const customers = useQuery({
@@ -99,7 +102,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   };
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (customFields: NonNullable<TripDetail["customFields"]>) => {
       const stopBody = stops.map((s, i) => ({
         kind: i === 0 ? "pickup" : i === stops.length - 1 ? "drop" : "waypoint",
         name: s.name.trim(),
@@ -122,6 +125,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         lrNumber: orNull(v.lrNumber),
         ewayBillNumber: orNull(v.ewayBillNumber),
         notes: orNull(v.notes),
+        customFields,
         ...(planning ? { stops: stopBody } : {}),
       };
       if (trip) {
@@ -137,6 +141,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               rateType: body.rateType,
               rateAmount: body.rateAmount,
               notes: body.notes,
+              customFields: body.customFields,
             };
         return api<TripDetail>(`/trips/${trip.id}`, { method: "PATCH", body: { ...editable, version: trip.version } });
       }
@@ -182,7 +187,11 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
       onOpenChange={onOpenChange}
       title={trip ? `Edit ${trip.code}` : "New trip"}
       description={trip && !planning ? "The route and departure are fixed once the trip is dispatched." : "Plan the route, timing, cargo and rate. Assign a vehicle on the trip page."}
-      onSubmit={() => save.mutate()}
+      onSubmit={() => {
+        const checked = checkFields(extra);
+        setExtraErrors(checked.errors);
+        if (!Object.keys(checked.errors).length) save.mutate(checked.fields);
+      }}
       submitLabel={trip ? "Save changes" : draft ? "Save draft" : "Create trip"}
       busy={save.isPending}
       error={f.formError}
@@ -350,6 +359,10 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={v.ewayBillNumber} onChange={f.set("ewayBillNumber")} />}
           </Field>
         </FormRow>
+        <div className="grid gap-2">
+          <p className="text-sm font-medium">More details</p>
+          <CustomFieldsEditor rows={extra} onChange={setExtra} errors={{ ...f.errors, ...extraErrors }} />
+        </div>
         <Field label="Notes" error={f.errors.notes}>
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.notes} onChange={f.set("notes")} />}
         </Field>

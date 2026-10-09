@@ -452,6 +452,64 @@ async function main() {
     } else check("replacement driver drives this trip; the default driver stays", false, "no free truck or spare driver in the data");
   }
 
+  // ── Lane charges from the booking sheet (trip advance, loading, unloading, commission, freight) ──
+  {
+    const charge = (c: any, key: string) => c.charges.find((x: any) => x.key === key);
+    const tvt = (await call("GET", "/trips/lane-costs?origin=TVT&destination=SALEM%20FDC")).data;
+    check(
+      "lane charges: TVT → SALEM FDC as in the sheet",
+      charge(tvt, "tripAdvance")?.amount === "1500.00" && charge(tvt, "loading")?.amount === "1440.00" && charge(tvt, "unloading")?.amount === "2000.00" && charge(tvt, "commission")?.amount === "200.00" && charge(tvt, "freight")?.amount === "38997.00",
+      JSON.stringify(tvt.charges),
+    );
+    const akm = (await call("GET", "/trips/lane-costs?origin=AKM&destination=SALEM%20FDC")).data;
+    check("lane charges: a plant code finds its full-name trips (AKM = ARAKKONAM)", charge(akm, "freight")?.amount === "35365.00" && charge(akm, "unloading")?.amount === "2000.00", JSON.stringify(akm.charges));
+    const fresh = (await call("GET", "/trips/lane-costs?origin=NOWHERE%20A&destination=NOWHERE%20B")).data;
+    check("lane charges: a new lane offers the usual trip advance only", fresh.trips === 0 && charge(fresh, "tripAdvance")?.source === "all_trips" && fresh.charges.length === 1, JSON.stringify(fresh));
+  }
+
+  // ── Create trip form: places from the sheets, optional fields, rules ──
+  {
+    const places = (await call("GET", "/trips/places")).data as any[];
+    const byName = (n: string) => places.find((p) => p.name === n);
+    check("trip places: names as the sheets write them", !!byName("TVT") && !!byName("SALEM FDC") && !!byName("PERAMBALUR TCR"), `${places.length} places`);
+    check("trip places: plant code tied by the bookings (ARAKKONAM = AKM)", byName("ARAKKONAM")?.code === "AKM" && byName("AKM")?.aliases.includes("ARAKKONAM"), JSON.stringify(byName("ARAKKONAM")));
+    check("trip places: a supplier pickup keeps no plant code", byName("EXEL RUBBER") ? byName("EXEL RUBBER").code === null : true, JSON.stringify(byName("EXEL RUBBER")));
+
+    const rows = (await call("GET", "/board")).data.rows as any[];
+    const truck = rows.find((r) => r.status === "available" && r.driver);
+    if (truck) {
+      const base = { vehicleId: truck.vehicleId, origin: "AKM", destination: "TRICHY FDC", loadingDate: "2026-10-08" };
+      const same = await call("POST", "/board/load", { ...base, destination: "akm" });
+      check("create trip: same source and destination refused", same.status === 422 && JSON.stringify(same.data).includes("same place"), `status ${same.status}`);
+      const badNumber = await call("POST", "/board/load", { ...base, customFields: [{ label: "Longitude", type: "number", value: "78,12a" }] });
+      check("create trip: a field that is not a number is refused", badNumber.status === 422 && JSON.stringify(badNumber.data).includes("customFields.0.value"), `status ${badNumber.status} ${JSON.stringify(badNumber.data).slice(0, 160)}`);
+      const reserved = await call("POST", "/board/load", { ...base, customFields: [{ label: "LR No", type: "text", value: "1" }] });
+      check("create trip: LR number cannot hide in the extra fields", reserved.status === 422, `status ${reserved.status}`);
+      const dup = await call("POST", "/board/load", { ...base, customFields: [{ label: "Shipment ID", value: "A" }, { label: "shipment id", value: "B" }] });
+      check("create trip: the same field twice is refused", dup.status === 422, `status ${dup.status}`);
+
+      const extra = [
+        { label: "Longitude", type: "number", value: "78.1234" },
+        { label: "Shipment ID", type: "text", value: "SH-10021" },
+        { label: "Delivery Date", type: "date", value: "2026-10-10" },
+      ];
+      const made = await call("POST", "/board/load", { ...base, lrNumber: "SMOKE-FORM", customFields: extra });
+      check("create trip: saved as Assigned with the vehicle's driver", made.status === 201 && made.data.status === "assigned" && made.data.vehicle?.id === truck.vehicleId && made.data.driver?.id === truck.driver.id, `status ${made.status} ${made.data.status}`);
+      const back = await call("GET", `/trips/${made.data.id}`);
+      check(
+        "create trip: route codes and extra fields survive a reload",
+        back.data.origin?.name === "AKM" && back.data.destination?.name === "TRICHY FDC" && JSON.stringify(back.data.customFields) === JSON.stringify(extra),
+        JSON.stringify(back.data.customFields),
+      );
+      const boardAfter = ((await call("GET", "/board")).data.rows as any[]).find((r) => r.vehicleId === truck.vehicleId);
+      check("create trip: on the daily board as waiting for loading", boardAfter?.status === "waiting_loading" && boardAfter.trip?.id === made.data.id, `${boardAfter?.status}`);
+      const twice = await call("POST", "/board/load", { ...base, destination: "SALEM FDC" });
+      check("create trip: a truck with a trip cannot take another", twice.status === 409, `status ${twice.status}`);
+      const edited = await call("PATCH", `/trips/${made.data.id}`, { version: back.data.version, customFields: [...extra, { label: "Reference No.", value: "REF-102" }] });
+      check("trip edit: extra fields can be added later", edited.status === 200 && edited.data.customFields.length === 4, `status ${edited.status}`);
+    } else check("create trip: a free truck with a driver exists", false);
+  }
+
   // ── scheduled jobs from a cron service (Vercel Cron: GET + Bearer) ──
   {
     const secret = process.env.CRON_SECRET ?? "";

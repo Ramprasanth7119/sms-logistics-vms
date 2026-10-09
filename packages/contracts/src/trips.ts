@@ -48,6 +48,55 @@ export const tripStopInput = z
   .refine((s) => (s.latitude == null) === (s.longitude == null), { message: "Give both latitude and longitude", path: ["latitude"] });
 export type TripStopInput = z.infer<typeof tripStopInput>;
 
+// ── Optional fields: extra name/value details the office keeps per trip (Shipment ID, Reference No., …) ──
+
+export const TRIP_FIELD_TYPES = ["text", "number", "date"] as const;
+export type TripFieldType = (typeof TRIP_FIELD_TYPES)[number];
+export const TRIP_FIELD_LIMIT = 20;
+
+/**
+ * One extra detail of a trip. Stored as a bounded list on the trip (never as new columns), typed so
+ * that numbers and dates are checked on the way in. Core facts (LR number, freight, e-way bill)
+ * have their own fields and are not entered here.
+ */
+export const tripCustomField = z
+  .object({
+    label: z.string().trim().min(1, "Name the field").max(40),
+    type: z.enum(TRIP_FIELD_TYPES).default("text"),
+    value: z.string().trim().min(1, "Enter a value").max(200),
+  })
+  .superRefine((f, ctx) => {
+    if (f.type === "number" && !/^-?\d+(\.\d+)?$/.test(f.value)) ctx.addIssue({ code: "custom", message: "Enter a number, e.g. 78.1234", path: ["value"] });
+    if (f.type === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(f.value) || Number.isNaN(Date.parse(`${f.value}T00:00:00Z`))))
+      ctx.addIssue({ code: "custom", message: "Enter a date", path: ["value"] });
+  });
+export type TripCustomField = z.infer<typeof tripCustomField>;
+
+const RESERVED_FIELD_LABELS: Record<string, string> = {
+  lr: "LR number",
+  lrno: "LR number",
+  lrnumber: "LR number",
+  ewaybill: "E-way bill",
+  ewaybillnumber: "E-way bill",
+  freight: "Freight",
+  freightamount: "Freight",
+};
+const labelKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+export const tripCustomFields = z
+  .array(tripCustomField)
+  .max(TRIP_FIELD_LIMIT, `Up to ${TRIP_FIELD_LIMIT} extra fields`)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    list.forEach((f, i) => {
+      const k = labelKey(f.label);
+      const own = RESERVED_FIELD_LABELS[k];
+      if (own) ctx.addIssue({ code: "custom", message: `${own} has its own box`, path: [i, "label"] });
+      else if (seen.has(k)) ctx.addIssue({ code: "custom", message: "This field is already added", path: [i, "label"] });
+      seen.add(k);
+    });
+  });
+
 const tripFields = {
   vendorId: uuid,
   branchId: uuid.nullable().optional(),
@@ -70,6 +119,7 @@ const tripFields = {
   rateType: z.enum(RATE_TYPES).nullable().optional(),
   rateAmount: decimalString(2).nullable().optional(),
   notes: optionalText(2000),
+  customFields: tripCustomFields.optional(),
 };
 
 function checkTrip(t: { stops?: TripStopInput[]; plannedDepartureAt?: string | null; expectedArrivalAt?: string | null; rateType?: string | null; rateAmount?: string | null }, ctx: z.RefinementCtx) {
@@ -234,6 +284,7 @@ export type TripEventItem = z.infer<typeof tripEventItem>;
 
 export const tripDetail = tripListItem.extend({
   branch: ref.nullable(),
+  customFields: z.array(z.object({ label: z.string(), type: z.enum(TRIP_FIELD_TYPES), value: z.string() })),
   ewayBillNumber: z.string().nullable(),
   cargoWeightTonnes: z.string().nullable(),
   packages: z.number().int().nullable(),
@@ -296,3 +347,49 @@ export const trackResponse = z.object({
   sampled: z.boolean(),
 });
 export type TrackResponse = z.infer<typeof trackResponse>;
+
+// ── Lane charges: what a trip on this route usually costs (Create trip form) ──
+
+export const laneCostsQuery = z.object({
+  origin: z.string().trim().min(2).max(120),
+  destination: z.string().trim().min(2).max(120),
+  customerId: uuid.optional(),
+});
+export type LaneCostsQuery = z.infer<typeof laneCostsQuery>;
+
+export const LANE_CHARGE_KEYS = ["tripAdvance", "loading", "unloading", "commission", "freight"] as const;
+export type LaneChargeKey = (typeof LANE_CHARGE_KEYS)[number];
+export const LANE_CHARGE_LABELS: Record<LaneChargeKey, string> = {
+  tripAdvance: "Trip advance",
+  loading: "Loading",
+  unloading: "Unloading",
+  commission: "Commission",
+  freight: "Freight",
+};
+
+/** One charge on the lane: the usual amount on earlier trips (most frequent), with the range seen. */
+export interface LaneCharge {
+  key: LaneChargeKey;
+  amount: string;
+  min: string;
+  max: string;
+  /** Earlier trips that had this charge. */
+  trips: number;
+  source: "trips" | "rate_card" | "all_trips";
+}
+
+/**
+ * Charges for a lane, taken from earlier trips on it (the booking sheet's Trip Advance, Loading,
+ * Unloading, Commission and Freight columns, as imported) and from the rate card when it has the
+ * lane. Plant codes count as the same place (AKM = ARAKKONAM).
+ */
+export interface LaneCosts {
+  origin: string;
+  destination: string;
+  /** Earlier trips on this lane. */
+  trips: number;
+  lastTripAt: string | null;
+  charges: LaneCharge[];
+  /** The trip advance limit set for the organization (Advances → limits). */
+  advanceLimit: { min: string; max: string } | null;
+}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cursorPageQuery, uuid } from "./common";
+import { tripCustomFields } from "./trips";
 
 /**
  * Daily operations for a dedicated fleet (the MRF board): one row per vehicle with its current
@@ -96,6 +97,26 @@ export const boardPositionRequest = z
 export type BoardPositionRequest = z.infer<typeof boardPositionRequest>;
 
 /** Load a free vehicle: creates a trip with the vehicle's current driver (the driver is the default). */
+/** "site:<uuid>" or "fence:<uuid>". */
+const placeRef = z.string().regex(/^(site|fence):[0-9a-f-]{36}$/i, "Choose a place from the list");
+
+/**
+ * A place for the trip form, as the sheets and earlier trips write it ("TVT", "PERAMBALUR TCR",
+ * "SALEM FDC"). `code` is the MRF plant code when the bookings tie one to it ("Plant / billing:
+ * MRF AKM" on loads from ARAKKONAM); `aliases` are the other spellings of the same plant.
+ */
+export interface TripPlace {
+  name: string;
+  code: string | null;
+  aliases: string[];
+  /** Times used as a pickup / a drop on recorded trips. */
+  pickups: number;
+  drops: number;
+  /** Customer sites and geofences: picked by reference so arrival is detected. */
+  ref: string | null;
+  source: "trips" | "site" | "geofence" | "rate";
+}
+
 export const boardLoadRequest = z.object({
   vehicleId: uuid,
   customerId: uuid.optional(),
@@ -108,6 +129,13 @@ export const boardLoadRequest = z.object({
   driverId: uuid.optional(),
   /** Also start the trip (truck already left). */
   start: z.boolean().default(false),
+  /** The place picked from the list when it is a customer site or a geofence (arrival detection). */
+  originRef: placeRef.optional(),
+  destinationRef: placeRef.optional(),
+  customFields: tripCustomFields.optional(),
+}).refine((r) => r.origin.toUpperCase().replace(/[^A-Z0-9]/g, "") !== r.destination.toUpperCase().replace(/[^A-Z0-9]/g, ""), {
+  message: "Source and destination are the same place",
+  path: ["destination"],
 });
 export type BoardLoadRequest = z.infer<typeof boardLoadRequest>;
 

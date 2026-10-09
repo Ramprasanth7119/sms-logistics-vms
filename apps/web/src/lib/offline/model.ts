@@ -281,6 +281,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
       endOdometerKm: null,
       closeReason: null,
       notes: (p.notes as string | null) ?? null,
+      customFields: (p.customFields as TripDetail["customFields"] | undefined) ?? [],
       stops: stops.map((x, i) => ({
         id: `${m.entityId}-${i}`,
         seq: i,
@@ -309,7 +310,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
   if (!t) return;
   const at = (p.at as string | undefined) ?? m.occurredAt;
   if (m.command === "trip.update") {
-    for (const k of ["lrNumber", "ewayBillNumber", "notes", "cargoDescription", "cargoWeightTonnes", "packages", "expectedArrivalAt", "plannedDepartureAt"] as const) {
+    for (const k of ["lrNumber", "ewayBillNumber", "notes", "cargoDescription", "cargoWeightTonnes", "packages", "expectedArrivalAt", "plannedDepartureAt", "customFields"] as const) {
       if (k in p) (t as unknown as Record<string, unknown>)[k] = p[k] ?? null;
     }
     return;

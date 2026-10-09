@@ -31,6 +31,7 @@ import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FilterChips, TRIP_STATUS } from "@/components/common/status";
+import { CreateTripDialog, usePrefetchCreateTrip } from "@/components/trips/create-trip-dialog";
 import { TripForm } from "@/components/trips/trip-form";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -350,7 +351,9 @@ function TripsScreen() {
   const [search, setSearch] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [delayed, setDelayed] = useState(false);
-  const [adding, setAdding] = useState(false);
+  // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
+  const [adding, setAdding] = useState<false | "quick" | "full">(false);
+  usePrefetchCreateTrip(can("trip.create") && can("trip.assign"));
   const q = useDebounced(search);
   const vendors = useVendorOptions();
 
@@ -407,14 +410,20 @@ function TripsScreen() {
         }
         actions={
           can("trip.create") && (
-            <Button onClick={() => setAdding(true)} className="vms-shine">
-              <Plus aria-hidden /> New trip
+            <Button onClick={() => setAdding(can("trip.assign") ? "quick" : "full")} className="vms-shine">
+              <Plus aria-hidden /> Create trip
             </Button>
           )
         }
       />
       <SummaryStrip
         items={[
+          {
+            label: "On hold",
+            value: s?.onHold ?? "—",
+            icon: PauseCircle,
+            tone: "amber",
+          },
           {
             label: "In transit",
             value: s?.running ?? "—",
@@ -424,10 +433,12 @@ function TripsScreen() {
             active: view === "active" && !delayed,
           },
           {
-            label: "Dispatched",
-            value: s?.dispatched ?? "—",
-            icon: Send,
-            tone: "violet",
+            label: "Waiting for load",
+            value: s ? s.draft + s.scheduled + s.assigned : "—",
+            icon: CalendarClock,
+            tone: "slate",
+            onClick: () => setView("upcoming"),
+            active: view === "upcoming",
           },
           {
             label: "Delayed",
@@ -438,18 +449,10 @@ function TripsScreen() {
             active: delayed,
           },
           {
-            label: "On hold",
-            value: s?.onHold ?? "—",
-            icon: PauseCircle,
-            tone: "amber",
-          },
-          {
-            label: "Upcoming",
-            value: s ? s.draft + s.scheduled + s.assigned : "—",
-            icon: CalendarClock,
-            tone: "slate",
-            onClick: () => setView("upcoming"),
-            active: view === "upcoming",
+            label: "Dispatched",
+            value: s?.dispatched ?? "—",
+            icon: Send,
+            tone: "violet",
           },
           {
             label: "Completed today",
@@ -559,8 +562,9 @@ function TripsScreen() {
           </div>
         </div>
       )}
-      {can("trip.create") && adding && (
-        <TripForm open={adding} onOpenChange={setAdding} />
+      {can("trip.create") && adding === "quick" && <CreateTripDialog open onClose={() => setAdding(false)} onFullForm={() => setAdding("full")} />}
+      {can("trip.create") && adding === "full" && (
+        <TripForm open onOpenChange={(o) => !o && setAdding(false)} />
       )}
     </>
   );

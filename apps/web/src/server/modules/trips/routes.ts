@@ -2,6 +2,7 @@ import "server-only";
 import {
   assignTripRequest,
   cursorPageQuery,
+  laneCostsQuery,
   stopActionRequest,
   swapVehicleRequest,
   type TripActionName,
@@ -12,6 +13,8 @@ import {
   tripUpdate,
 } from "@vms/contracts";
 import { route } from "@/server/core/router";
+import { laneCosts } from "./lane-costs";
+import { tripPlaces } from "./places";
 import { tripsService } from "./trips.service";
 
 // Port of apps/api/src/modules/trips/trips.controller.ts.
@@ -22,6 +25,23 @@ route({
   access: { permissions: ["trip.read"] },
   query: tripListQuery,
   handler: ({ auth, query }) => tripsService.list(auth!, query),
+});
+
+// Pickup and drop places already in use (sheets, earlier trips, sites, geofences) for the trip form.
+route({
+  method: "GET",
+  path: "/trips/places",
+  access: { permissions: ["trip.read"] },
+  handler: () => tripPlaces(),
+});
+
+// What a trip on a lane usually costs (trip advance, loading, unloading, commission, freight).
+route({
+  method: "GET",
+  path: "/trips/lane-costs",
+  access: { permissions: ["trip.read"] },
+  query: laneCostsQuery,
+  handler: ({ query }) => laneCosts(query),
 });
 
 route({

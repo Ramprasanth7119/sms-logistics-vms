@@ -6,6 +6,7 @@ import type {
   SwapVehicleRequest,
   TrackResponse,
   TripActionName,
+  TripCustomField,
   TripDetail,
   TripInput,
   TripListItem,
@@ -81,6 +82,8 @@ export interface TripRow {
   incomeAmount: string | null;
   currency: string;
   notes: string | null;
+  /** Extra name/value details entered on the trip form (bounded, typed; see tripCustomField). */
+  customFields?: TripCustomField[];
   createdBy: string | null;
   updatedBy: string | null;
   createdAt: Date;
@@ -171,7 +174,7 @@ const EVENT_NAMES: Record<TripAction, string> = {
 
 const NEEDS_REASON: TripAction[] = ["cancel", "abort", "hold"];
 /** Fields that can still change once the trip is under way. */
-const LATE_EDITABLE = new Set(["lrNumber", "ewayBillNumber", "expectedArrivalAt", "cargoDescription", "cargoWeightTonnes", "packages", "rateType", "rateAmount", "notes", "version"]);
+const LATE_EDITABLE = new Set(["lrNumber", "ewayBillNumber", "expectedArrivalAt", "cargoDescription", "cargoWeightTonnes", "packages", "rateType", "rateAmount", "notes", "customFields", "version"]);
 
 const CLOSED = CLOSED_TRIP_STATUSES as readonly string[];
 const UNDERWAY_STATUSES = ["dispatched", "running", "arrived"];
@@ -337,6 +340,7 @@ export class TripsService {
         endOdometerKm: t.endOdometerKm,
         closeReason: t.closeReason,
         notes: t.notes,
+        customFields: (t.customFields ?? []).map((f) => ({ label: f.label, type: f.type, value: f.value })),
         stops: stopRows.filter((s) => s.tripId === t._id).map(stopItem),
         // Inner join on vehicles: a segment whose vehicle the caller cannot see is left out.
         segments: segRows
@@ -475,6 +479,7 @@ export class TripsService {
           incomeAmount: scaled(tripIncome((input.rateType ?? null) as RateType | null, input.rateAmount ?? null, estimated, input.cargoWeightTonnes ?? null), 2),
           currency: settings.currency,
           notes: input.notes ?? null,
+          customFields: input.customFields ?? [],
           createdBy: actor.system ? null : actor.userId,
           updatedBy: actor.system ? null : actor.userId,
           version: 1,
@@ -488,7 +493,12 @@ export class TripsService {
       await insertStops(actor.tenantId!, input.vendorId, id, stops);
       const trip = await lockTrip(id);
       await this.timeline(trip, "created", new Date(), { code, status });
-      await auditService.record({ action: "trip.created", entityType: "trip", entityId: id, after: { code, vendorId: input.vendorId, status } });
+      await auditService.record({
+        action: "trip.created",
+        entityType: "trip",
+        entityId: id,
+        after: { code, vendorId: input.vendorId, status, ...(input.customFields?.length ? { customFields: input.customFields } : {}) },
+      });
       await eventsService.emit({ type: "trip.created", aggregateType: "trip", aggregateId: id, vendorId: input.vendorId, payload: { tripId: id, code, status } });
       if (input.vehicleId) await this.assignTx(actor, trip, { vehicleId: input.vehicleId, driverId: input.driverId ?? null });
     });
@@ -567,8 +577,9 @@ export class TripsService {
     const vehicle = await usableVehicle(input.vehicleId, trip.vendorId);
     const defaultDriver = await currentDriverOf(vehicle._id);
     const driver = await usableDriver(input.driverId ?? defaultDriver, trip.vendorId, trip.plannedDepartureAt);
-    // A replacement driver must not be out on another trip; the default driver stays the vehicle's.
-    if (input.driverId && input.driverId !== defaultDriver) await assertDriverFree(driver._id, trip._id);
+    // The driver (default or a replacement for this trip) must not be out on another trip; a
+    // replacement never becomes the vehicle's default driver.
+    await assertDriverFree(driver._id, trip._id);
     await setTrip(trip, { status, vehicleId: vehicle._id, driverId: driver._id, updatedBy: actor.system ? null : actor.userId });
     const payload = { tripId: trip._id, vehicleId: vehicle._id, registrationNumber: vehicle.registrationNumber, driverId: driver._id, driverName: driver.name };
     await this.timeline(trip, "assign", new Date(), payload);

@@ -53,7 +53,9 @@ test.describe("trips and tracking (Phase 4)", () => {
     const { vehicle } = await crewedVehicle(request);
     await signIn(page, "ops@demo.smslogistics.in");
     await page.goto("/trips/");
-    await page.getByRole("button", { name: "New trip" }).click();
+    // The short Create trip form links to the full one for planned routes with coordinates.
+    await page.getByRole("button", { name: "Create trip" }).click();
+    await page.getByRole("button", { name: /Full form/ }).click();
     const dialog = page.getByRole("dialog");
     await choose(page, "Vendor", "MRF");
     const pickup = dialog.locator("li").nth(0);

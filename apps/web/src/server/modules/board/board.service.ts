@@ -304,9 +304,10 @@ export class BoardService {
       lrNumber: input.lrNumber ?? null,
       plannedDepartureAt: plannedAt.toISOString(),
       stops: [
-        { kind: "pickup", name: input.origin },
-        { kind: "drop", name: input.destination },
+        { kind: "pickup", name: input.origin, ...placeRef(input.originRef) },
+        { kind: "drop", name: input.destination, ...placeRef(input.destinationRef) },
       ],
+      customFields: input.customFields,
       rateType: freight ? "fixed" : null,
       rateAmount: freight ? freight.toFixed(2) : null,
       vehicleId: input.vehicleId,
@@ -318,3 +319,10 @@ export class BoardService {
 }
 
 export const boardService = new BoardService();
+
+/** A place picked from the list by reference: the stop takes the site's or geofence's position. */
+function placeRef(ref: string | undefined): { customerSiteId?: string; geofenceId?: string } {
+  if (ref?.startsWith("site:")) return { customerSiteId: ref.slice(5) };
+  if (ref?.startsWith("fence:")) return { geofenceId: ref.slice(6) };
+  return {};
+}

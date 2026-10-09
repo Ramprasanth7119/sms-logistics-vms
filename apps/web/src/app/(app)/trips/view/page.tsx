@@ -11,6 +11,7 @@ import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, TRIP_STATUS } from "@/components/common/status";
 import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
+import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
 import { DelayBadge, formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -343,6 +344,13 @@ function Detail({ id }: { id: string }) {
             </dl>
             {t.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{t.notes}</p>}
           </Panel>
+
+          {/* trips cached offline before extra fields existed have none */}
+          {(t.customFields ?? []).length > 0 && (
+            <Panel title="More details">
+              <CustomFieldsList fields={t.customFields} />
+            </Panel>
+          )}
         </div>
       </div>
 
