@@ -134,7 +134,7 @@ function BoardScreen() {
 
   const actions = (r: BoardRow, compact = false) => {
     const move = primaryMove(r);
-    const size = cn("min-w-[7.5rem]", compact && "flex-1");
+    const size = cn("min-w-[5.5rem]", compact && "flex-1");
     // one primary action from the truck's actual state (GPS status never decides it)
     const primary =
       move && can(MOVE_PERMISSION[move]) ? (
@@ -143,7 +143,7 @@ function BoardScreen() {
         </Button>
       ) : r.status === "available" && can("trip.create") ? (
         <Button size="sm" className={size} onClick={() => setDialog({ kind: "load", row: r })}>
-          <Plus aria-hidden /> Assign trip
+          <Plus aria-hidden /> Assign
         </Button>
       ) : r.status === "no_driver" && can("vehicle.assign") ? (
         <Button size="sm" variant="outline" className={size} disabled={openDriver.isPending} onClick={() => openDriver.mutate(r.vehicleId)}>

@@ -139,7 +139,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 {move && can(MOVE_PERMISSION[move]) && <Button onClick={() => setDialog({ kind: "move", move })}>{MOVE[move].label}</Button>}
                 {r.status === "available" && can("trip.create") && (
                   <Button onClick={() => setDialog({ kind: "load" })}>
-                    <Truck aria-hidden /> Assign trip
+                    <Truck aria-hidden /> Assign
                   </Button>
                 )}
                 {can("trip.update") && (
