@@ -354,7 +354,7 @@
 @page {
   size: A4;
   margin: 12mm 11mm 14mm;
-  @bottom-left { content: "SMS Logistics · Vehicle Management System"; font: 8pt system-ui, sans-serif; color: #7a8496; }
+  @bottom-left { content: "SMS Logistics · Fleet Management System"; font: 8pt system-ui, sans-serif; color: #7a8496; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #7a8496; }
 }
 /* Wide reports (many columns) go on landscape pages. */
@@ -423,4 +423,85 @@
 @media (prefers-reduced-motion: reduce) {
   .dash-card, .dash-kpi { animation: none; }
   .dash-card *, .dash-kpi * { transition: none !important; }
+}
+
+/* ── Daily board group headings: a softly glowing status dot, the label tinted by the status
+   colour and a count chip. Kept light — no box, no animation. --dot is the status colour. ── */
+.board-group {
+  --dot: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.board-group-label { color: color-mix(in srgb, var(--dot) 55%, var(--foreground)); }
+.dark .board-group-label { color: color-mix(in srgb, var(--dot) 45%, #fff); }
+/* The dot is a GPS beacon: a solid core with a light rim, a soft halo and two radar rings
+   rippling out from it. */
+.board-group-dot {
+  position: relative;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: 0 0.15rem;
+  border-radius: 9999px;
+  background: var(--dot);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--dot) 45%, transparent), 0 0 10px 2px color-mix(in srgb, var(--dot) 45%, transparent);
+}
+.dark .board-group-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #fff 85%, var(--dot)), 0 0 8px 2px var(--dot), 0 0 18px 4px color-mix(in srgb, var(--dot) 55%, transparent);
+}
+.board-group-dot::before,
+.board-group-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--dot);
+  background: color-mix(in srgb, var(--dot) 25%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.board-group-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 9999px;
+  text-align: center;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--dot) 65%, var(--foreground));
+  background: color-mix(in srgb, var(--dot) 13%, transparent);
+}
+.dark .board-group-count { color: color-mix(in srgb, var(--dot) 40%, #fff); background: color-mix(in srgb, var(--dot) 20%, transparent); }
+/* Motion: the heading slides in, the count pops and the dot sends out GPS-style rings. Off with data-effects="off" and with reduced motion. */
+:root:not([data-effects="off"]) .board-group { animation: board-in 380ms ease-out both; }
+:root:not([data-effects="off"]) .board-group-count { animation: board-pop 420ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+:root:not([data-effects="off"]) .board-group-dot::before { animation: board-ping 2.4s ease-out infinite; }
+:root:not([data-effects="off"]) .board-group-dot::after { animation: board-ping 2.4s 1.2s ease-out infinite; }
+:root:not([data-effects="off"]) .board-group-dot { animation: board-beacon 2.4s ease-in-out infinite; }
+:root:not([data-effects="off"]) tr:hover .board-group-count,
+:root:not([data-effects="off"]) li:hover > .board-group .board-group-count { background: color-mix(in srgb, var(--dot) 24%, transparent); }
+.board-group-count { transition: background-color 160ms ease; }
+@keyframes board-in { from { opacity: 0; transform: translateX(-6px); } }
+@keyframes board-pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes board-ping {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+@keyframes board-beacon {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+.dark .board-group-label { text-shadow: 0 0 12px color-mix(in srgb, var(--dot) 35%, transparent); }
+:root[data-effects="glow"] .board-group-count { box-shadow: 0 0 10px -3px var(--dot); }
+@media (prefers-reduced-motion: reduce) {
+  .board-group, .board-group-count, .board-group-dot { animation: none !important; }
+  .board-group-dot::before, .board-group-dot::after { display: none; }
+}
+@media (forced-colors: active) {
+  .board-group-dot { box-shadow: none; background: CanvasText; }
+  .board-group-dot::before, .board-group-dot::after { display: none; }
 }

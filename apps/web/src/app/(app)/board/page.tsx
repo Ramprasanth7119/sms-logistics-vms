@@ -5,7 +5,7 @@ import { BOARD_STATUS_LABELS, BOARD_STATUSES, type BoardResponse, type BoardRow,
 import { Clock, ExternalLink, FileText, FileUp, Fuel, HandCoins, History, MapPin, MoreHorizontal, Phone, Plus, RefreshCw, Search, Truck, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, Suspense, useMemo, useState } from "react";
+import { type CSSProperties, Fragment, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
@@ -46,6 +46,17 @@ const BOARD_DOT: Record<BoardStatus, string> = {
   no_driver: "var(--status-critical)",
   maintenance: "var(--chart-axis)",
 };
+
+/** Section heading over each status group: status dot, tinted label and a count chip (theme.css .board-group). */
+function GroupHeading({ status, count }: { status: BoardStatus; count: number }) {
+  return (
+    <span className="board-group" style={{ "--dot": BOARD_DOT[status] } as CSSProperties}>
+      <span className="board-group-dot" aria-hidden />
+      <span className="board-group-label">{BOARD_STATUS_LABELS[status]}</span>
+      <span className="board-group-count" aria-label={`${count} trucks`}>{count}</span>
+    </span>
+  );
+}
 
 /**
  * Daily board: every truck and where it is in the day — the screen that replaces the AppSheet
@@ -308,9 +319,8 @@ function BoardScreen() {
             {rows.list.map((r, i) => (
               <Fragment key={r.vehicleId}>
               {heading(i) && (
-                <li className="flex items-center gap-2 px-1 pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase first:pt-0">
-                  <span className="size-2 rounded-full" style={{ background: BOARD_DOT[r.status] }} aria-hidden />
-                  {BOARD_STATUS_LABELS[r.status]} · {rows.counts[r.status]}
+                <li className="px-1 pt-2 first:pt-0">
+                  <GroupHeading status={r.status} count={rows.counts[r.status]} />
                 </li>
               )}
               <li className="vms-card p-3">
@@ -387,11 +397,8 @@ function BoardScreen() {
                     <Fragment key={r.vehicleId}>
                     {heading(i) && (
                       <tr className="bg-muted/50">
-                        <th colSpan={7} scope="rowgroup" className="px-4 py-1.5 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                          <span className="inline-flex items-center gap-2">
-                            <span className="size-2 rounded-full" style={{ background: BOARD_DOT[r.status] }} aria-hidden />
-                            {BOARD_STATUS_LABELS[r.status]} · {rows.counts[r.status]}
-                          </span>
+                        <th colSpan={7} scope="rowgroup" className="px-4 py-1.5 text-left">
+                          <GroupHeading status={r.status} count={rows.counts[r.status]} />
                         </th>
                       </tr>
                     )}

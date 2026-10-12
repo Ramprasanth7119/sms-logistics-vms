@@ -239,8 +239,8 @@ export async function renderTripHistory(trips: TripDetail[], meta: Meta): Promis
   const f: Fonts = { regular: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) };
   doc.setTitle("Trip History Report");
   doc.setAuthor(meta.org);
-  doc.setCreator("SMS Logistics Vehicle Management System");
-  doc.setProducer("SMS Logistics Vehicle Management System");
+  doc.setCreator("SMS Logistics Fleet Management System");
+  doc.setProducer("SMS Logistics Fleet Management System");
   doc.setCreationDate(meta.generatedAt);
 
   const generated = meta.generatedAt.toLocaleString("en-IN", { timeZone: meta.timezone, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -296,7 +296,7 @@ function drawHeader(p: PDFPage, f: Fonts, meta: Meta, generated: string, count: 
   p.drawCircle({ x: M + 17.5, y: yTop - 8.5, size: 1.65, borderColor: rgb(1, 1, 1), borderWidth: 1.5 });
   p.drawSvgPath("M8 18h5.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7H16", { x: M + 4, y: yTop - 4, scale: 0.75, borderColor: rgb(1, 1, 1), borderWidth: 1.5 });
   p.drawText("SMS Logistics", { x: M + 34, y: yTop - 12, size: 13, font: f.bold, color: INK });
-  p.drawText("VEHICLE MANAGEMENT SYSTEM", { x: M + 34, y: yTop - 22.5, size: 6.5, font: f.regular, color: MUTED });
+  p.drawText("FLEET MANAGEMENT SYSTEM", { x: M + 34, y: yTop - 22.5, size: 6.5, font: f.regular, color: MUTED });
 
   const right = A4[0] - M;
   const title = "Trip History Report";

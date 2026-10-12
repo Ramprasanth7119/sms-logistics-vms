@@ -34,7 +34,7 @@ export function BrandMark({ className, variant = "default", hideLabel = false }:
       {!hideLabel && (
         <span className="grid leading-none">
           <span className="text-[1.05rem]">SMS Logistics</span>
-          <span className="mt-0.5 text-[0.62rem] font-medium uppercase tracking-[0.14em] opacity-70">Vehicle Management</span>
+          <span className="mt-0.5 text-[0.62rem] font-medium uppercase tracking-[0.14em] opacity-70">Fleet Management</span>
         </span>
       )}
     </span>
