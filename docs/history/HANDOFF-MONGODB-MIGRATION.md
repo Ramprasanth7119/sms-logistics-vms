@@ -1,3 +1,5 @@
+> **Historical log (Oct 2026).** Kept for the reasoning and the per-feature notes. The "Still to do" lists and the Demo Data sections are OUT OF DATE (everything was ported; Demo Data was removed). Current state: see CLAUDE.md at the repo root.
+
 # Handoff: VMS platform → standalone Next.js + MongoDB
 
 **Date:** 2026-10-08
