@@ -40,20 +40,26 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
   const landingFor = (m: { membership?: { roleKey: string } | null } | null | undefined) =>
     finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
 
+  // One browser holds one session, shared by both sign-in pages. If the open session belongs to the
+  // other portal, say whose it is instead of silently going in as that user.
+  const [signingIn, setSigningIn] = useState(false);
+  const otherSession = status === "authenticated" && !!me && finance !== isFinanceRole(me.membership?.roleKey);
+
   useEffect(() => {
-    if (status !== "authenticated") return;
-    if (finance && me && !hasFinanceAccess(me.permissions)) return;
+    if (status !== "authenticated" || signingIn || otherSession) return;
     router.replace(safeNext(params.get("next"), landingFor(me)));
     // landingFor only reads `me` and `finance`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, router, params, me, finance]);
+  }, [status, router, params, me, finance, otherSession, signingIn]);
 
   const finish = async (res: LoginResponse) => {
     if (isTokens(res)) {
+      setSigningIn(true);
       if (finance && !hasFinanceAccess(res.me.permissions)) {
         // signed in, but not for the finance portal: end the session at once
         accept(res);
         await signOut();
+        setSigningIn(false);
         setStep({ kind: "credentials" });
         setError("This account has no finance access. Use the main sign-in page.");
         return;
@@ -64,6 +70,29 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
       setStep({ kind: "mfa", mfaToken: res.mfaToken });
     }
   };
+
+  if (otherSession && !signingIn) {
+    const canContinue = !finance || hasFinanceAccess(me.permissions);
+    return (
+      <div>
+        <h2 className="text-2xl font-semibold tracking-tight">Already signed in</h2>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          This browser is signed in as <span className="font-medium text-foreground">{me.user.email ?? me.user.name}</span>. To use a different account,
+          sign out first. To keep both open, use a private window for one of them.
+        </p>
+        <div className="mt-6 grid gap-2">
+          <Button type="button" onClick={() => void signOut()}>
+            Sign out and use another account
+          </Button>
+          {canContinue && (
+            <Button type="button" variant="outline" onClick={() => router.replace(landingFor(me))}>
+              Continue as this user
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
