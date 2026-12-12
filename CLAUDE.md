@@ -34,6 +34,8 @@ npm run dev                          # from repo root; http://localhost:3000/log
 - Repo of record: **`Ramprasanth7119/sms-logistics-vms`**, branch `main` (what Vercel deploys). `origin` in older clones points to someone else's repo (`psperiyasamy91-pixel/vone_vms`): never push there.
 - Limits driven by Vercel: Excel import 3 MB, documents 4 MB, no background process (jobs run via cron; `RUN_JOBS_IN_PROCESS=false`).
 
+Background documents (specs, client call analysis, client sheets, reports): `docs/reference/README.md`.
+
 ## State at handover (2026-12-11)
 Last commit `de5a48b` (2026-10-12). Feature-complete for the MRF scope below; nothing half-built in git.
 Done: MRF data model and Excel import wizard (batches, matching, conflicts, undo) · daily board · trips and Trip History PDF · advances with settlement, recovery and driver `/account` portal · lane rate card · fuel and toll (duplicate guards) · fleet intelligence dashboard · finance role portal (`finance_manager`, own menu) · reports and Excel exports in the client's own sheet layouts · live tracking and geofencing with a Demo simulation (`tracking/demo.ts`) · offline engine and sync · audit log.
