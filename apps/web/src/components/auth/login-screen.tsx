@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field, TextInput } from "@/components/common/field";
+import { PasswordInput } from "@/components/common/password-input";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
 import { safeNext } from "@/lib/auth/safe-next";
@@ -195,7 +196,7 @@ function EmailForm({ onDone, onError }: { onDone: (r: LoginResponse) => void; on
         {(id, d) => <TextInput id={id} aria-describedby={d} type="email" autoComplete="username" autoFocus aria-invalid={!!form.formState.errors.email} {...form.register("email")} />}
       </Field>
       <Field label="Password" error={form.formState.errors.password?.message}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} type="password" autoComplete="current-password" aria-invalid={!!form.formState.errors.password} {...form.register("password")} />}
+        {(id, d) => <PasswordInput id={id} aria-describedby={d} autoComplete="current-password" aria-invalid={!!form.formState.errors.password} {...form.register("password")} />}
       </Field>
       <div className="-mt-1 text-right">
         <Link href="/forgot-password" className="text-sm font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
