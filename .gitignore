@@ -148,3 +148,6 @@ playwright-report/
 test-results/
 blob-report/
 *.pem
+
+# Phase 0.5 baseline screenshots (local visual reference, 2.3 MB)
+docs/audit/baseline/

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cursorPageQuery, uuid } from "./common";
+import { calendarDay, calendarMonth, cursorPageQuery, uuid } from "./common";
 import { tripCustomFields } from "./trips";
 
 /**
@@ -8,7 +8,7 @@ import { tripCustomFields } from "./trips";
  * the Excel uploads that feed bookings, indents and the truck list.
  */
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-10-08");
+const day = calendarDay;
 
 // ── Board ────────────────────────────────────────────────────────────────────────────────────
 
@@ -87,6 +87,8 @@ export interface BoardResponse {
   rows: BoardRow[];
   counts: Record<BoardStatus, number>;
   total: number;
+  /** More vehicles match than the board shows (it lists the first 2,000 by registration). */
+  truncated?: boolean;
   generatedAt: string;
 }
 
@@ -447,6 +449,8 @@ export interface DriverBankAccount {
   accountNumber: string;
   ifsc: string;
   bankName: string | null;
+  /** Set for 7 days after the account was replaced, so the payer can confirm it with the driver. */
+  recentChange: { at: string; by: string | null; previousLast4: string } | null;
 }
 export const driverBankInput = z.object({
   accountName: z.string().trim().min(2).max(80),
@@ -536,7 +540,13 @@ export const laneRateInput = z.object({
   notes: z.string().trim().max(300).optional(),
 });
 export type LaneRateInput = z.infer<typeof laneRateInput>;
-export const laneRateUpdate = laneRateInput.partial().extend({ version: z.number().int().min(1) });
+export const laneRateUpdate = laneRateInput.partial().extend({
+  /** null (or "") clears the field. */
+  vehicleType: z.string().trim().max(40).nullable().optional(),
+  cluster: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(300).nullable().optional(),
+  version: z.number().int().min(1),
+});
 export type LaneRateUpdate = z.infer<typeof laneRateUpdate>;
 
 export interface LaneRate {
@@ -559,7 +569,7 @@ export interface LaneRate {
   version: number;
 }
 
-export const laneRateListQuery = z.object({
+export const laneRateListQuery = cursorPageQuery.extend({
   search: z.string().trim().max(60).optional(),
   customerId: uuid.optional(),
   /** Only the rates in force on this date (one per lane). */
@@ -629,4 +639,4 @@ export interface DriverMonthStatement {
   history: { month: string; total: string; count: number }[];
 }
 
-export const driverMonthQuery = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), vendorId: uuid.optional() });
+export const driverMonthQuery = z.object({ month: calendarMonth.optional(), vendorId: uuid.optional() });

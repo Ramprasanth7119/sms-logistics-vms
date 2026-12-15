@@ -43,12 +43,16 @@ async function tenantToday(tenantId: string): Promise<string> {
  * delays, fuel anomalies, document expiry, overdue invoices; and escalation of alerts nobody has
  * acknowledged. Runs every minute per organization; every check raises or auto-resolves.
  */
-export async function scanAlerts(mode: DataMode, options: { tenantId?: string; slow?: boolean } = {}): Promise<void> {
+export async function scanAlerts(mode: DataMode, options: { tenantId?: string; slow?: boolean; deadline?: number } = {}): Promise<void> {
   // alert_tenants(): active organizations
-  const ids = options.tenantId
+  const all = options.tenantId
     ? [options.tenantId]
     : (await runUnauthenticated(() => sys("tenants").find({ status: "active" }, { projection: { _id: 1 } }).toArray(), mode)).map((t) => String(t._id));
+  // Start each run at a different organization, so one that runs out of time never starves the last ones.
+  const shift = all.length ? Math.floor(Date.now() / SCAN_INTERVAL_MS) % all.length : 0;
+  const ids = [...all.slice(shift), ...all.slice(0, shift)];
   for (const tenantId of ids) {
+    if (Date.now() >= (options.deadline ?? Infinity)) break;
     const key = `${mode}:${tenantId}`;
     const slow = options.slow ?? Date.now() - (lastSlowScan.get(key) ?? 0) >= SLOW_SCAN_MS;
     await runAsSystem(
@@ -297,17 +301,28 @@ async function finance(tenantId: string): Promise<void> {
   const today = await tenantToday(tenantId);
   const rule = await alertEngine.rule(tenantId, "finance_event", null, null);
   const overdueDays = numParam(rule.params, "overdueDays", BUILT_IN_RULES.finance_event.params.overdueDays as number);
-  const invoices = await col("invoices").find({ status: { $in: ["issued", "partially_paid", "paid", "cancelled"] } }).toArray();
+  // Paid or cancelled invoices: only those that still have an open alert need resolving (not every
+  // invoice ever paid). An invoice deleted since is resolved too.
+  const openAlerts = await col("alerts")
+    .find({ tenantId, type: "finance_event", status: { $ne: "resolved" }, fingerprint: { $regex: "^finance_event:invoice:" } }, { projection: { fingerprint: 1 } })
+    .toArray();
+  const alerted = openAlerts.map((a) => String(a.fingerprint).slice("finance_event:invoice:".length));
+  if (alerted.length) {
+    const status = new Map((await col("invoices").find({ _id: { $in: alerted } }, { projection: { status: 1 } }).toArray()).map((i) => [String(i._id), String(i.status)]));
+    for (const id of alerted) {
+      const st = status.get(id);
+      if (st === "paid" || st === "cancelled" || st === undefined) await alertEngine.autoResolve(tenantId, "finance_event", `invoice:${id}`, st === "paid" ? "Paid" : st === "cancelled" ? "Cancelled" : "Invoice removed");
+    }
+  }
+  const invoices = await col("invoices").find({ status: { $in: ["issued", "partially_paid"] } }, { projection: { number: 1, customerId: 1, dueDate: 1, total: 1, paid: 1, status: 1 } }).toArray();
   const customerIds = [...new Set(invoices.map((i) => String(i.customerId)))];
-  const customers = customerIds.length ? await col("customers").find({ _id: { $in: customerIds } }, { projection: { _id: 1, name: 1 } }).toArray() : [];
+  const customers = new Map(
+    (customerIds.length ? await col("customers").find({ _id: { $in: customerIds } }, { projection: { _id: 1, name: 1 } }).toArray() : []).map((c) => [String(c._id), c]),
+  );
   for (const i of invoices) {
-    const customer = customers.find((c) => c._id === i.customerId);
+    const customer = customers.get(String(i.customerId));
     if (!customer) continue; // INNER JOIN customers
     const id = String(i._id);
-    if (i.status === "paid" || i.status === "cancelled") {
-      await alertEngine.autoResolve(tenantId, "finance_event", `invoice:${id}`, i.status === "paid" ? "Paid" : "Cancelled");
-      continue;
-    }
     const dueDate = String(i.dueDate);
     const late = Math.round((Date.parse(today) - Date.parse(dueDate)) / 86_400_000);
     if (late <= overdueDays) continue;
@@ -346,7 +361,7 @@ async function escalate(): Promise<void> {
 registerJob({
   name: "alert-scanner",
   everyMs: SCAN_INTERVAL_MS,
-  run: (mode) => (housekeepingDisabled() ? Promise.resolve() : scanAlerts(mode)),
+  run: (mode, deadline) => (housekeepingDisabled() ? Promise.resolve() : scanAlerts(mode, { deadline })),
 });
 
 // ═════════════════════════════════ notification dispatcher ═════════════════════════════════
@@ -383,9 +398,10 @@ async function claimDelivery(): Promise<DeliveryDoc | null> {
  * failed with the provider's message id and error. In-app deliveries are delivered at once and
  * pushed to the user's open browser tabs.
  */
-export async function dispatchNotifications(mode: DataMode, batch = 50): Promise<{ sent: number; failed: number; retrying: number }> {
+export async function dispatchNotifications(mode: DataMode, batch = 50, deadline = Infinity): Promise<{ sent: number; failed: number; retrying: number }> {
   const totals = { sent: 0, failed: 0, retrying: 0 };
   for (;;) {
+    if (Date.now() >= deadline) return totals;
     let claimed = 0;
     for (; claimed < batch; claimed++) {
       const row = await runUnauthenticated(() => claimDelivery(), mode);
@@ -438,7 +454,7 @@ async function deliver(id: string, attempts: number): Promise<"sent" | "failed" 
 registerJob({
   name: "notification-dispatcher",
   everyMs: DISPATCH_INTERVAL_MS,
-  run: (mode) => (housekeepingDisabled() ? Promise.resolve() : dispatchNotifications(mode)),
+  run: (mode, deadline) => (housekeepingDisabled() ? Promise.resolve() : dispatchNotifications(mode, 50, deadline)),
 });
 
 // ═════════════════════════════════════ housekeeping ═════════════════════════════════════
@@ -511,7 +527,7 @@ registerJob({
 registerJob({
   name: "outbox-relay",
   everyMs: 30_000,
-  run: (mode) => (process.env.OUTBOX_RELAY_DISABLED === "true" ? Promise.resolve() : relayPendingEvents(mode)),
+  run: (mode, deadline) => (process.env.OUTBOX_RELAY_DISABLED === "true" ? Promise.resolve() : relayPendingEvents(mode, deadline)),
 });
 
 // ═════════════════════════════════════ domain events ═════════════════════════════════════

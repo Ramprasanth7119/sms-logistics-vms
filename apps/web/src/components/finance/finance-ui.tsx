@@ -1,50 +1,52 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type CategoryItem, type EntryItem, type Page, type PnlResponse, type VehicleListItem } from "@vms/contracts";
+import { type CategoryItem, type EntryItem, type Page, type PnlResponse } from "@vms/contracts";
 import { Ban, CheckCircle2, CircleDashed, Clock, Loader2, Send, Wallet, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
-import { StatusPill } from "@/components/common/status";
+import { Segmented, StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatRegistration } from "@/lib/format";
-import { orNull } from "@/lib/forms";
+import { orNull, useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
+import { addDays, addMonths, lastDayOfMonth } from "@vms/domain";
+import { localDay, localToday } from "@/lib/dates";
+import { SearchSelect } from "@/components/common/search-select";
+import { QueryError } from "@/components/common/query-error";
 
 export const ENTRY_STATUS = {
-  draft: { label: "Draft", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  submitted: { label: "Waiting for approval", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  approved: { label: "Approved", icon: CheckCircle2, cls: "bg-primary/10 text-primary" },
-  posted: { label: "Posted", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  rejected: { label: "Rejected", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+  draft: { label: "Draft", icon: CircleDashed, cls: "tone-neutral" },
+  submitted: { label: "Waiting for approval", icon: Clock, cls: "tone-warning" },
+  approved: { label: "Approved", icon: CheckCircle2, cls: "tone-info" },
+  posted: { label: "Posted", icon: CheckCircle2, cls: "tone-good" },
+  rejected: { label: "Rejected", icon: XCircle, cls: "tone-critical" },
 };
 
 export const INVOICE_STATUS = {
-  draft: { label: "Draft", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  issued: { label: "Issued", icon: Send, cls: "bg-primary/10 text-primary" },
-  partially_paid: { label: "Part paid", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  paid: { label: "Paid", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  cancelled: { label: "Cancelled", icon: Ban, cls: "bg-muted text-muted-foreground" },
+  draft: { label: "Draft", icon: CircleDashed, cls: "tone-neutral" },
+  issued: { label: "Issued", icon: Send, cls: "tone-info" },
+  partially_paid: { label: "Part paid", icon: Clock, cls: "tone-warning" },
+  paid: { label: "Paid", icon: CheckCircle2, cls: "tone-good" },
+  cancelled: { label: "Cancelled", icon: Ban, cls: "tone-neutral" },
 };
 
 export const BILL_STATUS = {
-  draft: { label: "To approve", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  approved: { label: "Approved", icon: CheckCircle2, cls: "bg-primary/10 text-primary" },
-  partially_paid: { label: "Part paid", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  paid: { label: "Paid", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  cancelled: { label: "Cancelled", icon: Ban, cls: "bg-muted text-muted-foreground" },
+  draft: { label: "To approve", icon: Clock, cls: "tone-warning" },
+  approved: { label: "Approved", icon: CheckCircle2, cls: "tone-info" },
+  partially_paid: { label: "Part paid", icon: Clock, cls: "tone-warning" },
+  paid: { label: "Paid", icon: CheckCircle2, cls: "tone-good" },
+  cancelled: { label: "Cancelled", icon: Ban, cls: "tone-neutral" },
 };
 
-/** Local calendar day (yyyy-mm-dd). */
-export function localDay(d = new Date()): string {
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
+export { localDay };
 
 export type PeriodKey = "this_month" | "last_month" | "last_90" | "this_fy";
 export const PERIODS: { key: PeriodKey; label: string }[] = [
@@ -54,13 +56,19 @@ export const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: "this_fy", label: "This financial year" },
 ];
 
-export function periodRange(key: PeriodKey, now = new Date()): { from: string; to: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  if (key === "last_month") return { from: localDay(new Date(y, m - 1, 1)), to: localDay(new Date(y, m, 0)) };
-  if (key === "last_90") return { from: localDay(new Date(now.getTime() - 89 * 86_400_000)), to: localDay(now) };
-  if (key === "this_fy") return { from: localDay(new Date(m >= 3 ? y : y - 1, 3, 1)), to: localDay(now) };
-  return { from: localDay(new Date(y, m, 1)), to: localDay(now) };
+/** Calendar arithmetic on the company's "today", so the laptop's own time zone never shifts a range. */
+export function periodRange(key: PeriodKey, today = localToday()): { from: string; to: string } {
+  const month = today.slice(0, 7);
+  if (key === "last_month") {
+    const prev = addMonths(month, -1);
+    return { from: `${prev}-01`, to: lastDayOfMonth(prev) };
+  }
+  if (key === "last_90") return { from: addDays(today, -89), to: today };
+  if (key === "this_fy") {
+    const y = Number(today.slice(0, 4));
+    return { from: `${Number(today.slice(5, 7)) >= 4 ? y : y - 1}-04-01`, to: today };
+  }
+  return { from: `${month}-01`, to: today };
 }
 
 /** Compact Indian money for axes: ₹12.4L, ₹1.2Cr. */
@@ -68,16 +76,18 @@ export function compactMoney(v: number): string {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", notation: "compact", maximumFractionDigits: 1 }).format(v);
 }
 
+/** Inherits font and size from where it sits (a `.num` cell gives it Inter); pass `num` or a size via className to set them. */
 export function SignedMoney({ value, className }: { value: string; className?: string }) {
   const n = Number(value);
   return <span className={cn("tabular-nums", n < 0 && "text-status-critical", className)}>{formatMoney(value)}</span>;
 }
 
-export function useInvalidateFinance() {
+/** Refresh the finance views, and `also` the other key families a change shows in (e.g. trips for invoices). */
+export function useInvalidateFinance(also: readonly string[] = []) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
   return () => {
-    void qc.invalidateQueries({ queryKey: [tenant, "finance"] });
+    for (const family of ["finance", "dashboard", ...also]) void qc.invalidateQueries({ queryKey: [tenant, family] });
   };
 }
 
@@ -89,20 +99,14 @@ export function useCategories() {
 
 /** Record income or an expense against a vendor, optionally a vehicle. */
 export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vendorId: string }; onClose: () => void }) {
-  const tenant = useTenantKey();
   const invalidate = useInvalidateFinance();
   const vendors = useVendorOptions();
   const cats = useCategories();
-  const [v, setV] = useState({ kind: "expense" as "income" | "expense", categoryId: "", vendorId: vehicle?.vendorId ?? "", vehicleId: vehicle?.id ?? "", entryDate: localDay(), amount: "", taxAmount: "", reference: "", description: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
-  const vehicles = useQuery({
-    queryKey: [tenant, "vehicles", "list", { vendorId: v.vendorId, picker: "finance" }],
-    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { vendorId: v.vendorId, limit: 200 } }),
-    enabled: !vehicle && !!v.vendorId,
-  });
+  const f = useFormState({ kind: "expense", categoryId: "", vendorId: vehicle?.vendorId ?? "", vehicleId: vehicle?.id ?? "", entryDate: localDay(), amount: "", taxAmount: "", reference: "", description: "" });
+  const { values: v, errors, set } = f;
+  const vehicles = useVehicleOptions({ vendorId: v.vendorId }, { selectedId: v.vehicleId || null, enabled: !vehicle && !!v.vendorId });
   const options = (cats.data ?? []).filter((c) => c.kind === v.kind && c.status === "active");
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: (submit: boolean) =>
       api<EntryItem>("/finance/entries", {
@@ -119,17 +123,17 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
           description: orNull(v.description),
           submit,
         },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: attempt.get(),
       }),
     onSuccess: (saved) => {
+      attempt.settle();
       invalidate();
       toast.success(saved.status === "submitted" ? "Sent for approval" : "Saved as draft");
       onClose();
     },
     onError: (err) => {
-      const fields = (err as { fieldErrors?: () => Record<string, string> }).fieldErrors?.();
-      if (fields && Object.keys(fields).length) setErrors(fields);
-      else setError(errorMessage(err));
+      attempt.settle(err);
+      f.fail(err);
     },
   });
   const ready = v.categoryId && v.vendorId && v.amount && Number(v.amount) > 0;
@@ -144,25 +148,23 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            setErrors({});
-            setError(null);
+            f.clearErrors();
             save.mutate(true);
           }}
         >
-          <div className="inline-flex rounded-lg bg-muted p-0.5 sm:col-span-2" role="radiogroup" aria-label="Type">
-            {(["expense", "income"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={v.kind === k}
-                onClick={() => setV((x) => ({ ...x, kind: k, categoryId: "" }))}
-                className={cn("h-8 flex-1 rounded-md text-sm font-medium text-muted-foreground", v.kind === k && "bg-card text-foreground shadow-sm")}
-              >
-                {k === "expense" ? "Expense" : "Income"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Type"
+            className="grid grid-cols-2 sm:col-span-2 [&>button]:justify-center"
+            value={v.kind}
+            onChange={(k) => {
+              f.setValue("kind", k);
+              f.setValue("categoryId", "");
+            }}
+            options={[
+              { value: "expense", label: "Expense" },
+              { value: "income", label: "Income" },
+            ]}
+          />
           <Field label="Category" error={errors.categoryId}>
             {(id) => (
               <NativeSelect id={id} value={v.categoryId} onChange={set("categoryId")} required>
@@ -182,7 +184,10 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
             <>
               <Field label="Vendor" error={errors.vendorId}>
                 {(id) => (
-                  <NativeSelect id={id} value={v.vendorId} onChange={(e) => setV((x) => ({ ...x, vendorId: e.target.value, vehicleId: "" }))} required>
+                  <NativeSelect id={id} value={v.vendorId} onChange={(e) => {
+                      f.setValue("vendorId", e.target.value);
+                      f.setValue("vehicleId", "");
+                    }} required>
                     <option value="">Choose…</option>
                     {(vendors.data ?? []).map((x) => (
                       <option key={x.id} value={x.id}>
@@ -194,14 +199,20 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
               </Field>
               <Field label="Vehicle" hint="Leave empty for vendor-level costs" error={errors.vehicleId}>
                 {(id, d) => (
-                  <NativeSelect id={id} aria-describedby={d} value={v.vehicleId} onChange={set("vehicleId")} disabled={!v.vendorId}>
-                    <option value="">Whole vendor</option>
-                    {(vehicles.data?.items ?? []).map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {formatRegistration(x.registrationNumber)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <SearchSelect
+                  id={id}
+                  aria-describedby={d}
+                  value={v.vehicleId}
+                  onChange={(vehicleId) => f.setValue("vehicleId", vehicleId)}
+                  disabled={!v.vendorId}
+                  loading={vehicles.isLoading}
+                  clearable
+                  placeholder={"Whole vendor"}
+                  searchPlaceholder="Vehicle number, e.g. 2165"
+                  onSearch={vehicles.setSearch}
+                  footnote={vehicles.footnote}
+                  options={vehicles.items.map((x) => ({ value: x.id, label: formatRegistration(x.registrationNumber) }))}
+                />
                 )}
               </Field>
             </>
@@ -218,9 +229,9 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
           <Field label="Description" error={errors.description}>
             {(id) => <TextInput id={id} value={v.description} onChange={set("description")} />}
           </Field>
-          {error && (
+          {f.formError && (
             <p className="text-sm text-status-critical sm:col-span-2" role="alert">
-              {error}
+              {f.formError}
             </p>
           )}
           <DialogFooter className="sm:col-span-2">
@@ -301,7 +312,9 @@ export function VehicleFinancePanel({ vehicle }: { vehicle: { id: string; vendor
           )
         }
       >
-        {pnl.isLoading ? (
+        {pnl.isError && !pnl.data ? (
+          <QueryError query={pnl} what="Profit and loss" card={false} />
+        ) : pnl.isLoading ? (
           <Skeleton className="h-16" />
         ) : (
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-6" data-testid="vehicle-pnl">
@@ -313,9 +326,9 @@ export function VehicleFinancePanel({ vehicle }: { vehicle: { id: string; vendor
               { k: "Margin", v: row?.marginPct != null ? `${row.marginPct.toFixed(1)}%` : "—" },
               { k: "Cost per km", v: row?.costPerKm != null ? `₹${row.costPerKm.toFixed(2)}` : "—" },
             ].map((m) => (
-              <div key={m.k} className="rounded-lg bg-muted/60 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">{m.k}</dt>
-                <dd className="font-semibold tabular-nums">{m.v}</dd>
+              <div key={m.k} className="vms-tile px-4 py-3">
+                <dt className="text-sm text-ink-3">{m.k}</dt>
+                <dd className="num mt-1 font-semibold">{m.v}</dd>
               </div>
             ))}
           </dl>
@@ -325,11 +338,11 @@ export function VehicleFinancePanel({ vehicle }: { vehicle: { id: string; vendor
         {entries.data?.items.length ? (
           <ul className="divide-y divide-border text-sm">
             {entries.data.items.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2">
+              <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
                 <span className="min-w-0">
-                  {e.category.name} · <span className={cn("tabular-nums", e.kind === "income" && "text-status-good")}>{e.kind === "expense" ? "−" : "+"} {formatMoney(e.total.replace("-", ""))}</span>
+                  {e.category.name} · <span className={cn("num", e.kind === "income" && "text-status-good")}>{e.kind === "expense" ? "−" : "+"} {formatMoney(e.total.replace("-", ""))}</span>
                   {Number(e.total) < 0 && <span className="ml-1 text-xs text-status-critical">(reversal)</span>}
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block truncate text-xs text-ink-3">
                     {formatDate(e.entryDate)} · {e.description ?? e.reference ?? e.source}
                     {e.trip && ` · ${e.trip.code}`}
                   </span>

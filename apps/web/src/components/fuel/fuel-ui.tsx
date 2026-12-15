@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FuelEventItem, type FuelTransactionItem, type Page, PAYMENT_MODE_LABELS, PAYMENT_MODES, type TripListItem, type VehicleListItem } from "@vms/contracts";
+import { type FuelEventItem, type FuelTransactionItem, type Page, PAYMENT_MODE_LABELS, PAYMENT_MODES, type TripListItem } from "@vms/contracts";
 import { AlertTriangle, CheckCircle2, Clock, Fuel, Loader2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,23 +9,25 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { orNull } from "@/lib/forms";
 import { uploadOrQueue } from "@/lib/upload";
+import { useAttemptKey } from "@/lib/use-attempt-key";
+import { SearchSelect } from "@/components/common/search-select";
 
 export const FUEL_STATUS = {
-  pending: { label: "Pending approval", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  approved: { label: "Approved", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  rejected: { label: "Rejected", icon: XCircle, cls: "bg-muted text-muted-foreground" },
+  pending: { label: "Pending approval", icon: Clock, cls: "tone-warning" },
+  approved: { label: "Approved", icon: CheckCircle2, cls: "tone-good" },
+  rejected: { label: "Rejected", icon: XCircle, cls: "tone-neutral" },
 };
 
 export const FUEL_EVENT_STATUS = {
-  open: { label: "Open", icon: AlertTriangle, cls: "bg-status-critical/12 text-status-critical" },
-  matched: { label: "Matched to bill", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  explained: { label: "Explained", icon: CheckCircle2, cls: "bg-muted text-muted-foreground" },
-  confirmed: { label: "Loss confirmed", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+  open: { label: "Open", icon: AlertTriangle, cls: "tone-critical" },
+  matched: { label: "Matched to bill", icon: CheckCircle2, cls: "tone-good" },
+  explained: { label: "Explained", icon: CheckCircle2, cls: "tone-neutral" },
+  confirmed: { label: "Loss confirmed", icon: XCircle, cls: "tone-critical" },
 };
 
 export function useInvalidateFuel() {
@@ -55,21 +57,19 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
   const [possibleDuplicate, setPossibleDuplicate] = useState(false);
   const [separateFill, setSeparateFill] = useState(false);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
-  const vehicles = useQuery({
-    queryKey: [tenant, "vehicles", "list", { lifecycle: "active", picker: "fuel" }],
-    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } }),
-    enabled: !vehicleId && can("vehicle.read"),
-  });
+  const fleet = can("vehicle.read");
+  const vehicles = useVehicleOptions({ lifecycle: "active" }, { selectedId: v.vehicleId || null, enabled: !vehicleId && fleet });
   // Drivers cannot list the fleet: offer the vehicles of their own trips.
   const myTrips = useQuery({
     queryKey: [tenant, "trips", "list", { view: "all", picker: "fuel" }],
     queryFn: () => api<Page<TripListItem>>("/trips", { query: { view: "all", limit: 20 } }),
     enabled: !vehicleId && !can("vehicle.read"),
   });
-  const options = vehicles.data
-    ? vehicles.data.items.map((x) => ({ id: x.id, label: `${formatRegistration(x.registrationNumber)} · ${x.vendor.name}` }))
-    : [...new Map((myTrips.data?.items ?? []).filter((t) => t.vehicle).map((t) => [t.vehicle!.id, { id: t.vehicle!.id, label: formatRegistration(t.vehicle!.registrationNumber) }])).values()];
+  const options = fleet
+    ? vehicles.items.map((x) => ({ value: x.id, label: formatRegistration(x.registrationNumber), hint: x.vendor.name }))
+    : [...new Map((myTrips.data?.items ?? []).filter((t) => t.vehicle).map((t) => [t.vehicle!.id, { value: t.vehicle!.id, label: formatRegistration(t.vehicle!.registrationNumber) }])).values()];
   const computed = v.litres && v.pricePerLitre ? (Number(v.litres) * Number(v.pricePerLitre)).toFixed(2) : "";
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: async () => {
       const receiptFileId = file ? await uploadOrQueue("vehicle", v.vehicleId, file) : undefined;
@@ -89,15 +89,17 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           ...(separateFill ? { allowDuplicate: true } : {}),
           ...(receiptFileId ? { receiptFileId, source: "bill" } : {}),
         },
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: attempt.get(),
       });
     },
     onSuccess: (saved) => {
+      attempt.settle();
       invalidate();
       toast.success(saved.status === "approved" ? "Fuel recorded and approved" : saved.flags.length ? "Fuel recorded: needs a check before approval" : "Fuel recorded: waiting for approval");
       onClose();
     },
     onError: (err) => {
+      attempt.settle(err);
       const fields = (err as { fieldErrors?: () => Record<string, string> }).fieldErrors?.();
       if (fields && Object.keys(fields).length) setErrors(fields);
       else setError(errorMessage(err));
@@ -112,9 +114,10 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           <DialogDescription>Bills are checked against the tank sensor and the odometer; unusual fills wait for approval.</DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-3 sm:grid-cols-2"
+          className="grid gap-4 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!v.vehicleId) return setErrors({ vehicleId: "Choose a vehicle." });
             setErrors({});
             setError(null);
             save.mutate();
@@ -123,14 +126,18 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           {!vehicleId && (
             <Field label="Vehicle" error={errors.vehicleId} className="sm:col-span-2">
               {(id) => (
-                <NativeSelect id={id} value={v.vehicleId} onChange={set("vehicleId")} required>
-                  <option value="">Choose…</option>
-                  {options.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.label}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <SearchSelect
+                  id={id}
+                  value={v.vehicleId}
+                  onChange={(vehicleId) => setV((x) => ({ ...x, vehicleId }))}
+                  loading={fleet ? vehicles.isLoading : myTrips.isLoading}
+                  invalid={!!errors.vehicleId}
+                  placeholder="Choose…"
+                  searchPlaceholder="Vehicle number, e.g. 2165"
+                  onSearch={fleet ? vehicles.setSearch : undefined}
+                  footnote={fleet ? vehicles.footnote : undefined}
+                  options={options}
+                />
               )}
             </Field>
           )}
@@ -163,16 +170,16 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           </Field>
           <Field label="Bill number">{(id) => <TextInput id={id} value={v.billNumber} onChange={set("billNumber")} />}</Field>
           <Field label="Receipt" hint="Photo or PDF of the bill (optional)" className="sm:col-span-2">
-            {(id, d) => <input id={id} aria-describedby={d} type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />}
+            {(id, d) => <input id={id} aria-describedby={d} type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm text-ink-3 file:mr-3 file:h-9 file:cursor-pointer file:rounded-full file:border-0 file:bg-surface-warm file:px-4 file:text-sm file:font-medium file:text-foreground" />}
           </Field>
           {error && (
-            <p className="text-sm text-status-critical sm:col-span-2" role="alert">
+            <p className="tone-critical rounded-2xl px-4 py-3 text-sm sm:col-span-2" role="alert">
               {error}
             </p>
           )}
           {possibleDuplicate && (
-            <label className="flex items-start gap-2 rounded-lg bg-status-warning/10 px-3 py-2 text-sm sm:col-span-2">
-              <input type="checkbox" className="mt-0.5 size-4" checked={separateFill} onChange={(e) => setSeparateFill(e.target.checked)} />
+            <label className="tone-warning flex items-start gap-2 rounded-2xl px-4 py-3 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={separateFill} onChange={(e) => setSeparateFill(e.target.checked)} />
               <span>Separate fill — this is not the one already recorded</span>
             </label>
           )}

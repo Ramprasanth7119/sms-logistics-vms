@@ -1,9 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import type { BranchItem, Page, VendorSummary } from "@vms/contracts";
-import { api } from "./client";
+import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
+import type { BranchItem, DriverListItem, Page, VehicleListItem, VendorSummary } from "@vms/contracts";
+import { useState } from "react";
+import { api, errorMessage } from "./client";
 import { useCan, useSession } from "@/lib/auth/session";
+import { useDebounced } from "@/lib/use-debounced";
 
 /** Query keys are scoped by tenant so switching organization never shows stale data. */
 export function useTenantKey(): string {
@@ -25,4 +27,63 @@ export function useVendorOptions() {
 export function useBranches() {
   const tenant = useTenantKey();
   return useQuery({ queryKey: [tenant, "branches"], queryFn: () => api<BranchItem[]>("/branches"), staleTime: 5 * 60_000 });
+}
+
+/** A picker loads this many; past it the picker searches the server as the user types. */
+export const OPTIONS_LIMIT = 200;
+
+/**
+ * Options for a vehicle or driver picker: the first OPTIONS_LIMIT matching `filter`, or those
+ * matching what the user types (`setSearch`, sent 300 ms after typing stops). `truncated` says
+ * more exist than are listed. `selectedId`, when not among them, is fetched so its label shows.
+ */
+type Family = "vehicles" | "drivers";
+type Filter = Record<string, string | null | undefined>;
+const clean = (filter: Filter) => Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) as Record<string, string>;
+const optionsQuery = <T,>(tenant: string, family: Family, filter: Filter, term: string) => {
+  const query = clean(filter);
+  return {
+    queryKey: [tenant, family, "options", query, term],
+    queryFn: ({ signal }: { signal: AbortSignal }) => api<Page<T>>(`/${family}`, { query: { ...query, ...(term ? { search: term } : {}), limit: OPTIONS_LIMIT }, signal }),
+    staleTime: 60_000,
+  };
+};
+
+/** Load a picker's first options in the background, so a form opens ready. */
+export function prefetchOptions(qc: QueryClient, tenant: string, family: Family, filter: Filter): void {
+  void qc.prefetchQuery(optionsQuery(tenant, family, filter, ""));
+}
+
+function useOptions<T extends { id: string }>(family: Family, filter: Filter, selectedId: string | null | undefined, enabled: boolean) {
+  const tenant = useTenantKey();
+  const [search, setSearch] = useState("");
+  const term = useDebounced(search.trim());
+  const list = useQuery({ ...optionsQuery<T>(tenant, family, filter, term), enabled, placeholderData: keepPreviousData });
+  const items = list.data?.items ?? [];
+  const missing = !!selectedId && !!list.data && !items.some((i) => i.id === selectedId);
+  const selected = useQuery({
+    queryKey: [tenant, family, "options", "one", selectedId],
+    queryFn: ({ signal }) => api<T>(`/${family}/${selectedId}`, { signal }),
+    enabled: enabled && missing,
+    staleTime: 60_000,
+  });
+  return {
+    items: missing && selected.data ? [selected.data, ...items] : items,
+    truncated: !!list.data?.nextCursor,
+    /** For the picker's footnote. */
+    footnote: list.isError ? `Could not load the list: ${errorMessage(list.error)}` : list.data?.nextCursor ? `Showing the first ${OPTIONS_LIMIT}; type to search` : undefined,
+    isLoading: list.isLoading,
+    isError: list.isError,
+    error: list.error,
+    search,
+    setSearch,
+  };
+}
+
+export function useVehicleOptions(filter: { vendorId?: string | null; lifecycle?: "active" } = {}, opts: { selectedId?: string | null; enabled?: boolean } = {}) {
+  return useOptions<VehicleListItem>("vehicles", filter, opts.selectedId, opts.enabled ?? true);
+}
+
+export function useDriverOptions(filter: { vendorId?: string | null; status?: "active" } = {}, opts: { selectedId?: string | null; enabled?: boolean } = {}) {
+  return useOptions<DriverListItem>("drivers", filter, opts.selectedId, opts.enabled ?? true);
 }

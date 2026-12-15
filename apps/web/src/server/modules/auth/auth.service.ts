@@ -9,6 +9,8 @@ import { randomDigits, randomToken, safeEqual, sha256Hex } from "@/server/core/c
 import { env } from "@/server/core/env";
 import { Errors } from "@/server/core/errors";
 import { isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { enforce } from "@/server/core/rate-limit";
+import { afterResponse } from "@/server/core/after-response";
 import { actionEmail, mailService } from "@/server/infra/mail";
 import { smsService } from "@/server/infra/sms";
 import { AccessService, accessService, MFA_REQUIRED_ROLES, type MembershipAccess } from "./access.service";
@@ -22,6 +24,7 @@ import { type UserRow, userDirectoryService } from "./user-directory.service";
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_SECONDS = 15 * 60;
+const MINUTE = 60_000;
 const OTP_TTL_SECONDS = 5 * 60;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_PER_WINDOW = 3;
@@ -64,25 +67,28 @@ export class AuthService {
 
   async loginWithPassword(req: LoginRequest, client: ClientInfo): Promise<LoginOutcome> {
     await ensureCatalog();
+    // Per email, from any address (the route also limits each address, generously, because one
+    // office address is shared by many colleagues).
+    await enforce([{ bucket: "login-email", key: req.email.toLowerCase(), limit: 10, windowMs: 15 * MINUTE }], { failClosed: true });
     const user = await userDirectoryService.findByEmail(req.email);
     if (!user || !user.passwordHash) {
       await argon2.verify(await this.getDummyHash(), req.password).catch(() => false);
-      await this.auditAnonymous("auth.login_failed", { reason: "unknown_account" });
+      await this.recordAuthEvent("auth.login_failed", null, client.ip, { reason: "unknown_account" });
       throw Errors.invalidCredentials();
     }
 
-    const now = Date.now();
-    if (user.lockedUntil && user.lockedUntil.getTime() > now) {
-      throw Errors.accountLocked(Math.ceil((user.lockedUntil.getTime() - now) / 1000));
-    }
-
+    // Five failures from one address start a 15-minute cool-down for that email and address only:
+    // a stranger cannot lock the owner out. The reply and the work done match a wrong password.
+    const coolKey = `login-fail:${user._id}:${client.ip ?? "-"}`;
+    const cooling = (await this.peek(coolKey)) >= MAX_FAILED_LOGINS;
     const valid = await argon2.verify(user.passwordHash, req.password).catch(() => false);
-    if (!valid) {
-      await this.registerFailedLogin(user);
+    if (!valid || cooling) {
+      await this.registerFailedLogin(user, coolKey, client.ip, cooling);
       throw Errors.invalidCredentials();
     }
     if (user.status !== "active") throw Errors.accountDisabled();
 
+    await sys("auth_counters").deleteOne({ _id: coolKey });
     if (user.failedLoginCount || user.lockedUntil) await sys("users").updateOne({ _id: user._id }, { $set: { failedLoginCount: 0, lockedUntil: null } });
     if (argon2.needsRehash(user.passwordHash, ARGON2_OPTIONS)) {
       const rehashed = await this.hashPassword(req.password);
@@ -128,6 +134,7 @@ export class AuthService {
   async requestOtp(phone: string, ip: string | null): Promise<void> {
     if (!smsService.available) throw Errors.forbidden("Sign-in with a text-message code is not set up yet. Sign in with your email and password.");
     await ensureCatalog();
+    await enforce([{ bucket: "otp", key: phone, limit: 5, windowMs: 15 * MINUTE }], { failClosed: true });
     const sentInWindow = await this.hit(`otp-window:${phone}`, OTP_WINDOW_SECONDS);
     if (sentInWindow > OTP_MAX_PER_WINDOW) return;
 
@@ -152,6 +159,7 @@ export class AuthService {
 
   async verifyOtp(req: OtpVerifyRequest, client: ClientInfo): Promise<LoginOutcome> {
     await ensureCatalog();
+    await enforce([{ bucket: "otp-verify", key: req.phone, limit: 10, windowMs: 15 * MINUTE }], { failClosed: true });
     const challenge = await tx(async () => {
       const row = await sys("otp_challenges").findOne(
         { phone: req.phone, consumedAt: null, expiresAt: { $gt: new Date() } },
@@ -271,7 +279,16 @@ export class AuthService {
   // ── Passwords ───────────────────────────────────────────────────────────
 
   /** Always succeeds from the caller's point of view (no account enumeration). */
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string, ip: string | null): Promise<void> {
+    await enforce([
+      { bucket: "forgot-email", key: email.toLowerCase(), limit: 3, windowMs: 60 * MINUTE },
+      ...(ip ? [{ bucket: "forgot-ip", key: ip, limit: 20, windowMs: 60 * MINUTE }] : []),
+    ]);
+    // The reply goes out before any lookup, so known and unknown emails answer in the same time.
+    afterResponse("Password reset email", () => this.sendPasswordReset(email));
+  }
+
+  private async sendPasswordReset(email: string): Promise<void> {
     const user = await userDirectoryService.findByEmail(email);
     if (!user || user.status !== "active" || !user.email) return;
     const token = await this.createPasswordToken(user._id, "reset");
@@ -293,13 +310,13 @@ export class AuthService {
    * A new set-password link for an invited user, for an administrator to pass on when email is not
    * set up. One-time, 7 days; it replaces any earlier invitation link of that user.
    */
-  async inviteLink(userId: string): Promise<{ url: string; expiresAt: string }> {
-    const token = await this.createPasswordToken(userId, "invite");
+  async inviteLink(userId: string, membershipId: string): Promise<{ url: string; expiresAt: string }> {
+    const token = await this.createPasswordToken(userId, "invite", membershipId);
     return { url: `${env().WEB_APP_URL}/reset-password?invite=1&token=${encodeURIComponent(token)}`, expiresAt: new Date(Date.now() + INVITE_TOKEN_TTL_SECONDS * 1000).toISOString() };
   }
 
-  async sendInvite(userId: string, email: string, name: string, tenantName: string): Promise<void> {
-    const token = await this.createPasswordToken(userId, "invite");
+  async sendInvite(userId: string, email: string, name: string, tenantName: string, membershipId: string): Promise<void> {
+    const token = await this.createPasswordToken(userId, "invite", membershipId);
     const url = `${env().WEB_APP_URL}/reset-password?invite=1&token=${encodeURIComponent(token)}`;
     await mailService.send({
       to: email,
@@ -334,9 +351,10 @@ export class AuthService {
         { _id: user._id },
         { $set: { passwordHash: newHash, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null }, $inc: { version: 1 } },
       );
-      // Invalidate any other outstanding tokens for this user.
+      // Invalidate any other outstanding tokens for this user, and end any sign-in cool-down.
       await sys("password_tokens").updateMany({ userId: user._id, usedAt: null }, { $set: { usedAt: new Date() } });
-      if (row.purpose === "invite") await this.acceptInvites(user._id);
+      await sys("auth_counters").deleteMany({ _id: { $regex: `^login-fail:${user._id}:` } });
+      if (row.purpose === "invite") await this.acceptInvites(user._id, (row.membershipId as string | undefined) ?? null);
       await auditService.record({
         tenantId: null,
         action: row.purpose === "invite" ? "auth.invite_accepted" : "auth.password_reset",
@@ -379,15 +397,19 @@ export class AuthService {
       return recovery;
     });
     await sessionService.markMfaVerified(auth.sessionId);
+    // Sessions signed in before two-factor was on never passed it: end them all but this one.
+    await sessionService.revokeAllForUser(auth.userId, "mfa_enabled", auth.sessionId);
     await userDirectoryService.invalidate(auth.userId);
     return codes;
   }
 
-  async disableTotp(auth: AuthContext, password: string): Promise<void> {
+  async disableTotp(auth: AuthContext, password: string, code: string): Promise<void> {
     const user = await userDirectoryService.findById(auth.userId);
     if (!user?.passwordHash || !(await argon2.verify(user.passwordHash, password).catch(() => false))) {
       throw Errors.validation([{ path: "password", message: "The password is incorrect" }]);
     }
+    // A stolen password alone must not remove the second step.
+    if (!(await tx(() => mfaService.verifyCode(auth.userId, code)))) throw Errors.mfaInvalid();
     await tx(async () => {
       await mfaService.disable(auth.userId);
       await auditService.record({ action: "auth.mfa_disabled", entityType: "user", entityId: auth.userId });
@@ -424,9 +446,14 @@ export class AuthService {
     return (doc?.count as number | undefined) ?? 1;
   }
 
-  /** Port of the SQL function auth_accept_invites(): activate the user's own pending invitations. */
-  private async acceptInvites(userId: string): Promise<number> {
-    const res = await sys("memberships").updateMany({ userId, status: "invited" }, { $set: { status: "active" }, $inc: { version: 1 } });
+  /**
+   * Activates the one invitation the link was issued for. A link only ever opens the membership it
+   * names, so an organization cannot activate someone's invitation to another one. Links issued
+   * before tokens named their membership (at most 7 days old) still open all pending invitations.
+   */
+  private async acceptInvites(userId: string, membershipId: string | null): Promise<number> {
+    const filter = membershipId ? { _id: membershipId, userId, status: "invited" } : { userId, status: "invited" };
+    const res = await sys("memberships").updateMany(filter, { $set: { status: "active" }, $inc: { version: 1 } });
     return res.modifiedCount;
   }
 
@@ -503,34 +530,39 @@ export class AuthService {
     };
   }
 
-  private async registerFailedLogin(user: UserRow): Promise<void> {
-    const failed = (user.failedLoginCount ?? 0) + 1;
-    const lock = failed >= MAX_FAILED_LOGINS;
-    await tx(async () => {
-      await sys("users").updateOne(
-        { _id: user._id },
-        { $set: lock ? { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCKOUT_SECONDS * 1000) } : { failedLoginCount: failed } },
-      );
-      await auditService.record({
-        tenantId: null,
-        action: lock ? "auth.account_locked" : "auth.login_failed",
-        entityType: "user",
-        entityId: user._id,
-        after: { failedAttempts: failed },
-        actor: { type: "user", id: user._id, name: user.name },
-      });
-    });
+  /**
+   * Counts a failure atomically (parallel guesses each count) on the account and on its
+   * email-and-address cool-down, and records it outside the audit chain.
+   */
+  private async registerFailedLogin(user: UserRow, coolKey: string, ip: string | null, cooling: boolean): Promise<void> {
+    const row = await sys("users").findOneAndUpdate({ _id: user._id }, { $inc: { failedLoginCount: 1 } }, { returnDocument: "after", projection: { failedLoginCount: 1 } });
+    const failed = (row?.failedLoginCount as number | undefined) ?? 1;
+    const inPair = await this.hit(coolKey, LOCKOUT_SECONDS);
+    const startsCoolDown = !cooling && inPair === MAX_FAILED_LOGINS;
+    await this.recordAuthEvent(startsCoolDown ? "auth.account_locked" : "auth.login_failed", user._id, ip, { failedAttempts: failed, ...(cooling ? { coolingDown: true } : {}) });
   }
 
-  private async createPasswordToken(userId: string, purpose: "reset" | "invite"): Promise<string> {
+  /** The current value of an auth counter (0 when absent or expired). */
+  private async peek(key: string): Promise<number> {
+    const doc = await sys("auth_counters").findOne({ _id: key, expiresAt: { $gt: new Date() } }, { projection: { count: 1 } });
+    return (doc?.count as number | undefined) ?? 0;
+  }
+
+  private async recordAuthEvent(action: string, userId: string | null, ip: string | null, details: Record<string, unknown>): Promise<void> {
+    await sys("auth_events").insertOne({ _id: uuidv7(), action, userId, ip, details, at: new Date() });
+  }
+
+  private async createPasswordToken(userId: string, purpose: "reset" | "invite", membershipId: string | null = null): Promise<string> {
     const token = randomToken(32);
     const ttl = purpose === "reset" ? RESET_TOKEN_TTL_SECONDS : INVITE_TOKEN_TTL_SECONDS;
     await tx(async () => {
-      await sys("password_tokens").updateMany({ userId, purpose, usedAt: null }, { $set: { usedAt: new Date() } });
+      // A new link replaces the earlier one of the same kind (for an invitation: of the same membership).
+      await sys("password_tokens").updateMany({ userId, purpose, usedAt: null, ...(membershipId ? { membershipId } : {}) }, { $set: { usedAt: new Date() } });
       await sys("password_tokens").insertOne({
         id: uuidv7(),
         userId,
         purpose,
+        membershipId,
         tokenHash: sha256Hex(token),
         expiresAt: new Date(Date.now() + ttl * 1000),
       });
@@ -555,9 +587,6 @@ export class AuthService {
     );
   }
 
-  private async auditAnonymous(action: string, after: Record<string, unknown>) {
-    await tx(() => auditService.record({ tenantId: null, action, entityType: "auth", after, actor: { type: "anonymous", id: null, name: null } }));
-  }
 }
 
 export const authService = new AuthService();

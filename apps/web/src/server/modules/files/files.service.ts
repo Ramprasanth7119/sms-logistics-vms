@@ -8,6 +8,7 @@ import { Errors } from "../../core/errors";
 import { eventsService } from "../../core/events";
 import { col, tx } from "../../core/mongo";
 import { DOWNLOAD_URL_TTL_SECONDS, storageService, UPLOAD_URL_TTL_SECONDS } from "../../infra/storage";
+import { myDriverIds, myVehicleIds } from "../auth/self-scope";
 
 // Port of apps/api/src/modules/files/files.service.ts (S3 presigned URLs → GridFS + HMAC-signed URLs).
 
@@ -56,7 +57,7 @@ export class FilesService {
 
   /** Verify the uploaded object matches what was declared; reject (and delete) it otherwise. */
   async complete(actor: AuthContext, fileId: string): Promise<FileItem> {
-    const file = await this.find(fileId);
+    const file = await this.find(actor, fileId);
     if (file.status === "uploaded") return toItem(file);
     if (file.status === "rejected") throw Errors.conflict("This upload was rejected. Upload the file again.");
 
@@ -66,8 +67,11 @@ export class FilesService {
     if (!matches) await storageService.delete(file.storageKey);
 
     const status = matches ? "uploaded" : "rejected";
+    const sha256 = matches ? await storageService.sha256(file.storageKey) : null;
     const updated = await tx(async () => {
-      const row = (await col("files").findOneAndUpdate({ _id: fileId }, { $set: { status, updatedBy: actor.userId, version: file.version + 1 } }))!;
+      const row = await col("files").findOneAndUpdate({ _id: fileId, status: "pending" }, { $set: { status, sha256, updatedBy: actor.userId, version: file.version + 1 } });
+      // Completed by a parallel call in the meantime: its result stands.
+      if (!row) return null;
       await auditService.record({
         action: matches ? "file.uploaded" : "file.rejected",
         entityType: "file",
@@ -85,27 +89,42 @@ export class FilesService {
       }
       return row;
     });
+    if (!updated) return toItem(await this.find(actor, fileId));
     if (!matches) throw Errors.unsupportedMediaType("The uploaded file does not match the declared size or type.");
     return toItem(updated);
   }
 
-  async get(fileId: string): Promise<FileItem> {
-    return toItem(await this.find(fileId));
+  async get(actor: AuthContext, fileId: string): Promise<FileItem> {
+    return toItem(await this.find(actor, fileId));
   }
 
-  async downloadUrl(fileId: string): Promise<DownloadUrlResponse> {
-    const file = await this.find(fileId);
+  async downloadUrl(actor: AuthContext, fileId: string): Promise<DownloadUrlResponse> {
+    const file = await this.find(actor, fileId);
     if (file.status !== "uploaded") throw Errors.notFound("File");
     return {
-      url: await storageService.presignDownload(file.storageKey, file.fileName),
+      url: await storageService.presignDownload(file.storageKey, file.fileName, (file.sha256 as string | null | undefined) ?? null),
       expiresAt: new Date(Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000).toISOString(),
     };
   }
 
-  private async find(fileId: string): Promise<Document> {
+  private async find(actor: AuthContext, fileId: string): Promise<Document> {
     const row = await col("files").findOne({ _id: fileId, deletedAt: null });
-    if (!row) throw Errors.notFound("File");
+    if (!row || (actor.scope === "self" && !(await this.ownedBySelf(actor, row)))) throw Errors.notFound("File");
     return row;
+  }
+
+  /**
+   * A driver sees a file they uploaded, or one owned by their own user or driver record or by a
+   * vehicle they drive (the documents they can already list). Files with no owner are never theirs.
+   */
+  private async ownedBySelf(actor: AuthContext, row: Document): Promise<boolean> {
+    if (row.createdBy === actor.userId) return true;
+    if (!row.ownerType || !row.ownerId) return false;
+    if (row.ownerType === "user") return row.ownerId === actor.userId;
+    const drivers = await myDriverIds(actor);
+    if (row.ownerType === "driver") return drivers.includes(String(row.ownerId));
+    if (row.ownerType === "vehicle") return (await myVehicleIds(actor, drivers)).includes(String(row.ownerId));
+    return false;
   }
 
   /** Checks the owner exists and is visible to the caller; returns the vendor that scopes the file. */
@@ -118,16 +137,20 @@ export class FilesService {
         if (ownerId !== actor.userId) throw Errors.forbidden("You can only attach files to your own profile.");
         return actor.scope === "tenant" ? null : (actor.vendorIds[0] ?? null);
       case "vehicle": {
+        // A driver attaches only to a vehicle they drive (fuel receipts).
+        if (actor.scope === "self" && !(await myVehicleIds(actor)).includes(ownerId)) throw Errors.notFound("Owner");
         const v = await col("vehicles").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
         if (!v) throw Errors.notFound("Owner");
         return v.vendorId;
       }
       case "driver": {
+        if (actor.scope === "self" && !(await myDriverIds(actor)).includes(ownerId)) throw Errors.notFound("Owner");
         const d = await col("drivers").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
         if (!d) throw Errors.notFound("Owner");
         return d.vendorId;
       }
       case "vendor": {
+        if (actor.scope === "self") throw Errors.notFound("Owner");
         const vendor = await col("vendors").findOne({ _id: ownerId }, { projection: { _id: 1 } });
         if (!vendor) throw Errors.notFound("Owner");
         return String(vendor._id);

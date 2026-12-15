@@ -6,6 +6,7 @@ import { ArrowRight, Download, Loader2, Phone, Printer, Users } from "lucide-rea
 import Link from "next/link";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
+import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { ADVANCE_STATUS } from "@/components/operations/advance-ui";
@@ -64,19 +65,14 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
       </div>
 
       {s && (
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[
-            { label: "Drivers with activity", value: String(s.rows.length) },
-            { label: "Trips", value: String(s.totals.trips) },
-            { label: "Advances paid", value: formatMoney(s.totals.advanceTotal) },
-            { label: "Other costs", value: formatMoney(s.totals.otherExpenses) },
-          ].map((x) => (
-            <div key={x.label} className="vms-card px-3 py-2">
-              <p className="text-xs text-muted-foreground">{x.label}</p>
-              <p className="text-lg font-semibold tabular-nums">{x.value}</p>
-            </div>
-          ))}
-        </div>
+        <SummaryStrip
+          items={[
+            { label: "Drivers with activity", value: <span className="num">{s.rows.length}</span> },
+            { label: "Trips", value: <span className="num">{s.totals.trips}</span> },
+            { label: "Advances paid", value: <span className="num">{formatMoney(s.totals.advanceTotal)}</span> },
+            { label: "Other costs", value: <span className="num">{formatMoney(s.totals.otherExpenses)}</span> },
+          ]}
+        />
       )}
 
       {q.isError ? (
@@ -84,7 +80,7 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
           <EmptyState icon={Users} title="Month-end could not load" text={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>Try again</Button>} />
         </div>
       ) : q.isLoading || !s ? (
-        <Skeleton className="h-64 rounded-[var(--radius)]" />
+        <Skeleton className="h-64 rounded-[28px]" />
       ) : !s.rows.length ? (
         <div className="vms-card">
           <EmptyState icon={Users} title={`Nothing in ${monthLabel(month)}`} text="Drivers appear here once they run a trip or receive an advance in the month." />
@@ -94,13 +90,13 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
           <ul className="grid gap-2 md:hidden">
             {s.rows.map((r) => (
               <li key={r.driver.id}>
-                <button type="button" onClick={() => onOpenDriver(r.driver.id)} className="vms-card w-full p-3 text-left">
+                <button type="button" onClick={() => onOpenDriver(r.driver.id)} className="vms-card vms-interactive w-full rounded-[24px] p-4 text-left">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-medium">{r.driver.name}</p>
                       <p className="truncate text-xs text-muted-foreground">{[r.vehicle, `${r.trips} trip${r.trips === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>
                     </div>
-                    <p className="font-semibold tabular-nums">{formatMoney(r.advanceTotal)}</p>
+                    <p className="font-semibold num">{formatMoney(r.advanceTotal)}</p>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {Object.entries(r.advances)
@@ -111,10 +107,10 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
               </li>
             ))}
           </ul>
-          <div className="vms-card hidden overflow-hidden md:block">
+          <div className="vms-card hidden overflow-hidden p-2 md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                <thead className="bg-surface-inset text-left text-xs text-ink-3">
                   <tr>
                     <th scope="col" className="px-4 py-2 font-medium">Driver</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Trips</th>
@@ -131,38 +127,45 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
                 </thead>
                 <tbody className="divide-y divide-border">
                   {s.rows.map((r) => (
-                    <tr key={r.driver.id} className="cursor-pointer hover:bg-muted/40" onClick={() => onOpenDriver(r.driver.id)}>
+                    <tr key={r.driver.id} className="cursor-pointer hover:bg-[var(--row-hover)]" onClick={() => onOpenDriver(r.driver.id)}>
                       <td className="px-4 py-2.5">
-                        <button type="button" className="text-left font-medium hover:underline" onClick={() => onOpenDriver(r.driver.id)}>
+                        <button
+                          type="button"
+                          className="text-left font-medium hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation(); // the row opens the driver too: once is enough
+                            onOpenDriver(r.driver.id);
+                          }}
+                        >
                           {r.driver.name}
                         </button>
                         <p className="text-xs text-muted-foreground">{[r.vehicle, formatPhone(r.driver.phone)].filter(Boolean).join(" · ")}</p>
                       </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{r.trips}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.freight)}</td>
+                      <td className="px-3 py-2.5 text-right num">{r.trips}</td>
+                      <td className="px-3 py-2.5 text-right num">{formatMoney(r.freight)}</td>
                       {types.map((t) => (
-                        <td key={t} className="px-3 py-2.5 text-right tabular-nums">
+                        <td key={t} className="px-3 py-2.5 text-right num">
                           {r.advances[t] ? formatMoney(r.advances[t]) : <span className="text-muted-foreground">—</span>}
                         </td>
                       ))}
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatMoney(r.advanceTotal)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{Number(r.otherExpenses) ? formatMoney(r.otherExpenses) : <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-3 py-2.5 text-right font-semibold num">{formatMoney(r.advanceTotal)}</td>
+                      <td className="px-3 py-2.5 text-right num">{Number(r.otherExpenses) ? formatMoney(r.otherExpenses) : <span className="text-muted-foreground">—</span>}</td>
                       <td className="px-4 py-2.5 text-xs">{r.bankOnFile ? <span className="text-status-good">On file</span> : <span className="text-status-warning">Missing</span>}</td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="border-t-2 border-border bg-muted/40 font-semibold">
+                <tfoot className="border-t border-line-strong bg-surface-inset font-semibold">
                   <tr>
                     <td className="px-4 py-2">Total</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{s.totals.trips}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(s.totals.freight)}</td>
+                    <td className="px-3 py-2 text-right num">{s.totals.trips}</td>
+                    <td className="px-3 py-2 text-right num">{formatMoney(s.totals.freight)}</td>
                     {types.map((t) => (
-                      <td key={t} className="px-3 py-2 text-right tabular-nums">
+                      <td key={t} className="px-3 py-2 text-right num">
                         {formatMoney(s.totals.advances[t])}
                       </td>
                     ))}
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(s.totals.advanceTotal)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatMoney(s.totals.otherExpenses)}</td>
+                    <td className="px-3 py-2 text-right num">{formatMoney(s.totals.advanceTotal)}</td>
+                    <td className="px-3 py-2 text-right num">{formatMoney(s.totals.otherExpenses)}</td>
                     <td />
                   </tr>
                 </tfoot>
@@ -185,7 +188,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-x-hidden overflow-y-auto p-0 sm:max-w-2xl">
-        <SheetHeader className="border-b border-border px-6 py-4">
+        <SheetHeader className="border-b border-border pb-4">
           <SheetTitle>{r ? `${r.driver.name} · ${monthLabel(month)}` : "Driver statement"}</SheetTitle>
           {r && (
             <SheetDescription>
@@ -207,9 +210,9 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
                 { label: "Advances", value: formatMoney(r.advanceTotal) },
                 { label: "Other costs", value: formatMoney(r.otherExpenses) },
               ].map((x) => (
-                <div key={x.label} className="rounded-lg bg-muted/50 px-3 py-2">
+                <div key={x.label} className="rounded-2xl bg-surface-inset px-4 py-3">
                   <dt className="text-xs text-muted-foreground">{x.label}</dt>
-                  <dd className="font-semibold tabular-nums">{x.value}</dd>
+                  <dd className="font-semibold num">{x.value}</dd>
                 </div>
               ))}
             </dl>
@@ -218,8 +221,8 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
                 <h3 className="mb-1.5 text-sm font-semibold">Advances by type</h3>
                 <div className="flex flex-wrap gap-2 text-sm">
                   {Object.entries(r.advances).map(([t, v]) => (
-                    <span key={t} className="rounded-full bg-muted px-2.5 py-0.5">
-                      {ADVANCE_TYPE_LABELS[t as keyof typeof ADVANCE_TYPE_LABELS]} <span className="font-semibold tabular-nums">{formatMoney(v)}</span>
+                    <span key={t} className="rounded-full bg-surface-inset px-3 py-1">
+                      {ADVANCE_TYPE_LABELS[t as keyof typeof ADVANCE_TYPE_LABELS]} <span className="font-semibold num">{formatMoney(v)}</span>
                     </span>
                   ))}
                 </div>
@@ -228,7 +231,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Advances ({s.advances.length})</h3>
               {s.advances.length ? (
-                <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
                   {s.advances.map((a) => (
                     <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2">
                       <span className="min-w-0">
@@ -237,7 +240,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         {a.status !== "paid" && <StatusPill styles={ADVANCE_STATUS} value={a.status} />}
-                        <span className="font-semibold tabular-nums">{formatMoney(a.amount)}</span>
+                        <span className="font-semibold num">{formatMoney(a.amount)}</span>
                       </span>
                     </li>
                   ))}
@@ -249,17 +252,17 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Trips ({s.trips.length})</h3>
               {s.trips.length ? (
-                <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
                   {s.trips.map((t) => (
                     <li key={t.id}>
-                      <Link href={`/trips/view?id=${t.id}`} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-muted/40">
+                      <Link href={`/trips/view?id=${t.id}`} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-[var(--row-hover)]">
                         <span className="min-w-0">
                           <span className="flex items-center gap-1">
                             {t.origin ?? "—"} <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden /> {t.destination ?? "—"}
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">{[formatDate(t.date), t.lrNumber ? `LR ${t.lrNumber}` : t.code, t.vehicle, t.status].filter(Boolean).join(" · ")}</span>
                         </span>
-                        <span className="shrink-0 tabular-nums">{formatMoney(t.freight)}</span>
+                        <span className="shrink-0 num">{formatMoney(t.freight)}</span>
                       </Link>
                     </li>
                   ))}
@@ -271,14 +274,14 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             {s.expenses.length > 0 && (
               <section>
                 <h3 className="mb-1.5 text-sm font-semibold">Other costs</h3>
-                <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
                   {s.expenses.map((e) => (
                     <li key={e.id} className="flex justify-between gap-3 px-3 py-2">
                       <span>
                         {formatDate(e.date)} · {e.category}
                         {e.description && <span className="block text-xs text-muted-foreground">{e.description}</span>}
                       </span>
-                      <span className="tabular-nums">{formatMoney(e.amount)}</span>
+                      <span className="num">{formatMoney(e.amount)}</span>
                     </li>
                   ))}
                 </ul>
@@ -291,10 +294,10 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
                   {s.history.map((h) => (
                     <li key={h.month} className="grid grid-cols-[6rem_minmax(0,1fr)_6rem] items-center gap-2">
                       <span className={cn(h.month === month && "font-semibold")}>{monthLabel(h.month)}</span>
-                      <span className="h-2 overflow-hidden rounded-full bg-muted">
-                        <span className="block h-full rounded-full bg-[var(--series-1)]" style={{ width: `${(Number(h.total) / maxMonth) * 100}%` }} />
+                      <span className="h-2 overflow-hidden rounded-full bg-surface-inset">
+                        <span className="block h-full rounded-full bg-brand" style={{ width: `${(Number(h.total) / maxMonth) * 100}%` }} />
                       </span>
-                      <span className="text-right tabular-nums">
+                      <span className="text-right num">
                         {formatMoney(h.total)} · {h.count}
                       </span>
                     </li>

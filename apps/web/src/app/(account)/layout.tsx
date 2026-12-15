@@ -19,7 +19,8 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname();
 
   useEffect(() => {
-    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    // The whole address, so a deep link (e.g. /trips/view?id=…) survives the sign-in.
+    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
   }, [status, pathname, router]);
 
   if (status !== "authenticated" || !me) {
@@ -31,12 +32,12 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   }
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-3 px-4">
+      <header className="sticky top-0 z-20 bg-background">
+        <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4">
           <BrandMark hideLabel className="shrink-0" />
-          <p className="min-w-0 flex-1 truncate text-sm font-medium">{me.user.name}</p>
+          <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{me.user.name}</p>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             onClick={async () => {
               await signOut();

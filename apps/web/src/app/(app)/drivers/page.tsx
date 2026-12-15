@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentItem, DriverBankAccount, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
-import { AlertTriangle, CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
+import { CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -21,6 +21,8 @@ import { useCan } from "@/lib/auth/session";
 import { daysBetweenToday } from "@/lib/dates";
 import { formatDate, formatDateTime, formatPhone, formatRegistration, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { QueryError } from "@/components/common/query-error";
 
 type LicenceFilter = "" | "expired" | "expiring_soon";
 
@@ -43,6 +45,8 @@ function DriverProfile({ id }: { id: string }) {
     onError: (err) => toast.error(errorMessage(err)),
   });
 
+  if (q.isError && !q.data) return <QueryError query={q} what="Driver" />;
+
   if (q.isLoading || !q.data) return <Skeleton className="h-[520px]" />;
   const d = q.data;
   const daysWith = d.joiningDate ? Math.max(0, -daysBetweenToday(d.joiningDate)) : null;
@@ -51,11 +55,11 @@ function DriverProfile({ id }: { id: string }) {
 
   return (
     <div className="grid gap-3">
-      <section className="vms-card vms-shine p-5">
+      <section className="vms-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start gap-4">
-          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[var(--series-1)] to-[var(--series-7)] text-xl font-semibold text-white">{initials(d.name)}</span>
+          <span className="grid size-16 shrink-0 place-items-center rounded-full bg-primary text-xl font-semibold text-primary-foreground">{initials(d.name)}</span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold">{d.name}</h2>
+            <h2 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em]">{d.name}</h2>
             <p className="text-sm text-muted-foreground">
               {d.code} · {formatPhone(d.phone)} · {d.vendor.name}
               {d.branch ? ` · ${d.branch.name}` : ""}
@@ -64,7 +68,7 @@ function DriverProfile({ id }: { id: string }) {
               <StatusPill styles={DRIVER_STATUS} value={d.status} />
               <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={`Licence ${EXPIRY_STATUS[d.licenseStatus]!.label.toLowerCase()}`} />
               {d.hasAppAccess && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-primary">
+                <span className="inline-flex items-center gap-1 tone-info h-[22px] rounded-full px-2.5 text-xs font-semibold">
                   <Smartphone className="size-3.5" aria-hidden /> App access
                 </span>
               )}
@@ -90,11 +94,11 @@ function DriverProfile({ id }: { id: string }) {
             { icon: CalendarClock, label: "With fleet", value: tenure },
             { icon: CircleDot, label: "Performance score", value: d.performanceScore ? Number(d.performanceScore).toFixed(0) : "—" },
           ].map((m) => (
-            <div key={m.label} className="rounded-xl bg-muted/60 px-4 py-3">
-              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <div key={m.label} className="vms-tile px-4 py-3.5">
+              <dt className="flex items-center gap-1.5 text-[13px] text-ink-3">
                 <m.icon className="size-3.5" aria-hidden /> {m.label}
               </dt>
-              <dd className="mt-1 truncate font-semibold">{m.value}</dd>
+              <dd className="mt-1.5 truncate text-base font-semibold">{m.value}</dd>
             </div>
           ))}
         </dl>
@@ -188,24 +192,19 @@ function DriversScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const selected = params.get("id");
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const { term: q, inputProps: searchProps } = useSearchTerm();
   const [vendorId, setVendorId] = useState("");
   const [licence, setLicence] = useState<LicenceFilter>("");
   const [status, setStatus] = useState("");
   const [assignment, setAssignment] = useState<"" | "assigned" | "unassigned">("");
   const [adding, setAdding] = useState(false);
   const vendors = useVendorOptions();
-  useEffect(() => {
-    const t = setTimeout(() => setQ(search), 300);
-    return () => clearTimeout(t);
-  }, [search]);
 
   const stats = useQuery({ queryKey: [tenant, "drivers", "stats"], queryFn: () => api<DriverStats>("/drivers/stats") });
   const filters = { search: q, vendorId, licence, status, assignment };
   const list = useInfiniteQuery({
     queryKey: [tenant, "drivers", "list", filters],
-    queryFn: ({ pageParam }) => api<Page<DriverListItem>>("/drivers", { query: { ...filters, limit: 50, cursor: pageParam } }),
+    queryFn: ({ pageParam, signal }) => api<Page<DriverListItem>>("/drivers", { query: { ...filters, limit: 50, cursor: pageParam }, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -232,7 +231,7 @@ function DriversScreen() {
         description={st ? `${st.total} drivers registered` : "Drivers across your vendors"}
         actions={
           can("driver.create") && (
-            <Button onClick={() => setAdding(true)} className="vms-shine">
+            <Button onClick={() => setAdding(true)}>
               <Plus aria-hidden /> Add driver
             </Button>
           )
@@ -240,22 +239,18 @@ function DriversScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Total drivers", value: st?.total ?? "—", icon: Users, tone: "blue", onClick: () => tile({}), active: !status && !licence && !assignment },
+          { label: "Total drivers", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
           {
             label: "Assigned to a vehicle",
             value: st?.assigned ?? "—",
-            icon: Truck,
-            tone: "violet",
             onClick: () => tile(assignment === "assigned" ? {} : { assignment: "assigned" }),
             active: assignment === "assigned",
           },
-          { label: "Active", value: st?.active ?? "—", icon: UserRound, tone: "emerald", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
-          { label: "On leave", value: st?.onLeave ?? "—", icon: CalendarClock, tone: "amber", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
+          { label: "Active", value: st?.active ?? "—", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
+          { label: "On leave", value: st?.onLeave ?? "—", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
           {
             label: "Licence expired / expiring",
             value: st ? `${st.licenceExpired} / ${st.licenceExpiringSoon}` : "—",
-            icon: AlertTriangle,
-            tone: "red",
             // expired → expiring in 30 days → all
             onClick: () => tile(licence === "expired" ? { licence: "expiring_soon" } : licence === "expiring_soon" ? {} : { licence: "expired" }),
             active: !!licence,
@@ -265,10 +260,10 @@ function DriversScreen() {
 
       <div className="grid gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
         <div className={cn("vms-card flex min-h-0 flex-col lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start", selected && "hidden lg:flex")}>
-          <div className="grid gap-2 border-b border-border p-3">
+          <div className="grid gap-2 border-b border-border p-4">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-              <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+              <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="rounded-full border-transparent bg-surface-inset pl-11" {...searchProps} />
             </div>
             <div className="flex gap-2">
               {(vendors.data?.length ?? 0) > 1 && (
@@ -289,7 +284,7 @@ function DriversScreen() {
             </div>
           </div>
           {filterLabel && (
-            <div className="flex items-center justify-between gap-2 border-b border-border bg-brand-soft px-4 py-2 text-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-inset px-4 py-2 text-[13px]">
               <span>
                 Showing drivers {filterLabel}
                 {items.length ? ` · ${items.length}${list.hasNextPage ? "+" : ""}` : ""}
@@ -312,12 +307,12 @@ function DriversScreen() {
                   type="button"
                   onClick={() => select(d.id)}
                   aria-current={selected === d.id ? "true" : undefined}
-                  className={cn("flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50", selected === d.id && "bg-brand-soft shadow-[inset_3px_0_0_var(--primary)]")}
+                  className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]", selected === d.id && "bg-surface-inset shadow-[inset_4px_0_0_var(--brand)]")}
                 >
-                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
+                  <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-surface-inset text-sm font-semibold">
                     {initials(d.name)}
                     <span
-                      className={cn("absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-card", d.vehicle ? "bg-[var(--series-1)]" : d.status === "active" ? "bg-status-good" : "bg-subtle")}
+                      className={cn("absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-card", d.vehicle ? "bg-brand" : d.status === "active" ? "bg-status-good" : "bg-subtle")}
                       aria-hidden
                     />
                   </span>
@@ -331,14 +326,19 @@ function DriversScreen() {
                     <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={d.licenseStatus === "expired" ? "Licence" : "Soon"} />
                   ) : d.performanceScore ? (
                     <span className="text-right">
-                      <span className="block text-sm font-semibold tabular-nums">{Number(d.performanceScore).toFixed(0)}</span>
-                      <span className="block text-[0.65rem] text-muted-foreground">Score</span>
+                      <span className="num block text-sm font-semibold">{Number(d.performanceScore).toFixed(0)}</span>
+                      <span className="block text-xs text-muted-foreground">Score</span>
                     </span>
                   ) : null}
                 </button>
               </li>
             ))}
-            {!list.isLoading && items.length === 0 && (
+            {list.isError && !list.data && (
+              <li>
+                <QueryError query={list} what="Drivers" card={false} />
+              </li>
+            )}
+            {!list.isLoading && !list.isError && items.length === 0 && (
               <li>
                 <EmptyState icon={Users} title="No drivers found" text="Try a different search or filter." />
               </li>

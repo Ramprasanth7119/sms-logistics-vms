@@ -81,6 +81,7 @@ export type ReportResult = z.infer<typeof reportResult>;
 export const analyticsQuery = z.object({ from: isoDate, to: isoDate, vendorId: uuid.optional() });
 
 const money = z.string();
+const latLng = z.object({ lat: z.number(), lng: z.number() });
 export const analyticsResponse = z.object({
   from: isoDate,
   to: isoDate,
@@ -95,7 +96,9 @@ export const analyticsResponse = z.object({
   /** 8. Drivers ranked by a score of on-time arrivals and safety events. */
   drivers: z.array(z.object({ id: uuid, name: z.string(), trips: z.number().int(), onTimePct: z.number().nullable(), eventsPer1000Km: z.number(), score: z.number() })),
   /** 9. Profit by route (first → last stop). */
-  routes: z.array(z.object({ from: z.string(), to: z.string(), trips: z.number().int(), revenue: money, profit: money, marginPct: z.number().nullable() })),
+  routes: z.array(z.object({ from: z.string(), to: z.string(), fromAt: latLng.nullable(), toAt: latLng.nullable(), trips: z.number().int(), revenue: money, profit: money, marginPct: z.number().nullable() })),
+  /** When completed trips set off: weekday (0 = Monday … 6 = Sunday) and hour (0–23), tenant time; empty slots left out. */
+  departures: z.array(z.object({ dow: z.number().int().min(0).max(6), hour: z.number().int().min(0).max(23), trips: z.number().int() })),
   /** 11. Fuel anomalies per week. */
   fuelAnomalies: z.array(z.object({ week: isoDate, drop: z.number().int(), refillWithoutBill: z.number().int(), billWithoutRefill: z.number().int() })),
   /** 12. Maintenance spend by month. */

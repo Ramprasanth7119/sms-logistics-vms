@@ -134,7 +134,17 @@ defineCollection("driver_advances", {
     { key: { tenantId: 1, code: 1 }, name: "driver_advances_code_uq", unique: true },
     { key: { tenantId: 1, status: 1, requestDate: -1 }, name: "driver_advances_status" },
     { key: { tenantId: 1, driverId: 1, requestDate: -1 }, name: "driver_advances_driver", partialFilterExpression: NOT_DELETED },
+    { key: { tenantId: 1, paidOn: 1 }, name: "driver_advances_paid_on", partialFilterExpression: { paidOn: { $type: "string" } } },
+    { key: { tenantId: 1, vehicleId: 1, requestDate: -1 }, name: "driver_advances_vehicle", partialFilterExpression: { vehicleId: { $type: "string" } } },
+    { key: { tenantId: 1, importBatchId: 1 }, name: "driver_advances_import_batch", partialFilterExpression: { importBatchId: { $type: "string" } } },
     { key: { tenantId: 1, importKey: 1 }, name: "driver_advances_import_uq", unique: true, partialFilterExpression: { importKey: { $type: "string" } } },
+    // One payment per UTR (imported rows from the sheets are exempt, as in the payment check).
+    {
+      key: { tenantId: 1, paymentReference: 1 },
+      name: "driver_advances_utr_uq",
+      unique: true,
+      partialFilterExpression: { paymentReference: { $type: "string" }, importKey: { $type: "null" }, deletedAt: { $type: "null" } },
+    },
   ],
 });
 
@@ -160,6 +170,12 @@ defineCollection("advance_settlements", {
     { key: { tenantId: 1, advanceId: 1, submittedAt: 1 }, name: "advance_settlements_advance" },
     { key: { tenantId: 1, status: 1 }, name: "advance_settlements_status" },
     { key: { tenantId: 1, driverId: 1, submittedAt: -1 }, name: "advance_settlements_driver" },
+    {
+      key: { tenantId: 1, reference: 1 },
+      name: "advance_recoveries_ref_uq",
+      unique: true,
+      partialFilterExpression: { kind: "recovery", reference: { $type: "string" }, status: { $in: ["submitted", "approved"] } },
+    },
   ],
 });
 

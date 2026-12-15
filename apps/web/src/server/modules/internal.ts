@@ -15,14 +15,19 @@ function authorized(given: string): boolean {
   return !!secret && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
 }
 
+/** One job's failure never stops the others; any failure answers 500 so Vercel's cron log shows it. */
 async function run(job: string) {
   const mode = "live" as const;
-  if (job === "all") {
-    for (const j of listJobs()) await runJob(j.name, mode);
-    return { ran: listJobs().map((j) => j.name) };
+  const names = job === "all" ? listJobs().map((j) => j.name) : [job];
+  const results: Record<string, string> = {};
+  for (const name of names) {
+    const outcome = await runJob(name, mode);
+    if (!outcome) throw Errors.notFound("Job");
+    results[name] = outcome;
   }
-  if (!(await runJob(job, mode))) throw Errors.notFound("Job");
-  return { ran: [job] };
+  const failed = Object.keys(results).filter((n) => results[n] === "failed");
+  if (failed.length) return new Response(JSON.stringify({ results, failed }), { status: 500, headers: { "content-type": "application/json" } });
+  return { results };
 }
 
 route({

@@ -7,6 +7,7 @@ import { col, tx } from "@/server/core/mongo";
 import { route } from "@/server/core/router";
 import { analyticsService } from "./analytics.service";
 import { reportsService } from "./reports.service";
+import { HEAVY_THROTTLE } from "@/server/core/rate-limit";
 
 // Port of apps/api/src/modules/reports/reports.controller.ts.
 
@@ -38,6 +39,7 @@ route({
 route({
   method: "GET",
   path: "/reports/:key/export",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["report.read", "report.export"] },
   query: reportExportQuery,
   handler: async ({ auth, params, query }) => {

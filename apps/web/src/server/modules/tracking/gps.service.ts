@@ -1,6 +1,6 @@
 import "server-only";
 import type { GpsAccountItem, GpsAccountSecret, GpsHealth, GpsProvider, LiveResponse, TrackResponse, VehicleLive } from "@vms/contracts";
-import { drivenDistanceKm, type TripStatus, uuidv7, vehicleDisplayStatus, type VehicleLifecycle, type VehicleOperational } from "@vms/domain";
+import { type TripStatus, uuidv7, vehicleDisplayStatus, type VehicleLifecycle, type VehicleOperational } from "@vms/domain";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { randomToken, sha256Hex } from "@/server/core/crypto";
@@ -8,6 +8,7 @@ import { Errors } from "@/server/core/errors";
 import { col, type Doc, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, found } from "@/server/core/query";
 import { trackingSettings } from "@/server/core/tenant-settings";
+import { sampledTrack } from "./distance";
 import { tripProgress } from "@/server/modules/trips/trip-progress";
 
 // Port of apps/api/src/modules/tracking/gps.service.ts.
@@ -179,20 +180,7 @@ export class GpsService {
     if (to.getTime() - from.getTime() > 7 * 86_400_000) throw Errors.validation([{ path: "to", message: "Choose at most 7 days" }]);
     return tx(async () => {
       found(await col("vehicles").findOne({ _id: vehicleId, deletedAt: null }, { projection: { _id: 1 } }), "Vehicle");
-      const rows = await col("telemetry_points")
-        .find(
-          { vehicleId, quality: "ok", ts: { $gte: from, $lte: to } },
-          { sort: { ts: 1 }, projection: { _id: 0, ts: 1, latitude: 1, longitude: 1, speedKph: 1, ignition: 1 } },
-        )
-        .toArray();
-      const distanceKm = Math.round(drivenDistanceKm(rows.map((r) => ({ latitude: r.latitude, longitude: r.longitude, speedKph: r.speedKph ?? null, timestamp: r.ts as Date }))) * 10) / 10;
-      const step = Math.ceil(rows.length / maxPoints);
-      const kept = step > 1 ? rows.filter((_, i) => i % step === 0 || i === rows.length - 1) : rows;
-      return {
-        points: kept.map((p) => ({ ts: (p.ts as Date).toISOString(), latitude: p.latitude, longitude: p.longitude, speedKph: p.speedKph ?? null, ignition: p.ignition ?? null })),
-        distanceKm,
-        sampled: step > 1,
-      };
+      return sampledTrack([{ vehicleId, from, to }], maxPoints);
     });
   }
 

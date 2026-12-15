@@ -62,3 +62,9 @@ export class TtlCache<T> {
     }
   }
 }
+
+/** The caller's data scope as part of a cache key: callers with the same key see the same rows through col(). */
+export function scopeKey(): string {
+  const a = requestContext.get()?.auth;
+  return a ? `${a.tenantId ?? "-"}|${a.scope}|${[...(a.vendorIds ?? [])].sort().join(",")}` : "anonymous";
+}

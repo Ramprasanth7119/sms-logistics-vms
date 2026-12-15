@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem, type Page } from "@vms/contracts";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Droplets, Fuel, Gauge, IndianRupee, Plus, Receipt, Route } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Fuel, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -21,6 +21,10 @@ import { useCan } from "@/lib/auth/session";
 import { formatInt, formatMoney, formatRegistration } from "@/lib/format";
 import { openFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
+import { addDays } from "@vms/domain";
+import { localToday } from "@/lib/dates";
+import { QueryError } from "@/components/common/query-error";
+import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
 type Tab = "overview" | "transactions" | "anomalies" | "toll";
 const n1 = (v: number | null) => (v === null ? "—" : v.toFixed(2));
@@ -47,12 +51,12 @@ function Overview({ data }: { data: EfficiencyResponse }) {
     <>
       <SummaryStrip
         items={[
-          { label: "Mileage (km/l)", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></>, icon: Gauge, tone: "emerald" },
-          { label: "Fuel cost per km", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></>, icon: IndianRupee, tone: "blue" },
-          { label: "Litres", value: formatInt(Math.round(t.litres)), icon: Droplets, tone: "cyan" },
-          { label: "Fuel cost", value: formatMoney(t.cost.toFixed(2)), icon: Receipt, tone: "violet" },
-          { label: "Litres per day", value: formatInt(Math.round(t.litresPerDay)), icon: Fuel, tone: "slate" },
-          { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)), icon: Route, tone: "amber" },
+          { label: "Mileage (km/l)", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></> },
+          { label: "Fuel cost per km", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></> },
+          { label: "Litres", value: formatInt(Math.round(t.litres)) },
+          { label: "Fuel cost", value: formatMoney(t.cost.toFixed(2)) },
+          { label: "Litres per day", value: formatInt(Math.round(t.litresPerDay)) },
+          { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)) },
         ]}
       />
       <div className="grid gap-3 xl:grid-cols-2">
@@ -67,21 +71,21 @@ function Overview({ data }: { data: EfficiencyResponse }) {
         <Panel title="Vehicle ranking" description="Best mileage first. Abnormal: outside half to double the usual km/l for the vehicle type." bodyClassName="p-0">
           <div className="max-h-[520px] overflow-auto">
             <table className="w-full text-sm" data-testid="vehicle-ranking">
-              <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
-                  <th className="px-4 py-2 font-medium">#</th>
-                  <th className="py-2 pr-3 font-medium">Vehicle</th>
-                  <th className="py-2 pr-3 text-right font-medium">km/l</th>
-                  <th className="py-2 pr-3 text-right font-medium">₹/km</th>
-                  <th className="py-2 pr-3 text-right font-medium">Litres</th>
-                  <th className="py-2 pr-5 text-right font-medium">Km</th>
+                  <th className="px-5 py-2.5 sm:px-6 font-medium">#</th>
+                  <th className="py-2.5 pr-3 font-medium">Vehicle</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">km/l</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">₹/km</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Litres</th>
+                  <th className="py-2 pr-5 sm:pr-6 text-right font-medium">Km</th>
                 </tr>
               </thead>
               <tbody>
                 {data.vehicles.map((v, i) => (
                   <tr key={v.vehicle.id} className="border-t border-border">
-                    <td className="px-4 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
-                    <td className="py-2 pr-3">
+                    <td className="px-5 py-2.5 sm:px-6 num text-muted-foreground">{i + 1}</td>
+                    <td className="py-2.5 pr-3">
                       <Link href={`/vehicles/view?id=${v.vehicle.id}`} className="font-medium hover:underline">
                         {formatRegistration(v.vehicle.registrationNumber)}
                       </Link>
@@ -90,7 +94,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
                         {v.anomalies > 0 && <span className="text-status-critical"> · {v.anomalies} anomalies</span>}
                       </span>
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="py-2.5 pr-3 text-right num">
                       {n1(v.kmPerLitre)}
                       {v.abnormal && (
                         <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-status-critical" title="Abnormal mileage for this vehicle type">
@@ -98,9 +102,9 @@ function Overview({ data }: { data: EfficiencyResponse }) {
                         </span>
                       )}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{v.costPerKm === null ? "—" : v.costPerKm.toFixed(2)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{Math.round(v.litres)}</td>
-                    <td className="py-2 pr-5 text-right tabular-nums">{Math.round(v.distanceKm)}</td>
+                    <td className="py-2.5 pr-3 text-right num">{v.costPerKm === null ? "—" : v.costPerKm.toFixed(2)}</td>
+                    <td className="py-2.5 pr-3 text-right num">{Math.round(v.litres)}</td>
+                    <td className="py-2 pr-5 sm:pr-6 text-right num">{Math.round(v.distanceKm)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -110,22 +114,22 @@ function Overview({ data }: { data: EfficiencyResponse }) {
         <Panel title="Driver comparison" description="Distance driven against fuel recorded by each driver." bodyClassName="p-0">
           <div className="max-h-[520px] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Driver</th>
-                  <th className="py-2 pr-3 text-right font-medium">km/l</th>
-                  <th className="py-2 pr-5 text-right font-medium">Trips</th>
+                  <th className="px-5 py-2.5 sm:px-6 font-medium">Driver</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">km/l</th>
+                  <th className="py-2 pr-5 sm:pr-6 text-right font-medium">Trips</th>
                 </tr>
               </thead>
               <tbody>
                 {data.drivers.map((d) => (
                   <tr key={d.driver.id} className="border-t border-border">
-                    <td className="px-4 py-2">
+                    <td className="px-5 py-2.5 sm:px-6">
                       {d.driver.name}
                       <span className="block text-xs text-muted-foreground">{d.vendor.name}</span>
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{n1(d.kmPerLitre)}</td>
-                    <td className="py-2 pr-5 text-right tabular-nums">{d.trips}</td>
+                    <td className="py-2.5 pr-3 text-right num">{n1(d.kmPerLitre)}</td>
+                    <td className="py-2 pr-5 sm:pr-6 text-right num">{d.trips}</td>
                   </tr>
                 ))}
               </tbody>
@@ -173,14 +177,16 @@ function Transactions({ vendorId }: { vendorId: string }) {
       }
       bodyClassName="p-0"
     >
-      {list.isLoading ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Fuel and toll entries" card={false} />
+      ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
       ) : !list.data?.items.length ? (
         <EmptyState icon={Fuel} title="Nothing here" text={status === "pending" ? "No fuel records wait for approval." : "No fuel records match."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-records">
           {list.data.items.map((t) => (
-            <li key={t.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <li key={t.id} className="flex flex-col gap-2 px-5 py-3 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
                   {formatRegistration(t.vehicle.registrationNumber)} · {t.litres} L · {formatMoney(t.totalCost)}
@@ -194,7 +200,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
                 {t.flags.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-1">
                     {t.flags.map((f) => (
-                      <span key={f} className="inline-flex items-center gap-1 rounded-full bg-status-warning/15 px-2 py-0.5 text-xs text-status-warning">
+                      <span key={f} className="tone-warning inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold">
                         <AlertTriangle className="size-3" aria-hidden /> {FUEL_FLAG_LABELS[f] ?? f}
                       </span>
                     ))}
@@ -204,7 +210,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {t.receipt && (
-                  <Button size="sm" variant="ghost" onClick={() => void openFile(t.receipt!.id)}>
+                  <Button size="sm" variant="ghost" onClick={() => void openFile(t.receipt!.id).catch((e) => toast.error(errorMessage(e)))}>
                     <Receipt aria-hidden /> Bill
                   </Button>
                 )}
@@ -260,11 +266,11 @@ function Anomalies() {
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-anomalies">
           {list.data.items.map((e) => (
-            <li key={e.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
                 <p className="font-medium">
                   {FUEL_EVENT_LABELS[e.type]} · {formatRegistration(e.vehicle.registrationNumber)}
-                  {e.deltaLitres && <span className="font-normal tabular-nums"> · {Math.abs(Number(e.deltaLitres)).toFixed(0)} L</span>}
+                  {e.deltaLitres && <span className="font-normal num"> · {Math.abs(Number(e.deltaLitres)).toFixed(0)} L</span>}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {formatWhen(e.detectedAt)} · {e.vendor.name}
@@ -333,7 +339,7 @@ function FuelScreen() {
         actions={
           <>
             {(vendors.data?.length ?? 0) > 1 && (
-              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
+              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40 rounded-full">
                 <option value="">All vendors</option>
                 {vendors.data!.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -342,7 +348,7 @@ function FuelScreen() {
                 ))}
               </NativeSelect>
             )}
-            <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-40">
+            <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-40 rounded-full">
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>
@@ -355,25 +361,20 @@ function FuelScreen() {
           </>
         }
       />
-      <div role="tablist" aria-label="Fuel sections" className="mb-4 flex gap-1 border-b border-border">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            type="button"
-            aria-selected={tab === t.key}
-            onClick={() => router.replace(`/fuel?tab=${t.key}`)}
-            className={cn("inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground", tab === t.key && "border-primary text-foreground")}
-          >
-            {t.label}
-            {!!t.count && <span className="rounded-full bg-status-critical/12 px-1.5 text-xs text-status-critical tabular-nums">{t.count}</span>}
-          </button>
-        ))}
-      </div>
-      {tab === "overview" && (report.data ? <Overview data={report.data} /> : <Skeleton className="h-[420px] rounded-[var(--radius)]" />)}
-      {tab === "transactions" && <Transactions vendorId={vendorId} />}
-      {tab === "anomalies" && <Anomalies />}
-      {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}
+      <UnderlineTabs
+        variant="pill"
+        label="Fuel sections"
+        panelId="fuel-panel"
+        tabs={tabs.map((t) => ({ key: t.key, label: t.label, extra: !!t.count && <span className="tone-critical num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">{t.count}</span> }))}
+        value={tab}
+        onChange={(key) => router.replace(`/fuel?tab=${key}`)}
+      />
+      <TabPanel id="fuel-panel" value={tab}>
+        {tab === "overview" && (report.data ? <Overview data={report.data} /> : <Skeleton className="h-[420px] rounded-[28px]" />)}
+        {tab === "transactions" && <Transactions vendorId={vendorId} />}
+        {tab === "anomalies" && <Anomalies />}
+        {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}
+      </TabPanel>
       {adding && <FuelDialog onClose={() => setAdding(false)} />}
     </>
   );
@@ -387,8 +388,8 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
   const tenant = useTenantKey();
   const categories = useQuery({ queryKey: [tenant, "finance", "categories"], queryFn: () => api<CategoryItem[]>("/finance/categories"), staleTime: 10 * 60_000 });
   const toll = categories.data?.find((c) => c.code === "toll");
-  const [now] = useState(() => Date.now());
-  const from = new Date(now - days * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const [today] = useState(() => localToday());
+  const from = addDays(today, -days);
   const entries = useQuery({
     queryKey: [tenant, "finance", "toll", from, vendorId, toll?.id],
     queryFn: () => api<Page<EntryItem>>("/finance/entries", { query: { kind: "expense", categoryId: toll!.id, from, limit: 200, ...(vendorId ? { vendorId } : {}) } }),
@@ -412,31 +413,33 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
       }
       bodyClassName="p-0"
     >
-      {entries.isLoading || categories.isLoading ? (
+      {(entries.isError && !entries.data) || (categories.isError && !categories.data) ? (
+        <QueryError query={entries.isError ? entries : categories} what="Tolls" card={false} />
+      ) : entries.isLoading || categories.isLoading ? (
         <Skeleton className="m-4 h-32" />
       ) : !rows.length ? (
         <EmptyState icon={Receipt} title="No tolls recorded" text="Tolls entered in Expenses & income (category Toll / FASTag) or imported from the booking sheet appear here." />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[36rem] text-sm">
-            <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+            <thead className="bg-surface-inset text-left text-xs text-ink-3">
               <tr>
-                <th scope="col" className="px-4 py-2 font-medium">Date</th>
-                <th scope="col" className="px-3 py-2 font-medium">Vehicle · trip</th>
-                <th scope="col" className="px-3 py-2 font-medium">Details</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">Amount</th>
+                <th scope="col" className="px-5 py-2.5 sm:px-6 font-medium">Date</th>
+                <th scope="col" className="px-3 py-2.5 font-medium">Vehicle · trip</th>
+                <th scope="col" className="px-3 py-2.5 font-medium">Details</th>
+                <th scope="col" className="px-5 py-2.5 sm:px-6 text-right font-medium">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((e) => (
                 <tr key={e.id}>
-                  <td className="px-4 py-2 whitespace-nowrap">{new Date(`${e.entryDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
-                  <td className="px-3 py-2 text-xs">
-                    <span className="font-mono">{e.vehicle ? formatRegistration(e.vehicle.registrationNumber) : "—"}</span>
+                  <td className="px-5 py-2.5 sm:px-6 whitespace-nowrap">{new Date(`${e.entryDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
+                  <td className="px-3 py-2.5 text-xs">
+                    <span className="font-medium">{e.vehicle ? formatRegistration(e.vehicle.registrationNumber) : "—"}</span>
                     {e.trip && <span className="block text-muted-foreground">{e.trip.code}</span>}
                   </td>
-                  <td className="px-3 py-2 text-xs">{[e.description, e.reference].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{formatMoney(e.total)}</td>
+                  <td className="px-3 py-2.5 text-xs">{[e.description, e.reference].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="px-5 py-2.5 sm:px-6 text-right num">{formatMoney(e.total)}</td>
                 </tr>
               ))}
             </tbody>

@@ -19,29 +19,30 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatDateTime, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/common/query-error";
 
 export const SEVERITY = {
-  info: { label: "Info", icon: Info, cls: "bg-muted text-muted-foreground" },
-  warning: { label: "Warning", icon: AlertTriangle, cls: "bg-status-warning/15 text-status-warning" },
-  serious: { label: "Serious", icon: AlertOctagon, cls: "bg-status-serious/15 text-status-serious" },
-  critical: { label: "Critical", icon: Siren, cls: "bg-status-critical/15 text-status-critical" },
+  info: { label: "Info", icon: Info, cls: "tone-neutral" },
+  warning: { label: "Warning", icon: AlertTriangle, cls: "tone-warning" },
+  serious: { label: "Serious", icon: AlertOctagon, cls: "tone-serious" },
+  critical: { label: "Critical", icon: Siren, cls: "tone-critical" },
 };
 
 export const ALERT_STATUS = {
-  open: { label: "Open", icon: BellRing, cls: "bg-status-critical/10 text-status-critical" },
-  acknowledged: { label: "Acknowledged", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  resolved: { label: "Resolved", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
+  open: { label: "Open", icon: BellRing, cls: "tone-critical" },
+  acknowledged: { label: "Acknowledged", icon: Clock, cls: "tone-warning" },
+  resolved: { label: "Resolved", icon: CheckCircle2, cls: "tone-good" },
 };
 
 export const DELIVERY_STATUS = {
-  queued: { label: "Queued", icon: Clock, cls: "bg-muted text-muted-foreground" },
-  sending: { label: "Sending", icon: Send, cls: "bg-muted text-muted-foreground" },
-  sent: { label: "Sent", icon: Send, cls: "bg-primary/10 text-primary" },
-  delivered: { label: "Delivered", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  read: { label: "Read", icon: CheckCheck, cls: "bg-status-good/12 text-status-good" },
-  retrying: { label: "Retrying", icon: Loader2, cls: "bg-status-warning/15 text-status-warning" },
-  failed: { label: "Failed", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
-  skipped: { label: "Not sent", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  queued: { label: "Queued", icon: Clock, cls: "tone-neutral" },
+  sending: { label: "Sending", icon: Send, cls: "tone-neutral" },
+  sent: { label: "Sent", icon: Send, cls: "tone-info" },
+  delivered: { label: "Delivered", icon: CheckCircle2, cls: "tone-good" },
+  read: { label: "Read", icon: CheckCheck, cls: "tone-good" },
+  retrying: { label: "Retrying", icon: Loader2, cls: "tone-warning" },
+  failed: { label: "Failed", icon: XCircle, cls: "tone-critical" },
+  skipped: { label: "Not sent", icon: CircleDashed, cls: "tone-neutral" },
 };
 
 export const CHANNEL_ICON = { in_app: Bell, email: Mail, telegram: Send, whatsapp: MessageCircle, sms: Smartphone } as const;
@@ -150,24 +151,26 @@ export function NotificationBell() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="icon" className="relative size-9" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" data-testid="notification-bell">
-            {unread ? <BellRing className="size-[18px]" aria-hidden /> : <Bell className="size-[18px]" aria-hidden />}
+          <Button variant="secondary" size="icon" className="relative lg:size-12" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" data-testid="notification-bell">
+            {unread ? <BellRing className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}
             {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-status-critical px-1 text-[10px] leading-4 font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
+              <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--red-fill)] px-1.5 text-xs leading-none font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
             )}
           </Button>
         }
       />
       <PopoverContent align="end" className="w-[min(92vw,380px)] gap-0 p-0">
-        <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <p className="text-sm font-semibold">Notifications</p>
           {unread > 0 && (
-            <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => read.mutate({ all: true })}>
+            <button type="button" className="text-sm font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => read.mutate({ all: true })}>
               Mark all read
             </button>
           )}
         </div>
-        {inbox.isLoading ? (
+        {inbox.isError && !inbox.data ? (
+          <QueryError query={inbox} what="Notifications" card={false} />
+        ) : inbox.isLoading ? (
           <Skeleton className="m-4 h-24" />
         ) : !inbox.data?.items.length ? (
           <EmptyState icon={Bell} title="All quiet" text="Alerts for you appear here." />
@@ -177,7 +180,7 @@ export function NotificationBell() {
               <li key={n.id}>
                 <button
                   type="button"
-                  className={cn("flex w-full gap-3 px-4 py-2.5 text-left hover:bg-muted/60", !n.read && "bg-primary/[0.04]")}
+                  className={cn("flex w-full gap-3 px-4 py-2.5 text-left hover:bg-surface-inset", !n.read && "bg-brand-soft/50")}
                   onClick={() => {
                     if (!n.read) read.mutate({ ids: [n.id] });
                     setOpen(false);
@@ -188,7 +191,7 @@ export function NotificationBell() {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate text-sm", !n.read && "font-semibold")}>{n.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">{n.body}</span>
-                    <span className="text-[11px] text-muted-foreground">{timeAgo(n.createdAt)}</span>
+                    <span className="text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
                   </span>
                 </button>
               </li>
@@ -233,23 +236,23 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-lg" data-testid="alert-sheet">
         {!a ? (
-          <Skeleton className="m-6 h-64" />
+          <Skeleton className="m-6 h-64 rounded-[24px]" />
         ) : (
           <>
-            <SheetHeader className="border-b border-border p-5">
+            <SheetHeader className="p-6 pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill styles={SEVERITY} value={a.severity} />
                 <StatusPill styles={ALERT_STATUS} value={a.status} />
-                <span className="text-xs text-muted-foreground">{ALERT_TYPE_LABELS[a.type]}</span>
+                <span className="text-[13px] text-ink-3">{ALERT_TYPE_LABELS[a.type]}</span>
               </div>
-              <SheetTitle className="text-lg leading-snug">{a.title}</SheetTitle>
+              <SheetTitle className="text-xl leading-snug">{a.title}</SheetTitle>
               <SheetDescription>{a.message}</SheetDescription>
             </SheetHeader>
-            <div className="grid gap-5 p-5 text-sm">
-              <dl className="grid grid-cols-2 gap-3">
+            <div className="grid gap-5 px-6 pb-6 text-sm">
+              <dl className="grid grid-cols-2 gap-3 rounded-[20px] bg-surface-inset p-4">
                 {a.vehicle && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Vehicle</dt>
+                    <dt className="text-[13px] text-ink-3">Vehicle</dt>
                     <dd>
                       <Link className="font-medium hover:underline" href={`/vehicles/view?id=${a.vehicle.id}&tab=alerts`}>
                         {formatRegistration(a.vehicle.registrationNumber)}
@@ -259,13 +262,13 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
                 {a.vendor && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Vendor</dt>
+                    <dt className="text-[13px] text-ink-3">Vendor</dt>
                     <dd>{a.vendor.name}</dd>
                   </div>
                 )}
                 {a.trip && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Trip</dt>
+                    <dt className="text-[13px] text-ink-3">Trip</dt>
                     <dd>
                       <Link className="font-medium hover:underline" href={`/trips/view?id=${a.trip.id}`}>
                         {a.trip.code}
@@ -275,19 +278,19 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
                 {a.driver && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Driver</dt>
+                    <dt className="text-[13px] text-ink-3">Driver</dt>
                     <dd>{a.driver.name}</dd>
                   </div>
                 )}
                 {a.rule && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Rule</dt>
+                    <dt className="text-[13px] text-ink-3">Rule</dt>
                     <dd>{a.rule.name}</dd>
                   </div>
                 )}
                 {a.latitude !== null && a.longitude !== null && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Location</dt>
+                    <dt className="text-[13px] text-ink-3">Location</dt>
                     <dd>
                       <a className="hover:underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${a.latitude}&mlon=${a.longitude}#map=14/${a.latitude}/${a.longitude}`}>
                         {a.latitude.toFixed(4)}, {a.longitude.toFixed(4)}
@@ -297,17 +300,17 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
               </dl>
               <section>
-                <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Timeline</h3>
+                <h3 className="mb-3 text-[15px] font-semibold">Timeline</h3>
                 <ol className="grid gap-2 border-l border-border pl-4">
                   {steps.map((s) => (
                     <li key={s.label} className="relative">
-                      <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-primary" aria-hidden />
-                      <span className="font-medium">{s.label}</span> <span className="text-muted-foreground">{formatDateTime(s.at, tz)}</span>
-                      {s.by && <span className="block text-xs text-muted-foreground">{s.by}</span>}
+                      <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-foreground" aria-hidden />
+                      <span className="font-medium">{s.label}</span> <span className="num text-[13px] text-ink-3">{formatDateTime(s.at, tz)}</span>
+                      {s.by && <span className="block text-[13px] text-ink-3">{s.by}</span>}
                     </li>
                   ))}
                 </ol>
-                {a.resolution && <p className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">{a.resolution}</p>}
+                {a.resolution && <p className="mt-3 rounded-[20px] bg-surface-inset px-4 py-3 text-sm">{a.resolution}</p>}
               </section>
               {a.status !== "resolved" && can("alert.acknowledge") && (
                 <section className="grid gap-2">
@@ -325,17 +328,19 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 </section>
               )}
               <section>
-                <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Notifications ({a.deliveries.length})</h3>
+                <h3 className="mb-3 text-[15px] font-semibold">
+                  Notifications <span className="num font-normal text-ink-3">({a.deliveries.length})</span>
+                </h3>
                 {a.deliveries.length ? (
-                  <ul className="divide-y divide-border rounded-lg border border-border" data-testid="alert-deliveries">
+                  <ul className="divide-y divide-border rounded-[20px] bg-surface-inset" data-testid="alert-deliveries">
                     {a.deliveries.map((d) => {
                       const Icon = CHANNEL_ICON[d.channel];
                       return (
-                        <li key={d.id} className="flex items-center gap-3 px-3 py-2">
-                          <Icon className="size-4 shrink-0 text-muted-foreground" aria-label={CHANNEL_LABELS[d.channel]} />
+                        <li key={d.id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
+                          <Icon className="size-4 shrink-0 text-ink-3" aria-label={CHANNEL_LABELS[d.channel]} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">{d.recipient}</span>
-                            <span className="block truncate text-xs text-muted-foreground">
+                            <span className="block truncate text-[13px] text-ink-3">
                               {CHANNEL_LABELS[d.channel]}
                               {d.kind !== "alert" && ` · ${d.kind}`}
                               {d.attempts > 1 && ` · ${d.attempts} attempts`}
@@ -348,7 +353,7 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                     })}
                   </ul>
                 ) : (
-                  <p className="text-muted-foreground">Nobody was notified (the rule has no recipients).</p>
+                  <p className="text-ink-3">Nobody was notified (the rule has no recipients).</p>
                 )}
               </section>
             </div>

@@ -188,6 +188,11 @@ defineCollection("auth_challenges", {
   policy: { kind: "global" },
   indexes: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }],
 });
+/** Failed sign-ins and cool-downs, kept apart from the hash-chained audit log so a flood cannot slow it (90 days). */
+defineCollection("auth_events", {
+  policy: { kind: "global" },
+  indexes: [{ key: { userId: 1, action: 1, at: -1 } }, { key: { at: 1 }, expireAfterSeconds: 90 * 86_400 }],
+});
 defineCollection("auth_counters", {
   policy: { kind: "global" },
   indexes: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }],

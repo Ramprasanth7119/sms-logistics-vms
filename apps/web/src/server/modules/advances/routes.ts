@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_TIME_ZONE, monthIn } from "@vms/domain";
 import {
   advanceInput,
   advanceLimitsInput,
@@ -11,30 +12,34 @@ import {
   rejectAdvanceRequest,
   resolveQueryInput,
   settlementInput,
+  calendarMonth,
 } from "@vms/contracts";
 import { z } from "zod";
 import { Errors } from "../../core/errors";
 import { route } from "../../core/router";
 import { advancesService } from "./advances.service";
 import { driverMonthStatement, driverMonthSummary, driverMonthWorkbook } from "./month-end.service";
+import { HEAVY_THROTTLE } from "../../core/rate-limit";
 
 // Driver advances. Requesting needs advance.request (operations), paying/rejecting, approving
 // settlements and recording recoveries advance.pay (accounts). /account/* is the payee's own view
 // (advance.own, drivers): always limited to the advances paid to the signed-in driver.
 
 const versioned = z.object({ version: z.number().int().min(1) });
-const monthQuery = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() });
+const monthQuery = z.object({ month: calendarMonth.optional() });
 
 route({ method: "GET", path: "/advances", access: { permissions: ["advance.read"] }, query: advanceListQuery, handler: ({ auth, query }) => advancesService.list(auth!, query) });
 
 route({ method: "GET", path: "/advances/summary", access: { permissions: ["advance.read"] }, handler: () => advancesService.summary() });
 
-route({ method: "GET", path: "/advances/limits", access: { permissions: ["advance.read"] }, handler: () => advancesService.limits() });
+// The limits alone: the same data as /advances/settings (its `limits`), kept for one release.
+route({ method: "GET", path: "/advances/limits", access: { permissions: ["advance.read"] }, deprecated: { successor: "/advances/settings" }, handler: () => advancesService.limits() });
 
 route({
   method: "PUT",
   path: "/advances/limits",
   access: { permissions: ["advance.read", "tenant.settings.update"] },
+  deprecated: { successor: "/advances/settings" },
   body: advanceLimitsInput,
   handler: async ({ auth, body }) => (await advancesService.setSettings(auth!, body)).limits,
 });
@@ -203,7 +208,7 @@ route({
   access: { permissions: ["advance.read"] },
   uuidParams: ["id"],
   query: monthQuery,
-  handler: ({ auth, params, query }) => advancesService.statement(auth!, params.id!, query.month ?? new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 7)),
+  handler: ({ auth, params, query }) => advancesService.statement(auth!, params.id!, query.month ?? monthIn(DEFAULT_TIME_ZONE)),
 });
 
 route({
@@ -224,7 +229,7 @@ route({
 });
 
 // ── Driver month-end ──
-const thisMonth = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 7);
+const thisMonth = () => monthIn(DEFAULT_TIME_ZONE);
 
 route({
   method: "GET",
@@ -237,6 +242,7 @@ route({
 route({
   method: "GET",
   path: "/drivers/month-end/export",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["advance.read", "driver.read"] },
   query: driverMonthQuery,
   handler: async ({ auth, query }) => {

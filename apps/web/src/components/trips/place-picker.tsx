@@ -133,14 +133,14 @@ export const PlacePicker = forwardRef<
             }
           }}
           className={cn(
-            "h-10 w-full rounded-lg border border-input bg-card pr-9 pl-9 text-sm font-medium tracking-wide text-foreground uppercase shadow-xs outline-none transition-[border-color,box-shadow] placeholder:font-normal placeholder:tracking-normal placeholder:text-subtle placeholder:normal-case focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20 aria-invalid:border-destructive",
+            "h-11 w-full rounded-md border border-input bg-card pr-11 pl-10 text-[15px] font-medium text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:font-normal placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-status-critical",
           )}
         />
         <button
           type="button"
           tabIndex={-1}
           aria-label={open ? "Hide places" : "Show all places"}
-          className="absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+          className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-surface-inset"
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             if (open) return setOpen(false);
@@ -149,13 +149,13 @@ export const PlacePicker = forwardRef<
             setOpen(true);
           }}
         >
-          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
+          <ChevronDown className={cn("size-4 transition-transform duration-200 ease-[var(--ease-out)]", open && "rotate-180")} aria-hidden />
         </button>
         {open && rows.length > 0 && (
           <ul
             id={listId}
             role="listbox"
-            className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-sm shadow-lg"
+            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-[20px] bg-popover p-1.5 text-sm text-popover-foreground shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]"
             // keep focus in the input while choosing with the mouse
             onMouseDown={(e) => e.preventDefault()}
           >
@@ -167,24 +167,24 @@ export const PlacePicker = forwardRef<
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(i)}
-                className={cn("flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5", i === active && "bg-muted")}
+                className={cn("flex min-h-10 cursor-pointer items-start gap-2 rounded-[12px] px-3 py-2", i === active && "bg-surface-inset")}
               >
                 {row.kind === "place" ? (
                   <>
-                    <Check className={cn("mt-0.5 size-4 shrink-0", selected === row.p ? "text-primary" : "invisible")} aria-hidden />
+                    <Check className={cn("mt-0.5 size-4 shrink-0", selected === row.p ? "text-foreground" : "invisible")} aria-hidden />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate font-medium">{row.p.name}</span>
                         {row.p.code && placeKey(row.p.code) !== placeKey(row.p.name) && (
-                          <span className="rounded bg-primary/10 px-1 text-[0.7rem] font-semibold text-primary">{row.p.code}</span>
+                          <span className="num rounded-full bg-surface-warm px-2 text-xs font-semibold text-ink-2">{row.p.code}</span>
                         )}
                       </span>
-                      {placeHint(row.p, kind) && <span className="block truncate text-xs text-muted-foreground">{placeHint(row.p, kind)}</span>}
+                      {placeHint(row.p, kind) && <span className="block truncate text-[13px] text-ink-3">{placeHint(row.p, kind)}</span>}
                     </span>
                   </>
                 ) : (
                   <>
-                    <Plus className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <Plus className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
                     <span className="min-w-0">
                       Use <span className="font-medium">“{typed}”</span> as a new place
                       {similar.length > 0 && <span className="block text-xs text-status-warning">Check first: {similar.map((p) => p.name).join(", ")} already exist</span>}

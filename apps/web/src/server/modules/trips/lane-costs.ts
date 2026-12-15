@@ -75,7 +75,8 @@ export async function laneCosts(q: LaneCostsQuery): Promise<LaneCosts> {
   }
   if (!fromCard("freight", rate?.freight)) add("freight", trips.map((t) => ({ amount: Number(t.rateAmount ?? 0), at: when.get(String(t._id)) ?? 0 })));
 
-  const last = Math.max(0, ...when.values());
+  let last = 0; // a loop: spreading thousands of values into Math.max overflows the call stack
+  for (const t of when.values()) if (t > last) last = t;
   const limit = limits.trip;
   return {
     origin: q.origin,

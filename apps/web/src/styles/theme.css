@@ -1,351 +1,293 @@
 /* ════════════════════════════════════════════════════════════════════════════
-   VMS theme system
+   VMS theme: the "Warm bento" design system (~/Desktop/logistics/vms-design-system/DESIGN-SYSTEM.md)
    - Mode:     light / dark / system      (class "dark" on <html>, via next-themes)
-   - Accent:   data-accent="navy|azure|teal|emerald|indigo|violet|graphite|crimson"
-   - Sidebar:  data-sidebar="brand|light"
-   - Effects:  data-effects="off|subtle|glow"   (always off with prefers-reduced-motion)
    - Density:  data-density="comfortable|compact"
-   Accent colours style the interface only. Chart series use the fixed, validated
-   data palette below so a series keeps its colour whatever accent a user picks.
+   Warm grey canvas, flat white cards with 32px corners, ink for action, orange only on data,
+   the active navigation item and at most one control per card. No shadows at rest, no gradients,
+   glass or glow. Chart series use the fixed data palette below so a series keeps its meaning.
    ════════════════════════════════════════════════════════════════════════════ */
 
-/* ── Neutral base (light) ─────────────────────────────────────────────────── */
+/* ── Light ────────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
-  --background: #f4f6fa;
-  --foreground: #0b1220;
+  --background: #ebeae8;
+  --foreground: #151213;
   --card: #ffffff;
-  --card-foreground: #0b1220;
+  --card-foreground: #151213;
   --popover: #ffffff;
-  --popover-foreground: #0b1220;
-  --secondary: #eef1f6;
-  --secondary-foreground: #1b2436;
-  --muted: #eef1f6;
-  --muted-foreground: #5b6577;
-  --accent: #eef1f6;
-  --accent-foreground: #1b2436;
-  --destructive: #c62f3a;
-  --border: #e3e8ef;
-  --input: #d9e0ea;
-  --radius: 0.75rem;
+  --popover-foreground: #151213;
+  --primary: #151213;
+  --primary-foreground: #ffffff;
+  --primary-hover: #2d2829;
+  --secondary: #f7f7f6;
+  --secondary-foreground: #151213;
+  --muted: #f7f7f6;
+  --muted-foreground: #66625f;
+  --accent: #f1f0ee;
+  --accent-foreground: #151213;
+  --destructive: #b93a3f;
+  --border: #e7e5e2;
+  --input: #d6d3cf;
+  --ring: #d65d22;
+  --radius: 1.25rem;
 
   --surface-raised: #ffffff;
-  --surface-sunken: #eef1f6;
-  --text-subtle: #7a8496;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
-  --shadow-pop: 0 10px 30px -12px rgb(15 23 42 / 0.25);
+  --surface-inset: #f7f7f6;
+  --surface-warm: #fdfaf7;
+  --surface-sunken: #f1f0ee;
+  --line-strong: #d6d3cf;
+  --ink-2: #3b3838;
+  --ink-3: #66625f;
+  --ink-4: #9a9693;
+  --text-subtle: #75716e;
+  --row-hover: #fbfaf9;
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px -12px rgb(21 18 19 / 0.22), 0 2px 6px rgb(21 18 19 / 0.06);
+  /* An edge only the dark theme needs (popups, the segmented indicator): transparent in light. */
+  --edge: transparent;
+  --backdrop: rgb(21 18 19 / 0.32);
+  --hatch: repeating-linear-gradient(-45deg, #ececeb 0 4px, #f6f6f5 4px 9px);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Status — fixed, never themed; always paired with an icon and a label. */
-  --status-good: #0ca30c;
-  --status-good-text: #08700f;
-  --status-warning: #fab219;
+  /* Brand orange: data marks, the active nav item, one control per card. Ink text on it (5.8:1). */
+  --brand: #e8692e;
+  --brand-foreground: #151213;
+  --brand-hover: #f1854d;
+  --brand-text: #b04a17;
+  --brand-soft: #fef3ec;
+  --brand-soft-foreground: #8a3a14;
+  --brand-glow: 232 105 46;
+
+  /* Status marks (graphics) and status text. Always paired with an icon and a label. */
+  --status-good: #5fa860;
+  --status-good-text: #2c7330; /* 4.8:1 on the canvas, so green text passes on every light surface */
+  --status-warning: #e0a127;
   --status-warning-text: #8a5a00;
-  --status-serious: #ec835a;
-  --status-serious-text: #a64416;
-  --status-critical: #d03b3b;
-  --status-critical-text: #b42828;
+  --status-serious: #c4572a;
+  --status-serious-text: #9a3f15;
+  --status-critical: #d9575b;
+  --status-critical-text: #b93a3f;
+  /* Red behind white text (Live chip, count badge): the same in both themes, 5.6:1. */
+  --red-fill: #b93a3f;
 
-  /* Data palette — categorical slots in fixed order (validated: adjacent CVD ΔE ≥ 8). */
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
-  --series-6: #008300;
-  --series-7: #4a3aa7;
-  --series-8: #e34948;
+  /* Pill tones (DESIGN-SYSTEM.md 3.8): fill / text. */
+  --tone-good-bg: #e9f4e8;     --tone-good-fg: #2f7a33;
+  --tone-moving-bg: #fef3ec;   --tone-moving-fg: #8a3a14;
+  --tone-info-bg: #e8eefa;     --tone-info-fg: #2c5aa8;
+  --tone-warning-bg: #fcf3df;  --tone-warning-fg: #8a5a00;
+  --tone-serious-bg: #fbe6dc;  --tone-serious-fg: #9a3f15;
+  --tone-critical-bg: #fbe9e9; --tone-critical-fg: #b93a3f;
+  --tone-neutral-bg: #f1f0ee;  --tone-neutral-fg: #3b3838;
+
+  /* Data palette: one orange main series, ink comparison, status hues where the series is a status. */
+  --series-1: #e8692e;
+  --series-2: #3b3838;
+  --series-3: #3f8a42;
+  --series-4: #e0a127;
+  --series-5: #b04a17;
+  --series-6: #a29c97;
+  --series-7: #4f7fd1;
+  --series-8: #d9575b;
   --chart-surface: var(--card);
-  --chart-grid: #e8ecf2;
-  --chart-axis: #7a8496;
+  --chart-grid: #f1f0ef;
+  --chart-axis: #66625f;
+
+  /* shadcn names no component reads today; set so future additions match. */
+  --chart-1: #e8692e; --chart-2: #3b3838; --chart-3: #3f8a42; --chart-4: #e0a127; --chart-5: #4f7fd1;
+  --sidebar: #ebeae8; --sidebar-foreground: #3b3838;
+  --sidebar-primary: #e8692e; --sidebar-primary-foreground: #151213;
+  --sidebar-accent: #fdfaf7; --sidebar-accent-foreground: #151213;
+  --sidebar-border: transparent; --sidebar-ring: #d65d22;
 }
 
-/* ── Neutral base (dark) ──────────────────────────────────────────────────── */
+/* ── Dark: warm neutrals, never navy or slate (DESIGN-SYSTEM.md 2.2) ─────── */
 .dark {
   color-scheme: dark;
-  --background: #090e1a;
-  --foreground: #e7ecf5;
-  --card: #10172a;
-  --card-foreground: #e7ecf5;
-  --popover: #121a2f;
-  --popover-foreground: #e7ecf5;
-  --secondary: #182238;
-  --secondary-foreground: #dbe2ee;
-  --muted: #182238;
-  --muted-foreground: #97a3b8;
-  --accent: #182238;
-  --accent-foreground: #dbe2ee;
-  --destructive: #f0646c;
-  --border: rgb(148 163 184 / 0.14);
-  --input: rgb(148 163 184 / 0.22);
+  --background: #121011;
+  --foreground: #f4f1ee;
+  --card: #1c1a1a;
+  --card-foreground: #f4f1ee;
+  /* Popups take the card colour with a 1px edge, so inset tiles (#242121) still show inside them. */
+  --popover: #1c1a1a;
+  --popover-foreground: #f4f1ee;
+  /* Ink flips: the primary button becomes light with dark text. */
+  --primary: #f4f1ee;
+  --primary-foreground: #151213;
+  --primary-hover: #ffffff;
+  --secondary: #242121;
+  --secondary-foreground: #f4f1ee;
+  --muted: #242121;
+  --muted-foreground: #a29c97;
+  --accent: #2c2928;
+  --accent-foreground: #f4f1ee;
+  --destructive: #f08a8d;
+  --border: #2f2c2b;
+  --input: #3d3938;
 
-  --surface-raised: #131c33;
-  --surface-sunken: #0c1324;
-  --text-subtle: #7d899e;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --surface-raised: #242121;
+  --surface-inset: #242121;
+  --surface-warm: #262323;
+  --surface-sunken: #2c2928;
+  --line-strong: #3d3938;
+  --ink-2: #d6d1cd;
+  --ink-3: #a29c97;
+  --ink-4: #77716c;
+  --text-subtle: #8f8984;
+  --row-hover: #211f1f;
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+  --edge: #2f2c2b;
+  --backdrop: rgb(0 0 0 / 0.6);
+  --hatch: repeating-linear-gradient(-45deg, #2d2a29 0 4px, #222020 4px 9px);
 
-  --status-good-text: #4fd14f;
-  --status-warning-text: #fbc04a;
+  --brand: #ed7339;
+  --brand-hover: #f1854d;
+  --brand-text: #f5a173;
+  --brand-soft: color-mix(in srgb, #ed7339 16%, #1c1a1a);
+  --brand-soft-foreground: #f5a173;
+
+  --status-good-text: #7cc77e;
+  --status-warning-text: #f0c062;
   --status-serious-text: #f19a76;
-  --status-critical-text: #f07a7a;
+  --status-critical-text: #f08a8d;
 
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-  --series-5: #d55181;
-  --series-6: #008300;
-  --series-7: #9085e9;
-  --series-8: #e66767;
-  --chart-grid: rgb(148 163 184 / 0.12);
-  --chart-axis: #8794aa;
-}
+  --tone-good-bg: color-mix(in srgb, #5fa860 16%, #1c1a1a);     --tone-good-fg: #7cc77e;
+  --tone-moving-bg: color-mix(in srgb, #ed7339 16%, #1c1a1a);   --tone-moving-fg: #f5a173;
+  --tone-info-bg: color-mix(in srgb, #4f7fd1 16%, #1c1a1a);     --tone-info-fg: #8db0ee;
+  --tone-warning-bg: color-mix(in srgb, #e0a127 16%, #1c1a1a);  --tone-warning-fg: #f0c062;
+  --tone-serious-bg: color-mix(in srgb, #c4572a 18%, #1c1a1a);  --tone-serious-fg: #f19a76;
+  --tone-critical-bg: color-mix(in srgb, #d9575b 16%, #1c1a1a); --tone-critical-fg: #f08a8d;
+  --tone-neutral-bg: #2c2928;                                   --tone-neutral-fg: #d6d1cd;
 
-/* ── Accent palettes ──────────────────────────────────────────────────────────
-   --primary: interactive colour     --brand-soft: tinted backgrounds
-   --sidebar-bg / --sidebar-bg-2: the brand sidebar gradient                    */
-:root,
-:root[data-accent="navy"] {
-  --primary: #1d4ed8;
-  --primary-foreground: #ffffff;
-  --brand-soft: #e8efff;
-  --brand-glow: 37 99 235;
-  --sidebar-bg: #0b1d45;
-  --sidebar-bg-2: #102a63;
-  --sidebar-active: #2563eb;
-}
-:root[data-accent="azure"] {
-  --primary: #0369a1;
-  --primary-foreground: #ffffff;
-  --brand-soft: #e3f3fc;
-  --brand-glow: 14 165 233;
-  --sidebar-bg: #072b44;
-  --sidebar-bg-2: #0a3c5e;
-  --sidebar-active: #0284c7;
-}
-:root[data-accent="teal"] {
-  --primary: #0f766e;
-  --primary-foreground: #ffffff;
-  --brand-soft: #e0f5f2;
-  --brand-glow: 20 184 166;
-  --sidebar-bg: #062b2a;
-  --sidebar-bg-2: #0a3d3a;
-  --sidebar-active: #0d9488;
-}
-:root[data-accent="emerald"] {
-  --primary: #047857;
-  --primary-foreground: #ffffff;
-  --brand-soft: #e1f6ec;
-  --brand-glow: 16 185 129;
-  --sidebar-bg: #062a1f;
-  --sidebar-bg-2: #0a3b2c;
-  --sidebar-active: #059669;
-}
-:root[data-accent="indigo"] {
-  --primary: #4338ca;
-  --primary-foreground: #ffffff;
-  --brand-soft: #ecebff;
-  --brand-glow: 99 102 241;
-  --sidebar-bg: #17154a;
-  --sidebar-bg-2: #221f66;
-  --sidebar-active: #4f46e5;
-}
-:root[data-accent="violet"] {
-  --primary: #6d28d9;
-  --primary-foreground: #ffffff;
-  --brand-soft: #f1eaff;
-  --brand-glow: 139 92 246;
-  --sidebar-bg: #22113f;
-  --sidebar-bg-2: #301a58;
-  --sidebar-active: #7c3aed;
-}
-:root[data-accent="graphite"] {
-  --primary: #1f2937;
-  --primary-foreground: #ffffff;
-  --brand-soft: #eceff3;
-  --brand-glow: 100 116 139;
-  --sidebar-bg: #111827;
-  --sidebar-bg-2: #1f2937;
-  --sidebar-active: #475569;
-}
-:root[data-accent="crimson"] {
-  --primary: #be123c;
-  --primary-foreground: #ffffff;
-  --brand-soft: #fde8ed;
-  --brand-glow: 225 29 72;
-  --sidebar-bg: #3a0a17;
-  --sidebar-bg-2: #510f22;
-  --sidebar-active: #e11d48;
-}
+  --series-1: #ed7339;
+  --series-2: #d6d1cd;
+  --series-3: #6bb56d;
+  --series-5: #f5a173;
+  --series-6: #77716c;
+  --series-7: #8db0ee;
+  --series-8: #f08a8d;
+  --chart-grid: #2a2726;
+  --chart-axis: #a29c97;
 
-/* Dark mode: lighter accent steps that keep ≥ 4.5:1 on the dark surfaces. */
-.dark,
-.dark[data-accent="navy"] { --primary: #6b9bff; --primary-foreground: #06122e; --brand-soft: rgb(59 130 246 / 0.14); }
-.dark[data-accent="azure"] { --primary: #4cc1f5; --primary-foreground: #032134; --brand-soft: rgb(14 165 233 / 0.14); }
-.dark[data-accent="teal"] { --primary: #3fd4c1; --primary-foreground: #032824; --brand-soft: rgb(20 184 166 / 0.14); }
-.dark[data-accent="emerald"] { --primary: #45d39b; --primary-foreground: #032619; --brand-soft: rgb(16 185 129 / 0.14); }
-.dark[data-accent="indigo"] { --primary: #9a9bff; --primary-foreground: #12104a; --brand-soft: rgb(99 102 241 / 0.16); }
-.dark[data-accent="violet"] { --primary: #b693ff; --primary-foreground: #210b45; --brand-soft: rgb(139 92 246 / 0.16); }
-.dark[data-accent="graphite"] { --primary: #d4dae3; --primary-foreground: #111827; --brand-soft: rgb(148 163 184 / 0.14); }
-.dark[data-accent="crimson"] { --primary: #ff7a96; --primary-foreground: #3a0715; --brand-soft: rgb(225 29 72 / 0.16); }
-
-:root { --ring: var(--primary); }
-
-/* ── Sidebar ──────────────────────────────────────────────────────────────── */
-.vms-sidebar {
-  --sb-fg: #c9d4ea;
-  --sb-fg-strong: #ffffff;
-  --sb-muted: #8e9bb8;
-  --sb-hover: rgb(255 255 255 / 0.07);
-  --sb-border: rgb(255 255 255 / 0.08);
-  background: linear-gradient(180deg, var(--sidebar-bg-2) 0%, var(--sidebar-bg) 55%);
-  color: var(--sb-fg);
-}
-.dark .vms-sidebar { background: linear-gradient(180deg, var(--sidebar-bg) 0%, color-mix(in srgb, var(--sidebar-bg) 70%, #000) 100%); }
-:root[data-sidebar="light"] .vms-sidebar {
-  --sb-fg: var(--muted-foreground);
-  --sb-fg-strong: var(--foreground);
-  --sb-muted: var(--text-subtle);
-  --sb-hover: var(--muted);
-  --sb-border: var(--border);
-  background: var(--card);
-  border-right: 1px solid var(--border);
-}
-.vms-nav-item[data-active="true"] {
-  background: var(--sidebar-active);
-  color: #fff;
-  box-shadow: 0 6px 16px -8px rgb(var(--brand-glow) / 0.8);
-}
-:root[data-sidebar="light"] .vms-nav-item[data-active="true"] {
-  background: var(--brand-soft);
-  color: var(--primary);
-  box-shadow: inset 3px 0 0 var(--primary);
+  --sidebar: #121011; --sidebar-foreground: #d6d1cd;
+  --sidebar-accent: #262323; --sidebar-accent-foreground: #f4f1ee;
 }
 
 /* ── Density ──────────────────────────────────────────────────────────────── */
 :root[data-density="compact"] { font-size: 14.5px; }
 
-/* ── Effects ──────────────────────────────────────────────────────────────── */
-.vms-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
+/* ── Base ─────────────────────────────────────────────────────────────────── */
+@layer base {
+  body { font-feature-settings: "lnum" 1; }
+  ::selection { background: #f9c6a6; color: #151213; }
+  /* One focus ring everywhere: a surface-coloured gap, then 2px of orange-600 (3.9:1 on white). */
+  :where(a, button, summary, [role="button"], [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
-/* Subtle: soft brand wash on the workspace and gentle hover lift. */
-:root[data-effects="subtle"] .vms-workspace,
-:root[data-effects="glow"] .vms-workspace {
-  background:
-    radial-gradient(1200px 500px at 85% -10%, rgb(var(--brand-glow) / 0.08), transparent 60%),
-    radial-gradient(900px 400px at -10% 110%, rgb(var(--brand-glow) / 0.05), transparent 60%),
-    var(--background);
-}
-:root[data-effects="subtle"] .vms-card.vms-interactive,
-:root[data-effects="glow"] .vms-card.vms-interactive {
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-}
-:root[data-effects="subtle"] .vms-card.vms-interactive:hover,
-:root[data-effects="glow"] .vms-card.vms-interactive:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-pop);
+/* ── Components ───────────────────────────────────────────────────────────── */
+@layer components {
+  /* Figures compared digit by digit (table amounts, km, dates): Urbanist has no tabular figures. */
+  .num { font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+  /* Card: flat white, no border, no shadow; separation is a step in tone. */
+  .vms-card {
+    background: var(--card);
+    color: var(--card-foreground);
+    border: 0;
+    border-radius: 28px;
+    box-shadow: none;
+  }
+  @media (min-width: 640px) { .vms-card { border-radius: 32px; } }
+  /* A whole card that links somewhere: a quiet tone step on hover, no lift. */
+  .vms-card.vms-interactive { transition: background-color 120ms var(--ease-out); }
+  .vms-card.vms-interactive:hover { background: color-mix(in srgb, var(--card) 97%, var(--foreground)); }
+  /* Panel body: 20px on phones, 24px from 640px; no top padding under a header. */
+  .vms-panel-body { padding: 0 1.25rem 1.25rem; }
+  .vms-panel-body-top { padding-top: 1.25rem; }
+  @media (min-width: 640px) {
+    .vms-panel-body { padding: 0 1.5rem 1.5rem; }
+    .vms-panel-body-top { padding-top: 1.5rem; }
+  }
+  /* Tile inside a card. */
+  .vms-tile { background: var(--surface-inset); border-radius: 20px; }
+
+  /* Status pill tones (DESIGN-SYSTEM.md 3.8). */
+  .tone-good { background: var(--tone-good-bg); color: var(--tone-good-fg); }
+  .tone-moving { background: var(--tone-moving-bg); color: var(--tone-moving-fg); }
+  .tone-info { background: var(--tone-info-bg); color: var(--tone-info-fg); }
+  .tone-warning { background: var(--tone-warning-bg); color: var(--tone-warning-fg); }
+  .tone-serious { background: var(--tone-serious-bg); color: var(--tone-serious-fg); }
+  .tone-critical { background: var(--tone-critical-bg); color: var(--tone-critical-fg); }
+  .tone-neutral { background: var(--tone-neutral-bg); color: var(--tone-neutral-fg); }
+  .tone-ink { background: var(--primary); color: var(--primary-foreground); }
+
+  /* Tables inside cards: a quiet header band, row rules, hover tone. Native tables keep their own
+     padding; this only sets the frame so all 35 tables read as one family. */
+  .vms-card thead th { font-weight: 500; color: var(--ink-3); }
+  .vms-card tbody tr { transition: background-color 120ms var(--ease-out); }
+  .vms-card tbody tr:hover { background: var(--row-hover); }
+
+  /* Empty capacity in segment bars and gauges. */
+  .vms-hatch { background: var(--hatch); }
 }
 
-/* Glow: glass surfaces, luminous accent edges and a light sheen that sweeps across highlighted cards. */
-:root[data-effects="glow"] .vms-card {
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  backdrop-filter: blur(10px) saturate(1.2);
+/* ── Sidebar: on the canvas, no gradient, no edge ─────────────────────────── */
+.vms-sidebar {
+  --sb-fg: var(--ink-2);
+  --sb-fg-strong: var(--foreground);
+  --sb-muted: var(--ink-3);
+  --sb-hover: var(--surface-warm);
+  --sb-border: var(--border);
+  background: var(--background);
+  color: var(--sb-fg);
 }
-:root[data-effects="glow"] .vms-card.vms-interactive:hover {
-  border-color: rgb(var(--brand-glow) / 0.45);
-  box-shadow: 0 0 0 1px rgb(var(--brand-glow) / 0.18), 0 12px 32px -14px rgb(var(--brand-glow) / 0.55);
-}
-:root[data-effects="glow"] .vms-shine {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-:root[data-effects="glow"] .vms-shine::after {
-  content: "";
-  position: absolute;
-  inset: -40% auto -40% -60%;
-  width: 45%;
-  transform: rotate(18deg) translateX(-120%);
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.22), transparent);
-  pointer-events: none;
-  z-index: 1;
-  animation: vms-sheen 6.5s ease-in-out infinite;
-}
-.dark:root[data-effects="glow"] .vms-shine::after,
-:root.dark[data-effects="glow"] .vms-shine::after {
-  background: linear-gradient(90deg, transparent, rgb(var(--brand-glow) / 0.22), transparent);
-}
-:root[data-effects="glow"] .vms-glow-ring {
-  box-shadow: 0 0 0 1px rgb(var(--brand-glow) / 0.35), 0 0 24px -4px rgb(var(--brand-glow) / 0.55);
-}
-:root[data-effects="glow"] .vms-nav-item[data-active="true"] {
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 8px 24px -6px rgb(var(--brand-glow) / 0.9);
-}
-@keyframes vms-sheen {
-  0%, 55% { transform: rotate(18deg) translateX(-120%); }
-  85%, 100% { transform: rotate(18deg) translateX(420%); }
-}
+/* The active page: ink text on a white pill (the pill is a sliding element in the sidebar). */
+.vms-nav-item[data-active="true"] { color: var(--sb-fg-strong); font-weight: 600; }
 
-/* Brand panel on the sign-in page */
-.vms-aurora {
-  background:
-    radial-gradient(700px 420px at 15% 10%, rgb(var(--brand-glow) / 0.55), transparent 60%),
-    radial-gradient(600px 400px at 90% 80%, rgb(var(--brand-glow) / 0.35), transparent 60%),
-    linear-gradient(160deg, var(--sidebar-bg-2), var(--sidebar-bg));
-}
-:root:not([data-effects="off"]) .vms-aurora {
-  background-size: 140% 140%, 140% 140%, 100% 100%;
-  animation: vms-aurora 18s ease-in-out infinite alternate;
-}
-@keyframes vms-aurora {
-  from { background-position: 0% 0%, 100% 100%, 0 0; }
-  to { background-position: 30% 20%, 70% 60%, 0 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vms-shine::after,
-  .vms-aurora { animation: none !important; }
-  .vms-card.vms-interactive { transition: none !important; }
-  .vms-card.vms-interactive:hover { transform: none !important; }
-}
+/* ── Top bar: the canvas, opaque; a line appears once the page scrolls ─────── */
+.vms-topbar { background: var(--background); border-bottom: 1px solid transparent; transition: border-color 180ms var(--ease-out); }
+.vms-topbar[data-scrolled="true"] { border-bottom-color: var(--border); }
 
 /* ── Status text helpers (icon + label always accompany the colour) ───────── */
 .text-status-good { color: var(--status-good-text); }
 .text-status-warning { color: var(--status-warning-text); }
 .text-status-serious { color: var(--status-serious-text); }
 .text-status-critical { color: var(--status-critical-text); }
+.text-status-good-text { color: var(--status-good-text); }
+.text-status-warning-text { color: var(--status-warning-text); }
+.text-status-serious-text { color: var(--status-serious-text); }
+.text-status-critical-text { color: var(--status-critical-text); }
 
-/* Respect forced-colors (Windows high contrast): drop decorative effects. */
+/* ── Daily board group headings: status dot, label, count. No glow, no animation. ── */
+.board-group {
+  --dot: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.board-group-label { color: var(--foreground); }
+.board-group-dot { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 9999px; background: var(--dot); }
+.board-group-count { color: var(--ink-3); font-weight: 400; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+/* ── Motion: reduced motion turns transitions and animations off (a loading spinner keeps turning) ── */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin), *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Forced colours (Windows high contrast): make state visible without colour. */
 @media (forced-colors: active) {
-  .vms-shine::after { display: none; }
   .vms-nav-item[data-active="true"] { outline: 2px solid CanvasText; }
-}
-
-/* ── KPI cards (reference style): subtle tint in light mode, deep vivid tint in dark mode ── */
-.kpi-card { --kpi: 59 130 246; }
-.kpi-blue { --kpi: 59 130 246; }
-.kpi-violet { --kpi: 139 92 246; }
-.kpi-emerald { --kpi: 16 185 129; }
-.kpi-amber { --kpi: 245 158 11; }
-.kpi-orange { --kpi: 249 115 22; }
-.kpi-cyan { --kpi: 6 182 212; }
-.kpi-red { --kpi: 239 68 68; }
-.kpi-slate { --kpi: 100 116 139; }
-.kpi-card {
-  background: linear-gradient(160deg, rgb(var(--kpi) / 0.07), transparent 55%), var(--card);
-}
-.dark .kpi-card {
-  background: linear-gradient(155deg, rgb(var(--kpi) / 0.24), rgb(var(--kpi) / 0.06) 60%, transparent), var(--card);
-  border-color: rgb(var(--kpi) / 0.28);
-}
-.dark:root[data-effects="glow"] .kpi-card:hover,
-:root.dark[data-effects="glow"] .kpi-card:hover {
-  box-shadow: 0 0 0 1px rgb(var(--kpi) / 0.35), 0 14px 36px -14px rgb(var(--kpi) / 0.6);
+  .vms-hatch { outline: 1px solid CanvasText; }
+  .board-group-dot { background: CanvasText; }
 }
 
 /* ── Print / Save as PDF ──────────────────────────────────────────────────────
@@ -354,8 +296,8 @@
 @page {
   size: A4;
   margin: 12mm 11mm 14mm;
-  @bottom-left { content: "SMS Logistics · Fleet Management System"; font: 8pt system-ui, sans-serif; color: #7a8496; }
-  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #7a8496; }
+  @bottom-left { content: "SMS Logistics · Fleet Management System"; font: 8pt system-ui, sans-serif; color: #66625f; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt system-ui, sans-serif; color: #66625f; }
 }
 /* Wide reports (many columns) go on landscape pages. */
 @page landscape { size: A4 landscape; }
@@ -365,12 +307,12 @@
   body, .vms-workspace, main { background: #fff !important; color: var(--foreground) !important; }
   .vms-sidebar, .vms-topbar, .no-print, nextjs-portal { display: none !important; }
   main { padding: 0 !important; }
-  .vms-card { box-shadow: none !important; border-color: var(--border) !important; break-inside: avoid; }
+  .vms-card { box-shadow: none !important; border: 1px solid var(--border) !important; border-radius: 12px !important; break-inside: avoid; }
   /* Set on <html> by a report with many columns; on body so no stray box starts a portrait page. */
   .vms-print-wide body { page: landscape; }
   .vms-report-sheet { border: 0 !important; border-radius: 0 !important; background: transparent !important; break-inside: auto !important; overflow: visible !important; }
 
-  /* Report tables: brand header row repeated on every page, zebra rows, totals band. */
+  /* Report tables: ink header row repeated on every page, zebra rows, totals band. */
   .vms-report-table { border-collapse: separate; border-spacing: 0; font-size: 9pt; }
   .vms-report-table thead { position: static !important; display: table-header-group; }
   .vms-report-table thead th {
@@ -385,123 +327,100 @@
   /* Codes, numbers, dates and registrations stay on one line; only free text (names, routes) wraps. */
   .vms-report-table tbody td { padding: 4px 7px; border-bottom: 1px solid var(--border); }
   .vms-report-table tbody td[data-wrap] { white-space: normal !important; }
-  .vms-report-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--primary) 5%, #fff); }
+  .vms-report-table tbody tr:nth-child(even) td { background: #f7f7f6; }
   .vms-report-table a { color: inherit !important; text-decoration: none !important; }
   /* Group headings (one per petrol bunk) with their subtotal. */
   .vms-report-table tbody tr[data-kind="group"] td {
-    background: color-mix(in srgb, var(--primary) 12%, #fff) !important;
-    border-top: 1.5px solid var(--primary);
+    background: #fef3ec !important;
+    border-top: 1.5px solid var(--brand);
     font-weight: 700;
   }
   .vms-report-table tbody tr[data-kind="group"] { break-after: avoid; }
   /* Totals print once, at the end, not at the foot of every page. */
   .vms-report-table tfoot { position: static !important; display: table-row-group; }
   .vms-report-table tfoot td {
-    background: color-mix(in srgb, var(--primary) 12%, #fff) !important;
+    background: #f1f0ee !important;
     border-top: 2px solid var(--primary) !important;
     padding: 7px 8px;
     font-weight: 700;
   }
 }
 
-/* ── Fleet intelligence dashboard ─────────────────────────────────────────────
-   Three weights: hero sections (money, fleet) are lifted with a faint accent wash,
-   default sections are plain cards, quiet ones (health, activity) recede. */
-.dash-hero {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 5%, var(--card)) 0%, var(--card) 42%);
-  border-color: color-mix(in srgb, var(--primary) 16%, var(--border));
-}
-.dark .dash-hero {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 10%, var(--card)) 0%, var(--card) 48%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 30px -18px rgb(0 0 0 / 0.6);
-}
-.dash-quiet { background: color-mix(in srgb, var(--card) 72%, var(--background)); box-shadow: none; }
-.dash-kpi { box-shadow: var(--shadow-card); }
-.dark .dash-kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 8%, var(--card)), var(--card) 70%); }
-@keyframes dash-in { from { opacity: 0; transform: translateY(6px); } }
-.dash-card, .dash-kpi { animation: dash-in 420ms ease-out both; }
-@media (prefers-reduced-motion: reduce) {
-  .dash-card, .dash-kpi { animation: none; }
-  .dash-card *, .dash-kpi * { transition: none !important; }
-}
+/* ── Toasts: drawn for the page, not the theme (an ink toast on a light page, a paper toast on a
+   dark one), so fixed values rather than theme tokens. Status shows in the icon colour. ── */
+html [data-sonner-toaster][data-sonner-theme="light"] { --normal-bg: #151213; --normal-text: #ffffff; --normal-border: transparent; }
+html [data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: #f4f1ee; --normal-text: #151213; --normal-border: transparent; }
+html [data-sonner-toaster] [data-sonner-toast] { box-shadow: 0 12px 32px -12px rgb(21 18 19 / 0.35); }
+html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="success"] [data-icon] { color: #7cc77e; }
+html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="error"] [data-icon] { color: #f08a8d; }
+html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="warning"] [data-icon] { color: #f0c062; }
+html [data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast][data-type="success"] [data-icon] { color: #2f7a33; }
+html [data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast][data-type="error"] [data-icon] { color: #b93a3f; }
+html [data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast][data-type="warning"] [data-icon] { color: #8a5a00; }
+html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inherit; opacity: 0.78; }
 
-/* ── Daily board group headings: a softly glowing status dot, the label tinted by the status
-   colour and a count chip. Kept light — no box, no animation. --dot is the status colour. ── */
-.board-group {
-  --dot: var(--primary);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.board-group-label { color: color-mix(in srgb, var(--dot) 55%, var(--foreground)); }
-.dark .board-group-label { color: color-mix(in srgb, var(--dot) 45%, #fff); }
-/* The dot is a GPS beacon: a solid core with a light rim, a soft halo and two radar rings
-   rippling out from it. */
-.board-group-dot {
-  position: relative;
-  flex: none;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin: 0 0.15rem;
-  border-radius: 9999px;
-  background: var(--dot);
-  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px color-mix(in srgb, var(--dot) 45%, transparent), 0 0 10px 2px color-mix(in srgb, var(--dot) 45%, transparent);
-}
-.dark .board-group-dot {
-  box-shadow: 0 0 0 2px color-mix(in srgb, #fff 85%, var(--dot)), 0 0 8px 2px var(--dot), 0 0 18px 4px color-mix(in srgb, var(--dot) 55%, transparent);
-}
-.board-group-dot::before,
-.board-group-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 2px solid var(--dot);
-  background: color-mix(in srgb, var(--dot) 25%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-.board-group-count {
-  min-width: 1.5rem;
-  padding: 0 0.4rem;
-  border-radius: 9999px;
-  text-align: center;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--dot) 65%, var(--foreground));
-  background: color-mix(in srgb, var(--dot) 13%, transparent);
-}
-.dark .board-group-count { color: color-mix(in srgb, var(--dot) 40%, #fff); background: color-mix(in srgb, var(--dot) 20%, transparent); }
-/* Motion: the heading slides in, the count pops and the dot sends out GPS-style rings. Off with data-effects="off" and with reduced motion. */
-:root:not([data-effects="off"]) .board-group { animation: board-in 380ms ease-out both; }
-:root:not([data-effects="off"]) .board-group-count { animation: board-pop 420ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-:root:not([data-effects="off"]) .board-group-dot::before { animation: board-ping 2.4s ease-out infinite; }
-:root:not([data-effects="off"]) .board-group-dot::after { animation: board-ping 2.4s 1.2s ease-out infinite; }
-:root:not([data-effects="off"]) .board-group-dot { animation: board-beacon 2.4s ease-in-out infinite; }
-:root:not([data-effects="off"]) tr:hover .board-group-count,
-:root:not([data-effects="off"]) li:hover > .board-group .board-group-count { background: color-mix(in srgb, var(--dot) 24%, transparent); }
-.board-group-count { transition: background-color 160ms ease; }
-@keyframes board-in { from { opacity: 0; transform: translateX(-6px); } }
-@keyframes board-pop { from { opacity: 0; transform: scale(0.6); } }
-@keyframes board-ping {
-  0% { transform: scale(1); opacity: 0.75; }
-  100% { transform: scale(3.4); opacity: 0; }
-}
-@keyframes board-beacon {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.25); }
-}
-.dark .board-group-label { text-shadow: 0 0 12px color-mix(in srgb, var(--dot) 35%, transparent); }
-:root[data-effects="glow"] .board-group-count { box-shadow: 0 0 10px -3px var(--dot); }
-@media (prefers-reduced-motion: reduce) {
-  .board-group, .board-group-count, .board-group-dot { animation: none !important; }
-  .board-group-dot::before, .board-group-dot::after { display: none; }
-}
-@media (forced-colors: active) {
-  .board-group-dot { box-shadow: none; background: CanvasText; }
-  .board-group-dot::before, .board-group-dot::after { display: none; }
+/* ── Filter pills, segmented control, pill tabs (DESIGN-SYSTEM.md 3.5, 3.16) ── */
+@layer components {
+  .vms-chip {
+    display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
+    height: 2.5rem; padding: 0 1rem; border-radius: 9999px;
+    background: var(--surface-warm); color: var(--ink-3);
+    font-size: 0.875rem; font-weight: 500; white-space: nowrap;
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  }
+  .vms-card .vms-chip { background: var(--surface-inset); }
+  .vms-chip:hover { background: var(--card); color: var(--foreground); }
+  .vms-card .vms-chip:hover { background: var(--surface-sunken); }
+  .vms-chip.vms-chip-on, .vms-card .vms-chip.vms-chip-on { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+  .vms-chip-count {
+    display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.375rem;
+    border-radius: 9999px; background: var(--surface-sunken); color: var(--ink-2);
+    font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .vms-chip-on .vms-chip-count { background: color-mix(in srgb, var(--primary-foreground) 18%, transparent); color: inherit; }
+
+  .vms-seg { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9999px; background: var(--surface-inset); }
+  .vms-card .vms-seg { background: var(--surface-inset); }
+  .vms-seg > button {
+    display: inline-flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem;
+    border-radius: 9999px; color: var(--ink-3); font-size: 0.875rem; font-weight: 500; white-space: nowrap;
+    transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+  }
+  .vms-seg > button:hover:not(:disabled) { color: var(--foreground); }
+  .vms-seg > button[aria-checked="true"], .vms-seg > button[aria-selected="true"], .vms-seg > button[aria-pressed="true"] {
+    background: var(--card); color: var(--foreground); font-weight: 600;
+  }
+  .vms-card .vms-seg > button[aria-checked="true"], .vms-card .vms-seg > button[aria-selected="true"], .vms-card .vms-seg > button[aria-pressed="true"] { background: var(--card); }
+  /* Dark: the card is darker than the inset track, so the selected pill steps up a tone instead (no edge ring). */
+  :root.dark .vms-seg > button[aria-checked="true"], :root.dark .vms-seg > button[aria-selected="true"], :root.dark .vms-seg > button[aria-pressed="true"] { background: var(--surface-sunken); }
+  .vms-seg > button:disabled { color: var(--ink-4); cursor: not-allowed; }
+  .vms-seg-sm > button { height: 1.75rem; padding: 0 0.625rem; font-size: 0.8125rem; }
+
+  /* Pill tabs: sibling views of a page section. The active one is orange with ink text (5.8:1). */
+  .vms-pilltabs { display: flex; gap: 0.5rem; }
+  .vms-pilltab {
+    display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
+    height: 2.75rem; padding: 0 1.25rem; border-radius: 9999px;
+    background: var(--surface-warm); color: var(--ink-3); font-size: 15px; white-space: nowrap;
+    transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+  }
+  @media (min-width: 640px) { .vms-pilltab { height: 3rem; padding: 0 1.5rem; } }
+  .vms-card .vms-pilltab { background: var(--surface-inset); }
+  .vms-pilltab:hover { background: var(--card); color: var(--foreground); }
+  .vms-pilltab[aria-selected="true"] { background: var(--brand); color: var(--brand-foreground); font-weight: 600; }
+  .vms-pilltab[aria-disabled="true"] { color: var(--ink-4); cursor: not-allowed; }
+  .vms-pilltab[aria-disabled="true"]:hover { background: var(--surface-warm); }
+  .vms-pilltab .vms-chip-count { background: color-mix(in srgb, var(--card) 70%, transparent); color: inherit; }
+
+  /* Underline tabs: inside a card or dialog, where pills would be too heavy. */
+  .vms-linetab {
+    position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.375rem;
+    height: 2.5rem; padding: 0 0.75rem; color: var(--ink-3); font-size: 15px; white-space: nowrap;
+  }
+  .vms-linetab:hover { color: var(--foreground); }
+  .vms-linetab[aria-selected="true"] { color: var(--foreground); font-weight: 600; }
+  .vms-linetab[aria-selected="true"]::after {
+    content: ""; position: absolute; inset: auto 0.25rem -1px; height: 2px; border-radius: 9999px; background: var(--brand);
+  }
+  .vms-linetab[aria-disabled="true"] { color: var(--ink-4); cursor: not-allowed; }
 }

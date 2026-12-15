@@ -20,7 +20,7 @@ const housekeepingDisabled = () => process.env.HOUSEKEEPING_DISABLED === "true";
 registerJob({
   name: "telemetry-queue",
   everyMs: 10_000,
-  run: (mode) => runUnauthenticated(() => drainTelemetryQueue(mode), mode),
+  run: (mode, deadline) => runUnauthenticated(() => drainTelemetryQueue(mode, deadline), mode),
 });
 
 /**

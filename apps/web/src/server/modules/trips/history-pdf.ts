@@ -1,5 +1,5 @@
 import "server-only";
-import { type TripDetail, TRIP_STATUS_LABELS, TRIP_STATUSES } from "@vms/contracts";
+import { type TripDetail, TRIP_STATUS_LABELS, TRIP_STATUSES, calendarDay } from "@vms/contracts";
 import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
 import { z } from "zod";
 import { auditService } from "@/server/core/audit";
@@ -10,6 +10,7 @@ import { route } from "@/server/core/router";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { zonedMidnight } from "@/server/modules/reports/shared";
 import { tripsService } from "./trips.service";
+import { HEAVY_THROTTLE } from "@/server/core/rate-limit";
 
 /**
  * Trip History report as a real PDF (A4 portrait, five trips a page). The trips come from the same
@@ -18,7 +19,7 @@ import { tripsService } from "./trips.service";
  * (ids the caller cannot see are left out). Every export is audited.
  */
 const MAX = 200;
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = calendarDay;
 export const tripHistoryPdfQuery = z.object({
   view: z.enum(["history", "active", "upcoming", "all"]).default("history"),
   status: z.enum(TRIP_STATUSES).optional(),
@@ -42,6 +43,7 @@ export type TripHistoryPdfQuery = z.infer<typeof tripHistoryPdfQuery>;
 route({
   method: "GET",
   path: "/trips/history/pdf",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["trip.read"] },
   query: tripHistoryPdfQuery,
   handler: async ({ auth, query }) => {

@@ -1,16 +1,17 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DeviceItem, DriverListItem, Page, VehicleDetail } from "@vms/contracts";
+import type { DeviceItem, Page, VehicleDetail } from "@vms/contracts";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useDriverOptions, useTenantKey } from "@/lib/api/queries";
 import { formatDate } from "@/lib/format";
+import { SearchSelect } from "@/components/common/search-select";
 
 function useVehicleMutation<T>(vehicle: VehicleDetail, fn: (body: T) => Promise<VehicleDetail>, done: string, onClose: () => void) {
   const qc = useQueryClient();
@@ -33,20 +34,16 @@ function useVehicleMutation<T>(vehicle: VehicleDetail, fn: (body: T) => Promise<
 }
 
 export function AssignDriverDialog({ vehicle, onClose }: { vehicle: VehicleDetail; onClose: () => void }) {
-  const tenant = useTenantKey();
   const [driverId, setDriverId] = useState("");
   const [reason, setReason] = useState("");
-  const drivers = useQuery({
-    queryKey: [tenant, "drivers", "for-vendor", vehicle.vendor.id],
-    queryFn: () => api<Page<DriverListItem>>("/drivers", { query: { vendorId: vehicle.vendor.id, status: "active", limit: 200 } }),
-  });
+  const drivers = useDriverOptions({ vendorId: vehicle.vendor.id, status: "active" }, { selectedId: driverId || null });
   const m = useVehicleMutation(
     vehicle,
     (body: { driverId: string; reason: string | null }) => api<VehicleDetail>(`/vehicles/${vehicle.id}/driver`, { method: "POST", body }),
     "Driver assigned",
     onClose,
   );
-  const selected = drivers.data?.items.find((d) => d.id === driverId);
+  const selected = drivers.items.find((d) => d.id === driverId);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -61,29 +58,34 @@ export function AssignDriverDialog({ vehicle, onClose }: { vehicle: VehicleDetai
             m.mutate({ driverId, reason: reason.trim() || null });
           }}
         >
-          {m.error && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{m.error}</p>}
+          {m.error && <FormError>{m.error}</FormError>}
           <Field label="Driver">
             {(id) => (
-              <NativeSelect id={id} value={driverId} onChange={(e) => setDriverId(e.target.value)}>
-                <option value="" disabled>
-                  {drivers.isLoading ? "Loading…" : "Choose a driver"}
-                </option>
-                {drivers.data?.items.map((d) => (
-                  <option key={d.id} value={d.id} disabled={d.licenseStatus === "expired" || d.id === vehicle.driver?.id}>
-                    {d.name} ({d.code}){d.vehicle ? ` — on ${d.vehicle.registrationNumber}` : ""}
-                    {d.licenseStatus === "expired" ? " — licence expired" : ""}
-                  </option>
-                ))}
-              </NativeSelect>
+              <SearchSelect
+                id={id}
+                value={driverId}
+                onChange={setDriverId}
+                loading={drivers.isLoading}
+                placeholder="Choose a driver"
+                searchPlaceholder="Name, ID or phone"
+                onSearch={drivers.setSearch}
+                footnote={drivers.footnote}
+                options={drivers.items.map((d) => ({
+                  value: d.id,
+                  label: `${d.name} (${d.code})`,
+                  hint: [d.vehicle ? `on ${d.vehicle.registrationNumber}` : null, d.licenseStatus === "expired" ? "licence expired" : null].filter(Boolean).join(" · ") || undefined,
+                  disabled: d.licenseStatus === "expired" || d.id === vehicle.driver?.id,
+                }))}
+              />
             )}
           </Field>
           {selected?.vehicle && (
-            <p className="rounded-lg bg-status-warning/10 px-3 py-2 text-xs">
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">
               {selected.name} currently drives {selected.vehicle.registrationNumber}; that assignment will end.
             </p>
           )}
           {selected?.licenseStatus === "expiring_soon" && (
-            <p className="rounded-lg bg-status-warning/10 px-3 py-2 text-xs">Licence expires on {formatDate(selected.licenseExpiry)}.</p>
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">Licence expires on {formatDate(selected.licenseExpiry)}.</p>
           )}
           <Field label="Note (optional)">
             {(id) => <TextInput id={id} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Regular driver" />}
@@ -130,7 +132,7 @@ export function LifecycleDialog({ vehicle, target, onClose }: { vehicle: Vehicle
             m.mutate({ lifecycle: target, reason: reason.trim(), version: vehicle.version });
           }}
         >
-          {m.error && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{m.error}</p>}
+          {m.error && <FormError>{m.error}</FormError>}
           <Field label="Reason">
             {(id) => <TextInput id={id} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />}
           </Field>
@@ -176,7 +178,7 @@ export function InstallDeviceDialog({ vehicle, kind, onClose }: { vehicle: Vehic
           <DialogTitle>{kind === "gps" ? "Install GPS device" : "Install fuel sensor"}</DialogTitle>
           <DialogDescription>Choose a device from stock. Register new devices on the Devices page.</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{error}</p>}
+        {error && <FormError>{error}</FormError>}
         <Field label="Device">
           {(id) => (
             <NativeSelect id={id} value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>

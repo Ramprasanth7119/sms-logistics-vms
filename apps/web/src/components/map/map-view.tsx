@@ -51,6 +51,7 @@ function addArrowImage(map: MapLibreMap): void {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
+  // A canvas paint value (MapLibre icon), not a CSS colour: it cannot read a token.
   ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.moveTo(16, 7);
@@ -129,7 +130,7 @@ export function MapView({
   }, [state.map, styleUrl]);
 
   return (
-    <div className={cn("relative overflow-hidden", className)}>
+    <div className={cn("relative overflow-hidden rounded-[24px] bg-surface-inset", className)}>
       {/* Full size of the wrapper: MapLibre makes its container position: relative, so it cannot be absolutely positioned. */}
       <div ref={container} className="h-full w-full" data-testid="map" data-ready={state.ready} />
       <MapContext.Provider value={state}>{children}</MapContext.Provider>

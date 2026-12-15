@@ -179,12 +179,23 @@ route({
 });
 
 route({
+  method: "DELETE",
+  path: "/devices/:id/installation",
+  access: { permissions: ["device.manage"] },
+  uuidParams: ["id"],
+  body: removeDeviceRequest,
+  handler: ({ auth, params, body }) => devicesService.remove(auth!, params.id!, body),
+});
+
+// The old verb-in-path form, kept for one release: the offline engine replays queued calls by URL.
+route({
   method: "POST",
   path: "/devices/:id/remove",
   access: { permissions: ["device.manage"] },
   uuidParams: ["id"],
   body: removeDeviceRequest,
   status: 200,
+  deprecated: { successor: "/devices/:id/installation" },
   handler: ({ auth, params, body }) => devicesService.remove(auth!, params.id!, body),
 });
 

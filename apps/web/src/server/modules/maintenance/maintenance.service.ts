@@ -1,17 +1,17 @@
 import "server-only";
 import type { ComponentItem, MaintenanceSummary, Page, PlanItem, WorkOrderDetail, WorkOrderInput, WorkOrderItem } from "@vms/contracts";
-import { addAmounts, maintenanceStatus, nextDue, uuidv7 } from "@vms/domain";
+import { addAmounts, addMonths, maintenanceStatus, monthRange, nextDue, uuidv7, compareDecimals, fixed, fixedOrNull, multiply, sumDecimals } from "@vms/domain";
 import type { Document, Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, type Doc, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { col, type Doc, isUniqueViolation, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
 import { alertEngine } from "@/server/modules/alerts/alert-engine";
 import { postAutomatic } from "@/server/modules/finance/postings";
-import { compareDecimals, fixed, fixedOrNull, multiply, sumDecimals } from "@/server/modules/fuel/decimal";
+import { nextTenantCounter } from "@/server/core/counters";
 
 // Port of apps/api/src/modules/maintenance/maintenance.service.ts.
 
@@ -122,16 +122,6 @@ function ascNullsLast<T>(rows: T[], ...keys: ((r: T) => string | null)[]): T[] {
     }
     return 0;
   });
-}
-
-/** next_tenant_counter(key): per-tenant sequence (tenant_counters, `${tenantId}:${key}`). */
-async function nextTenantCounter(tenantId: string, key: string): Promise<number> {
-  const c = await sys("tenant_counters").findOneAndUpdate(
-    { _id: `${tenantId}:${key}` },
-    { $inc: { value: 1 }, $setOnInsert: { tenantId, key } },
-    { upsert: true, returnDocument: "after" },
-  );
-  return Number(c!.value);
 }
 
 /** Current odometer: the larger of the vehicle record and the tracker's latest reading. */
@@ -510,24 +500,22 @@ export class MaintenanceService {
       status: String(r._id),
       n: Number(r.n),
     }));
-    const monthStart = `${settings.today.slice(0, 7)}-01`;
-    const done = await col("work_orders").countDocuments({ status: "completed", completedAt: { $gte: new Date(`${monthStart}T00:00:00Z`) } });
-    const from = new Date(Date.parse(`${monthStart}T00:00:00Z`));
-    from.setUTCMonth(from.getUTCMonth() - 11);
+    const month = settings.today.slice(0, 7);
+    // Completed since local midnight on the 1st (not UTC midnight, 5½ hours later in India).
+    const done = await col("work_orders").countDocuments({ status: "completed", completedAt: { $gte: monthRange(month, settings.timezone).start } });
+    const firstMonth = addMonths(month, -11);
     const cats = (await col("finance_categories").find({ code: { $in: ["maintenance", "repair", "tyre"] } }).toArray()).map((c) => ({ id: String(c._id), code: String(c.code) }));
     const trend = cats.length
       ? (
           await col("finance_entries").aggregate([
-            { $match: { status: "posted", entryDate: { $gte: from.toISOString().slice(0, 10) }, categoryId: { $in: cats.map((c) => c.id) } } },
+            { $match: { status: "posted", entryDate: { $gte: `${firstMonth}-01` }, categoryId: { $in: cats.map((c) => c.id) } } },
             { $group: { _id: { month: { $substrBytes: ["$entryDate", 0, 7] }, categoryId: "$categoryId" }, total: { $sum: { $toDecimal: "$amount" } } } },
           ])
         ).map((r) => ({ month: String(r._id.month), categoryId: String(r._id.categoryId), total: fixed(String(r.total), 2) }))
       : [];
     const months: MaintenanceSummary["costTrend"] = [];
     for (let i = 0; i < 12; i++) {
-      const d = new Date(from);
-      d.setUTCMonth(from.getUTCMonth() + i);
-      const m = d.toISOString().slice(0, 7);
+      const m = addMonths(firstMonth, i);
       const sum = (codes: string[]) =>
         fixed(
           sumDecimals(trend.filter((t) => t.month === m && codes.includes(cats.find((c) => c.id === t.categoryId)?.code ?? "")).map((t) => t.total)),

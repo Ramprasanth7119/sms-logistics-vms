@@ -84,8 +84,13 @@ export function dbName(tenantId: string, userId: string): string {
   return `${DB_PREFIX}:${tenantId}:${userId}`;
 }
 
-/** Remove every offline database on this device (sign-out). */
-export async function deleteAllOfflineData(): Promise<void> {
+/** Remove every offline database on this device (sign-out), except `keep` (another user's unsent changes). */
+export async function deleteAllOfflineData(keep?: string | null): Promise<void> {
   const names = await Dexie.getDatabaseNames();
-  await Promise.all(names.filter((n) => n.startsWith(`${DB_PREFIX}:`)).map((n) => Dexie.delete(n)));
+  await Promise.all(names.filter((n) => n.startsWith(`${DB_PREFIX}:`) && n !== keep).map((n) => Dexie.delete(n)));
+}
+
+/** Remove one user's offline database. */
+export async function deleteOfflineData(name: string): Promise<void> {
+  await Dexie.delete(name);
 }

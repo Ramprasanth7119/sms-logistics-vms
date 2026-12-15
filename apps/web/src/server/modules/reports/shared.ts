@@ -1,21 +1,12 @@
 import "server-only";
+import { todayIn } from "@vms/domain";
 import type { Document } from "mongodb";
 import { col, type Doc } from "@/server/core/mongo";
+import { addDays } from "@/server/core/tenant-settings";
+
+export { zonedMidnight } from "@vms/domain";
 
 // Helpers for the MongoDB translation of the report SQL (joins and time-zone day bounds in code).
-
-/** (day::date)::timestamp AT TIME ZONE tz → the UTC instant of local midnight. */
-export function zonedMidnight(day: string, timeZone: string): Date {
-  const guess = Date.parse(`${day}T00:00:00Z`);
-  const offset = (t: number) => {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(t));
-    const get = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
-    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second")) - t;
-  };
-  let at = guess - offset(guess);
-  at = guess - offset(at); // second pass for a DST change between the guess and the result
-  return new Date(at);
-}
 
 /** Distinct non-null string values of a field. */
 export function idsOf(rows: Document[], field: string): string[] {
@@ -29,15 +20,42 @@ export async function lookup(name: string, ids: string[], projection?: Document)
   return new Map(rows.map((r) => [String(r._id), r]));
 }
 
+/** When a trip ended: its arrival, else its completion; one still under way counts up to `now`. */
+export const tripEnd = (t: Document, now: Date): Date => (t.arrivedAt ?? t.completedAt ?? now) as Date;
+
+/** The lower bound of "trips under way in a period": not ended (see `tripEnd`) before `from`. */
+export const notEndedBefore = (from: Date): Document => ({
+  $or: [{ arrivedAt: { $gte: from } }, { arrivedAt: null, completedAt: { $gte: from } }, { arrivedAt: null, completedAt: null }],
+});
+
+/**
+ * Vehicles on a trip per calendar day of [from, to] in `tz`: each trip marks every day from the day
+ * it started to the day it ended (the same as "started before the day ends and ended after it began").
+ */
+export function busyDays(trips: { vehicleId: unknown; start: Date | null; end: Date }[], from: string, to: string, tz: string): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (let d = from; d <= to; d = addDays(d, 1)) out.set(d, new Set());
+  for (const t of trips) {
+    if (!t.start) continue;
+    const first = todayIn(tz, t.start);
+    const last = todayIn(tz, t.end);
+    for (let d = first < from ? from : first; d <= last && d <= to; d = addDays(d, 1)) out.get(d)!.add(String(t.vehicleId));
+  }
+  return out;
+}
+
 /** First and last stop names per trip (order by seq / order by seq desc, limit 1). */
-export async function routeEnds(tripIds: string[]): Promise<Map<string, { origin: string | null; destination: string | null }>> {
+type LatLng = { lat: number; lng: number };
+const latLng = (lat: unknown, lng: unknown): LatLng | null => (lat == null || lng == null ? null : { lat: Number(lat), lng: Number(lng) });
+
+export async function routeEnds(tripIds: string[]): Promise<Map<string, { origin: string | null; destination: string | null; originAt: LatLng | null; destinationAt: LatLng | null }>> {
   if (!tripIds.length) return new Map();
-  const rows = await col("trip_stops").aggregate<{ _id: string; origin: string | null; destination: string | null }>([
+  const rows = await col("trip_stops").aggregate<Document>([
     { $match: { tripId: { $in: tripIds } } },
     { $sort: { tripId: 1, seq: 1 } },
-    { $group: { _id: "$tripId", origin: { $first: "$name" }, destination: { $last: "$name" } } },
+    { $group: { _id: "$tripId", origin: { $first: "$name" }, destination: { $last: "$name" }, oLat: { $first: "$latitude" }, oLng: { $first: "$longitude" }, dLat: { $last: "$latitude" }, dLng: { $last: "$longitude" } } },
   ]);
-  return new Map(rows.map((r) => [String(r._id), { origin: r.origin ?? null, destination: r.destination ?? null }]));
+  return new Map(rows.map((r) => [String(r._id), { origin: (r.origin as string | null) ?? null, destination: (r.destination as string | null) ?? null, originAt: latLng(r.oLat, r.oLng), destinationAt: latLng(r.dLat, r.dLng) }]));
 }
 
 /** numeric / Decimal128 / null → number (null → 0), like Number(row.x) on a pg result. */

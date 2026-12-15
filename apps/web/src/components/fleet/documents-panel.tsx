@@ -12,7 +12,7 @@ import {
 import { FileText, History, Loader2, Paperclip, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { FormRow } from "@/components/common/sheet-form";
 import { EXPIRY_STATUS, StatusPill } from "@/components/common/status";
@@ -23,6 +23,7 @@ import { useTenantKey } from "@/lib/api/queries";
 import { formatDate } from "@/lib/format";
 import { orNull, useFormState } from "@/lib/forms";
 import { openFile, uploadOrQueue } from "@/lib/upload";
+import { QueryError } from "@/components/common/query-error";
 
 type Mode = { kind: "add"; docType?: string } | { kind: "renew" | "edit"; doc: DocumentItem };
 
@@ -85,7 +86,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
             save.mutate();
           }}
         >
-          {f.formError && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{f.formError}</p>}
+          {f.formError && <FormError>{f.formError}</FormError>}
           {mode.kind === "add" && (
             <Field label="Document type" error={f.errors.docType}>
               {(id) => (
@@ -100,7 +101,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
             </Field>
           )}
           {v.docType === "id_proof" && (
-            <p className="rounded-lg bg-status-warning/10 px-3 py-2 text-xs">
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">
               Do not record full Aadhaar numbers. If an Aadhaar card is used as ID proof, enter only the last 4 digits and upload a masked copy.
             </p>
           )}
@@ -127,7 +128,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
                 type="file"
                 accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium"
+                className="text-sm file:mr-3 file:h-9 file:rounded-full file:border-0 file:bg-surface-inset file:px-4 file:text-sm file:font-medium"
               />
             )}
           </Field>
@@ -170,17 +171,19 @@ export function DocumentsPanel({ ownerType, ownerId, canManage }: { ownerType: D
           </Button>
         )}
       </div>
-      {docs.isLoading ? (
+      {docs.isError && !docs.data ? (
+        <QueryError query={docs} what="Documents" card={false} />
+      ) : docs.isLoading ? (
         <Skeleton className="h-40" />
       ) : items.length === 0 && missing.length === 0 ? (
         <EmptyState icon={FileText} title="No documents" text="Add registration, insurance and other documents with their expiry dates." />
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
           {missing.map((t) => (
             <li key={`missing-${t}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
               <div className="min-w-[11rem] flex-1">
                 <p className="font-medium">{DOCUMENT_TYPE_LABELS[t]}</p>
-                <p className="text-xs text-muted-foreground">Required document not on file</p>
+                <p className="text-[13px] text-ink-3">Required document not on file</p>
               </div>
               <StatusPill styles={EXPIRY_STATUS} value="missing" />
               {canManage && (
@@ -197,7 +200,7 @@ export function DocumentsPanel({ ownerType, ownerId, canManage }: { ownerType: D
                   {DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType}
                   {!d.current && <span className="ml-2 text-xs font-normal text-muted-foreground">(previous version)</span>}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[13px] text-ink-3">
                   {[d.number, d.issuingAuthority].filter(Boolean).join(" · ") || "—"}
                   {d.expiresOn && ` · expires ${formatDate(d.expiresOn)}`}
                   {d.daysToExpiry !== null && d.current && d.daysToExpiry >= 0 && d.daysToExpiry <= 30 && ` (${d.daysToExpiry} days)`}

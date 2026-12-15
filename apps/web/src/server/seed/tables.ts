@@ -419,6 +419,7 @@ export const TABLES = {
       rateType: ["text", true],
       rateAmount: ["num:2", true],
       incomeAmount: ["num:2", true],
+      invoiceId: ["uuid", true],
       currency: ["text", false, "INR"],
       notes: ["text", true],
       createdBy: ["uuid", true],

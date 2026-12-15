@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
-import { FilterChips, VEHICLE_STATUS } from "@/components/common/status";
+import { FilterChips, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,6 +18,8 @@ import { useBranches, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useDebounced } from "@/lib/use-debounced";
+import { QueryError } from "@/components/common/query-error";
 
 const TYPE_SHORT: Record<string, string> = { lcv: "LCV", icv: "ICV", hcv: "HCV", trailer: "Trailer", container: "Container", tanker: "Tanker", reefer: "Reefer", tipper: "Tipper", car: "Car", bus: "Bus", other: "Other" };
 
@@ -25,15 +27,6 @@ type StatusFilter = "all" | "on_trip" | "assigned" | "available" | "maintenance"
 type MoreFilters = { vendorId: string; branchId: string; vehicleType: string; driver: string; docs: string; gps: string };
 const NO_FILTERS: MoreFilters = { vendorId: "", branchId: "", vehicleType: "", driver: "", docs: "", gps: "" };
 const VIEW_KEY = "vms.vehicles.view";
-
-function useDebounced<T>(value: T, ms = 250): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 const vehicleHref = (v: VehicleListItem, action?: "edit" | "assign" | "load") => `/vehicles/view?id=${v.id}${action ? `&action=${action}` : ""}`;
 
@@ -44,11 +37,6 @@ function tripDriver(v: VehicleListItem) {
 }
 
 const tripLabel = (t: NonNullable<VehicleListItem["currentTrip"]>) => (t.lrNumber ? `LR ${t.lrNumber}` : t.code);
-
-function StatusBadge({ v }: { v: VehicleListItem }) {
-  const s = VEHICLE_STATUS[v.displayStatus]!;
-  return <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium", s.cls)}>{s.label}</span>;
-}
 
 /**
  * Document status of a vehicle, worst first: Expired → Expiring → Missing (a required type such as
@@ -125,41 +113,41 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
   const s = VEHICLE_STATUS[v.displayStatus]!;
   const td = tripDriver(v);
   return (
-    <article className="vms-card vms-interactive group relative flex flex-col p-4 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-primary/30">
+    <article className="vms-card vms-interactive group relative flex flex-col p-5 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-background sm:p-6">
       <div className="flex items-start gap-2.5">
-        <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", s.cls)}>
-          <Truck className="size-4" aria-hidden />
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", s.cls)}>
+          <Truck className="size-[18px]" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           {/* The registration link covers the whole card; the actions menu sits above it. */}
-          <Link href={vehicleHref(v)} className="block font-semibold tracking-wide whitespace-nowrap outline-none after:absolute after:inset-0 after:rounded-[inherit]">
+          <Link href={vehicleHref(v)} className="block text-base font-semibold whitespace-nowrap outline-none after:absolute after:inset-0 after:rounded-[inherit]">
             {formatRegistration(v.registrationNumber)}
           </Link>
-          <p className="truncate text-xs text-muted-foreground">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</p>
+          <p className="truncate text-[13px] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</p>
         </div>
-        <StatusBadge v={v} />
+        <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} marker="none" className="shrink-0" />
       </div>
 
-      <div className="mt-3 min-w-0">
-        <p className="text-xs text-muted-foreground">Driver</p>
+      <div className="mt-4 min-w-0 rounded-[20px] bg-surface-inset px-4 py-3">
+        <p className="text-[13px] text-ink-3">Driver</p>
         <p className={cn("truncate font-medium", !v.driver && "text-subtle")}>{v.driver?.name ?? "Unassigned"}</p>
         {td && (
-          <p className="truncate text-xs text-[var(--series-1)]" title="This trip is driven by someone other than the default driver">
+          <p className="truncate text-[13px] text-brand-text" title="This trip is driven by someone other than the default driver">
             Trip driver: <span className="font-medium">{td.name}</span>
           </p>
         )}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 text-sm">
-        <span className="tabular-nums">{formatKm(v.odometerKm)}</span>
-        {v.currentTrip ? <span className="truncate font-medium text-[var(--series-1)]">{tripLabel(v.currentTrip)}</span> : <span className="text-xs text-subtle">No trip</span>}
+        <span className="num">{formatKm(v.odometerKm)}</span>
+        {v.currentTrip ? <span className="truncate font-medium text-brand-text">{tripLabel(v.currentTrip)}</span> : <span className="text-[13px] text-ink-3">No trip</span>}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
         <Indicators v={v} />
         <QuickActions v={v} className="-my-1 -mr-2" />
       </div>
-      <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary opacity-80 group-hover:opacity-100">
+      <span className="mt-2 inline-flex items-center gap-1 text-[13px] font-medium text-ink-3 group-hover:text-foreground">
         View vehicle <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
       </span>
     </article>
@@ -182,9 +170,9 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
     <div className="vms-card overflow-hidden">
       <div className="overflow-x-auto">
         <div className="min-w-[820px]" role="table" aria-label="Vehicles">
-          <div className={cn("grid gap-3 border-b border-border bg-muted/60 px-4 py-2 text-xs font-medium text-muted-foreground", cols)} role="row">
+          <div className={cn("grid h-10 items-center gap-3 bg-surface-inset px-4 text-xs font-medium text-ink-3", cols)} role="row">
             {["Vehicle", "Status", "Driver", "Current trip", "KM", "Documents", ""].map((h, i) => (
-              <span key={i} role="columnheader">
+              <span key={i} role="columnheader" className={cn(h === "KM" && "text-right")}>
                 {h || <span className="sr-only">Actions</span>}
               </span>
             ))}
@@ -200,26 +188,26 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
                     key={v.id}
                     role="row"
                     onClick={() => router.push(vehicleHref(v))}
-                    className={cn("absolute left-0 grid w-full cursor-pointer items-center gap-3 border-b border-border px-4 text-sm hover:bg-muted/40", cols)}
+                    className={cn("absolute left-0 grid w-full cursor-pointer items-center gap-3 border-b border-border px-4 text-sm transition-colors duration-[120ms] hover:bg-[var(--row-hover)]", cols)}
                     style={{ height: row.size, transform: `translateY(${row.start}px)` }}
                   >
                     <span role="cell" className="min-w-0">
-                      <Link href={vehicleHref(v)} onClick={(e) => e.stopPropagation()} className="block font-semibold whitespace-nowrap hover:underline">
+                      <Link href={vehicleHref(v)} onClick={(e) => e.stopPropagation()} className="block text-[15px] font-semibold whitespace-nowrap hover:underline">
                         {formatRegistration(v.registrationNumber)}
                       </Link>
-                      <span className="block truncate text-xs text-muted-foreground">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</span>
+                      <span className="block truncate text-[13px] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</span>
                     </span>
                     <span role="cell">
-                      <StatusBadge v={v} />
+                      <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} marker="none" className="shrink-0" />
                     </span>
                     <span role="cell" className="min-w-0">
                       <span className={cn("block truncate", !v.driver && "text-subtle")}>{v.driver?.name ?? "Unassigned"}</span>
-                      {td && <span className="block truncate text-xs text-[var(--series-1)]">Trip: {td.name}</span>}
+                      {td && <span className="block truncate text-[13px] text-brand-text">Trip: {td.name}</span>}
                     </span>
                     <span role="cell" className="truncate">
-                      {v.currentTrip ? <span className="font-medium text-[var(--series-1)]">{tripLabel(v.currentTrip)}</span> : <span className="text-subtle">—</span>}
+                      {v.currentTrip ? <span className="font-medium text-brand-text">{tripLabel(v.currentTrip)}</span> : <span className="text-ink-3">—</span>}
                     </span>
-                    <span role="cell" className="tabular-nums">{formatKm(v.odometerKm)}</span>
+                    <span role="cell" className="num text-right">{formatKm(v.odometerKm)}</span>
                     <span role="cell" className="min-w-0 text-xs">
                       <Link
                         href={`/vehicles/view?id=${v.id}&tab=documents`}
@@ -251,9 +239,9 @@ function FleetSummary({ stats }: { stats: VehicleStats | undefined }) {
   const s = stats?.byStatus;
   const n = (x: number | undefined) => (s ? (x ?? 0) : "—");
   const items: { label: string; value: number | string; dot: string; hideZero?: boolean }[] = [
-    { label: "Vehicles", value: stats && s ? stats.total - (s.inactive ?? 0) : "—", dot: "bg-foreground/60" },
-    { label: "On trip", value: s ? (s.running ?? 0) + (s.idle ?? 0) : "—", dot: "bg-[var(--series-1)]" },
-    { label: "Assigned", value: n(s?.assigned), dot: "bg-[var(--series-1)]/50" },
+    { label: "Vehicles", value: stats && s ? stats.total - (s.inactive ?? 0) : "—", dot: "bg-foreground" },
+    { label: "On trip", value: s ? (s.running ?? 0) + (s.idle ?? 0) : "—", dot: "bg-brand" },
+    { label: "Assigned", value: n(s?.assigned), dot: "bg-series-7" },
     { label: "Available", value: n(s?.available), dot: "bg-status-good" },
     { label: "Maintenance", value: n(s?.maintenance), dot: "bg-status-warning" },
     { label: "Documents need attention", value: stats?.documentAlerts.vehiclesNeedingAttention ?? "—", dot: "bg-status-critical" },
@@ -270,7 +258,7 @@ function FleetSummary({ stats }: { stats: VehicleStats | undefined }) {
               {idx > 0 && <span className="mr-2.5 h-4 w-px bg-border" aria-hidden />}
               <span className={cn("size-2 rounded-full", i.dot)} aria-hidden />
               <dd className="font-semibold tabular-nums">{i.value}</dd>
-              <dt className="text-muted-foreground">{i.label}</dt>
+              <dt className="text-ink-3">{i.label}</dt>
             </div>
           ))}
       </dl>
@@ -294,7 +282,7 @@ function VehiclesScreen() {
     }
   });
   const [adding, setAdding] = useState(false);
-  const q = useDebounced(search);
+  const q = useDebounced(search.trim(), 250);
   const vendors = useVendorOptions();
   const branches = useBranches();
   const moreCount = Object.values(more).filter(Boolean).length;
@@ -308,7 +296,7 @@ function VehiclesScreen() {
   } as VehicleListQuery;
   const list = useInfiniteQuery({
     queryKey: [tenant, "vehicles", "list", filterQuery],
-    queryFn: ({ pageParam }) => api<Page<VehicleListItem>>("/vehicles", { query: { ...filterQuery, limit: 60, cursor: pageParam } }),
+    queryFn: ({ pageParam, signal }) => api<Page<VehicleListItem>>("/vehicles", { query: { ...filterQuery, limit: 60, cursor: pageParam }, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -333,7 +321,7 @@ function VehiclesScreen() {
         title="Fleet"
         actions={
           can("vehicle.create") && (
-            <Button onClick={() => setAdding(true)} className="vms-shine">
+            <Button onClick={() => setAdding(true)}>
               <Plus aria-hidden /> Add vehicle
             </Button>
           )
@@ -342,14 +330,14 @@ function VehiclesScreen() {
 
       <FleetSummary stats={stats.data} />
 
-      <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative lg:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput
             aria-label="Search vehicles"
             placeholder="Search vehicles…"
             title="Registration, driver, vehicle type, make or model"
-            className="pl-9"
+            className="rounded-full border-transparent bg-surface-warm pl-11"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -372,11 +360,11 @@ function VehiclesScreen() {
           />
         </div>
         <div className="flex gap-2 lg:ml-auto">
-          <Button variant="outline" aria-expanded={showMore} aria-controls="vehicle-more-filters" onClick={() => setShowMore((o) => !o)} className={cn(moreCount > 0 && "border-primary text-primary")}>
+          <Button variant="outline" aria-expanded={showMore} aria-controls="vehicle-more-filters" onClick={() => setShowMore((o) => !o)} className={cn(moreCount > 0 && "border-primary")}>
             <SlidersHorizontal aria-hidden /> More filters
-            {moreCount > 0 && <span className="rounded-md bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">{moreCount}</span>}
+            {moreCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground tabular-nums">{moreCount}</span>}
           </Button>
-          <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label="View">
+          <div className="vms-seg" role="group" aria-label="View">
             {(
               [
                 { key: "cards", label: "Cards", icon: LayoutGrid },
@@ -396,7 +384,7 @@ function VehiclesScreen() {
                     // ignore
                   }
                 }}
-                className={cn("grid size-9 place-items-center rounded-md text-muted-foreground", view === key && "bg-card text-foreground shadow-sm")}
+                className="w-11 justify-center px-0!"
               >
                 <Icon className="size-4" aria-hidden />
               </button>
@@ -406,7 +394,7 @@ function VehiclesScreen() {
       </div>
 
       {showMore && (
-        <div id="vehicle-more-filters" className="vms-card mb-3 grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-6">
+        <div id="vehicle-more-filters" className="vms-card mb-3 grid grid-cols-2 gap-2 p-4 sm:grid-cols-3 xl:grid-cols-6">
           {(vendors.data?.length ?? 0) > 1 && (
             <NativeSelect aria-label="Vendor" value={more.vendorId} onChange={(e) => setFilter("vendorId", e.target.value)}>
               <option value="">All vendors</option>
@@ -459,10 +447,12 @@ function VehiclesScreen() {
         </div>
       )}
 
-      {list.isLoading ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Vehicles" />
+      ) : list.isLoading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-[196px] rounded-[var(--radius)]" />
+            <Skeleton key={i} className="h-[236px] rounded-[32px]" />
           ))}
         </div>
       ) : items.length === 0 ? (

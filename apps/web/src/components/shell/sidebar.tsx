@@ -1,8 +1,10 @@
 "use client";
 
+import { motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, ChevronsLeft, ChevronsRight, Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { BrandMark } from "@/components/common/brand";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan, useSession } from "@/lib/auth/session";
@@ -10,21 +12,31 @@ import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
 import { type NavItem, visibleNav } from "./nav";
 
-function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?: () => void }) {
+/** The rail of the design system: text links, and a white pill that slides to the page you are on. */
+function NavLink({ item, collapsed, onNavigate, rail }: { item: NavItem; collapsed: boolean; onNavigate?: () => void; rail: string }) {
   const pathname = usePathname();
+  const reduce = useReducedMotion();
   const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
   const Icon = item.icon;
   const base = cn(
-    "vms-nav-item group flex h-9 items-center gap-3 rounded-lg px-2.5 text-[0.84rem] font-medium transition-colors",
-    collapsed && "justify-center px-0",
+    "vms-nav-item relative isolate flex h-9 items-center gap-3 rounded-[12px] px-3 text-sm transition-colors duration-[120ms]",
+    collapsed && "mx-auto size-12 justify-center px-0",
   );
 
   const content = (
     <>
-      <Icon className="size-[18px] shrink-0" aria-hidden />
+      {active && (
+        <motion.span
+          layoutId={`${rail}-active`}
+          aria-hidden
+          className="absolute inset-0 -z-10 rounded-[12px] bg-card"
+          transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 38 }}
+        />
+      )}
+      {collapsed && <Icon className="size-5 shrink-0" strokeWidth={1.6} aria-hidden />}
       {!collapsed && <span className="truncate">{item.label}</span>}
       {!collapsed && item.phase && (
-        <span className="ml-auto shrink-0 whitespace-nowrap rounded-md border border-[var(--sb-border)] px-1.5 py-px text-[0.66rem] font-medium text-[var(--sb-muted)]">
+        <span className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-[var(--sb-muted)]">
           Phase {item.phase}
         </span>
       )}
@@ -41,7 +53,7 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
       onClick={onNavigate}
       data-active={active}
       aria-current={active ? "page" : undefined}
-      className={cn(base, "text-[var(--sb-fg)] hover:bg-[var(--sb-hover)] hover:text-[var(--sb-fg-strong)]")}
+      className={cn(base, "text-[var(--sb-fg)] hover:text-[var(--sb-fg-strong)]")}
     >
       {content}
     </Link>
@@ -56,7 +68,8 @@ function NavLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: bo
   );
 }
 
-export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+/** `rail` names this copy of the menu (the desktop sidebar and the phone sheet each slide their own pill). */
+export function SidebarNav({ collapsed = false, onNavigate, rail = "sidebar" }: { collapsed?: boolean; onNavigate?: () => void; rail?: string }) {
   const can = useCan();
   const me = useSession((s) => s.me);
   const pathname = usePathname();
@@ -64,7 +77,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: bool
   const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant, me?.membership?.roleKey);
   const isActive = (item: NavItem) => pathname === item.href || pathname.startsWith(`${item.href}/`);
   return (
-    <nav aria-label="Main" className="grid gap-5">
+    <nav aria-label="Main" className="grid gap-[22px]">
       {sections.map((section) => {
         // "More": folded until opened, and always open while one of its pages is showing.
         const open = !section.secondary || moreOpen || section.items.some(isActive);
@@ -77,28 +90,28 @@ export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: bool
                 onClick={() => setMoreOpen(!moreOpen)}
                 title={collapsed ? (open ? "Fewer options" : "More options") : undefined}
                 className={cn(
-                  "mb-1.5 flex w-full items-center gap-2 rounded-md px-2.5 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)] hover:text-[var(--sb-fg-strong)]",
-                  collapsed && "justify-center px-0",
+                  "mb-1.5 flex h-8 w-full items-center gap-2 rounded-[12px] px-3 text-xs text-[var(--sb-muted)] hover:text-[var(--sb-fg-strong)]",
+                  collapsed && "mx-auto size-12 justify-center px-0",
                 )}
               >
                 {collapsed ? (
-                  <Ellipsis className="size-[18px]" aria-label={open ? "Fewer options" : "More options"} />
+                  <Ellipsis className="size-5" aria-label={open ? "Fewer options" : "More options"} />
                 ) : (
                   <>
                     {section.title}
-                    <span className="normal-case tracking-normal font-normal">({section.items.length})</span>
-                    <ChevronDown className={cn("ml-auto size-3.5 transition-transform", open && "rotate-180")} aria-hidden />
+                    <span className="vms-chip-count">{section.items.length}</span>
+                    <ChevronDown className={cn("ml-auto size-4 transition-transform duration-[180ms]", open && "rotate-180")} aria-hidden />
                   </>
                 )}
               </button>
             ) : (
-              !collapsed && <p className="mb-1.5 px-2.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)]">{section.title}</p>
+              !collapsed && <p className="mb-1.5 px-3 text-xs text-[var(--sb-muted)]">{section.title}</p>
             )}
             {open && (
               <ul className="grid gap-0.5">
                 {section.items.map((item) => (
                   <li key={item.href}>
-                    <NavLink item={item} collapsed={collapsed} onNavigate={onNavigate} />
+                    <NavLink item={item} collapsed={collapsed} onNavigate={onNavigate} rail={rail} />
                   </li>
                 ))}
               </ul>
@@ -115,23 +128,23 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside
       className={cn(
-        "vms-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col transition-[width] duration-200 lg:flex",
-        collapsed ? "w-[72px]" : "w-[252px]",
+        "vms-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col transition-[width] duration-[180ms] lg:flex",
+        collapsed ? "w-[76px]" : "w-[248px]",
       )}
     >
-      <div className={cn("flex h-16 items-center px-4", collapsed && "justify-center px-0")}>
+      <div className={cn("flex h-[72px] items-center px-6", collapsed && "justify-center px-0")}>
         <Link href="/dashboard" aria-label="VMS home" className="text-[var(--sb-fg-strong)]">
           {collapsed ? <BrandMark variant="sidebar" hideLabel /> : <BrandMark variant="sidebar" />}
         </Link>
       </div>
-      <div className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
+      <RailScroll className="flex-1 px-3 pt-2 pb-4">
         <SidebarNav collapsed={collapsed} />
-      </div>
-      <div className="border-t border-[var(--sb-border)] p-3">
+      </RailScroll>
+      <div className="p-3">
         {!collapsed && me?.tenant && (
-          <div className="mb-2 rounded-lg bg-[var(--sb-hover)] px-3 py-2.5">
-            <p className="truncate text-[0.8rem] font-semibold text-[var(--sb-fg-strong)]">{me.tenant.name}</p>
-            <p className="truncate text-[0.72rem] text-[var(--sb-muted)]">
+          <div className="mb-2 rounded-[20px] bg-card px-4 py-3">
+            <p className="truncate text-sm font-semibold text-[var(--sb-fg-strong)]">{me.tenant.name}</p>
+            <p className="truncate text-xs text-[var(--sb-muted)]">
               {me.membership?.roleName}
               {me.membership?.scopeType === "vendor" ? " · vendor access" : ""}
             </p>
@@ -140,12 +153,42 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <button
           type="button"
           onClick={onToggle}
-          className="flex h-8 w-full items-center justify-center gap-2 rounded-lg text-[0.78rem] text-[var(--sb-muted)] hover:bg-[var(--sb-hover)] hover:text-[var(--sb-fg-strong)]"
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-[12px] text-sm text-[var(--sb-muted)] hover:bg-[var(--sb-hover)] hover:text-[var(--sb-fg-strong)]"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           {collapsed ? <ChevronsRight className="size-4" /> : <><ChevronsLeft className="size-4" /> Collapse</>}
         </button>
       </div>
     </aside>
+  );
+}
+
+/**
+ * The menu scrolls without a visible bar: the edge that hides more items fades out instead, so a short
+ * window still says "there is more" without a grey track beside the icons.
+ */
+function RailScroll({ className, children }: { className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const mark = () => {
+      el.dataset.above = String(el.scrollTop > 2);
+      el.dataset.below = String(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    };
+    mark();
+    el.addEventListener("scroll", mark, { passive: true });
+    const ro = new ResizeObserver(mark);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", mark);
+      ro.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={ref} className={cn("vms-rail-scroll", className)}>
+      {children}
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { fixed, multiply } from "./decimal";
 // ── Trip lifecycle (specification 07) ───────────────────────────────────────
 //
 //   draft → scheduled → assigned → dispatched → running → arrived → completed
@@ -158,11 +159,10 @@ export type RateType = "fixed" | "per_km" | "per_tonne";
  */
 export function tripIncome(rateType: RateType | null, rateAmount: string | null, distanceKm: string | null, weightTonnes: string | null): string | null {
   if (!rateType || rateAmount === null) return null;
-  const rate = Number(rateAmount);
-  const times = (n: string | null) => (n === null ? null : (Math.round(rate * Number(n) * 100) / 100).toFixed(2));
+  const times = (n: string | null) => (n === null ? null : multiply(rateAmount, n, 2));
   switch (rateType) {
     case "fixed":
-      return rate.toFixed(2);
+      return fixed(rateAmount, 2);
     case "per_km":
       return times(distanceKm);
     case "per_tonne":

@@ -7,7 +7,7 @@
  *   npm run gps:simulate --workspace @vms/api
  *
  * Environment: API_URL (default http://localhost:3000/api/v1), SIMULATOR_GPS_TOKEN,
- * SIMULATOR_EMAIL (default admin@demo.smslogistics.in), SEED_PASSWORD, SIMULATOR_INTERVAL_SECONDS (10),
+ * SIMULATOR_EMAIL (default admin@demo.smslogistics.in), SEED_PASSWORD (required: that account's password), SIMULATOR_INTERVAL_SECONDS (10),
  * SIMULATOR_SPEEDUP (1: real time; 10 makes trucks ten times faster for a quick demo).
  */
 import { alongPath, bearingDeg, haversineKm, type LatLng } from "@vms/domain";
@@ -15,7 +15,11 @@ import { alongPath, bearingDeg, haversineKm, type LatLng } from "@vms/domain";
 const API = (process.env.API_URL ?? "http://localhost:3000/api/v1").replace(/\/$/, "");
 const TOKEN = process.env.SIMULATOR_GPS_TOKEN ?? "vms-dev-simulator-token";
 const EMAIL = process.env.SIMULATOR_EMAIL ?? "admin@demo.smslogistics.in";
-const PASSWORD = process.env.SEED_PASSWORD ?? "Vms@Demo2026!";
+const PASSWORD = process.env.SEED_PASSWORD ?? "";
+if (!PASSWORD) {
+  console.error("Set SEED_PASSWORD to the password of SIMULATOR_EMAIL.");
+  process.exit(1);
+}
 const INTERVAL_S = Number(process.env.SIMULATOR_INTERVAL_SECONDS ?? 10);
 const SPEEDUP = Number(process.env.SIMULATOR_SPEEDUP ?? 1);
 const HEARTBEAT_S = 120;

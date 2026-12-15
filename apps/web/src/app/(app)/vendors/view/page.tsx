@@ -35,18 +35,18 @@ function VendorView() {
   const addr = [v.address.line1, v.address.city, v.address.state, v.address.postalCode].filter(Boolean).join(", ");
   return (
     <>
-      <Link href="/vendors" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/vendors" className="mb-4 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden /> Vendors
       </Link>
-      <section className="vms-card mb-4 flex flex-wrap items-start gap-4 p-5">
-        <span className="grid size-14 place-items-center rounded-2xl bg-brand-soft text-lg font-bold text-primary">{v.code.slice(0, 3)}</span>
+      <section className="vms-card mb-4 flex flex-wrap items-start gap-4 p-5 sm:p-6">
+        <span className="grid size-14 place-items-center rounded-full bg-surface-inset text-lg font-semibold">{v.code.slice(0, 3)}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold">{v.name}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{v.name}</h1>
+          <p className="mt-1 text-sm text-ink-3">
             {[v.legalName, v.gstin && `GSTIN ${v.gstin}`, v.pan && `PAN ${v.pan}`].filter(Boolean).join(" · ") || v.code}
           </p>
           <div className="mt-2">
-            <StatusPill styles={{ active: { label: "Active", icon: Handshake, cls: "bg-status-good/12 text-status-good" }, inactive: { label: "Inactive", icon: Handshake, cls: "bg-muted text-muted-foreground" } }} value={v.status} />
+            <StatusPill styles={{ active: { label: "Active", icon: Handshake, cls: "tone-good" }, inactive: { label: "Inactive", icon: Handshake, cls: "tone-neutral" } }} value={v.status} />
           </div>
         </div>
         {can("vendor.update") && (
@@ -56,16 +56,16 @@ function VendorView() {
         )}
       </section>
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
-        <KpiCard label="Vehicles" value={v.counts.vehicles} icon={Truck} tone="blue" />
-        <KpiCard label="Drivers" value={v.counts.drivers} icon={Users} tone="violet" />
-        <KpiCard label="Users" value={v.counts.users} icon={Handshake} tone="emerald" sub="Vendor admins and operators" />
+        <KpiCard label="Vehicles" value={v.counts.vehicles} icon={Truck} />
+        <KpiCard label="Drivers" value={v.counts.drivers} icon={Users} />
+        <KpiCard label="Users" value={v.counts.users} icon={Handshake} sub="Vendor admins and operators" />
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Vehicles" actions={<Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/vehicles?vendorId=${v.id}`} />}>View all</Button>} bodyClassName="p-0">
           <ul className="divide-y divide-border text-sm">
             {vehicles.data?.items.map((x) => (
               <li key={x.id}>
-                <Link href={`/vehicles/view?id=${x.id}`} className="flex items-center gap-3 px-4 py-2 hover:bg-muted/40">
+                <Link href={`/vehicles/view?id=${x.id}`} className="flex items-center gap-3 rounded-2xl px-4 py-3 transition-colors duration-[120ms] hover:bg-[var(--row-hover)]">
                   <span className="w-32 font-semibold">{formatRegistration(x.registrationNumber)}</span>
                   <span className="flex-1 truncate text-muted-foreground">{x.driver?.name ?? "Unassigned"}</span>
                   <StatusPill styles={VEHICLE_STATUS} value={x.displayStatus} />

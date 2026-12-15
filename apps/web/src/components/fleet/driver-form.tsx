@@ -8,6 +8,7 @@ import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form"
 import { api } from "@/lib/api/client";
 import { useBranches, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { orNull, useFormState } from "@/lib/forms";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; driver?: DriverDetail; onSaved?: (d: DriverDetail) => void }) {
   const qc = useQueryClient();
@@ -31,6 +32,7 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
     notes: driver?.notes ?? "",
   });
   const v = f.values;
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: () => {
       const body: DriverInput & { status?: string } = {
@@ -48,16 +50,20 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
       };
       return driver
         ? api<DriverDetail>(`/drivers/${driver.id}`, { method: "PATCH", body: { ...body, status: v.status, version: driver.version } })
-        : api<DriverDetail>("/drivers", { method: "POST", body, idempotencyKey: crypto.randomUUID() });
+        : api<DriverDetail>("/drivers", { method: "POST", body, idempotencyKey: attempt.get() });
     },
     onSuccess: (saved) => {
+      attempt.settle();
       void qc.invalidateQueries({ queryKey: [tenant, "drivers"] });
       toast.success(driver ? "Driver updated" : `${saved.name} added`);
       onSaved?.(saved);
       onOpenChange(false);
       if (!driver) f.reset();
     },
-    onError: f.fail,
+    onError: (err) => {
+      attempt.settle(err);
+      f.fail(err);
+    },
   });
 
   return (
@@ -79,7 +85,7 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
             {(id) => <TextInput id={id} value={v.name} onChange={f.set("name")} autoFocus={!driver} />}
           </Field>
           <Field label="Employee / vendor ID" error={f.errors.code}>
-            {(id) => <TextInput id={id} value={v.code} onChange={f.set("code")} className="uppercase" />}
+            {(id) => <TextInput id={id} value={v.code} onChange={f.set("code")} className="" />}
           </Field>
         </FormRow>
         <FormRow>
@@ -133,7 +139,7 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
       <FormSection title="Driving licence">
         <FormRow>
           <Field label="Licence number" error={f.errors.licenseNumber}>
-            {(id) => <TextInput id={id} value={v.licenseNumber} onChange={f.set("licenseNumber")} className="uppercase" />}
+            {(id) => <TextInput id={id} value={v.licenseNumber} onChange={f.set("licenseNumber")} className="" />}
           </Field>
           <Field label="Class" error={f.errors.licenseClass} hint="e.g. HTV, LMV-TR">
             {(id, d) => <TextInput id={id} aria-describedby={d} value={v.licenseClass} onChange={f.set("licenseClass")} />}

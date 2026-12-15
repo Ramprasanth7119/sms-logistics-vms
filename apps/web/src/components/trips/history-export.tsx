@@ -112,37 +112,37 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
           "sm:max-h-[min(92dvh,46rem)] sm:max-w-xl",
         )}
       >
-        <DialogHeader className="border-b border-border px-5 pt-5 pb-4">
-          <DialogTitle className="text-lg">{action === "print" ? "Print trip history" : "Download trip history"}</DialogTitle>
+        <DialogHeader className="px-6 pt-6 pb-4">
+          <DialogTitle>{action === "print" ? "Print trip history" : "Download trip history"}</DialogTitle>
           <DialogDescription>An A4 report with five trips to a page.{search || vendorId ? " The search and vendor filter of the list apply." : ""}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-5 py-4">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-6 pt-1 pb-5">
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1 text-xs text-muted-foreground">
+            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
               From
-              <TextInput type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-9" />
+              <TextInput type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10" />
             </label>
-            <label className="grid gap-1 text-xs text-muted-foreground">
+            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
               To
-              <TextInput type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-9" />
+              <TextInput type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-10" />
             </label>
           </div>
 
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-sm font-medium">Trips to include</legend>
+            <legend className="mb-2 text-[15px] font-semibold">Trips to include</legend>
             {options.map((o) => (
               <label
                 key={o.value}
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors",
-                  mode === o.value ? "border-primary bg-brand-soft" : "hover:bg-muted/50",
+                  "flex cursor-pointer items-start gap-3 rounded-[20px] border px-4 py-3 transition-colors duration-[120ms]",
+                  mode === o.value ? "border-foreground bg-card" : "border-transparent bg-surface-inset hover:border-line-strong",
                 )}
               >
-                <input type="radio" name="trip-export-mode" value={o.value} checked={mode === o.value} onChange={() => setMode(o.value)} className="mt-1 accent-[var(--primary)]" />
+                <input type="radio" name="trip-export-mode" value={o.value} checked={mode === o.value} onChange={() => setMode(o.value)} className="mt-1 accent-[var(--brand)]" />
                 <span className="grid">
-                  <span className="text-sm font-medium">{o.label}</span>
-                  <span className="text-xs text-muted-foreground">{o.hint}</span>
+                  <span className="text-sm font-semibold">{o.label}</span>
+                  <span className="text-[13px] text-ink-3">{o.hint}</span>
                 </span>
               </label>
             ))}
@@ -150,24 +150,24 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
 
           {mode === "pick" && trips.length > 0 && (
             <div className="grid gap-2">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-[13px] text-ink-3">
                 <span>
                   {picked.size} of {trips.length} ticked
                 </span>
                 <span className="flex gap-3">
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setPicked(new Set(trips.map((t) => t.id)))}>
+                  <button type="button" className="min-h-9 rounded-full font-medium text-foreground underline underline-offset-2 hover:text-ink-2" onClick={() => setPicked(new Set(trips.map((t) => t.id)))}>
                     Tick all
                   </button>
-                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setPicked(new Set())}>
+                  <button type="button" className="min-h-9 rounded-full font-medium text-foreground underline underline-offset-2 hover:text-ink-2" onClick={() => setPicked(new Set())}>
                     Clear
                   </button>
                 </span>
               </div>
-              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border" aria-label="Trips">
+              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-[20px] bg-surface-inset" aria-label="Trips">
                 {trips.map((t) => (
                   <li key={t.id}>
-                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/50">
-                      <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} className="accent-[var(--primary)]" />
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-[var(--row-hover)]">
+                      <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} className="accent-[var(--brand)]" />
                       <span className="grid min-w-0 flex-1">
                         <span className="truncate text-sm font-medium">
                           {t.vehicle ? formatRegistration(t.vehicle.registrationNumber) : "No vehicle"} · {t.origin.short ?? t.origin.name} → {t.destination.short ?? t.destination.name}
@@ -193,15 +193,15 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
               {errorMessage(list.error)}
             </p>
           ) : trips.length === 0 ? (
-            <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+            <p role="status" className="rounded-[20px] bg-surface-inset px-4 py-3 text-sm text-ink-3">
               No trips in the history match these filters{from || to ? " and dates" : ""}. Change the period or clear the search to export.
             </p>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
-            <span className="font-semibold text-foreground tabular-nums">{count}</span> trip{count === 1 ? "" : "s"} selected
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
+          <p className="text-sm text-ink-3" aria-live="polite">
+            <span className="num font-semibold text-foreground">{count}</span> trip{count === 1 ? "" : "s"} selected
             {count > 0 && ` · ${Math.ceil(count / 5)} page${Math.ceil(count / 5) === 1 ? "" : "s"}`}
           </p>
           <div className="flex gap-2">

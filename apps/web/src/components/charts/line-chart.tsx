@@ -3,7 +3,6 @@
 import { LineChart as LineIcon, Table2 } from "lucide-react";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, type TooltipContentProps, XAxis, YAxis } from "recharts";
-import { cn } from "@/lib/utils";
 import type { Series } from "./stacked-bar-chart";
 
 interface Props<K extends string, R extends { [P in K]: number } & { label: string }> {
@@ -39,7 +38,7 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
             </li>
           ))}
         </ul>
-        <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label="View">
+        <div className="vms-seg vms-seg-sm" role="group" aria-label="View">
           {(
             [
               { key: "chart", label: "Chart", icon: LineIcon },
@@ -51,7 +50,7 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
               type="button"
               aria-pressed={view === key}
               onClick={() => setView(key)}
-              className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground", view === key && "bg-card text-foreground shadow-sm")}
+              
             >
               <Icon className="size-3.5" aria-hidden /> {label}
             </button>
@@ -65,8 +64,8 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="0" />
-                <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--chart-grid)" }} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} interval="equidistantPreserveStart" minTickGap={12} />
-                <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={60} tickFormatter={format} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} interval="equidistantPreserveStart" minTickGap={12} />
+                <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} width={60} tickFormatter={format} />
                 <Tooltip
                   cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1, strokeDasharray: "3 3" }}
                   content={(props) => {
@@ -74,7 +73,7 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
                     if (!active || !payload?.length) return null;
                     const row = payload[0]?.payload as R | undefined;
                     return (
-                      <div className="min-w-44 rounded-lg border border-border bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)]">
+                      <div className="min-w-44 rounded-2xl bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
                         <p className="mb-1.5 font-medium text-foreground">{row ? name(row) : ""}</p>
                         <ul className="grid gap-1">
                           {series.map((s) => (
@@ -108,7 +107,7 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
           <figcaption className="sr-only">{summary}. Switch to the table view for exact values.</figcaption>
         </figure>
       ) : (
-        <div className="max-h-[320px] overflow-auto rounded-lg border border-border">
+        <div className="max-h-[320px] overflow-auto rounded-[20px] border border-border">
           <table className="w-full text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">

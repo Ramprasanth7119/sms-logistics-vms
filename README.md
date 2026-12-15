@@ -1,97 +1,71 @@
-# VMS — Fleet Management System
+# SMS Logistics · Fleet Management (VMS)
 
-Multi-tenant, offline-first fleet management: vendors, vehicles, drivers, trips, GPS, fuel,
-finance/GST, alerts. Built phase by phase; see [docs/architecture.md](docs/architecture.md).
+A fleet and trip-operations platform for **SMS Logistics**. It replaces the Excel and AppSheet routine of their first vendor, **MRF**: the daily truck board, trips, driver advances, fuel and toll, the lane rate card, finance, reports, and live GPS tracking.
 
-**Current status:** Phases 1–9.
-- **Phase 1:** sign-in, organizations, roles and permissions, tenant/vendor isolation, audit trail, user management, theming and CI.
-- **Phase 2:** vendors, customers, suppliers, branches, vehicles (Vehicle 360), drivers, assignments, GPS/fuel devices, documents and compliance.
-- **Phase 3:** offline work (data on the device, queued changes synced exactly once, Sync Center, offline app shell).
-- **Phase 4:** trips:
-  - Trip board, full lifecycle, vehicle swap with history, printable trip sheet.
-  - GPS provider webhooks (generic JSON, Traccar) with validation.
-  - Live tracking map with live updates, geofences with entry/exit/dwell events, automatic trip start and arrival from GPS, GPS health.
-- **Phase 5:** fuel:
-  - Fuel records with bills, approval and plausibility checks.
-  - Tank-sensor refill and theft detection matched to bills.
-  - Mileage, cost per km, vehicle ranking, driver comparison and trends.
-- **Phase 6:** finance and GST:
-  - Income and expenses with approval, posting and reversal; automatic postings from trips, fuel and bills; period close.
-  - GST invoices from completed trips (CGST/SGST or IGST, financial-year numbering, printable), supplier bills and payments with allocation.
-  - P&L per vendor and vehicle (shared costs allocated by distance), receivables/payables ageing, GST summary and cash flow.
-- **Phase 7:** alerts and notifications:
-  - 14 built-in alert types plus custom rules, configurable per organization, vendor and vehicle.
-  - Deduplication, cooldown, auto-resolve, escalation and quiet hours.
-  - In-app bell, email, Telegram and WhatsApp with delivery tracking and retries.
-- **Phase 8:** maintenance and compliance:
-  - Service plans by date and distance, work orders with parts and labour (cost posted to the P&L), tyres and batteries.
-  - Maintenance-due alerts; document reminders at 30/15/7/1 days and on expiry; expiry heatmap.
-- **Phase 9:** reports and analytics:
-  - 19 standard reports with filters, totals and drill-down; print / PDF and Excel / CSV export.
-  - Analytics dashboard: profit trend and waterfall, vendor / vehicle / route profitability, cost per km, fuel efficiency, utilization, on-time performance, driver ranking, anomalies, maintenance cost.
+It is **one Next.js app on MongoDB**: the pages and the whole API (`/api/v1`) are served by `apps/web`. `CLAUDE.md` holds the project's current state and working rules; read it before changing anything.
 
-The demo seed creates the specification's fleet: MRF 40, Milk 30, Apollo 25 and Saint Tobin 15 vehicles.
+## Layout
+
+- `apps/web`: Next 16 (App Router), React 19, Tailwind, a Dexie offline engine, MapLibre, Recharts, pdf-lib, exceljs.
+  - `src/app/(app)`: the office pages; `(account)`: the driver's own `/account` portal; `(auth)`: sign-in.
+  - `src/app/api/v1/[...path]`: the API entry point.
+  - `src/server/core`: the server framework (tenant-scoped collections, transactions, router and guards, the hash-chained audit log, events, scheduled jobs). `src/server/PORTING.md` holds the rules for adding to it.
+  - `src/server/modules/*`: one folder per area (advances, alerts, audit, auth, board, finance, fleet, fuel, imports, maintenance, rates, reports, tracking, trips, users and others).
+- `packages/contracts`, `packages/domain`, `packages/permissions`: shared request and response schemas, domain rules, and roles and permissions. The app uses their builds: after changing one, rebuild it and restart the dev server.
+- `apps/api` and `packages/db`: the retired NestJS and PostgreSQL version, kept only as a reference. They are not built, tested or deployed.
 
 ## Running locally
 
-Requirements: Node 22.12+, Docker Desktop.
+Requires Node (version in `.nvmrc`) and MongoDB 6.0 or later **with transactions**, so a replica set: Atlas, or a local single-node replica set.
 
 ```bash
-npm install
-npm run keys:generate          # creates .env with fresh development keys
-npm run infra:up               # PostgreSQL+PostGIS :5433, Redis :6380, S3 :8333, Mailpit :8026
-npx turbo run build --filter=./packages/*
-npm run db:migrate             # schema, row-level security, roles, permission catalog
-npm run db:seed                # demo tenant (MRF, Milk, Apollo, Saint Tobin)
-
-npm run dev --workspace @vms/api      # API  http://localhost:4000/api/v1  (docs: /api/v1/docs)
-npm run dev --workspace @vms/web      # Web  http://localhost:3000
-npm run dev:worker --workspace @vms/api   # worker: GPS processing, outbox relay, housekeeping
-npm run gps:simulate --workspace @vms/api  # optional: demo vehicles move (SIMULATOR_SPEEDUP=10 for speed)
+npm ci
+cd apps/web && npm run env:init   # writes .env.local with freshly generated keys
+# then set MONGODB_URI and MONGODB_DB in apps/web/.env.local
+cd ../.. && npm run dev           # http://localhost:3000/login
 ```
 
-Emails (invitations, password resets) appear in Mailpit at http://localhost:8026.
-Driver OTP codes are printed in the API log (development SMS provider).
-
-### Demo accounts
-
-All email accounts use the password in `SEED_PASSWORD` (default `Vms@Demo2026!`).
-
-| Email / phone | Role | Access |
-|---|---|---|
-| `admin@demo.smslogistics.in` | Tenant Admin | whole organization |
-| `ops@demo.smslogistics.in` | Operations Manager | whole organization |
-| `fleet@demo.smslogistics.in` | Fleet Manager | whole organization |
-| `finance@demo.smslogistics.in` | Finance Manager | whole organization |
-| `viewer@demo.smslogistics.in` | Viewer | read-only |
-| `mrf.admin@demo.smslogistics.in` | Vendor Admin | MRF only |
-| `mrf.ops@demo.smslogistics.in` | Vendor Operator | MRF only |
-| `milk.admin@demo.smslogistics.in` | Vendor Admin | Milk only |
-| `+919800000001` | Driver (OTP sign-in) | own records, MRF |
-| `platform@demo.smslogistics.in` | Platform Admin | tenant onboarding only |
-
-`MFA_ENFORCEMENT=false` in the development `.env` so demo admins can sign in without an
-authenticator app. It must be `true` in staging and production (the API refuses to start otherwise).
-
-## Tests
+There is no demo data and there are no demo accounts. The first data load imports the client's Excel sheets and creates the admin account with a password you choose:
 
 ```bash
-npx turbo run lint typecheck test   # unit + integration (API tests start containers via Testcontainers)
-npm run test:e2e                     # Playwright; needs the API and web app running (see above)
+cd apps/web
+IMPORT_ADMIN_PASSWORD='<choose one>' npm run db:import    # --reset rebuilds the database
 ```
 
-The offline E2E tests need the production build (`npm run build --workspace @vms/web`, served from
-`apps/web/out`), because the service worker is registered only in production builds.
+Use a throwaway database and a spare port for walkthroughs and experiments, never the production database.
 
-The API suite includes tenant and vendor isolation tests, a permission matrix for every role,
-a check that every route declares its authorization, and database-level row-level-security tests.
-
-## Containers
+## Checks
 
 ```bash
-docker build -f apps/api/Dockerfile -t vms-api .     # API, worker and migration job (one image)
-docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.example.com/api/v1 -t vms-web .
+npm run typecheck && npm run lint && npm test   # from the repository root
 ```
 
-Run migrations as a one-off job before each deploy: `node packages/db/dist/cli/migrate.js`
-(with `DATABASE_OWNER_URL`). The worker runs `node apps/api/dist/worker.js`.
+- `npm test` runs the shared packages' tests and the web app's unit and integration tests. The integration tests start an in-memory MongoDB replica set (`mongodb-memory-server`, which uses a `mongod` on `PATH` when there is one).
+- `apps/web/scripts/api-smoke.ts` checks the operations API end to end on a throwaway copy of the data (`<MONGODB_DB>_smoke`); the usage line is at the top of the file.
+- `apps/web/e2e/*.spec.ts` are Playwright tests against a running app (`npm run test:e2e`).
+- A production build needs `NODE_OPTIONS=--max-old-space-size=6144 npm run build`.
+
+## Data migrations
+
+One-off migrations live in `apps/web/scripts/migrate.ts` and only report what they would do unless given `--apply`:
+
+```bash
+cd apps/web
+npm run db:migrate -- trip-invoices [--apply]   # records on each trip the invoice it is on
+npm run db:migrate -- references                # lists duplicates that block the new unique indexes (read-only)
+```
+
+## Deployment
+
+- **Vercel**, one project with Root Directory `apps/web`; configuration in `apps/web/vercel.json` (region `bom1`, a daily cron calling `/api/v1/internal/cron/all`).
+- Vercel has no long-running process, so set `RUN_JOBS_IN_PROCESS=false` there; the cron runs the jobs, authorized by `CRON_SECRET`.
+- Every environment variable is described in `apps/web/.env.example`. The production values are held by the owner: never commit them or paste them into documents or chat.
+- `AUDIT_HMAC_KEY` keys the audit-log chain. Set it once and never change it.
+
+## Documentation
+
+- `CLAUDE.md`: current state, working rules, and open items.
+- `docs/audit/`: the December 2026 code review, the fix plan, and the progress log with the evidence for each fix.
+- `docs/mrf-data-audit.md`: the client's Excel sheets, questions and answers, and the import module.
+- `docs/reference/README.md`: specifications, client call notes and client sheets.
+- `docs/architecture.md` and `docs/history/`: the original NestJS and PostgreSQL design and build log, kept for history.

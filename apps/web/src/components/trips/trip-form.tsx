@@ -15,8 +15,11 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
 import { CustomFieldsEditor, checkFields, draftsFrom, type FieldDraft } from "./custom-fields";
 import { useInvalidateTrips } from "./trip-ui";
+import { useAttemptKey } from "@/lib/use-attempt-key";
+import { rowKey } from "@/lib/utils";
 
 interface StopDraft {
+  key: string;
   /** "site:<id>", "fence:<id>" or "other". */
   place: string;
   name: string;
@@ -24,7 +27,7 @@ interface StopDraft {
   longitude: string;
 }
 
-const EMPTY_STOP: StopDraft = { place: "other", name: "", latitude: "", longitude: "" };
+const newStop = (): StopDraft => ({ key: rowKey(), place: "other", name: "", latitude: "", longitude: "" });
 
 /** ISO → value for <input type="datetime-local"> in local time. */
 function toLocalInput(iso: string | null | undefined): string {
@@ -35,8 +38,9 @@ function toLocalInput(iso: string | null | undefined): string {
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
 function stopsFrom(trip?: TripDetail): StopDraft[] {
-  if (!trip) return [{ ...EMPTY_STOP }, { ...EMPTY_STOP }];
+  if (!trip) return [newStop(), newStop()];
   return trip.stops.map((s) => ({
+    key: rowKey(),
     place: s.customerSiteId ? `site:${s.customerSiteId}` : s.geofenceId ? `fence:${s.geofenceId}` : "other",
     name: s.name,
     latitude: s.latitude?.toString() ?? "",
@@ -101,6 +105,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
     } else setStop(i, { place: "other" });
   };
 
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: (customFields: NonNullable<TripDetail["customFields"]>) => {
       const stopBody = stops.map((s, i) => ({
@@ -145,15 +150,19 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
             };
         return api<TripDetail>(`/trips/${trip.id}`, { method: "PATCH", body: { ...editable, version: trip.version } });
       }
-      return api<TripDetail>("/trips", { method: "POST", body: { ...body, draft }, idempotencyKey: crypto.randomUUID() });
+      return api<TripDetail>("/trips", { method: "POST", body: { ...body, draft }, idempotencyKey: attempt.get() });
     },
     onSuccess: (saved) => {
+      attempt.settle();
       invalidate();
       toast.success(trip ? "Trip updated" : `Trip ${saved.code} created`);
       onOpenChange(false);
       if (!trip) router.push(`/trips/view?id=${saved.id}`);
     },
-    onError: f.fail,
+    onError: (err) => {
+      attempt.settle(err);
+      f.fail(err);
+    },
   });
 
   const stopError = (i: number, key: string) => f.errors[`stops.${i}.${key}`];
@@ -231,10 +240,10 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           {stops.map((s, i) => {
             const kind = i === 0 ? "Pickup" : i === stops.length - 1 ? "Drop" : `Waypoint ${i}`;
             return (
-              <li key={i} className="rounded-lg border border-border p-3">
+              <li key={s.key} className="rounded-[20px] bg-surface-inset p-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-                    <MapPin className="size-4 text-muted-foreground" aria-hidden /> {kind}
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                    <MapPin className="size-4 text-ink-3" aria-hidden /> {kind}
                   </span>
                   {i > 0 && i < stops.length - 1 && planning && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => setStops((all) => all.filter((_, j) => j !== i))} aria-label={`Remove waypoint ${i}`}>
@@ -299,7 +308,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           })}
         </ol>
         {planning && stops.length < 25 && (
-          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setStops((all) => [...all.slice(0, -1), { ...EMPTY_STOP }, all[all.length - 1]!])}>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setStops((all) => [...all.slice(0, -1), newStop(), all[all.length - 1]!])}>
             <Plus aria-hidden /> Add waypoint
           </Button>
         )}
@@ -360,7 +369,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           </Field>
         </FormRow>
         <div className="grid gap-2">
-          <p className="text-sm font-medium">More details</p>
+          <p className="text-sm font-semibold">More details</p>
           <CustomFieldsEditor rows={extra} onChange={setExtra} errors={{ ...f.errors, ...extraErrors }} />
         </div>
         <Field label="Notes" error={f.errors.notes}>
@@ -368,7 +377,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         </Field>
         {!trip && (
           <label className="mt-1 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} className="size-4 accent-[var(--brand)]" />
             Keep as a draft
           </label>
         )}

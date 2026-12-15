@@ -10,6 +10,7 @@ import { alertEngine, displayRegistration, type RuleSet } from "@/server/modules
 import { matchRefill, tankCapacity } from "@/server/modules/fuel/fuel.service";
 import { lockTrip, tripsService } from "@/server/modules/trips/trips.service";
 import { ADAPTERS } from "./adapters";
+import { keepSegmentDistance } from "./distance";
 import { geofenceCovers } from "./geometry";
 import { gpsService } from "./gps.service";
 import { type LiveEnvelope, liveBus } from "./live-bus.service";
@@ -121,11 +122,12 @@ export function kickTelemetryQueue(mode: DataMode): void {
 }
 
 /** Process queued batches until none is due. Each batch is claimed atomically, so it runs once at a time. */
-export async function drainTelemetryQueue(mode: DataMode): Promise<number> {
+export async function drainTelemetryQueue(mode: DataMode, deadline = Infinity): Promise<number> {
   if (consumerDisabled()) return 0;
   const queue = await sys("telemetry_jobs").raw();
   let processed = 0;
   for (;;) {
+    if (Date.now() >= deadline) return processed; // the rest waits for the next run
     const now = new Date();
     const job = await queue.findOneAndUpdate(
       { $or: [{ status: "pending", runAt: { $lte: now } }, { status: "processing", lockedAt: { $lt: new Date(now.getTime() - STALLED_MS) } }] },
@@ -274,6 +276,7 @@ export class TelemetryProcessor {
       stops: new Map(),
     };
 
+    const counted: { latitude: number; longitude: number; timestamp: Date; speedKph: number | null }[] = [];
     for (const p of positions) {
       const previous = state ? { timestamp: state.lastAt, latitude: state.latitude, longitude: state.longitude } : null;
       const verdict = assessPosition(p, previous, now);
@@ -315,6 +318,7 @@ export class TelemetryProcessor {
         changed = true;
       }
       if (verdict.quality !== "ok") continue;
+      counted.push({ latitude: p.latitude, longitude: p.longitude, timestamp: p.timestamp, speedKph: p.speedKph });
 
       const before = state;
       state = this.nextState(state, p, target, job, now);
@@ -324,6 +328,7 @@ export class TelemetryProcessor {
       await this.tripStep(target.vehicleId, before ?? null, p, outbox, job.tenantId, target.vendorId);
       await this.alertStep(state, p, ctx);
     }
+    await keepSegmentDistance(job.tenantId, target.vehicleId, counted);
 
     if (state && changed) {
       const { _id: _ignored, id: _id2, ...values } = { ...state, updatedAt: now } as StateRow & { id?: unknown };

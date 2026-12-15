@@ -1,4 +1,5 @@
 import "server-only";
+import { compareDecimals, decOut, DEFAULT_TIME_ZONE, fixed, lastDayOfMonth, subtractDecimals, sumDecimals, todayIST, zonedMidnight } from "@vms/domain";
 import { type AttentionItem, REQUIRED_DOCUMENTS, type VehicleOverview, type VehicleTimelineItem } from "@vms/contracts";
 import type { AuthContext } from "../../core/context";
 import { col } from "../../core/mongo";
@@ -13,7 +14,6 @@ import { boardService } from "./board.service";
  */
 
 const DOC_LABEL: Record<string, string> = { rc: "RC", insurance: "Insurance", puc: "PUC", fitness: "Fitness", permit: "Permit" };
-const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export async function vehicleOverview(actor: AuthContext, vehicleId: string): Promise<VehicleOverview> {
@@ -21,15 +21,15 @@ export async function vehicleOverview(actor: AuthContext, vehicleId: string): Pr
   const vehicle = found(await col("vehicles").findOne({ _id: vehicleId, deletedAt: null }, { projection: { registrationNumber: 1, currentLocation: 1, currentLocationAt: 1 } }), "Vehicle");
   const today = todayIST();
   const month = `${today.slice(0, 7)}`;
-  const monthStart = new Date(`${month}-01T00:00:00+05:30`);
+  const monthStart = zonedMidnight(`${month}-01`, DEFAULT_TIME_ZONE);
   const none = Promise.resolve([] as never[]);
 
   const [board, finance, categories, tripsMonth, advances, docs, plans, openAlerts, recentTrips, assignments, fuel, workOrders] = await Promise.all([
     can("trip.read") ? boardService.board({ vehicleIds: [vehicleId] }) : Promise.resolve(null),
     can("finance.read")
-      ? col("finance_entries").aggregate<{ _id: { kind: string; categoryId: string }; total: number }>([
-          { $match: { vehicleId, status: "posted", entryDate: { $gte: `${month}-01`, $lte: `${month}-31` } } },
-          { $group: { _id: { kind: "$kind", categoryId: "$categoryId" }, total: { $sum: { $toDouble: "$total" } } } },
+      ? col("finance_entries").aggregate<{ _id: { kind: string; categoryId: string }; total: unknown }>([
+          { $match: { vehicleId, status: "posted", entryDate: { $gte: `${month}-01`, $lte: lastDayOfMonth(month) } } },
+          { $group: { _id: { kind: "$kind", categoryId: "$categoryId" }, total: { $sum: { $toDecimal: "$total" } } } },
         ])
       : none,
     can("finance.read") ? col("finance_categories").find({}, { projection: { name: 1 } }).toArray() : none,
@@ -54,31 +54,29 @@ export async function vehicleOverview(actor: AuthContext, vehicleId: string): Pr
   let monthBlock: VehicleOverview["month"] = null;
   if (can("finance.read")) {
     const catName = new Map(categories.map((c) => [c._id, c.name as string]));
-    let income = 0;
-    let expenses = 0;
-    const byCat: { name: string; amount: number }[] = [];
+    const incomeParts: string[] = [];
+    const byCat: { name: string; amount: string }[] = [];
     for (const f of finance) {
-      if (f._id.kind === "income") income += f.total;
-      else {
-        expenses += f.total;
-        byCat.push({ name: catName.get(f._id.categoryId) ?? "Other", amount: f.total });
-      }
+      if (f._id.kind === "income") incomeParts.push(decOut(f.total));
+      else byCat.push({ name: catName.get(f._id.categoryId) ?? "Other", amount: decOut(f.total) });
     }
+    const income = fixed(sumDecimals(incomeParts), 2);
+    const expenses = fixed(sumDecimals(byCat.map((c) => c.amount)), 2);
     const distance = tripsMonth.reduce((t, x) => t + Number(x.actualDistanceKm ?? x.estimatedDistanceKm ?? 0), 0);
-    const paid = advances.filter((a) => a.status === "paid" && String(a.paidOn ?? "") >= `${month}-01`).reduce((t, a) => t + Number(a.amount), 0);
+    const paid = fixed(sumDecimals(advances.filter((a) => a.status === "paid" && String(a.paidOn ?? "") >= `${month}-01`).map((a) => a.amount as string)), 2);
     monthBlock = {
       month,
       tripsCompleted: tripsMonth.length,
-      income: income.toFixed(2),
-      expenses: expenses.toFixed(2),
-      profit: (income - expenses).toFixed(2),
-      advancesPaid: paid.toFixed(2),
+      income,
+      expenses,
+      profit: subtractDecimals(income, expenses),
+      advancesPaid: paid,
       topExpenses: byCat
-        .sort((a, b) => b.amount - a.amount)
+        .sort((a, b) => compareDecimals(b.amount, a.amount))
         .slice(0, 4)
-        .map((c) => ({ name: c.name, amount: c.amount.toFixed(2) })),
+        .map((c) => ({ name: c.name, amount: c.amount })),
       distanceKm: distance > 0 ? Math.round(distance) : null,
-      costPerKm: distance > 0 ? (expenses / distance).toFixed(2) : null,
+      costPerKm: distance > 0 ? (Number(expenses) / distance).toFixed(2) : null,
     };
   }
 

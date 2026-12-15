@@ -6,7 +6,7 @@ import { CircleDot, Plus, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { EmptyState, Panel, Skeleton } from "@/components/common/page";
+import { EmptyState, Panel, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -16,6 +16,7 @@ import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CompleteDialog, ComponentDialog, CONDITION, DUE_STATUS, dueText, intervalText, PlanDialog, useInvalidateMaintenance, WORK_ORDER_STATUS, WorkOrderDialog } from "./maintenance-ui";
+import { QueryError } from "@/components/common/query-error";
 
 /** Service plans with how soon each is due; a work order is one click away. */
 export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; dueOnly?: boolean; title: string }) {
@@ -46,7 +47,7 @@ export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; 
             />
           )}
           {can("maintenance.manage") && (
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
               <Plus aria-hidden /> Plan
             </Button>
           )}
@@ -54,14 +55,16 @@ export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; 
       }
       bodyClassName="p-0"
     >
-      {plans.isLoading ? (
+      {plans.isError && !plans.data ? (
+        <QueryError query={plans} what="Service plans" card={false} />
+      ) : plans.isLoading ? (
         <Skeleton className="m-5 h-40" />
       ) : !plans.data?.length ? (
         <EmptyState icon={Wrench} title={filter === "due" ? "Nothing due" : "No service plans"} text={filter === "due" ? "Every vehicle is serviced on time." : "Add oil changes, services and inspections to schedule them."} />
       ) : (
         <ul className="max-h-[560px] divide-y divide-border overflow-auto" data-testid="maintenance-plans">
           {plans.data.map((p) => (
-            <li key={p.id} className={cn("flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center", p.status === "paused" && "opacity-60")}>
+            <li key={p.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", p.status === "paused" && "opacity-60")}>
               <div className="min-w-0 flex-1 text-sm">
                 <p className="font-medium">
                   {p.name}
@@ -82,7 +85,7 @@ export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; 
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className={cn("text-xs tabular-nums", p.dueStatus === "overdue" ? "text-status-critical" : "text-muted-foreground")}>{dueText(p)}</span>
+                <span className={cn("num text-[13px]", p.dueStatus === "overdue" ? "text-status-critical" : "text-muted-foreground")}>{dueText(p)}</span>
                 <StatusPill styles={DUE_STATUS} value={p.dueStatus} />
                 {can("maintenance.manage") &&
                   (p.openWorkOrderId ? (
@@ -124,14 +127,14 @@ export function WorkOrderSheet({ id, onClose }: { id: string; onClose: () => voi
           <Skeleton className="m-6 h-64" />
         ) : (
           <>
-            <SheetHeader className="border-b border-border p-5">
+            <SheetHeader className="p-6 pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill styles={WORK_ORDER_STATUS} value={w.status} />
                 <span className="text-xs text-muted-foreground">
                   {w.number} · {w.kind === "preventive" ? "Service" : "Repair"} · {w.priority}
                 </span>
               </div>
-              <SheetTitle className="text-lg">{w.title}</SheetTitle>
+              <SheetTitle className="text-xl font-semibold">{w.title}</SheetTitle>
               <SheetDescription>
                 {formatRegistration(w.vehicle.registrationNumber)} · {w.vendor.name}
                 {w.supplier && ` · ${w.supplier.name}`}
@@ -141,59 +144,59 @@ export function WorkOrderSheet({ id, onClose }: { id: string; onClose: () => voi
             <div className="grid gap-5 p-5 text-sm">
               {w.description && <p>{w.description}</p>}
               <table className="w-full" data-testid="work-order-lines">
-                <thead className="text-left text-xs text-muted-foreground">
+                <thead className={TABLE_HEAD}>
                   <tr>
-                    <th className="py-1 font-medium">Item</th>
-                    <th className="py-1 text-right font-medium">Qty</th>
-                    <th className="py-1 text-right font-medium">Amount</th>
+                    <th className="h-10 px-3 font-medium">Item</th>
+                    <th className="h-10 px-3 text-right font-medium">Qty</th>
+                    <th className="h-10 px-3 text-right font-medium">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   {w.lines.map((l) => (
-                    <tr key={l.id} className="border-t border-border">
-                      <td className="py-1.5">
+                    <tr key={l.id} className="border-b border-border">
+                      <td className="px-3 py-3">
                         {l.description}
                         <span className="block text-xs text-muted-foreground">{l.kind === "part" ? "Part" : "Labour"}</span>
                       </td>
-                      <td className="py-1.5 text-right tabular-nums">{Number(l.quantity)}</td>
-                      <td className="py-1.5 text-right tabular-nums">{formatMoney(l.amount)}</td>
+                      <td className="num px-3 py-3 text-right">{Number(l.quantity)}</td>
+                      <td className="num px-3 py-3 text-right">{formatMoney(l.amount)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t border-border text-muted-foreground">
-                    <td className="py-1.5" colSpan={2}>
+                  <tr className="text-ink-3">
+                    <td className="px-3 py-3" colSpan={2}>
                       Parts {formatMoney(w.partsCost)} · labour {formatMoney(w.labourCost)} · GST {formatMoney(w.taxAmount)}
                     </td>
-                    <td className="py-1.5 text-right font-semibold text-foreground tabular-nums">{formatMoney(w.total)}</td>
+                    <td className="num px-3 py-3 text-right font-semibold text-foreground">{formatMoney(w.total)}</td>
                   </tr>
                 </tbody>
               </table>
               <dl className="grid grid-cols-2 gap-3">
                 {w.scheduledOn && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Scheduled</dt>
+                    <dt className="text-[13px] text-ink-3">Scheduled</dt>
                     <dd>{formatDate(w.scheduledOn)}</dd>
                   </div>
                 )}
                 {w.completedAt && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Completed</dt>
+                    <dt className="text-[13px] text-ink-3">Completed</dt>
                     <dd>{formatDate(w.completedAt.slice(0, 10))}</dd>
                   </div>
                 )}
                 {w.odometerKm && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Odometer</dt>
+                    <dt className="text-[13px] text-ink-3">Odometer</dt>
                     <dd>{Number(w.odometerKm).toLocaleString("en-IN")} km</dd>
                   </div>
                 )}
                 {w.financeEntryId && (
                   <div>
-                    <dt className="text-xs text-muted-foreground">Cost</dt>
+                    <dt className="text-[13px] text-ink-3">Cost</dt>
                     <dd>Posted to the vehicle&apos;s P&L</dd>
                   </div>
                 )}
               </dl>
-              {w.resolution && <p className="rounded-lg bg-muted/60 px-3 py-2">{w.resolution}</p>}
+              {w.resolution && <p className="vms-tile px-4 py-3">{w.resolution}</p>}
               {manage && (
                 <div className="flex flex-wrap gap-2">
                   {(w.status === "open" || w.status === "in_progress") && (
@@ -255,7 +258,7 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
             ]}
           />
           {can("maintenance.manage") && (
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
               <Plus aria-hidden /> Work order
             </Button>
           )}
@@ -263,7 +266,9 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
       }
       bodyClassName="p-0"
     >
-      {list.isLoading ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Work orders" card={false} />
+      ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
       ) : !list.data?.items.length ? (
         <EmptyState icon={Wrench} title={status === "active" ? "No open work" : "No work orders"} text="Services and repairs appear here with their parts, labour and cost." />
@@ -271,7 +276,7 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
         <ul className="max-h-[560px] divide-y divide-border overflow-auto" data-testid="work-orders">
           {list.data.items.map((w) => (
             <li key={w.id}>
-              <button type="button" className="flex w-full flex-col gap-2 px-4 py-2.5 text-left hover:bg-muted/40 sm:flex-row sm:items-center" onClick={() => setOpen(w.id)}>
+              <button type="button" className="flex w-full flex-col gap-2 px-5 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)] sm:flex-row sm:items-center" onClick={() => setOpen(w.id)}>
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="block font-medium">
                     {w.number} · {w.title}
@@ -285,7 +290,7 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-sm tabular-nums">{formatMoney(w.total)}</span>
+                  <span className="num text-sm">{formatMoney(w.total)}</span>
                   <StatusPill styles={WORK_ORDER_STATUS} value={w.status} />
                 </span>
               </button>
@@ -322,7 +327,7 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
             ]}
           />
           {can("maintenance.manage") && (
-            <Button size="sm" onClick={() => setEditing("new")}>
+            <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
               <Plus aria-hidden /> Fit
             </Button>
           )}
@@ -330,7 +335,9 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
       }
       bodyClassName="p-0"
     >
-      {list.isLoading ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Work orders" card={false} />
+      ) : list.isLoading ? (
         <Skeleton className="m-5 h-32" />
       ) : !items?.length ? (
         <EmptyState icon={CircleDot} title="Nothing to show" text={vehicleId ? "Fit tyres and a battery to track their life." : "No tyre or battery needs attention."} />
@@ -338,8 +345,8 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
         <ul className="max-h-[560px] divide-y divide-border overflow-auto text-sm" data-testid="components">
           {items.slice(0, 200).map((c) => (
             <li key={c.id}>
-              <button type="button" className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40" onClick={() => can("maintenance.manage") && setEditing(c)}>
-                <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">{c.kind === "tyre" ? c.position : "BATT"}</span>
+              <button type="button" className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]" onClick={() => can("maintenance.manage") && setEditing(c)}>
+                <span className="num w-14 shrink-0 text-xs text-ink-3">{c.kind === "tyre" ? c.position : "BATT"}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
                     {[c.brand, c.model].filter(Boolean).join(" ")} · {c.serialNumber}

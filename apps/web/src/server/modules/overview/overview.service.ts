@@ -1,6 +1,6 @@
 import "server-only";
 import type { ActivityResponse, OverviewResponse } from "@vms/contracts";
-import { todayIn } from "@vms/domain";
+import { todayIn, zonedMidnight } from "@vms/domain";
 import type { Permission } from "@vms/permissions";
 import type { AuthContext } from "@/server/core/context";
 import { col, sys } from "@/server/core/mongo";
@@ -22,19 +22,6 @@ const CATEGORY_EXPR = {
     default: "other",
   },
 };
-
-/** (day::date)::timestamp AT TIME ZONE tz → the UTC instant of local midnight. */
-function zonedMidnight(day: string, timeZone: string): Date {
-  const guess = Date.parse(`${day}T00:00:00Z`);
-  const offset = (t: number) => {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(t));
-    const get = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
-    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second")) - t;
-  };
-  let at = guess - offset(guess);
-  at = guess - offset(at);
-  return new Date(at);
-}
 
 /** Dashboard figures for the current tenant. Every figure is computed from live data and respects the scope. */
 export class OverviewService {
@@ -72,9 +59,9 @@ export class OverviewService {
       let lockouts = 0;
       if (auth.tenantId) {
         const members = (await sys("memberships").distinct("userId", { tenantId: auth.tenantId })).map(String);
-        const base = { tenantId: null, entityType: "user", entityId: { $in: members } };
-        failed = await sys("audit_logs").countDocuments({ ...base, action: { $in: ["auth.login_failed", "auth.account_locked"] }, occurredAt: { $gte: dayAgo } });
-        lockouts = await sys("audit_logs").countDocuments({ ...base, action: "auth.account_locked", occurredAt: { $gte: weekAgo } });
+        const base = { userId: { $in: members } };
+        failed = await sys("auth_events").countDocuments({ ...base, action: { $in: ["auth.login_failed", "auth.account_locked"] }, at: { $gte: dayAgo } });
+        lockouts = await sys("auth_events").countDocuments({ ...base, action: "auth.account_locked", at: { $gte: weekAgo } });
       }
       // memberships (scoped) inner join users (global) where membership active and users.mfa_enabled
       const active = await col("memberships").find({ status: "active" }, { projection: { userId: 1 } }).toArray();

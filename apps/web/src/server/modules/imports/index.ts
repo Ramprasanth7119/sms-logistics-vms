@@ -1,7 +1,7 @@
 // Module "imports": the daily Excel feed (Today Booking, Indent sheet, truck list) uploaded in the app.
 import "server-only";
 import { type ImportResult, type ImportSheet, importInspectRequest, importRequest, importRunRequest } from "@vms/contracts";
-import { uuidv7 } from "@vms/domain";
+import { todayIST, uuidv7 } from "@vms/domain";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
 import { Errors } from "../../core/errors";
@@ -12,8 +12,9 @@ import { importSheets } from "../../seed/excel-import";
 import { backfillSyncLog } from "../../seed/sync-backfill";
 import { ratesService } from "../rates/rates.service";
 import { z } from "zod";
-import { batchDetail, reverseBatch } from "./batches";
+import { batchDetail, reverseBatch, UNDOABLE } from "./batches";
 import { inspectWorkbook, runImport as runWizardImport, validationReport } from "./wizard";
+import { HEAVY_THROTTLE } from "../../core/rate-limit";
 
 /**
  * Upload → preview (nothing saved; every row's outcome is listed) → confirm (saved in one
@@ -26,7 +27,11 @@ defineCollection("import_runs", {
   policy: { kind: "tenant" },
   timestamps: true,
   defaults: () => ({ version: 1 }),
-  indexes: [{ key: { tenantId: 1, createdAt: -1 }, name: "import_runs_recent" }],
+  indexes: [
+    { key: { tenantId: 1, createdAt: -1 }, name: "import_runs_recent" },
+    // One unfinished (part-saved) import per file and sheet: a second start must resume it instead.
+    { key: { tenantId: 1, fileHash: 1, dataset: 1, sheetName: 1 }, name: "import_runs_running_uq", unique: true, partialFilterExpression: { status: "running" } },
+  ],
 });
 
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -41,7 +46,7 @@ async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileNa
 
   if (input.sheet === "rates") {
     if (!actor.permissions.has("rate.manage" as never)) throw Errors.forbidden();
-    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const today = todayIST();
     const rows = await ratesService.importSheet(actor, buffer, { dryRun: input.dryRun, customerId: input.customerId ?? null, effectiveFrom: input.effectiveFrom ?? `${today.slice(0, 8)}01` });
     const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0, changed: 0, conflict: 0, review: 0 };
     for (const r of rows) counts[r.outcome]++;
@@ -78,6 +83,7 @@ async function runImport(actor: AuthContext, input: { sheet: ImportSheet; fileNa
 route({
   method: "POST",
   path: "/imports",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["data.import"] },
   status: 200,
   bodyLimit: 4_500_000,
@@ -89,6 +95,7 @@ route({
 route({
   method: "POST",
   path: "/imports/inspect",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["data.import"] },
   status: 200,
   bodyLimit: 4_500_000,
@@ -99,6 +106,7 @@ route({
 route({
   method: "POST",
   path: "/imports/run",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["data.import"] },
   status: 200,
   bodyLimit: 4_500_000,
@@ -109,6 +117,7 @@ route({
 route({
   method: "POST",
   path: "/imports/report",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["data.import"] },
   status: 200,
   bodyLimit: 4_500_000,
@@ -129,7 +138,7 @@ route({
   path: "/imports",
   access: { permissions: ["data.import"] },
   handler: async () => {
-    const runs = await col("import_runs").find({}, { sort: { createdAt: -1 }, limit: 30 }).toArray();
+    const runs = await col("import_runs").find({}, { sort: { createdAt: -1 }, limit: 30, projection: { results: 0, params: 0 } }).toArray();
     const users = await sys("users").find({ _id: { $in: [...new Set(runs.map((r) => r.importedBy as string))] } }, { projection: { name: 1 } }).toArray().catch(() => []);
     const name = new Map(users.map((u) => [u._id, u.name as string]));
     return {
@@ -148,7 +157,7 @@ route({
         period: (r.period as { from: string; to: string } | undefined) ?? null,
         openIssues: ((r.issues as unknown[] | undefined) ?? []).length,
         // Exact check (nothing used in VMS since) on the batch page; here: could there be anything to undo.
-        reversible: ["bookings", "indents"].includes(String(r.dataset ?? r.sheet)) && !r.reversedAt && Number((r.counts as Record<string, number> | undefined)?.created ?? 0) > 0,
+        reversible: UNDOABLE.has(String(r.dataset ?? r.sheet)) && !r.reversedAt && (r.status === "running" || Number((r.counts as Record<string, number> | undefined)?.created ?? 0) > 0),
         reversedAt: (r.reversedAt as Date | undefined)?.toISOString() ?? null,
         reversedBy: null,
       })),
@@ -168,6 +177,7 @@ route({
 route({
   method: "POST",
   path: "/imports/:id/reverse",
+  throttle: HEAVY_THROTTLE,
   access: { permissions: ["data.import"] },
   uuidParams: ["id"],
   status: 200,

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { NativeSelect } from "@/components/common/field";
 import { api } from "@/lib/api/client";
+import { SLOW_QUERY } from "@/lib/api/query-client";
 import { useTenantKey } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
 import { compactINR, type PresetKey, periodLabel, presetRange } from "./dash-utils";
@@ -29,8 +30,8 @@ export function VehiclePerformanceTab({ vehicleId }: { vehicleId: string }) {
   const [preset, setPreset] = useState<PresetKey>("30d");
   const range = presetRange(preset, localToday());
   const query = { ...range, vehicleId };
-  const money = useQuery({ queryKey: [tenant, "dashboard", "money", query], queryFn: () => api<DashboardMoney>("/dashboard/money", { query }), placeholderData: keepPreviousData });
-  const fleet = useQuery({ queryKey: [tenant, "dashboard", "fleet", query], queryFn: () => api<DashboardFleet>("/dashboard/fleet", { query }), placeholderData: keepPreviousData });
+  const money = useQuery({ queryKey: [tenant, "dashboard", "money", query], queryFn: () => api<DashboardMoney>("/dashboard/money", { query }), placeholderData: keepPreviousData, ...SLOW_QUERY });
+  const fleet = useQuery({ queryKey: [tenant, "dashboard", "fleet", query], queryFn: () => api<DashboardFleet>("/dashboard/fleet", { query }), placeholderData: keepPreviousData, ...SLOW_QUERY });
   const m = money.data;
   const v = m?.vehicles[0];
   const fuel = fleet.data?.fuel;
@@ -48,33 +49,33 @@ export function VehiclePerformanceTab({ vehicleId }: { vehicleId: string }) {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="Period" className="h-9 w-auto" value={preset} onChange={(e) => setPreset(e.target.value as PresetKey)}>
+        <NativeSelect aria-label="Period" className="h-10 w-auto rounded-full text-sm" value={preset} onChange={(e) => setPreset(e.target.value as PresetKey)}>
           {PERIODS.map((p) => (
             <option key={p.key} value={p.key}>
               {p.label}
             </option>
           ))}
         </NativeSelect>
-        <span className="text-xs text-muted-foreground">{periodLabel(range.from, range.to)}</span>
-        <Link href={dashHref} className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <span className="text-[13px] text-ink-3">{periodLabel(range.from, range.to)}</span>
+        <Link href={dashHref} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline">
           Compare on the dashboard <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </div>
       <SectionState q={money} what="vehicle performance" height="h-24">
         {() => (
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <dl className="vms-card grid grid-cols-2 gap-2 p-2 sm:grid-cols-4 sm:gap-3 sm:p-3">
             {facts.map((f) => (
-              <div key={f.label} className="rounded-xl border border-border bg-card px-3 py-2">
-                <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{f.label}</dt>
-                <dd className="text-lg font-semibold tabular-nums">{f.value}</dd>
-                {f.note && <dd className="text-xs text-muted-foreground">{f.note}</dd>}
+              <div key={f.label} className="min-w-0 rounded-[20px] bg-surface-inset px-4 py-3.5">
+                <dt className="truncate text-sm text-ink-3">{f.label}</dt>
+                <dd className="mt-2 truncate text-2xl leading-none font-normal tracking-[-0.03em]">{f.value}</dd>
+                {f.note && <dd className="mt-1.5 text-[13px] text-ink-3">{f.note}</dd>}
               </div>
             ))}
           </dl>
         )}
       </SectionState>
       <div className="grid gap-3 xl:grid-cols-12">
-        <DashCard title="Revenue vs expenses" tier="hero" className="xl:col-span-8">
+        <DashCard title="Revenue vs expenses" className="xl:col-span-8">
           <SectionState q={money} what="revenue and expenses" height="h-72">
             {() => m && <MoneyTrend m={m} />}
           </SectionState>

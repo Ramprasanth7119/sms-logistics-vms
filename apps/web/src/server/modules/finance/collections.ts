@@ -47,6 +47,10 @@ defineCollection("finance_entries", {
     { key: { tenantId: 1, status: 1, entryDate: 1 }, name: "fe_status_date_idx" },
     { key: { tenantId: 1, vehicleId: 1, entryDate: 1 }, name: "fe_vehicle_date_idx" },
     { key: { tenantId: 1, vendorId: 1, entryDate: 1 }, name: "fe_vendor_date_idx" },
+    { key: { tenantId: 1, tripId: 1 }, name: "fe_trip_idx", partialFilterExpression: { tripId: { $type: "string" } } },
+    { key: { tenantId: 1, importBatchId: 1 }, name: "fe_import_batch_idx", partialFilterExpression: { importBatchId: { $type: "string" } } },
+    // Postings of a source record whatever their reversal state (the unique index below covers only the originals).
+    { key: { tenantId: 1, source: 1, sourceId: 1, status: 1 }, name: "fe_source_idx", partialFilterExpression: { sourceId: { $type: "string" } } },
     // An automatic posting is created once per source record (a reversal is a separate row).
     // (WHERE source_id IS NOT NULL AND reverses_id IS NULL)
     {

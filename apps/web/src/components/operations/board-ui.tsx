@@ -5,7 +5,7 @@ import { BOARD_STATUS_LABELS, type BoardRow, type TripDetail, type VehicleDetail
 import { CircleDot, Loader2, MapPinCheck, Navigation, PackageCheck, PackageOpen, Play, UserX, Wrench, XCircle } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Field, TextInput } from "@/components/common/field";
+import { Field, FormError, TextInput } from "@/components/common/field";
 import { AssignDriverDialog } from "@/components/fleet/vehicle-dialogs";
 import { CreateTripDialog } from "@/components/trips/create-trip-dialog";
 import { timeAgo } from "@/components/trips/trip-ui";
@@ -16,6 +16,7 @@ import { useTenantKey } from "@/lib/api/queries";
 import { formatInt, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { tenantTimeZone } from "@/lib/dates";
 
 /**
  * Board pieces shared by the daily board and Vehicle 360: the status styles, the next lifecycle
@@ -24,12 +25,12 @@ import { cn } from "@/lib/utils";
  */
 
 export const BOARD_STATUS = {
-  waiting_loading: { label: BOARD_STATUS_LABELS.waiting_loading, icon: PackageOpen, cls: "bg-[var(--series-7)]/14 text-[var(--series-7)]" },
-  in_transit: { label: BOARD_STATUS_LABELS.in_transit, icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
-  waiting_unloading: { label: BOARD_STATUS_LABELS.waiting_unloading, icon: MapPinCheck, cls: "bg-status-warning/15 text-status-warning" },
-  available: { label: BOARD_STATUS_LABELS.available, icon: CircleDot, cls: "bg-status-good/12 text-status-good" },
-  no_driver: { label: BOARD_STATUS_LABELS.no_driver, icon: UserX, cls: "bg-status-critical/12 text-status-critical" },
-  maintenance: { label: BOARD_STATUS_LABELS.maintenance, icon: Wrench, cls: "bg-muted text-muted-foreground" },
+  waiting_loading: { label: BOARD_STATUS_LABELS.waiting_loading, icon: PackageOpen, cls: "tone-info" },
+  in_transit: { label: BOARD_STATUS_LABELS.in_transit, icon: Navigation, cls: "tone-moving" },
+  waiting_unloading: { label: BOARD_STATUS_LABELS.waiting_unloading, icon: MapPinCheck, cls: "tone-warning" },
+  available: { label: BOARD_STATUS_LABELS.available, icon: CircleDot, cls: "tone-good" },
+  no_driver: { label: BOARD_STATUS_LABELS.no_driver, icon: UserX, cls: "tone-critical" },
+  maintenance: { label: BOARD_STATUS_LABELS.maintenance, icon: Wrench, cls: "tone-neutral" },
 };
 
 export type TripMove = "dispatch" | "start" | "arrive" | "complete" | "cancel";
@@ -81,20 +82,20 @@ export function TripProgress({ row }: { row: BoardRow }) {
   const since = shortDate(STAGES[i]!.at(row));
   return (
     <div className="grid min-w-36 gap-1" role="img" aria-label={`Trip progress: ${STAGES[i]!.label}${held ? ", on hold" : ""}, step ${i + 1} of ${STAGES.length}`} title={STAGES.map((s) => s.label).join(" → ")}>
-      <div className="flex gap-0.5" aria-hidden>
+      <div className="flex gap-[3px]" aria-hidden>
         {STAGES.map((s, k) => (
-          <span key={s.label} className={cn("h-1.5 flex-1 rounded-full", k < i ? "bg-primary/70" : k === i ? (held ? "bg-status-warning" : "bg-primary") : "bg-muted")} />
+          <span key={s.label} className={cn("h-2 flex-1 rounded-full", k <= i ? (k === i && held ? "bg-status-warning" : "bg-brand") : "vms-hatch")} />
         ))}
       </div>
       <p className="text-xs">
         <span className="font-medium">{held ? "On hold" : BOARD_STATUS_LABELS[row.status]}</span>
-        {since && <span className="text-muted-foreground"> · {since}</span>}
+        {since && <span className="text-ink-3"> · {since}</span>}
       </p>
     </div>
   );
 }
 
-export const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : null);
+export const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: tenantTimeZone() }) : null);
 
 
 export function useInvalidateBoard() {
@@ -165,7 +166,7 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
             m.mutate();
           }}
         >
-          <p className={cn("rounded-lg px-3 py-2 text-sm", move === "cancel" ? "bg-destructive/8 text-status-critical" : "bg-muted text-muted-foreground")}>{spec.next}</p>
+          <p className={cn("rounded-2xl px-4 py-3 text-sm", move === "cancel" ? "tone-critical" : "bg-surface-inset text-ink-2")}>{spec.next}</p>
           {spec.km && (
             <Field
               label={`${spec.km === "start" ? "Opening" : "Closing"} KM (optional)`}
@@ -232,7 +233,7 @@ export function PositionDialog({ row, onClose }: { row: BoardRow; onClose: () =>
             m.mutate();
           }}
         >
-          {f.formError && <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{f.formError}</p>}
+          {f.formError && <FormError>{f.formError}</FormError>}
           <Field label="Current place" error={f.errors.location}>
             {(id) => <TextInput id={id} list="board-places" value={f.values.location} onChange={f.set("location")} placeholder="e.g. Krishnagiri toll" autoFocus />}
           </Field>
@@ -279,12 +280,12 @@ export function AdvancesMonth({ row, align = "end" }: { row: BoardRow; align?: "
     .join(" · ");
   return (
     <span className={cn("inline-flex flex-col gap-0.5", align === "end" ? "items-end" : "items-start")} title={title}>
-      <span className="font-medium tabular-nums">{formatMoney(String(paid + pending))}</span>
+      <span className="num font-medium">{formatMoney(String(paid + pending))}</span>
       {/* one label: Pending while anything this month is unpaid, otherwise Paid (the split is in the tooltip) */}
       {pending ? (
-        <span className="rounded bg-status-warning/15 px-1.5 text-[0.7rem] font-semibold text-status-warning">Pending</span>
+        <span className="tone-warning inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">Pending</span>
       ) : (
-        <span className="rounded bg-status-good/12 px-1.5 text-[0.7rem] font-semibold text-status-good">Paid</span>
+        <span className="tone-good inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">Paid</span>
       )}
     </span>
   );

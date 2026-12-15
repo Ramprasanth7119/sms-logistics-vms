@@ -1,7 +1,7 @@
 import "server-only";
 import { uuidv7 } from "@vms/domain";
 import { type DataMode, requestContext } from "./context";
-import { afterCommit, database, sys } from "./mongo";
+import { afterCommit, database, loggable, sys } from "./mongo";
 
 // Port of EventsService (transactional outbox) + the BullMQ relay/consumers.
 // Events are written to event_outbox inside the caller's transaction. After the transaction
@@ -108,7 +108,7 @@ export async function dispatch(eventId: string, mode: DataMode): Promise<void> {
       await db.collection("processed_events").insertOne({ _id: key as never, consumer: c.name, eventId: e.eventId, processedAt: new Date() });
     } catch (err) {
       failed = err instanceof Error ? err.message : String(err);
-      console.error(`Event consumer ${c.name} failed for ${e.type} ${e.eventId}`, err);
+      console.error(`Event consumer ${c.name} failed for ${e.type} ${e.eventId}`, loggable(err));
     }
   }
   await db
@@ -117,12 +117,17 @@ export async function dispatch(eventId: string, mode: DataMode): Promise<void> {
 }
 
 /** Retry events that were not fully delivered (crash between commit and dispatch). Run by the scheduler. */
-export async function relayPendingEvents(mode: DataMode): Promise<number> {
+export async function relayPendingEvents(mode: DataMode, deadline = Infinity): Promise<number> {
   const db = await database(mode);
   const pending = await db
     .collection("event_outbox")
     .find({ publishedAt: null, attempts: { $lt: 10 }, recordedAt: { $lt: new Date(Date.now() - 30_000) } }, { sort: { recordedAt: 1 }, limit: 200 })
     .toArray();
-  for (const r of pending) await dispatch(String(r._id), mode);
-  return pending.length;
+  let relayed = 0;
+  for (const r of pending) {
+    if (Date.now() >= deadline) break;
+    await dispatch(String(r._id), mode);
+    relayed++;
+  }
+  return relayed;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ComponentItem, type Page, PLAN_TEMPLATES, type PlanItem, TYRE_POSITIONS, type VehicleListItem, type WorkOrderDetail } from "@vms/contracts";
+import { type ComponentItem, type Page, PLAN_TEMPLATES, type PlanItem, TYRE_POSITIONS, type WorkOrderDetail } from "@vms/contracts";
 import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Loader2, Plus, Trash2, Wrench, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,34 +9,33 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { formatMoney, formatRegistration } from "@/lib/format";
 import { orNull } from "@/lib/forms";
+import { localDay } from "@/lib/dates";
+import { SearchSelect } from "@/components/common/search-select";
+import { rowKey } from "@/lib/utils";
 
 export const DUE_STATUS = {
-  ok: { label: "OK", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  due_soon: { label: "Due soon", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  overdue: { label: "Overdue", icon: AlertTriangle, cls: "bg-status-critical/12 text-status-critical" },
+  ok: { label: "OK", icon: CheckCircle2, cls: "tone-good" },
+  due_soon: { label: "Due soon", icon: Clock, cls: "tone-warning" },
+  overdue: { label: "Overdue", icon: AlertTriangle, cls: "tone-critical" },
 };
 
 export const WORK_ORDER_STATUS = {
-  open: { label: "Open", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  in_progress: { label: "In progress", icon: Wrench, cls: "bg-status-warning/15 text-status-warning" },
-  completed: { label: "Completed", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  cancelled: { label: "Cancelled", icon: XCircle, cls: "bg-muted text-muted-foreground" },
+  open: { label: "Open", icon: CircleDashed, cls: "tone-neutral" },
+  in_progress: { label: "In progress", icon: Wrench, cls: "tone-warning" },
+  completed: { label: "Completed", icon: CheckCircle2, cls: "tone-good" },
+  cancelled: { label: "Cancelled", icon: XCircle, cls: "tone-neutral" },
 };
 
 export const CONDITION = {
-  good: { label: "Good", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  fair: { label: "Fair", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  worn: { label: "Worn", icon: AlertTriangle, cls: "bg-status-warning/15 text-status-warning" },
-  replace: { label: "Replace", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+  good: { label: "Good", icon: CheckCircle2, cls: "tone-good" },
+  fair: { label: "Fair", icon: CircleDashed, cls: "tone-neutral" },
+  worn: { label: "Worn", icon: AlertTriangle, cls: "tone-warning" },
+  replace: { label: "Replace", icon: XCircle, cls: "tone-critical" },
 };
 
-const localDay = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
 
 /** "Every 90 days or 10,000 km". */
 export function intervalText(p: { intervalDays: number | null; intervalKm: number | null; intervalHours: number | null }): string {
@@ -60,28 +59,24 @@ export function useInvalidateMaintenance() {
   };
 }
 
-function useVehicles(enabled: boolean) {
-  const tenant = useTenantKey();
-  return useQuery({
-    queryKey: [tenant, "vehicles", "list", { lifecycle: "active", picker: "maintenance" }],
-    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } }),
-    enabled,
-  });
-}
+const ACTIVE_VEHICLES = { lifecycle: "active" } as const;
 
 function VehiclePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const vehicles = useVehicles(true);
+  const vehicles = useVehicleOptions(ACTIVE_VEHICLES, { selectedId: value || null });
   return (
     <Field label="Vehicle">
       {(id) => (
-        <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)} required>
-          <option value="">Choose…</option>
-          {(vehicles.data?.items ?? []).map((v) => (
-            <option key={v.id} value={v.id}>
-              {formatRegistration(v.registrationNumber)} · {v.vendor.name}
-            </option>
-          ))}
-        </NativeSelect>
+        <SearchSelect
+          id={id}
+          value={value}
+          onChange={onChange}
+          loading={vehicles.isLoading}
+          placeholder="Choose…"
+          searchPlaceholder="Vehicle number, e.g. 2165"
+          onSearch={vehicles.setSearch}
+          footnote={vehicles.footnote}
+          options={vehicles.items.map((v) => ({ value: v.id, label: formatRegistration(v.registrationNumber), hint: v.vendor.name }))}
+        />
       )}
     </Field>
   );
@@ -125,6 +120,7 @@ export function PlanDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!v.vehicleId) return setError("Choose a vehicle.");
             setError(null);
             save.mutate();
           }}
@@ -139,7 +135,7 @@ export function PlanDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
               <button
                 key={t.name}
                 type="button"
-                className="rounded-full border border-border px-2.5 py-1 text-xs hover:bg-muted"
+                className="vms-chip"
                 onClick={() => setV((x) => ({ ...x, name: t.name, intervalDays: t.intervalDays ? String(t.intervalDays) : "", intervalKm: t.intervalKm ? String(t.intervalKm) : "" }))}
               >
                 {t.name}
@@ -178,7 +174,7 @@ export function PlanDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
   );
 }
 
-type Line = { kind: "part" | "labour"; description: string; quantity: string; unitCost: string };
+type Line = { key: string; kind: "part" | "labour"; description: string; quantity: string; unitCost: string };
 
 /** Create or edit a work order with its parts and labour. */
 export function WorkOrderDialog({ order, vehicleId, plan, kind: initialKind, onClose }: { order?: WorkOrderDetail; vehicleId?: string; plan?: PlanItem; kind?: "preventive" | "corrective"; onClose: () => void }) {
@@ -195,7 +191,7 @@ export function WorkOrderDialog({ order, vehicleId, plan, kind: initialKind, onC
     scheduledOn: order?.scheduledOn ?? localDay(),
     taxAmount: order ? order.taxAmount : "",
   });
-  const [lines, setLines] = useState<Line[]>(order?.lines.map((l) => ({ kind: l.kind, description: l.description, quantity: String(Number(l.quantity)), unitCost: l.unitCost })) ?? []);
+  const [lines, setLines] = useState<Line[]>(order?.lines.map((l) => ({ key: rowKey(), kind: l.kind, description: l.description, quantity: String(Number(l.quantity)), unitCost: l.unitCost })) ?? []);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const subtotal = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
@@ -232,6 +228,7 @@ export function WorkOrderDialog({ order, vehicleId, plan, kind: initialKind, onC
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!v.vehicleId) return setError("Choose a vehicle.");
             setError(null);
             save.mutate();
           }}
@@ -281,9 +278,9 @@ export function WorkOrderDialog({ order, vehicleId, plan, kind: initialKind, onC
             {(id) => <TextInput id={id} value={v.description} onChange={set("description")} />}
           </Field>
           <fieldset className="grid gap-2 sm:col-span-2">
-            <legend className="mb-1 text-sm font-medium">Parts and labour</legend>
+            <legend className="mb-2 text-sm font-medium">Parts and labour</legend>
             {lines.map((l, i) => (
-              <div key={i} className="grid grid-cols-[6.5rem_1fr_4.5rem_6.5rem_auto] items-center gap-2">
+              <div key={l.key} className="grid grid-cols-[6.5rem_1fr_4.5rem_6.5rem_auto] items-center gap-2">
                 <NativeSelect aria-label="Kind" value={l.kind} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kind: e.target.value as Line["kind"] } : x)))}>
                   <option value="part">Part</option>
                   <option value="labour">Labour</option>
@@ -297,13 +294,13 @@ export function WorkOrderDialog({ order, vehicleId, plan, kind: initialKind, onC
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setLines((ls) => [...ls, { kind: "part", description: "", quantity: "1", unitCost: "" }])}>
+              <Button type="button" size="sm" variant="outline" onClick={() => setLines((ls) => [...ls, { key: rowKey(), kind: "part", description: "", quantity: "1", unitCost: "" }])}>
                 <Plus aria-hidden /> Part
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => setLines((ls) => [...ls, { kind: "labour", description: "Labour", quantity: "1", unitCost: "" }])}>
+              <Button type="button" size="sm" variant="outline" onClick={() => setLines((ls) => [...ls, { key: rowKey(), kind: "labour", description: "Labour", quantity: "1", unitCost: "" }])}>
                 <Plus aria-hidden /> Labour
               </Button>
-              <span className="ml-auto text-sm text-muted-foreground">Subtotal {formatMoney(subtotal.toFixed(2))}</span>
+              <span className="ml-auto text-sm text-ink-3">Subtotal <span className="num font-semibold text-foreground">{formatMoney(subtotal.toFixed(2))}</span></span>
             </div>
           </fieldset>
           <Field label="GST (₹)">{(id) => <TextInput id={id} inputMode="decimal" value={v.taxAmount} onChange={set("taxAmount")} placeholder="0" />}</Field>

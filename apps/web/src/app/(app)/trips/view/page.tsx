@@ -21,6 +21,7 @@ import { useCan } from "@/lib/auth/session";
 import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/common/query-error";
 
 const EVENT_LABELS: Record<string, (e: TripEventItem) => string> = {
   created: () => "Trip created",
@@ -73,11 +74,11 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
           </Button>
         ))}
       {can("trip.update") && !["completed", "cancelled", "aborted"].includes(trip.status) && (
-        <Button size="sm" variant="ghost" onClick={() => open({ kind: "edit" })}>
+        <Button size="sm" variant="secondary" onClick={() => open({ kind: "edit" })}>
           <Pencil aria-hidden /> Edit
         </Button>
       )}
-      <Button size="sm" variant="ghost" onClick={() => window.print()}>
+      <Button size="sm" variant="secondary" onClick={() => window.print()}>
         <Printer aria-hidden /> Print
       </Button>
     </div>
@@ -123,7 +124,9 @@ function Detail({ id }: { id: string }) {
     retry: false,
   });
 
-  if (trip.isLoading) return <Skeleton className="h-[480px] rounded-[var(--radius)]" />;
+  if (trip.isError && !trip.data) return <QueryError query={trip} what="Trip" />;
+
+  if (trip.isLoading) return <Skeleton className="h-[480px] rounded-[32px]" />;
   if (!t) return <EmptyState icon={Truck} title="Trip not found" text="It may have been removed, or you do not have access to it." />;
 
   const liveVehicle: VehicleLive[] =
@@ -158,26 +161,26 @@ function Detail({ id }: { id: string }) {
   return (
     <>
       <div className="mb-3 print:hidden">
-        <Link href="/trips" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <Link href="/trips" className="inline-flex h-9 items-center gap-1.5 rounded-full text-sm text-ink-3 hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Trips
         </Link>
       </div>
 
-      <section className="vms-card mb-4 p-5">
+      <section className="vms-card mb-3 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[1.6rem] font-semibold tracking-tight tabular-nums">{t.code}</h1>
+              <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{t.code}</h1>
               <StatusPill styles={TRIP_STATUS} value={t.status} />
               <DelayBadge minutes={t.delayMinutes} />
-              {t.status === "on_hold" && t.closeReason && <span className="text-sm text-muted-foreground">({t.closeReason})</span>}
+              {t.status === "on_hold" && t.closeReason && <span className="text-sm text-ink-3">({t.closeReason})</span>}
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1.5 text-sm text-ink-3">
               {t.origin.name} → {t.destination.name}
               {t.customer && ` · ${t.customer.name}`} · {t.vendor.name}
               {t.branch && ` · ${t.branch.name}`}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-[13px] text-ink-3">
               LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"}
             </p>
           </div>
@@ -187,18 +190,18 @@ function Detail({ id }: { id: string }) {
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
         <div className="grid gap-3">
-          <section className="vms-card overflow-hidden print:hidden">
+          <section className="vms-card overflow-hidden p-2 print:hidden">
             <MapView className="h-[380px]">
               <TripLayer stops={t.stops} track={track.data?.points ?? []} />
               <VehiclesLayer vehicles={liveVehicle} />
               <FitTrip trip={t} track={track.data} />
             </MapView>
             {t.live && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-3 px-4 pt-3 pb-2 text-sm">
                 <StatusPill styles={CONNECTIVITY_STATUS} value={t.live.connectivity} />
-                <span className="tabular-nums">{t.live.speedKph !== null ? `${Math.round(t.live.speedKph)} km/h` : "—"}</span>
-                <span className="text-muted-foreground">position {timeAgo(t.live.lastAt)}</span>
-                {track.data && <span className="ml-auto text-muted-foreground">GPS distance so far {track.data.distanceKm.toFixed(1)} km</span>}
+                <span className="num">{t.live.speedKph !== null ? `${Math.round(t.live.speedKph)} km/h` : "—"}</span>
+                <span className="text-ink-3">position {timeAgo(t.live.lastAt)}</span>
+                {track.data && <span className="ml-auto text-ink-3">GPS distance so far <span className="num">{track.data.distanceKm.toFixed(1)} km</span></span>}
               </div>
             )}
           </section>
@@ -210,7 +213,7 @@ function Detail({ id }: { id: string }) {
                 const Icon = done ? CircleCheck : s.arrivedAt ? MapPin : Circle;
                 return (
                   <li key={s.id} className="flex gap-3">
-                    <Icon className={cn("mt-0.5 size-5 shrink-0", done ? "text-status-good" : s.arrivedAt ? "text-[var(--series-1)]" : "text-muted-foreground")} aria-hidden />
+                    <Icon className={cn("mt-0.5 size-5 shrink-0", done ? "text-status-good" : s.arrivedAt ? "text-brand" : "text-ink-4")} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">
                         {s.name} <span className="font-normal text-muted-foreground">· {i === 0 ? "pickup" : s.kind === "drop" ? "drop" : "waypoint"}</span>
@@ -231,7 +234,7 @@ function Detail({ id }: { id: string }) {
             <ol className="grid gap-3">
               {t.events.map((e) => (
                 <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-sm">
-                  <span className="tabular-nums text-muted-foreground">{formatWhen(e.at)}</span>
+                  <span className="num text-[13px] text-ink-3">{formatWhen(e.at)}</span>
                   <span>
                     {(EVENT_LABELS[e.type] ?? (() => e.type))(e)}
                     {typeof e.payload.reason === "string" && <span className="text-muted-foreground"> · {e.payload.reason}</span>}
@@ -268,7 +271,7 @@ function Detail({ id }: { id: string }) {
             )}
             {t.segments.length > 1 && (
               <div className="mt-4 border-t border-border pt-3">
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
                   <Repeat2 className="size-3.5" aria-hidden /> Vehicles on this trip
                 </p>
                 <ol className="grid gap-2 text-sm">
@@ -290,31 +293,39 @@ function Detail({ id }: { id: string }) {
 
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
-              <ProgressBar value={t.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0)} className="h-2" />
+              {(() => {
+                const pct = t.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0);
+                return (
+                  <div className="flex items-center gap-3">
+                    <ProgressBar value={pct} className="h-4" />
+                    <span className="num shrink-0 text-sm font-medium">{pct}%</span>
+                  </div>
+                );
+              })()}
               <dl className="grid grid-cols-2 gap-3">
                 <div>
-                  <dt className="text-xs text-muted-foreground">Planned departure</dt>
-                  <dd className="tabular-nums">{formatWhen(t.plannedDepartureAt)}</dd>
+                  <dt className="text-[13px] text-ink-3">Planned departure</dt>
+                  <dd className="num">{formatWhen(t.plannedDepartureAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Started</dt>
-                  <dd className="tabular-nums">{formatWhen(t.startedAt)}</dd>
+                  <dt className="text-[13px] text-ink-3">Started</dt>
+                  <dd className="num">{formatWhen(t.startedAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Expected arrival</dt>
-                  <dd className="tabular-nums">{formatWhen(t.expectedArrivalAt)}</dd>
+                  <dt className="text-[13px] text-ink-3">Expected arrival</dt>
+                  <dd className="num">{formatWhen(t.expectedArrivalAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
-                  <dd className="font-medium tabular-nums">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
+                  <dt className="text-[13px] text-ink-3">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
+                  <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Distance (planned)</dt>
-                  <dd className="tabular-nums">{t.estimatedDistanceKm ? formatKm(t.estimatedDistanceKm) : "—"}</dd>
+                  <dt className="text-[13px] text-ink-3">Distance (planned)</dt>
+                  <dd className="num">{t.estimatedDistanceKm ? formatKm(t.estimatedDistanceKm) : "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">{t.actualDistanceKm ? `Distance (${t.distanceSource === "gps" ? "GPS" : "odometer"})` : "To go"}</dt>
-                  <dd className="tabular-nums">{t.actualDistanceKm ? formatKm(t.actualDistanceKm) : t.remainingKm !== null ? `${Math.round(t.remainingKm)} km` : "—"}</dd>
+                  <dt className="text-[13px] text-ink-3">{t.actualDistanceKm ? `Distance (${t.distanceSource === "gps" ? "GPS" : "odometer"})` : "To go"}</dt>
+                  <dd className="num">{t.actualDistanceKm ? formatKm(t.actualDistanceKm) : t.remainingKm !== null ? `${Math.round(t.remainingKm)} km` : "—"}</dd>
                 </div>
               </dl>
             </div>
@@ -323,24 +334,24 @@ function Detail({ id }: { id: string }) {
           <Panel title="Cargo and income">
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div className="col-span-2">
-                <dt className="text-xs text-muted-foreground">Cargo</dt>
+                <dt className="text-[13px] text-ink-3">Cargo</dt>
                 <dd>{t.cargoDescription ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Weight</dt>
-                <dd className="tabular-nums">{t.cargoWeightTonnes ? `${t.cargoWeightTonnes} t` : "—"}</dd>
+                <dt className="text-[13px] text-ink-3">Weight</dt>
+                <dd className="num">{t.cargoWeightTonnes ? `${t.cargoWeightTonnes} t` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Packages</dt>
-                <dd className="tabular-nums">{t.packages ?? "—"}</dd>
+                <dt className="text-[13px] text-ink-3">Packages</dt>
+                <dd className="num">{t.packages ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Rate</dt>
+                <dt className="text-[13px] text-ink-3">Rate</dt>
                 <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">{t.status === "completed" ? "Income" : "Expected income"}</dt>
-                <dd className="font-semibold tabular-nums">{formatMoney(t.incomeAmount)}</dd>
+                <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
+                <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
               </div>
             </dl>
             {t.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{t.notes}</p>}

@@ -1,16 +1,15 @@
 import "server-only";
 import type { EfficiencyResponse, FuelEventItem, FuelTransactionInput, FuelTransactionItem, FuelTransactionUpdate, Page } from "@vms/contracts";
-import { efficiency, type FuelFlag, fuelTransactionFlags, isAbnormalMileage, uuidv7 } from "@vms/domain";
+import { efficiency, type FuelFlag, fuelTransactionFlags, isAbnormalMileage, uuidv7, compareDecimals, fixed, fixedOrNull, multiply, sumDecimals } from "@vms/domain";
 import type { Document, Filter, UpdateFilter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, type Doc, sys, tx } from "@/server/core/mongo";
+import { col, type Doc, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, definedOnly, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
 import { postAutomatic } from "@/server/modules/finance/postings";
-import { compareDecimals, fixed, fixedOrNull, multiply, sumDecimals } from "./decimal";
 
 // Port of apps/api/src/modules/fuel/fuel.service.ts.
 
@@ -175,18 +174,6 @@ export async function matchRefill(vehicleId: string, at: Date, litres: number, s
   return best.id;
 }
 
-/**
- * Run by the scheduler (port of fuel_flag_unbilled_refills(), called by the old telemetry worker
- * every minute): a sensor refill still without a bill after 6 hours becomes an anomaly.
- */
-export async function flagUnbilledRefills(): Promise<number> {
-  const res = await sys<EventRow>("fuel_events").updateMany(
-    { type: "refill", status: "open", detectedAt: { $lt: new Date(Date.now() - 6 * 3600_000) } },
-    { $set: { type: "refill_without_bill" } },
-  );
-  return res.modifiedCount;
-}
-
 type ListQuery = { vehicleId?: string; vendorId?: string; driverId?: string; status?: string; source?: string; from?: string; to?: string; flagged?: string; cursor?: string; limit: number };
 
 export class FuelService {
@@ -224,7 +211,8 @@ export class FuelService {
     return this.enrich(await col<TxRow>("fuel_transactions").find(all(filters)).toArray());
   }
 
-  async create(actor: AuthContext, input: FuelTransactionInput): Promise<FuelTransactionItem> {
+  /** `importBatchId`: the Excel import that created the fill, so undoing the import withdraws it. */
+  async create(actor: AuthContext, input: FuelTransactionInput, origin: { importBatchId?: string } = {}): Promise<FuelTransactionItem> {
     const id = input.id ?? uuidv7();
     await tx(async () => {
       const vehicle = found(await col("vehicles").findOne({ _id: input.vehicleId, deletedAt: null }), "Vehicle");
@@ -250,15 +238,7 @@ export class FuelService {
       if (capacity && litres > capacity * 1.5) throw Errors.validation([{ path: "litres", message: `More than the ${capacity} L tank can hold` }]);
       if (input.receiptFileId) await this.assertReceipt(input.receiptFileId, vehicleId);
       await this.assertNotDuplicate(id, vehicleId, filledAt, litres, input.billNumber ?? null, input.allowDuplicate ?? false);
-      const tripId =
-        input.tripId ??
-        ((
-          await col("trips").findOne(
-            { vehicleId, deletedAt: null, startedAt: { $lte: filledAt }, $or: [{ completedAt: null }, { completedAt: { $gte: filledAt } }] },
-            { sort: { startedAt: -1 } },
-          )
-        )?._id as string | undefined) ??
-        null;
+      const tripId = await this.tripFor(vehicleId, vendorId, input.tripId ?? null, filledAt);
       const flags: string[] = await this.flagsFor(vehicleId, filledAt, litres, price, input.odometerKm ? Number(input.odometerKm) : null, capacity);
       // Clean fills recorded by an approver need no second look.
       const status = actor.permissions.has("fuel.approve") && actor.scope !== "self" && !flags.length ? "approved" : "pending";
@@ -289,6 +269,7 @@ export class FuelService {
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
         notes: input.notes ?? null,
+        ...(origin.importBatchId ? { importBatchId: origin.importBatchId } : {}),
         createdBy: actor.userId,
         updatedBy: actor.userId,
       };
@@ -318,6 +299,32 @@ export class FuelService {
     return this.get(actor, id);
   }
 
+  /**
+   * The trip a fill belongs to. A chosen trip must be this vehicle's and vendor's, and not
+   * cancelled or aborted. Otherwise the vehicle's trip that was under way at the fill (from its
+   * start to its arrival, or to completion when no arrival was recorded), or none.
+   */
+  private async tripFor(vehicleId: string, vendorId: string, chosen: string | null, filledAt: Date): Promise<string | null> {
+    if (chosen) {
+      const t = await col("trips").findOne({ _id: chosen, deletedAt: null }, { projection: { vehicleId: 1, vendorId: 1, status: 1 } });
+      if (!t || t.vehicleId !== vehicleId || t.vendorId !== vendorId || ["cancelled", "aborted"].includes(t.status as string)) {
+        throw Errors.validation([{ path: "tripId", message: "Choose a trip of this vehicle that was not cancelled" }]);
+      }
+      return t._id as string;
+    }
+    const during = await col("trips").findOne(
+      {
+        vehicleId,
+        deletedAt: null,
+        status: { $nin: ["cancelled", "aborted"] },
+        startedAt: { $lte: filledAt },
+        $expr: { $gte: [{ $ifNull: ["$arrivedAt", { $ifNull: ["$completedAt", filledAt] }] }, filledAt] },
+      },
+      { sort: { startedAt: -1 }, projection: { _id: 1 } },
+    );
+    return (during?._id as string | undefined) ?? null;
+  }
+
   async update(actor: AuthContext, id: string, input: FuelTransactionUpdate): Promise<FuelTransactionItem> {
     await tx(async () => {
       const current = await this.lock(actor, id);
@@ -336,6 +343,7 @@ export class FuelService {
       const price = priceText === null ? null : Number(priceText);
       if (input.totalCost === undefined && price !== null && (input.litres || input.pricePerLitre)) patch.totalCost = multiply(litresText, priceText!, 2);
       if (input.receiptFileId) await this.assertReceipt(input.receiptFileId, current.vehicleId);
+      if (input.tripId) patch.tripId = await this.tripFor(current.vehicleId, current.vendorId, input.tripId, patch.filledAt ?? current.filledAt);
       const capacity = await tankCapacity(current.vehicleId);
       const keep = current.flags.filter((f) => f === "no_sensor_rise");
       patch.flags = [...(await this.flagsFor(current.vehicleId, patch.filledAt ?? current.filledAt, litres, price, Number(patch.odometerKm ?? current.odometerKm ?? NaN) || null, capacity, id)), ...keep];
@@ -443,15 +451,12 @@ export class FuelService {
         ])
       ).map((r) => ({ id: (r._id as string | null) ?? null, litres: dec(r.litres), cost: dec(r.cost) }));
 
+    // Read-only and outside a transaction, so the eight aggregations can run at once.
     const period = async (a: Date, b: Date) => {
-      const tripsByVehicle = await tripsBy("vehicleId", a, b);
-      const fuelByVehicle = await fuelBy("vehicleId", a, b);
-      const tripsByDriver = await tripsBy("driverId", a, b);
-      const fuelByDriver = await fuelBy("driverId", a, b);
+      const [tripsByVehicle, fuelByVehicle, tripsByDriver, fuelByDriver] = await Promise.all([tripsBy("vehicleId", a, b), fuelBy("vehicleId", a, b), tripsBy("driverId", a, b), fuelBy("driverId", a, b)]);
       return { tripsByVehicle, fuelByVehicle, tripsByDriver, fuelByDriver };
     };
-    const now = await period(from, to);
-    const prev = await period(new Date(from.getTime() - (to.getTime() - from.getTime())), from);
+    const [now, prev] = await Promise.all([period(from, to), period(new Date(from.getTime() - (to.getTime() - from.getTime())), from)]);
     const sum = (rows: { km?: string | null; litres?: string | null; cost?: string | null }[], k: "km" | "litres" | "cost") => Number(sumDecimals(rows.map((r) => r[k] ?? null)));
     const totalsOf = (p: typeof now) => efficiency(sum(p.tripsByVehicle, "km"), sum(p.fuelByVehicle, "litres"), sum(p.fuelByVehicle, "cost"), days);
 

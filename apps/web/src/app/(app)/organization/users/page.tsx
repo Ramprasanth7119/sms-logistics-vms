@@ -7,33 +7,24 @@ import { formatDistanceToNow } from "date-fns";
 import { Link2, Loader2, MailPlus, Pencil, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { EmptyState, PageHeader, Panel, Skeleton, TABLE_HEAD } from "@/components/common/page";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
-import { cn } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { QueryError } from "@/components/common/query-error";
+import { StatusPill, USER_STATUS } from "@/components/common/status";
 
 const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected vendors", self: "Own records (driver)" };
 
-function StatusBadge({ status }: { status: UserListItem["status"] }) {
-  const map = {
-    active: { label: "Active", cls: "bg-status-good/12 text-status-good" },
-    invited: { label: "Invited", cls: "bg-status-warning/15 text-status-warning" },
-    disabled: { label: "Disabled", cls: "bg-muted text-muted-foreground" },
-  }[status];
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium", map.cls)}>
-      <span className="size-1.5 rounded-full bg-current" aria-hidden />
-      {map.label}
-    </span>
-  );
-}
-
 function useRolesAndVendors() {
-  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api<RoleItem[]>("/roles") });
-  const vendors = useQuery({ queryKey: ["vendors", "all"], queryFn: () => api<Page<VendorSummary>>("/vendors", { query: { limit: 200 } }) });
+  const tenant = useTenantKey();
+  const roles = useQuery({ queryKey: [tenant, "roles"], queryFn: () => api<RoleItem[]>("/roles") });
+  const vendors = useQuery({ queryKey: [tenant, "vendors", "all"], queryFn: () => api<Page<VendorSummary>>("/vendors", { query: { limit: 200 } }) });
   return { roles: roles.data ?? [], vendors: vendors.data?.items ?? [] };
 }
 
@@ -98,15 +89,15 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
       {value.scopeType !== "tenant" && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's vendor" : "Vendors"}</legend>
-          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-lg border border-border p-2">
+          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
             {vendors.map((v) => {
               const checked = value.vendorIds.includes(v.id);
               return (
-                <label key={v.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+                <label key={v.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
                   <input
                     type={value.scopeType === "self" ? "radio" : "checkbox"}
                     name="vendor"
-                    className="size-4 accent-[var(--primary)]"
+                    className="size-4 accent-primary"
                     checked={checked}
                     onChange={() =>
                       onChange({
@@ -116,7 +107,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
                     }
                   />
                   <span className="flex-1">{v.name}</span>
-                  <span className="text-xs text-muted-foreground">{v.code}</span>
+                  <span className="text-xs text-ink-3">{v.code}</span>
                 </label>
               );
             })}
@@ -134,6 +125,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
 
 function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
+  const tenant = useTenantKey();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -146,16 +138,18 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [] });
     setErrors({});
   };
+  const attempt = useAttemptKey();
   const mutation = useMutation({
-    mutationFn: (body: CreateUserRequest) => api<UserListItem>("/users", { method: "POST", body, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: (body: CreateUserRequest) => api<UserListItem>("/users", { method: "POST", body, idempotencyKey: attempt.get() }),
     onSuccess: (user) => {
-      void qc.invalidateQueries({ queryKey: ["users"] });
-      void qc.invalidateQueries({ queryKey: ["overview"] });
+      attempt.settle();
+      void qc.invalidateQueries({ queryKey: [tenant, "users"] });
       toast.success(user.status === "invited" ? `Invitation sent to ${user.email}` : `${user.name} can now sign in`);
       reset();
       onOpenChange(false);
     },
     onError: (err) => {
+      attempt.settle(err);
       if (err instanceof ApiError && err.code === "validation_failed") setErrors(err.fieldErrors());
       else setErrors({ form: errorMessage(err) });
     },
@@ -190,9 +184,9 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           }}
         >
           {errors.form && (
-            <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">
+            <FormError>
               {errors.form}
-            </p>
+            </FormError>
           )}
           <Field label="Full name" error={errors.name}>
             {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
@@ -223,6 +217,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 
 function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void }) {
   const qc = useQueryClient();
+  const tenant = useTenantKey();
   const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id) });
   const [status, setStatus] = useState<"active" | "disabled" | "invited">(user.status);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -242,13 +237,13 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
       });
     },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["users"] });
+      void qc.invalidateQueries({ queryKey: [tenant, "users"] });
       toast.success("Access updated");
       onClose();
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "version_conflict") {
-        void qc.invalidateQueries({ queryKey: ["users"] });
+        void qc.invalidateQueries({ queryKey: [tenant, "users"] });
         setErrors({ form: "Someone else changed this user. The list has been refreshed — reopen to try again." });
       } else if (err instanceof ApiError && err.code === "validation_failed") setErrors(err.fieldErrors());
       else setErrors({ form: errorMessage(err) });
@@ -289,15 +284,15 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
           }}
         >
           {errors.form && (
-            <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">
+            <FormError>
               {errors.form}
-            </p>
+            </FormError>
           )}
           <AccessFields value={access} onChange={setAccess} errors={errors} />
           {inviteUrl && (
-            <div className="grid gap-1 rounded-lg border border-border p-3 text-xs">
+            <div className="grid gap-2 rounded-[20px] bg-surface-inset p-4 text-sm">
               <span className="font-medium">Set-password link (one-time, 7 days)</span>
-              <input readOnly value={inviteUrl} onFocus={(e) => e.target.select()} className="w-full truncate rounded border border-input bg-muted px-2 py-1 font-mono" aria-label="Set-password link" />
+              <input readOnly value={inviteUrl} onFocus={(e) => e.target.select()} className="h-10 w-full truncate rounded-md bg-card px-3 font-mono text-xs" aria-label="Set-password link" />
             </div>
           )}
           {user.status !== "invited" && (
@@ -340,16 +335,17 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
 }
 
 export default function UsersPage() {
+  const tenant = useTenantKey();
   const can = useCan();
   const myMembership = useSession((s) => s.me?.membership?.id);
-  const [search, setSearch] = useState("");
+  const { value: search, term, inputProps: searchProps } = useSearchTerm();
   const [status, setStatus] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<UserListItem | null>(null);
 
   const query = useInfiniteQuery({
-    queryKey: ["users", search, status],
-    queryFn: ({ pageParam }) => api<Page<UserListItem>>("/users", { query: { search, status, limit: 50, cursor: pageParam } }),
+    queryKey: [tenant, "users", term, status],
+    queryFn: ({ pageParam, signal }) => api<Page<UserListItem>>("/users", { query: { search: term, status, limit: 50, cursor: pageParam }, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -364,7 +360,7 @@ export default function UsersPage() {
         description="Who can sign in, what they can do, and which vendors they can see."
         actions={
           canManage && (
-            <Button onClick={() => setInviteOpen(true)} className="vms-shine">
+            <Button onClick={() => setInviteOpen(true)}>
               <UserPlus aria-hidden /> Add user
             </Button>
           )
@@ -372,15 +368,14 @@ export default function UsersPage() {
       />
 
       <Panel bodyClassName="p-0">
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
+        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:px-6">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
             <TextInput
               aria-label="Search users"
               placeholder="Search by name, email or phone"
-              className="pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              className="rounded-full border-transparent bg-surface-inset pl-11"
+              {...searchProps}
             />
           </div>
           <NativeSelect aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-44">
@@ -391,8 +386,10 @@ export default function UsersPage() {
           </NativeSelect>
         </div>
 
-        {query.isLoading ? (
-          <div className="grid gap-2 p-4">
+        {query.isError && !query.data ? (
+          <QueryError query={query} what="Users" card={false} />
+        ) : query.isLoading ? (
+          <div className="grid gap-2 px-5 pb-5 sm:px-6">
             {Array.from({ length: 6 }, (_, i) => (
               <Skeleton key={i} className="h-12" />
             ))}
@@ -403,35 +400,35 @@ export default function UsersPage() {
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                <thead className={TABLE_HEAD}>
                   <tr>
-                    <th scope="col" className="px-4 py-2 font-medium">User</th>
-                    <th scope="col" className="px-3 py-2.5 font-medium">Role</th>
-                    <th scope="col" className="px-3 py-2.5 font-medium">Access</th>
-                    <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                    <th scope="col" className="px-3 py-2.5 font-medium">Last sign-in</th>
-                    <th scope="col" className="px-4 py-2"><span className="sr-only">Actions</span></th>
+                    <th scope="col" className="h-10 px-6 font-medium">User</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Role</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Access</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Status</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Last sign-in</th>
+                    <th scope="col" className="h-10 px-6"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {users.map((u) => (
-                    <tr key={u.membershipId} className="hover:bg-muted/40">
-                      <td className="px-4 py-2.5">
+                    <tr key={u.membershipId}>
+                      <td className="px-6 py-3">
                         <p className="flex items-center gap-1.5 font-medium">
                           {u.name}
                           {u.mfaEnabled && <ShieldCheck className="size-3.5 text-status-good" aria-label="Two-factor enabled" />}
                         </p>
-                        <p className="text-xs text-muted-foreground">{u.email ?? u.phone}</p>
+                        <p className="text-xs text-ink-3">{u.email ?? u.phone}</p>
                       </td>
                       <td className="px-3 py-3">{u.role.name}</td>
-                      <td className="px-3 py-3 text-muted-foreground">
+                      <td className="px-3 py-3 text-ink-3">
                         {u.scopeType === "tenant" ? "Whole organization" : u.vendors.map((v) => v.name).join(", ")}
                       </td>
-                      <td className="px-3 py-3"><StatusBadge status={u.status} /></td>
-                      <td className="px-3 py-3 text-muted-foreground">
+                      <td className="px-3 py-3"><StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" /></td>
+                      <td className="px-3 py-3 text-ink-3">
                         {u.lastLoginAt ? formatDistanceToNow(new Date(u.lastLoginAt), { addSuffix: true }) : "Never"}
                       </td>
-                      <td className="px-4 py-2.5 text-right">
+                      <td className="px-6 py-3 text-right">
                         {canManage && u.membershipId !== myMembership && (
                           <Button variant="ghost" size="sm" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`}>
                             <Pencil aria-hidden /> Edit
@@ -445,14 +442,14 @@ export default function UsersPage() {
             </div>
             <ul className="divide-y divide-border md:hidden">
               {users.map((u) => (
-                <li key={u.membershipId} className="flex items-start gap-3 p-4">
+                <li key={u.membershipId} className="flex items-start gap-3 px-5 py-4">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{u.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{u.email ?? u.phone}</p>
-                    <p className="mt-1.5 text-xs text-muted-foreground">
+                    <p className="truncate text-xs text-ink-3">{u.email ?? u.phone}</p>
+                    <p className="mt-1.5 text-xs text-ink-3">
                       {u.role.name} · {u.scopeType === "tenant" ? "Whole organization" : u.vendors.map((v) => v.name).join(", ")}
                     </p>
-                    <div className="mt-2"><StatusBadge status={u.status} /></div>
+                    <div className="mt-2"><StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" /></div>
                   </div>
                   {canManage && u.membershipId !== myMembership && (
                     <Button variant="outline" size="sm" onClick={() => setEditing(u)}>Edit</Button>
@@ -461,7 +458,7 @@ export default function UsersPage() {
               ))}
             </ul>
             {query.hasNextPage && (
-              <div className="border-t border-border p-3 text-center">
+              <div className="border-t border-border p-4 text-center">
                 <Button variant="ghost" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
                   {query.isFetchingNextPage && <Loader2 className="animate-spin" aria-hidden />}
                   Load more

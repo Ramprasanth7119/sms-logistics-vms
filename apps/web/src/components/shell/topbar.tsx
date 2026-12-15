@@ -5,7 +5,7 @@ import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Building2, Check, ChevronDown, LogOut, Menu, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +18,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api/client";
-import { ACCENTS, setAppearance, useAppearance } from "@/lib/appearance";
 import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,8 +31,8 @@ function RefreshButton() {
   const qc = useQueryClient();
   const fetching = useIsFetching();
   return (
-    <Button variant="ghost" size="icon" className="size-9" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
-      <RefreshCw className={cn("size-[18px]", fetching > 0 && "animate-spin")} aria-hidden />
+    <Button variant="secondary" size="icon" className="lg:size-12" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
+      <RefreshCw className={cn("size-5", fetching > 0 && "animate-spin")} aria-hidden />
     </Button>
   );
 }
@@ -50,53 +49,77 @@ function initials(name: string): string {
 function TenantSwitcher() {
   const me = useSession((s) => s.me);
   const accept = useSession((s) => s.accept);
+  const unsynced = useSyncStatus((s) => s.pending + s.attention);
   const router = useRouter();
+  const [confirming, setConfirming] = useState<{ id: string; name: string } | null>(null);
   if (!me?.tenant) return null;
+  const switchTo = async (t: { id: string; name: string }) => {
+    setConfirming(null);
+    try {
+      accept(await api<AuthTokensResponse>("/auth/switch-tenant", { method: "POST", body: { tenantId: t.id } }));
+      router.replace("/dashboard");
+      toast.success(`Switched to ${t.name}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
   const single = me.tenants.length <= 1;
   const label = (
     <>
-      <Building2 className="size-4 text-muted-foreground" aria-hidden />
+      <Building2 className="size-4 text-ink-3" aria-hidden />
       <span className="max-w-[180px] truncate">{me.tenant.name}</span>
-      {!single && <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />}
+      {!single && <ChevronDown className="size-4 text-ink-3" aria-hidden />}
     </>
   );
-  if (single) return <span className="hidden items-center gap-2 text-sm font-medium md:inline-flex">{label}</span>;
+  if (single) return <span className="hidden h-10 items-center gap-2 rounded-full bg-surface-warm px-4 text-sm font-medium md:inline-flex">{label}</span>;
   return (
+    <>
+    <Dialog open={!!confirming} onOpenChange={(o) => !o && setConfirming(null)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Switch with unsynced changes?</DialogTitle>
+          <DialogDescription>
+            {unsynced} change{unsynced === 1 ? " has" : "s have"} not reached the server yet. They stay on this device and are sent when you come back to {me.tenant.name}.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => router.push("/sync")}>
+            Open Sync Center
+          </Button>
+          <Button onClick={() => confirming && void switchTo(confirming)}>Switch to {confirming?.name}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" className="hidden h-9 gap-2 md:inline-flex" />}>{label}</DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="secondary" className="hidden md:inline-flex" />}>{label}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Switch organization</DropdownMenuLabel>
           {me.tenants.map((t) => (
             <DropdownMenuItem
               key={t.id}
-              onClick={async () => {
+              onClick={() => {
                 if (t.id === me.tenant?.id) return;
-                try {
-                  accept(await api<AuthTokensResponse>("/auth/switch-tenant", { method: "POST", body: { tenantId: t.id } }));
-                  router.replace("/dashboard");
-                  toast.success(`Switched to ${t.name}`);
-                } catch (err) {
-                  toast.error(errorMessage(err));
-                }
+                if (unsynced > 0) setConfirming(t);
+                else void switchTo(t);
               }}
             >
               <span className="grid flex-1">
                 <span className="font-medium">{t.name}</span>
                 <span className="text-xs text-muted-foreground">{t.roleName}</span>
               </span>
-              {t.id === me.tenant?.id && <Check className="size-4 text-primary" aria-label="Current" />}
+              {t.id === me.tenant?.id && <Check className="size-4 text-foreground" aria-label="Current" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
 
 function ThemeMenu() {
   const { theme, setTheme } = useTheme();
-  const appearance = useAppearance();
   const router = useRouter();
   const modes = [
     { key: "light", label: "Light", icon: Sun },
@@ -105,13 +128,13 @@ function ThemeMenu() {
   ] as const;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9" aria-label="Theme and colours" />}>
-        <Sun className="size-[18px] dark:hidden" aria-hidden />
-        <Moon className="hidden size-[18px] dark:block" aria-hidden />
+      <DropdownMenuTrigger render={<Button variant="secondary" size="icon" className="lg:size-12" aria-label="Theme" />}>
+        <Sun className="size-5 dark:hidden" aria-hidden />
+        <Moon className="hidden size-5 dark:block" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Mode</DropdownMenuLabel>
+          <DropdownMenuLabel>Theme</DropdownMenuLabel>
           <div className="grid grid-cols-3 gap-1 px-1 pb-1">
             {modes.map(({ key, label, icon: Icon }) => (
               <button
@@ -120,8 +143,8 @@ function ThemeMenu() {
                 onClick={() => setTheme(key)}
                 aria-pressed={theme === key}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-md border border-transparent py-2 text-xs text-muted-foreground hover:bg-muted",
-                  theme === key && "border-primary/40 bg-brand-soft text-primary",
+                  "flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs text-ink-3 hover:bg-surface-inset hover:text-foreground",
+                  theme === key && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
                 )}
               >
                 <Icon className="size-4" aria-hidden />
@@ -131,31 +154,8 @@ function ThemeMenu() {
           </div>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Accent</DropdownMenuLabel>
-          <div className="grid grid-cols-8 gap-1.5 px-2 pb-2">
-            {ACCENTS.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                title={a.label}
-                aria-label={`${a.label} accent`}
-                aria-pressed={appearance.accent === a.key}
-                onClick={() => setAppearance({ accent: a.key })}
-                className={cn(
-                  "grid size-6 place-items-center rounded-full ring-offset-2 ring-offset-popover transition-transform hover:scale-110",
-                  appearance.accent === a.key && "ring-2 ring-foreground/70",
-                )}
-                style={{ background: a.swatch }}
-              >
-                {appearance.accent === a.key && <Check className="size-3.5 text-white" aria-hidden />}
-              </button>
-            ))}
-          </div>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => router.push("/settings/appearance")}>
-          <Palette aria-hidden /> All appearance settings
+          <Palette aria-hidden /> Appearance settings
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -194,13 +194,13 @@ function UserMenu() {
         </DialogContent>
       </Dialog>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<button type="button" className="flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-muted" aria-label="Account menu" />}>
-          <span className="vms-glow-ring grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+        <DropdownMenuTrigger render={<button type="button" className="flex items-center gap-2.5 rounded-full p-1 pr-1 hover:bg-surface-warm xl:pr-3" aria-label="Account menu" />}>
+          <span className="grid size-10 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
             {initials(me.user.name)}
           </span>
-          <span className="hidden text-left leading-tight sm:block">
+          <span className="hidden text-left leading-tight xl:block">
             <span className="block max-w-[140px] truncate text-sm font-medium">{me.user.name}</span>
-            <span className="block max-w-[140px] truncate text-[0.7rem] text-muted-foreground">
+            <span className="block max-w-[140px] truncate text-xs text-ink-3">
               {me.membership?.roleName ?? (me.user.isPlatformAdmin ? "Platform admin" : "")}
             </span>
           </span>
@@ -234,17 +234,25 @@ function UserMenu() {
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
+  // A line under the bar only once the page has scrolled under it.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
-    <header className="vms-topbar sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur-md sm:gap-3 sm:px-6">
-      <Button variant="ghost" size="icon" className="size-9 lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
+    <header data-scrolled={scrolled} className="vms-topbar sticky top-0 z-20 flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-[72px] lg:px-6">
+      <Button variant="secondary" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>
-      <p className="min-w-0 truncate text-[0.95rem] font-semibold tracking-tight lg:hidden">{titleFor(pathname)}</p>
+      <p className="min-w-0 truncate text-xl font-semibold tracking-[-0.01em] lg:hidden">{titleFor(pathname)}</p>
       <TenantSwitcher />
-      <div className="mx-auto flex justify-end px-1 md:w-full md:max-w-md md:justify-center md:px-2">
+      <div className="mx-auto flex min-w-0 justify-end px-1 lg:w-full lg:max-w-md lg:justify-center lg:px-2">
         <GlobalSearch />
       </div>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <SyncIndicator />
         <NotificationBell />
         {/* Phones: refresh is pull-to-refresh / automatic, theme lives in the user menu. */}

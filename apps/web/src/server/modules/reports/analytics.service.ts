@@ -1,14 +1,13 @@
 import "server-only";
 import type { AnalyticsResponse } from "@vms/contracts";
-import { addAmounts, subtractAmounts, todayIn } from "@vms/domain";
+import { addAmounts, subtractAmounts, todayIn, cmpDec, decOut, fixed, isZero } from "@vms/domain";
 import type { Document } from "mongodb";
 import { Errors } from "@/server/core/errors";
 import { col } from "@/server/core/mongo";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
-import { cmpDec, decOut, fixed, isZero } from "@/server/modules/finance/decimal";
 import { financeService } from "@/server/modules/finance/finance.service";
 import { driverScore } from "./reports.service";
-import { idsOf, notNull, num, routeEnds, zonedMidnight } from "./shared";
+import { busyDays, idsOf, notEndedBefore, notNull, num, routeEnds, tripEnd, zonedMidnight } from "./shared";
 
 // Port of apps/api/src/modules/reports/analytics.service.ts.
 
@@ -59,17 +58,16 @@ export class AnalyticsService {
     // Share of active vehicles on a trip per day (generate_series over the period).
     const fleet = await col("vehicles").countDocuments({ deletedAt: null, lifecycleStatus: "active", ...vendor });
     const now = new Date();
-    const end = (t: Document) => (t.arrivedAt ?? t.completedAt ?? now) as Date;
-    const busyTrips = (
-      await col("trips").find({ deletedAt: null, vehicleId: { $ne: null }, ...vendor, startedAt: { $lt: toTs } }, { projection: { vehicleId: 1, startedAt: 1, arrivedAt: 1, completedAt: 1 } }).toArray()
-    ).filter((t) => end(t) >= fromTs);
-    const utilizationRows: { dt: string; busy: number }[] = [];
-    for (let day = q.from; day <= q.to; day = addDays(day, 1)) {
-      const dayStart = zonedMidnight(day, tz);
-      const dayEnd = zonedMidnight(addDays(day, 1), tz);
-      const busy = new Set(busyTrips.filter((t) => (t.startedAt as Date) < dayEnd && end(t) >= dayStart).map((t) => String(t.vehicleId)));
-      utilizationRows.push({ dt: day, busy: busy.size });
-    }
+    const busyTrips = await col("trips")
+      .find({ deletedAt: null, vehicleId: { $ne: null }, ...vendor, startedAt: { $lt: toTs }, ...notEndedBefore(fromTs) }, { projection: { vehicleId: 1, startedAt: 1, arrivedAt: 1, completedAt: 1 } })
+      .toArray();
+    const busy = busyDays(
+      busyTrips.map((t) => ({ vehicleId: t.vehicleId, start: t.startedAt as Date, end: tripEnd(t, now) })),
+      q.from,
+      q.to,
+      tz,
+    );
+    const utilizationRows = [...busy].map(([dt, set]) => ({ dt, busy: set.size }));
 
     // drivers join completed trips in the period, having at least 2 trips
     const driverTrips = await col("trips")
@@ -100,7 +98,7 @@ export class AnalyticsService {
     });
 
     // Profit by route (first → last stop), top 15 by trips.
-    const routeTrips = await col("trips").find({ status: "completed", deletedAt: null, completedAt: tsRange, ...vendor }, { projection: { incomeAmount: 1 } }).toArray();
+    const routeTrips = await col("trips").find({ status: "completed", deletedAt: null, completedAt: tsRange, ...vendor }, { projection: { incomeAmount: 1, startedAt: 1 } }).toArray();
     const routeTripIds = routeTrips.map((t) => String(t._id));
     const [ends, tripCosts] = await Promise.all([
       routeEnds(routeTripIds),
@@ -110,19 +108,39 @@ export class AnalyticsService {
       ]),
     ]);
     const costBy = new Map(tripCosts.map((r) => [String(r._id), decOut(r.amount)]));
-    const routeMap = new Map<string, { o: string | null; d: string | null; trips: number; revenue: string; costs: string }>();
+    const routeMap = new Map<string, { o: string | null; d: string | null; oAt: { lat: number; lng: number } | null; dAt: { lat: number; lng: number } | null; trips: number; revenue: string; costs: string }>();
     for (const t of routeTrips) {
       const e = ends.get(String(t._id));
       const o = e?.origin ?? null;
       const d = e?.destination ?? null;
       const k = JSON.stringify([o, d]);
-      const acc = routeMap.get(k) ?? { o, d, trips: 0, revenue: "0.00", costs: "0.00" };
+      const acc = routeMap.get(k) ?? { o, d, oAt: null, dAt: null, trips: 0, revenue: "0.00", costs: "0.00" };
+      acc.oAt ??= e?.originAt ?? null;
+      acc.dAt ??= e?.destinationAt ?? null;
       acc.trips += 1;
       if (t.incomeAmount !== null && t.incomeAmount !== undefined) acc.revenue = addAmounts(acc.revenue, fixed(String(t.incomeAmount)));
       acc.costs = addAmounts(acc.costs, costBy.get(String(t._id)) ?? "0.00");
       routeMap.set(k, acc);
     }
     const routes = [...routeMap.values()].sort((a, b) => b.trips - a.trips).slice(0, 15);
+
+    // When completed trips set off: weekday (0 = Monday) and hour in the tenant's time zone.
+    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", hourCycle: "h23" });
+    const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const departureMap = new Map<string, number>();
+    for (const t of routeTrips) {
+      if (!(t.startedAt instanceof Date)) continue;
+      const parts = clock.formatToParts(t.startedAt);
+      const dow = DOW.indexOf(parts.find((p) => p.type === "weekday")?.value ?? "");
+      const hour = Number(parts.find((p) => p.type === "hour")?.value);
+      if (dow < 0 || !Number.isInteger(hour)) continue;
+      const k = `${dow}:${hour}`;
+      departureMap.set(k, (departureMap.get(k) ?? 0) + 1);
+    }
+    const departures = [...departureMap].map(([k, trips]) => {
+      const [dow, hour] = k.split(":").map(Number) as [number, number];
+      return { dow, hour, trips };
+    });
 
     // Fuel anomalies per week (date_trunc('week') in the tenant's time zone: weeks start on Monday).
     const anomalyRows = await col("fuel_events").find({ type: { $ne: "refill" }, detectedAt: tsRange, ...vendor }, { projection: { type: 1, detectedAt: 1 } }).toArray();
@@ -207,8 +225,9 @@ export class AnalyticsService {
         .slice(0, 15),
       routes: routes.map((r) => {
         const profit = subtractAmounts(r.revenue, r.costs);
-        return { from: r.o ?? "—", to: r.d ?? "—", trips: r.trips, revenue: r.revenue, profit, marginPct: pct(Number(profit), Number(r.revenue)) };
+        return { from: r.o ?? "—", to: r.d ?? "—", fromAt: r.oAt, toAt: r.dAt, trips: r.trips, revenue: r.revenue, profit, marginPct: pct(Number(profit), Number(r.revenue)) };
       }),
+      departures,
       fuelAnomalies: [...weeks.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([week, w]) => ({ week, drop: w.drop, refillWithoutBill: w.rwb, billWithoutRefill: w.bwr })),
       maintenance: maintenance.map((r) => ({ month: r._id as string, amount: decOut(r.amount) })),
       waterfall,

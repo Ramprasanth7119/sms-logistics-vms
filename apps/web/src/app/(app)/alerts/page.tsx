@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ALERT_TYPE_LABELS, ALERT_TYPES, type AlertItem, type AlertSummary, type Page } from "@vms/contracts";
-import { AlertOctagon, BellRing, CheckCheck, Inbox, Send, Settings2, Siren } from "lucide-react";
+import { BellRing, CheckCheck, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -13,13 +13,14 @@ import { NativeSelect } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
-import { timeAgo } from "@/components/trips/trip-ui";
+import { ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/common/query-error";
 
 type StatusFilter = "active" | "open" | "acknowledged" | "resolved" | "all";
 
@@ -49,26 +50,29 @@ function Overview({ s }: { s: AlertSummary }) {
                 <li key={t.type} className="grid grid-cols-[1fr_auto] items-center gap-3">
                   <span>
                     {ALERT_TYPE_LABELS[t.type]}
-                    <span className="mt-1 block h-1.5 rounded-full bg-muted">
-                      <span className="block h-1.5 rounded-full bg-[var(--series-1)]" style={{ width: `${(t.count / Math.max(...s.byType.map((x) => x.count))) * 100}%` }} />
-                    </span>
+                    <ProgressBar
+                      value={Math.round((t.count / Math.max(...s.byType.map((x) => x.count))) * 100)}
+                      segments={12}
+                      className="mt-1.5 h-2"
+                      label={`${ALERT_TYPE_LABELS[t.type]}, share of the largest type`}
+                    />
                   </span>
-                  <span className="tabular-nums text-muted-foreground">{t.count}</span>
+                  <span className="num font-medium">{t.count}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">Nothing active.</p>
+            <p className="text-sm text-ink-3">Nothing active.</p>
           )}
         </Panel>
         <Panel title="Most alerts (14 days)" bodyClassName="p-0">
-          <ul className="divide-y divide-border text-sm">
+          <ul className="divide-y divide-border pb-2 text-sm">
             {s.topVehicles.map((v) => (
-              <li key={v.vehicle.id} className="flex justify-between px-4 py-2">
+              <li key={v.vehicle.id} className="flex min-h-11 items-center justify-between px-5 py-2 sm:px-6">
                 <Link href={`/vehicles/view?id=${v.vehicle.id}&tab=alerts`} className="font-medium hover:underline">
                   {formatRegistration(v.vehicle.registrationNumber)}
                 </Link>
-                <span className="tabular-nums text-muted-foreground">{v.count}</span>
+                <span className="num font-medium">{v.count}</span>
               </li>
             ))}
           </ul>
@@ -129,14 +133,14 @@ function AlertsScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Active", value: s?.active ?? "—", icon: BellRing, tone: "blue", onClick: () => { setStatus("active"); setSeverity(""); }, active: status === "active" && !severity },
-          { label: "Not acknowledged", value: s?.unacknowledged ?? "—", icon: Inbox, tone: "amber", onClick: () => { setStatus("open"); setSeverity(""); }, active: status === "open" },
-          { label: "Critical", value: s?.bySeverity.critical ?? "—", icon: Siren, tone: "red", onClick: () => { setStatus("active"); setSeverity("critical"); }, active: severity === "critical" },
-          { label: "Serious", value: s?.bySeverity.serious ?? "—", icon: AlertOctagon, tone: "violet", onClick: () => { setStatus("active"); setSeverity("serious"); }, active: severity === "serious" },
-          { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", icon: Send, tone: "slate", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
+          { label: "Active", value: s?.active ?? "—", onClick: () => { setStatus("active"); setSeverity(""); }, active: status === "active" && !severity },
+          { label: "Not acknowledged", value: s?.unacknowledged ?? "—", onClick: () => { setStatus("open"); setSeverity(""); }, active: status === "open" },
+          { label: "Critical", value: s?.bySeverity.critical ?? "—", onClick: () => { setStatus("active"); setSeverity("critical"); }, active: severity === "critical" },
+          { label: "Serious", value: s?.bySeverity.serious ?? "—", onClick: () => { setStatus("active"); setSeverity("serious"); }, active: severity === "serious" },
+          { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
         ]}
       />
-      {s ? <Overview s={s} /> : <Skeleton className="mb-4 h-[260px] rounded-[var(--radius)]" />}
+      {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[260px] rounded-[32px]" />}
       <Panel
         title="Alerts"
         actions={
@@ -184,8 +188,8 @@ function AlertsScreen() {
         bodyClassName="p-0"
       >
         {picked.size > 0 && can("alert.acknowledge") && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/50 px-4 py-2 text-sm" role="region" aria-label="Selected alerts">
-            <span className="mr-auto">{picked.size} selected</span>
+          <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-[20px] bg-surface-inset px-4 py-2 text-sm sm:mx-4" role="region" aria-label="Selected alerts">
+            <span className="num mr-auto font-medium">{picked.size} selected</span>
             <Button size="sm" variant="outline" onClick={() => bulk.mutate("acknowledge")} disabled={bulk.isPending}>
               Acknowledge
             </Button>
@@ -194,16 +198,19 @@ function AlertsScreen() {
             </Button>
           </div>
         )}
-        {list.isLoading ? (
-          <Skeleton className="m-5 h-40" />
+        {list.isError && !list.data ? (
+          <QueryError query={list} what="Alerts" card={false} />
+        ) : list.isLoading ? (
+          <Skeleton className="mx-5 mb-5 h-40 rounded-[20px] sm:mx-6" />
         ) : !items.length ? (
           <EmptyState icon={BellRing} title="No alerts" text={status === "active" ? "Nothing needs attention right now." : "No alerts match."} />
         ) : (
           <ul className="divide-y divide-border" data-testid="alert-list">
             {can("alert.acknowledge") && selectable.length > 0 && (
-              <li className="flex items-center gap-3 px-4 py-2 text-xs text-muted-foreground">
+              <li className="flex min-h-10 items-center gap-3 px-5 py-2 text-[13px] text-ink-3 sm:px-6">
                 <input
                   type="checkbox"
+                  className="size-4 accent-[var(--brand)]"
                   aria-label="Select all active alerts"
                   checked={picked.size > 0 && picked.size === selectable.length}
                   onChange={(e) => setPicked(e.target.checked ? new Set(selectable.map((a) => a.id)) : new Set())}
@@ -212,12 +219,12 @@ function AlertsScreen() {
               </li>
             )}
             {items.map((a) => (
-              <li key={a.id} className={cn("flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center", a.status === "open" && "bg-status-critical/[0.03]")}>
+              <li key={a.id} className="flex flex-col gap-2 px-5 py-3 transition-colors duration-[120ms] hover:bg-[var(--row-hover)] sm:flex-row sm:items-center sm:px-6">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   {can("alert.acknowledge") && (
                     <input
                       type="checkbox"
-                      className="mt-1"
+                      className="mt-1 size-4 accent-[var(--brand)]"
                       aria-label={`Select ${a.title}`}
                       disabled={a.status === "resolved"}
                       checked={picked.has(a.id)}
@@ -231,14 +238,14 @@ function AlertsScreen() {
                   )}
                   <SeverityDot severity={a.severity} className="mt-1.5" />
                   <button type="button" className="min-w-0 text-left text-sm" onClick={() => router.replace(`/alerts/?id=${a.id}`)}>
-                    <span className="block font-medium hover:underline">{a.title}</span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className={cn("block hover:underline", a.status === "open" ? "font-semibold" : "font-medium")}>{a.title}</span>
+                    <span className="block text-[13px] text-ink-3">
                       {ALERT_TYPE_LABELS[a.type]} · {timeAgo(a.lastDetectedAt)}
                       {a.vendor && ` · ${a.vendor.name}`}
                       {a.occurrences > 1 && ` · ${a.occurrences}×`}
                       {a.status !== "open" && a.acknowledgedBy && ` · ${a.status === "resolved" ? (a.resolvedBy ?? "") : a.acknowledgedBy}`}
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">{a.resolution ?? a.message}</span>
+                    <span className="block truncate text-[13px] text-ink-3">{a.resolution ?? a.message}</span>
                   </button>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">

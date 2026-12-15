@@ -16,7 +16,7 @@ import { Errors } from "../../core/errors";
 import { col } from "../../core/mongo";
 import { addDays, tenantSettings } from "../../core/tenant-settings";
 import { maintenanceService } from "../maintenance/maintenance.service";
-import { num, routeEnds, zonedMidnight } from "../reports/shared";
+import { busyDays, notEndedBefore, num, routeEnds, tripEnd, zonedMidnight } from "../reports/shared";
 
 /**
  * Fleet intelligence dashboard. Money is read from posted finance entries (so it reconciles with
@@ -79,9 +79,9 @@ export class DashboardService {
 
     let routeTripIds: string[] | null = null;
     if (q.route) {
-      const trips = await col("trips").find({ deletedAt: null, ...base }, { projection: { _id: 1 } }).toArray();
-      const ends = await routeEnds(trips.map((t) => String(t._id)));
-      routeTripIds = [...ends.entries()].filter(([, e]) => routeLabel(e) === q.route).map(([id]) => id);
+      // The route label is stored on the trip (trips' derived `route`); trips without stops have no route.
+      const trips = await col("trips").find({ deletedAt: null, ...base, route: q.route, originName: { $type: "string" } }, { projection: { _id: 1 } }).toArray();
+      routeTripIds = trips.map((t) => String(t._id));
     }
     const vehicleFilter: Document = { deletedAt: null, lifecycleStatus: "active" };
     if (q.vendorId) vehicleFilter.vendorId = q.vendorId;
@@ -111,25 +111,25 @@ export class DashboardService {
     const out = new Map<string, Set<string>>();
     if (last < r.from) return out;
     const end = zonedMidnight(addDays(last, 1), s.tz);
+    // Only trips under way in the period: started before its end, not ended before its start.
     const trips = await col("trips")
       .find(
-        { ...this.tripMatch(s), vehicleId: { $ne: null }, status: { $ne: "cancelled" }, $or: [{ startedAt: { $lt: end } }, { dispatchedAt: { $lt: end } }] },
+        {
+          ...this.tripMatch(s),
+          vehicleId: { $ne: null },
+          status: { $ne: "cancelled" },
+          $and: [{ $or: [{ startedAt: { $lt: end } }, { dispatchedAt: { $lt: end } }] }, notEndedBefore(zonedMidnight(r.from, s.tz))],
+        },
         { projection: { vehicleId: 1, startedAt: 1, dispatchedAt: 1, arrivedAt: 1, completedAt: 1 } },
       )
       .toArray();
     const now = new Date();
-    for (const day of eachDay({ from: r.from, to: last })) {
-      const dayStart = zonedMidnight(day, s.tz);
-      const dayEnd = zonedMidnight(addDays(day, 1), s.tz);
-      const busy = new Set<string>();
-      for (const t of trips) {
-        const start = (t.startedAt ?? t.dispatchedAt) as Date | null;
-        const stop = (t.arrivedAt ?? t.completedAt ?? now) as Date;
-        if (start && start < dayEnd && stop >= dayStart) busy.add(String(t.vehicleId));
-      }
-      out.set(day, busy);
-    }
-    return out;
+    return busyDays(
+      trips.map((t) => ({ vehicleId: t.vehicleId, start: (t.startedAt ?? t.dispatchedAt ?? null) as Date | null, end: tripEnd(t, now) })),
+      r.from,
+      last,
+      s.tz,
+    );
   }
 
   // ── money ──
@@ -282,12 +282,11 @@ export class DashboardService {
     });
 
     // Route and category options for the filters (within vendor / vehicle / driver, ignoring the route itself).
-    const optionTrips = await col("trips")
-      .find({ deletedAt: null, ...s.base, $or: [{ completedAt: this.tsRange(s, s.range) }, { plannedDepartureAt: this.tsRange(s, s.range) }] }, { projection: { _id: 1 } })
-      .toArray();
-    const ends = await routeEnds(optionTrips.map((t) => String(t._id)));
-    const routeCounts = new Map<string, number>();
-    for (const e of ends.values()) routeCounts.set(routeLabel(e), (routeCounts.get(routeLabel(e)) ?? 0) + 1);
+    const routeRows = await col("trips").aggregate<{ _id: string; n: number }>([
+      { $match: { deletedAt: null, ...s.base, originName: { $type: "string" }, $or: [{ completedAt: this.tsRange(s, s.range) }, { plannedDepartureAt: this.tsRange(s, s.range) }] } },
+      { $group: { _id: "$route", n: { $sum: 1 } } },
+    ]);
+    const routeCounts = new Map(routeRows.map((r) => [r._id, r.n]));
     const usedCats = new Set(grouped.filter((g) => g._id.kind === "expense").map((g) => g._id.cat));
     const regOf = new Map(s.vehicles.map((v) => [v.id, v.registrationNumber]));
 
@@ -311,7 +310,7 @@ export class DashboardService {
               .slice(0, 8),
           }
         : null,
-      routes: [...routeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([r]) => r),
+      routes: [...routeCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 40).map(([r]) => r),
       categories: cats.filter((c) => usedCats.has(String(c._id))).map((c) => ({ code: String(c.code), name: String(c.name) })),
     };
   }

@@ -4,25 +4,25 @@ import { cn } from "@/lib/utils";
  * SMS Logistics VMS wordmark: a route mark plus the product name.
  * - default: on page backgrounds (primary-coloured mark, foreground text)
  * - sidebar: follows the sidebar's own colours, so it reads on the brand and the light sidebar
- * - inverted: on dark brand panels (sign-in page)
+ * - inverted: on an ink panel (the sign-in page; the panel is paper in dark mode, so this follows it)
  */
 export function BrandMark({ className, variant = "default", hideLabel = false }: { className?: string; variant?: "default" | "sidebar" | "inverted"; hideLabel?: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2.5 font-semibold tracking-tight",
+        "inline-flex items-center gap-2.5",
         variant === "sidebar" && "text-[var(--sb-fg-strong)]",
-        variant === "inverted" && "text-white",
+        variant === "inverted" && "text-primary-foreground",
         className,
       )}
     >
       <span
         aria-hidden
         className={cn(
-          "grid size-8 place-items-center rounded-lg",
+          "grid size-8 place-items-center rounded-[10px]",
           variant === "default" && "bg-primary text-primary-foreground",
-          variant === "sidebar" && "bg-[var(--sidebar-active)] text-white",
-          variant === "inverted" && "bg-white/12 ring-1 ring-white/20",
+          variant === "sidebar" && "bg-primary text-primary-foreground",
+          variant === "inverted" && "bg-primary-foreground text-primary",
         )}
       >
         <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
@@ -32,9 +32,8 @@ export function BrandMark({ className, variant = "default", hideLabel = false }:
         </svg>
       </span>
       {!hideLabel && (
-        <span className="grid leading-none">
-          <span className="text-[1.05rem]">SMS Logistics</span>
-          <span className="mt-0.5 text-[0.62rem] font-medium uppercase tracking-[0.14em] opacity-70">Fleet Management</span>
+        <span className="text-[19px] leading-none tracking-[-0.02em]">
+          <span className="font-bold">SMS</span> <span className="font-normal opacity-75">Logistics</span>
         </span>
       )}
     </span>

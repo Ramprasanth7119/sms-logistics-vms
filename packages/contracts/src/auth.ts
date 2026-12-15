@@ -51,7 +51,8 @@ export type TotpConfirmRequest = z.infer<typeof totpConfirmRequest>;
 export const totpConfirmResponse = z.object({ recoveryCodes: z.array(z.string()) });
 export type TotpConfirmResponse = z.infer<typeof totpConfirmResponse>;
 
-export const totpDisableRequest = z.object({ password: z.string().min(1).max(128) });
+/** Turning two-factor off needs the password and a current code (or a recovery code). */
+export const totpDisableRequest = z.object({ password: z.string().min(1).max(128), code: z.string().trim().min(6).max(20) });
 export type TotpDisableRequest = z.infer<typeof totpDisableRequest>;
 
 export const meResponse = z.object({

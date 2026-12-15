@@ -30,3 +30,34 @@ route({
     return { status: "ok", checks };
   },
 });
+
+/**
+ * Content-Security-Policy violation reports (the policy runs report-only first; see next.config.ts).
+ * Browsers send `application/csp-report` (`{"csp-report": {...}}`) or Reporting API batches.
+ * Only the fields needed to fix the policy are logged; the page address is cut at its path.
+ */
+route({
+  method: "POST",
+  path: "/health/csp-report",
+  access: "public",
+  throttle: { limit: 60, ttlMs: 60_000 },
+  bodyLimit: 16_384,
+  status: 204,
+  handler: ({ body }) => {
+    const reports = (Array.isArray(body) ? body.map((r) => r?.body) : [(body as { "csp-report"?: unknown } | null)?.["csp-report"]]) as Array<Record<string, unknown> | undefined>;
+    const path = (v: unknown) => (typeof v === "string" ? v.split(/[?#]/)[0]!.slice(0, 200) : null);
+    for (const r of reports.slice(0, 10)) {
+      if (!r || typeof r !== "object") continue;
+      console.warn(
+        "CSP violation",
+        JSON.stringify({
+          directive: r["effective-directive"] ?? r.effectiveDirective ?? r["violated-directive"] ?? null,
+          blocked: path(r["blocked-uri"] ?? r.blockedURL),
+          page: path(r["document-uri"] ?? r.documentURL),
+          source: path(r["source-file"] ?? r.sourceFile),
+          line: r["line-number"] ?? r.lineNumber ?? null,
+        }),
+      );
+    }
+  },
+});
