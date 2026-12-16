@@ -281,6 +281,7 @@ export const advanceListQuery = cursorPageQuery.extend({
   driverId: uuid.optional(),
   vehicleId: uuid.optional(),
   vendorId: uuid.optional(),
+  tripId: uuid.optional(),
   from: day.optional(),
   to: day.optional(),
   search: z.string().trim().max(60).optional(),

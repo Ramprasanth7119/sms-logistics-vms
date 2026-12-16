@@ -13,6 +13,7 @@ import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
+import { TripAdvances } from "@/components/trips/trip-advances";
 import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -329,6 +330,8 @@ function Detail({ id }: { id: string }) {
               </div>
             </Panel>
           )}
+
+          {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
 
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
