@@ -13,7 +13,7 @@ import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
-import { CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
+import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
@@ -309,6 +309,22 @@ function Detail({ id }: { id: string }) {
                   <span className="tabular-nums">{t.journey.remainingKm} km to go of {t.journey.totalKm} km</span>
                   <EtaText journey={t.journey} planAt={t.expectedArrivalAt} />
                 </p>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-muted/40 p-3 text-xs sm:grid-cols-3">
+                  {[
+                    ["Left pickup", formatWhen(t.startedAt)],
+                    ["Planned arrival", t.expectedArrivalAt ? formatWhen(t.expectedArrivalAt) : "—"],
+                    ["Estimated arrival", formatWhen(t.journey.etaAt)],
+                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : "On time"],
+                    ["Average speed", `${t.journey.averageKph} km/h`],
+                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="font-medium tabular-nums">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {t.journey.behindMinutes > 0 && t.driver?.phone && <AutoCallLog name={t.driver.name} place={t.journey.near ?? t.journey.nextTown ?? t.journey.headline} />}
                 <JourneyTrail journey={t.journey} origin={t.origin.short ?? t.origin.name} destination={t.destination.short ?? t.destination.name} />
               </div>
             </Panel>

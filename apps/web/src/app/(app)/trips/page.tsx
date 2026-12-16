@@ -292,7 +292,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
                   <MapPin className="size-3 shrink-0 text-primary" aria-hidden />
                   {journey.headline}
                 </p>
-                {canCall && t.driver?.phone && <AutoCallNote name={t.driver.name} place={journey.near ?? journey.nextTown ?? journey.headline} />}
+                {canCall && t.driver?.phone && journey.behindMinutes > 0 && <AutoCallNote name={t.driver.name} place={journey.near ?? journey.nextTown ?? journey.headline} />}
               </>
             ) : (
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">

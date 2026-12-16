@@ -94,3 +94,22 @@ export function AutoCallNote({ name, place }: { name: string; place: string }) {
     </p>
   );
 }
+
+/** Late trips only: the automatic check-in calls placed so far (simulated for the POC). */
+export function AutoCallLog({ name, place }: { name: string; place: string }) {
+  const [now] = useState(() => Date.now());
+  const hour = 3_600_000;
+  const last = Math.floor(now / hour) * hour;
+  const t = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return (
+    <div className="rounded-md border border-border p-3 text-xs">
+      <p className="mb-1.5 flex items-center gap-1.5 font-medium"><PhoneCall className="size-3.5 text-primary" aria-hidden /> Auto-call to {name} (running late)</p>
+      <ul className="grid gap-1 text-muted-foreground">
+        {[2, 1, 0].map((i) => (
+          <li key={i} className="tabular-nums">{t(last - i * hour)} · answered · confirmed {place}</li>
+        ))}
+        <li className="tabular-nums">Next call {t(last + hour)}</li>
+      </ul>
+    </div>
+  );
+}
