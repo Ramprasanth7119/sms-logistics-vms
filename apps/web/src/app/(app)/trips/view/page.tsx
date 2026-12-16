@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
+import { formatDateTime, formatKm, formatMoney, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
@@ -320,7 +320,7 @@ function Detail({ id }: { id: string }) {
                     ["Estimated arrival", formatWhen(t.journey.etaAt)],
                     ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : "On time"],
                     ["Average speed", `${t.journey.averageKph} km/h`],
-                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
+                    ["Last updated", trip.dataUpdatedAt ? formatDateTime(new Date(trip.dataUpdatedAt).toISOString()) : "—"],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-muted-foreground">{k}</dt>

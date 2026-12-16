@@ -13,4 +13,5 @@ Each item is must-fix when broken, unless marked (judgement or owner).
 9. Nothing connects to or writes the live `sms_vms` database; no connection string is committed.
 10. A new unique index on an existing collection ships a dry-run check for existing duplicates. (owner: running it on live)
 11. Deleting or rewriting existing data, or changing a scope policy. (owner)
-12. (judgement) An index that duplicates the prefix of another one.
+12. A new partial index uses a filter the planner can prove from the queries it serves (`$gt: ""`, not `$type: "string"`, for "has a value").
+13. (judgement) An index that duplicates the prefix of another one.

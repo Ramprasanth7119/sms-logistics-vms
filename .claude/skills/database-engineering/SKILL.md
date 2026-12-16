@@ -16,6 +16,7 @@ description: How MongoDB collections, indexes, data changes and aggregation pipe
 - Name every unique index after the old constraint (`<table>_<fields>_uq`) because errors map through `constraintName(err)`.
 - "Only one open" rules: a partial unique index on an explicit boolean flag, plus an in-transaction check.
 - Order: equality fields first (`tenantId`, then the filter), then the sort field, then ranges.
+- A partial index is used only when MongoDB can prove the query falls inside its filter. It cannot prove `{ x: { $type: "string" } }` from `x: "<value>"`, so such an index is never used for that lookup (measured 2026-12-17). For "only documents that have x", filter on `{ x: { $gt: "" } }` and check with `explain()` on a local database.
 - A new unique index on an existing collection can fail on live data: add a dry-run check to `scripts/migrate.ts` and list it for the owner.
 
 ## Changing existing documents

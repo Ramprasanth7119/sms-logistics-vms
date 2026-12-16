@@ -136,6 +136,7 @@ defineCollection("driver_advances", {
     { key: { tenantId: 1, driverId: 1, requestDate: -1 }, name: "driver_advances_driver", partialFilterExpression: NOT_DELETED },
     { key: { tenantId: 1, paidOn: 1 }, name: "driver_advances_paid_on", partialFilterExpression: { paidOn: { $type: "string" } } },
     { key: { tenantId: 1, vehicleId: 1, requestDate: -1 }, name: "driver_advances_vehicle", partialFilterExpression: { vehicleId: { $type: "string" } } },
+    { key: { tenantId: 1, tripId: 1, _id: -1 }, name: "driver_advances_trip", partialFilterExpression: { tripId: { $gt: "" } } },
     { key: { tenantId: 1, importBatchId: 1 }, name: "driver_advances_import_batch", partialFilterExpression: { importBatchId: { $type: "string" } } },
     { key: { tenantId: 1, importKey: 1 }, name: "driver_advances_import_uq", unique: true, partialFilterExpression: { importKey: { $type: "string" } } },
     // One payment per UTR (imported rows from the sheets are exempt, as in the payment check).
