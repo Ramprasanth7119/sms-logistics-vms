@@ -53,7 +53,7 @@ export function LrCell({ trip, className }: { trip: Pick<TripListItem, "id" | "c
       </button>
       {open && (
         // The dialog is portalled, but React events still bubble to the row, so stop them there too.
-        <span onClick={stop} onKeyDown={(e) => e.stopPropagation()}>
+        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <LrDialog trip={trip} onClose={() => setOpen(false)} />
         </span>
       )}
