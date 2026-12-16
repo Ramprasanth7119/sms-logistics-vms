@@ -262,6 +262,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
       etaAt: null,
       remainingKm: null,
       delayMinutes: 0,
+      journey: null,
       estimatedDistanceKm: (p.estimatedDistanceKm as string | null) ?? null,
       actualDistanceKm: null,
       cargoDescription: (p.cargoDescription as string | null) ?? null,

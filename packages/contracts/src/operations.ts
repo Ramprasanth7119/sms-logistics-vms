@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cursorPageQuery, uuid } from "./common";
-import { tripCustomFields } from "./trips";
+import { tripCustomFields, type TripJourney } from "./trips";
 
 /**
  * Daily operations for a dedicated fleet (the MRF board): one row per vehicle with its current
@@ -58,6 +58,10 @@ export interface BoardTrip {
   incomeAmount: string | null;
   /** Lifecycle actions allowed from the trip's status, in the order shown. */
   nextActions: string[];
+  /** Moving trips: where the truck is now and what is ahead (automatic, no manual update). */
+  journey?: TripJourney | null;
+  /** Planned arrival, for showing the plan beside the ETA. */
+  expectedArrivalAt?: string | null;
 }
 
 export interface BoardRow {

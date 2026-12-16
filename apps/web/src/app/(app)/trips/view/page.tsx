@@ -13,7 +13,8 @@ import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
-import { DelayBadge, formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
+import { CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
+import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
@@ -169,7 +170,11 @@ function Detail({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-[1.6rem] font-semibold tracking-tight tabular-nums">{t.code}</h1>
               <StatusPill styles={TRIP_STATUS} value={t.status} />
-              <DelayBadge minutes={t.delayMinutes} />
+              {t.status === "running" && t.journey && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  <EtaText journey={t.journey} planAt={t.expectedArrivalAt} />
+                </span>
+              )}
               {t.status === "on_hold" && t.closeReason && <span className="text-sm text-muted-foreground">({t.closeReason})</span>}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -259,8 +264,10 @@ function Detail({ id }: { id: string }) {
                 <Link href={`/vehicles/view?id=${t.vehicle.id}`} className="flex items-center gap-2 font-medium hover:underline">
                   <Truck className="size-4 text-muted-foreground" aria-hidden /> {formatRegistration(t.vehicle.registrationNumber)}
                 </Link>
-                <p className="flex items-center gap-2">
+                <p className="flex flex-wrap items-center gap-2">
                   <UserRound className="size-4 text-muted-foreground" aria-hidden /> {t.driver?.name ?? "No driver"}
+                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{t.driver.phone}</span>}
+                  {["assigned", "dispatched", "running"].includes(t.status) && <CallDriverButton driver={t.driver} className="ml-auto" />}
                 </p>
               </div>
             ) : (
@@ -288,9 +295,28 @@ function Detail({ id }: { id: string }) {
             )}
           </Panel>
 
+          {t.status === "running" && t.journey && (
+            <Panel title="Journey">
+              <div className="grid gap-3 text-sm">
+                <p className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-base font-semibold">{t.journey.headline}</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    {t.journey.source === "gps" ? "From GPS" : "Estimated automatically"}
+                  </span>
+                </p>
+                <ProgressBar value={t.journey.progressPct} className="h-2" />
+                <p className="flex flex-wrap justify-between gap-2 text-muted-foreground">
+                  <span className="tabular-nums">{t.journey.remainingKm} km to go of {t.journey.totalKm} km</span>
+                  <EtaText journey={t.journey} planAt={t.expectedArrivalAt} />
+                </p>
+                <JourneyTrail journey={t.journey} origin={t.origin.short ?? t.origin.name} destination={t.destination.short ?? t.destination.name} />
+              </div>
+            </Panel>
+          )}
+
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
-              <ProgressBar value={t.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0)} className="h-2" />
+              <ProgressBar value={t.progressPct ?? t.journey?.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0)} className="h-2" />
               <dl className="grid grid-cols-2 gap-3">
                 <div>
                   <dt className="text-xs text-muted-foreground">Planned departure</dt>

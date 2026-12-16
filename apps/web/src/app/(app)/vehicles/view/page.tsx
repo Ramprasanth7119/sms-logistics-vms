@@ -26,7 +26,8 @@ import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, DocAlertBadge, EXPIRY_STATUS, StatusPill, TRIP_STATUS, VEHICLE_STATUS } from "@/components/common/status";
-import { DelayBadge, formatWhen, timeAgo } from "@/components/trips/trip-ui";
+import { JourneyLine } from "@/components/trips/journey";
+import { formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog } from "@/components/fuel/fuel-ui";
 import { VehicleFinancePanel } from "@/components/finance/finance-ui";
 import { VehicleAlertsPanel } from "@/components/alerts/vehicle-alerts";
@@ -325,8 +326,8 @@ function TripsTab({ v }: { v: VehicleDetail }) {
                 <td className="py-2 pr-3">
                   <span className="inline-flex flex-wrap gap-1">
                     <StatusPill styles={TRIP_STATUS} value={t.status} />
-                    <DelayBadge minutes={t.delayMinutes} />
                   </span>
+                  {t.status === "running" && <JourneyLine journey={t.journey} className="mt-1" />}
                 </td>
                 <td className="py-2 pr-3 text-right tabular-nums">{t.actualDistanceKm ?? t.estimatedDistanceKm ?? "—"} km</td>
                 <td className="py-2 text-right tabular-nums">{formatMoney(t.incomeAmount)}</td>

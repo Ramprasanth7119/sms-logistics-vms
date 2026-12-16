@@ -34,6 +34,7 @@ import { FilterChips, TRIP_STATUS } from "@/components/common/status";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
+import { JourneyLine } from "@/components/trips/journey";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
@@ -65,7 +66,7 @@ const nearDestination = (t: TripListItem) =>
   ((t.progressPct ?? 0) >= 90 ||
     (t.remainingKm !== null && t.remainingKm <= 25));
 
-/** Row tint by state: in transit (blue), near destination (amber), delivered (green), late (red edge). */
+/** Row tint by state: in transit (blue), near destination (amber), delivered (green), on hold (red edge). */
 function rowTone(t: TripListItem): string {
   // "!" so the tint wins over the card surface style.
   if (nearDestination(t))
@@ -77,6 +78,26 @@ function rowTone(t: TripListItem): string {
   if (t.status === "on_hold" || t.status === "aborted")
     return "border-status-critical/40! bg-status-critical/[0.06]!";
   return "";
+}
+
+/** The row is itself a link, so the call button is a button (an anchor inside an anchor is invalid). */
+function CallBtn({ driver }: { driver: { name: string; phone: string | null } }) {
+  if (!driver.phone) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Call driver ${driver.name}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = `tel:${driver.phone!.replace(/[^\d+]/g, "")}`;
+      }}
+      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-xs font-medium text-foreground hover:bg-muted"
+    >
+      <Phone className="size-3 text-primary" aria-hidden />
+      Call
+    </button>
+  );
 }
 
 function Place({ name, full }: { name: string; full: string }) {
@@ -106,11 +127,13 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.status === "running"
       ? (t.etaAt ?? t.expectedArrivalAt)
       : (arrived ?? t.expectedArrivalAt);
-  const late = t.delayMinutes > 0;
+  const journey = t.status === "running" ? t.journey : null;
   const totalKm =
     Number(t.actualDistanceKm ?? t.estimatedDistanceKm ?? 0) || null;
   const pct =
-    t.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
+    t.progressPct ?? journey?.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
+  const remainingKm = t.remainingKm ?? journey?.remainingKm ?? null;
+  const canCall = ["assigned", "dispatched", "running"].includes(t.status);
   const alertsOpen = t.openAlerts ?? 0;
   return (
     <Link
@@ -170,6 +193,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             full={t.destination.name}
           />
         </p>
+        {journey && <JourneyLine journey={journey} className="mt-1" />}
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {[
             t.customer?.name,
@@ -191,22 +215,11 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* ETA / arrival */}
       <div className="text-sm tabular-nums max-lg:text-right lg:text-center">
-        <p
-          className={cn(
-            "font-medium",
-            late && !arrived
-              ? t.delayMinutes >= 60
-                ? "text-status-critical"
-                : "text-status-warning"
-              : near && "text-status-warning",
-          )}
-        >
+        <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
-        {late ? (
-          <p className="text-xs text-status-warning">
-            +{t.delayMinutes >= 60 ? `${Math.floor(t.delayMinutes / 60)} h ${t.delayMinutes % 60}` : t.delayMinutes} min
-          </p>
+        {journey && t.expectedArrivalAt && journey.behindMinutes > 0 ? (
+          <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
           <p className="text-xs text-muted-foreground lg:hidden">
             {arrived ? "Arrived" : "ETA"}
@@ -233,9 +246,9 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         ) : (
           <>
             <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
-              <span>{pct !== null ? `${pct}%` : "No GPS"}</span>
-              {t.remainingKm !== null && t.status === "running" && (
-                <span>{Math.round(t.remainingKm)} km</span>
+              <span>{pct !== null ? `${pct}%` : "—"}</span>
+              {remainingKm !== null && t.status === "running" && (
+                <span>{Math.round(remainingKm)} km to go</span>
               )}
             </p>
             <div
@@ -283,7 +296,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Phones: driver under the progress (the status column is hidden there). */}
       {t.driver && (
-        <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span>{t.driver.name}</span>
           {t.driver.phone && (
@@ -291,6 +304,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               · {formatPhone(t.driver.phone)}
             </span>
           )}
+          {canCall && <CallBtn driver={t.driver} />}
         </p>
       )}
 
@@ -321,6 +335,7 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                 <Phone className="size-3.5 shrink-0" aria-hidden />
                 {formatPhone(t.driver.phone)}
+                {canCall && <CallBtn driver={t.driver} />}
               </p>
             )}
           </>

@@ -42,6 +42,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { postAutomatic } from "@/server/modules/finance/postings";
 import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { tripProgress } from "./trip-progress";
+import { buildJourney, stopPoint } from "./route-estimate";
 
 // Port of apps/api/src/modules/trips/trips.service.ts. Methods keep their old names and parameters
 // minus the `tx: Transaction` argument (the transaction is ambient: core/mongo.ts tx()).
@@ -971,6 +972,22 @@ export class TripsService {
         },
         now,
       );
+      const o = stopPoint(origin);
+      const d = stopPoint(destination);
+      const journey =
+        t.status === "running" && t.startedAt && o && d
+          ? buildJourney({
+              tripId: t._id,
+              origin: o,
+              destination: d,
+              startedAt: t.startedAt,
+              expectedArrivalAt: t.expectedArrivalAt,
+              originName: origin?.name,
+              destinationName: destination?.name,
+              gps: state ? [state.latitude as number, state.longitude as number] : null,
+              now,
+            })
+          : null;
       const place = (s: typeof origin) => ({ name: s?.name ?? "—", short: s ? shortPlaceName(s.name, s.city) : "—", latitude: s?.latitude ?? null, longitude: s?.longitude ?? null });
       return {
         id: t._id,
@@ -994,6 +1011,7 @@ export class TripsService {
         etaAt: progress.etaAt?.toISOString() ?? null,
         remainingKm: progress.remainingKm,
         delayMinutes: progress.delayMinutes,
+        journey,
         estimatedDistanceKm: t.estimatedDistanceKm,
         actualDistanceKm: t.actualDistanceKm,
         cargoDescription: t.cargoDescription,
