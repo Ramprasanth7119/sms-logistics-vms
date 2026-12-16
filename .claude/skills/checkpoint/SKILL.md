@@ -10,7 +10,7 @@ The reviewers are the expensive part, so they run here and nowhere else: once wh
 ## 1. What changed
 - Branch: `git branch --show-current`. Spec: `docs/specs/<branch with / replaced by ->.md` (no spec? run `feature-intake` short form first; it takes a minute).
 - Commit the work first, so the review describes a commit.
-- Range: from the last `Checkpoint: PASS <sha>` in the spec to `HEAD` (`<sha>..HEAD`); with no checkpoint yet, `origin/main...HEAD`.
+- Range: from the last `Checkpoint: PASS <sha>` in the spec to `HEAD` (`<sha>..HEAD`); with no checkpoint yet, from where the branch left the branch its pull request targets (`origin/main...HEAD` normally; if it was cut from another unmerged branch, that branch instead, e.g. `feat/x...HEAD`).
 - Files: `git diff --name-only <range>`. Nothing under `apps/` or `packages/`? Record the line (step 5) and stop: no agent runs.
 
 ## 2. Fast checks (minutes, not hours)

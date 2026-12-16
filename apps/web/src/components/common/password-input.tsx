@@ -10,7 +10,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<ComponentProps<"i
   const [shown, setShown] = useState(false);
   return (
     <div className="relative">
-      <TextInput ref={ref} type={shown ? "text" : "password"} spellCheck={false} autoCapitalize="none" className={cn("pr-11", className)} {...props} />
+      <TextInput ref={ref} type={shown ? "text" : "password"} spellCheck={false} autoCapitalize="none" autoCorrect="off" className={cn("pr-11", className)} {...props} />
       <button
         type="button"
         onClick={() => setShown((s) => !s)}
