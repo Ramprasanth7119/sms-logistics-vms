@@ -34,6 +34,7 @@ import { FilterChips, TRIP_STATUS } from "@/components/common/status";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
+import { LrCell } from "@/components/trips/lr-cell";
 import { AutoCallNote } from "@/components/trips/journey";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -158,9 +159,10 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
           </span>
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          {t.lrNumber ? `LR ${t.lrNumber}` : "No LR yet"} · {t.vendor.name}
+          {t.vendor.name}
           {t.swapped && " · swapped"}
         </p>
+        <LrCell trip={t} />
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
             <AlertTriangle className="size-3.5" aria-hidden />
