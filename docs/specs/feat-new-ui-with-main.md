@@ -20,3 +20,4 @@ A pull request into `main` that, once merged, shows the new Warm bento screens e
 - The branch includes the agent workflow (`.claude/`) because it was cut from `chore/agent-workflow`.
 
 ## Checkpoints
+- Checkpoint: PASS 05c80d1 (frontend and backend standards, API cost; must-fix items fixed in 267676d: trip advances index, error state, exact total)
