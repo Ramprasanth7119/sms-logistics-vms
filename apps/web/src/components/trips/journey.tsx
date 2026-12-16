@@ -1,7 +1,8 @@
 "use client";
 
 import type { TripJourney } from "@vms/contracts";
-import { Check, MapPin, Phone, Radio } from "lucide-react";
+import { useState } from "react";
+import { Check, MapPin, Phone, PhoneCall, Radio } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatWhen } from "@/components/trips/trip-ui";
 
@@ -77,5 +78,19 @@ export function CallDriverButton({ driver, className, label = "Call driver" }: {
       <Phone className="size-3.5 text-primary" aria-hidden />
       {label}
     </a>
+  );
+}
+
+/** POC of the automatic check-in call: the system rings the driver every hour; no dispatcher typing. (Simulated, no phone line is dialled.) */
+export function AutoCallNote({ name, place }: { name: string; place: string }) {
+  const [now] = useState(() => Date.now());
+  const hour = 3_600_000;
+  const last = Math.floor(now / hour) * hour;
+  const t = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return (
+    <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground" title={`Auto check-in call to ${name}: confirmed ${place}`}>
+      <PhoneCall className="size-3 shrink-0 text-status-good" aria-hidden />
+      Auto-call {t(last)} ✓ {place} · next {t(last + hour)}
+    </p>
   );
 }

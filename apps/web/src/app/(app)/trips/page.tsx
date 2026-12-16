@@ -34,7 +34,7 @@ import { FilterChips, TRIP_STATUS } from "@/components/common/status";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
-import { JourneyLine } from "@/components/trips/journey";
+import { AutoCallNote } from "@/components/trips/journey";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
@@ -193,7 +193,6 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             full={t.destination.name}
           />
         </p>
-        {journey && <JourneyLine journey={journey} className="mt-1" />}
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {[
             t.customer?.name,
@@ -287,9 +286,19 @@ function BoardRow({ t, view }: { t: TripListItem; view: View }) {
                 </>
               )}
             </div>
-            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-              {totalKm ? `${Math.round(totalKm)} km` : "—"}
-            </p>
+            {journey ? (
+              <>
+                <p className="mt-1 flex items-center gap-1 truncate text-xs font-medium text-foreground" title={journey.headline}>
+                  <MapPin className="size-3 shrink-0 text-primary" aria-hidden />
+                  {journey.headline}
+                </p>
+                {canCall && t.driver?.phone && <AutoCallNote name={t.driver.name} place={journey.near ?? journey.nextTown ?? journey.headline} />}
+              </>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                {totalKm ? `${Math.round(totalKm)} km` : "—"}
+              </p>
+            )}
           </>
         )}
       </div>
