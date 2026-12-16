@@ -24,6 +24,9 @@ Approved-by:
 ## Decisions
 - …
 
+## Questions for the lead
+*Owner decisions met while building (sign-in, permissions, money rules, live database, Vercel, a new dependency, CI): the question and what was built meanwhile. Karthick answers them at the lead review. Empty is fine.*
+
 ## Checkpoints
 ```
 
@@ -87,6 +90,9 @@ Pre-mortem: *(one paragraph)*
 |---|---|---|---|
 
 ## Changes after approval
+
+## Questions for the lead
+*Owner decisions met while building (sign-in, permissions, money rules, live database, Vercel, a new dependency, CI): the question and what was built meanwhile. Karthick answers them at the lead review. Empty is fine.*
 
 ## Checkpoints
 *Written by the checkpoint skill: `Checkpoint: PASS <short sha> <date> <reviewers run>`.*

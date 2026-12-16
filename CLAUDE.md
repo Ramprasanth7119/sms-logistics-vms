@@ -31,7 +31,7 @@ npm run dev                          # from repo root; http://localhost:3000/log
 
 ## Deployment
 - **Vercel**, one Next.js project, **Root Directory `apps/web`** (config in `apps/web/vercel.json`, region `bom1`, daily cron `/api/v1/internal/cron/all` with `CRON_SECRET`, API `maxDuration` 60 s). Env vars come from the git-ignored `apps/web/.env.vercel` (ask the owner; never commit secrets, never paste them in docs/chat).
-- Repo of record: **`Ramprasanth7119/sms-logistics-vms`**, branch `main` (what Vercel deploys). `origin` in older clones points to someone else's repo (`psperiyasamy91-pixel/vone_vms`): never push there.
+- Repo of record: **`Ramprasanth7119/sms-logistics-vms`**, branch `main` (what Vercel deploys). The Vercel project is on Ramprasanth's Hobby account, which builds only commits authored by him: a merge made by anyone else does not deploy until he redeploys, or the project moves to a Pro team. `origin` in older clones points to someone else's repo (`psperiyasamy91-pixel/vone_vms`): never push there.
 - Limits driven by Vercel: Excel import 3 MB, documents 4 MB, no background process (jobs run via cron; `RUN_JOBS_IN_PROCESS=false`).
 
 Background documents (specs, client call analysis, client sheets, reports): `docs/reference/README.md`.
@@ -48,11 +48,12 @@ The flow is light on purpose: only four things are refused (below); everything e
 3. **Build** test-first with the `tdd` skill; `frontend-engineering`, `backend-engineering` and `database-engineering` are the standards for their folders, `.claude/rules/` the short binding form.
 4. **Checkpoint** with the `checkpoint` skill before saying the work is done, and again before a push only if commits came after it. It runs the fast checks (typecheck, lint, the unit tests and integration files for what changed), then only the reviewers whose folders changed: `frontend-standards-reviewer`, `backend-standards-reviewer`, `database-reviewer`, `api-complexity-reviewer`. They report **must fix** and **judgement** findings; must-fix items are fixed before the push. The production build and the full test suites run in CI on the pull request, not locally.
 5. **Commit** with explicit paths (never `git add -A` / `git add .`), conventional messages.
-6. **Push** the branch and open a pull request. The lead (Ramprasanth) reviews and merges into `main`; nobody else pushes `main`.
+6. **Push** the branch and open a pull request. Ramprasanth (developer) builds on branches and opens the pull requests.
+7. **Lead review.** The lead, Karthick (senior developer), pulls the branch and re-tests it with the `lead-review` skill, then merges into `main`. Nobody else merges or pushes `main`.
 
-**The guard** (`.claude/hooks/guard.mjs`, tests: `npm run test:hooks`) refuses: a push to `main`, any force push, reading or printing `.env` files (`.env.example` is fine), and the moves listed in `.claude/dojo/forbidden.json`. It reminds, without blocking, when a commit or push has no spec or a push is past the last checkpoint. The lead enables pushing `main` for his own session only, in his git-ignored `.claude/settings.local.json`: `{ "env": { "VMS_LEAD": "1" } }`. Force pushes stay refused for him too.
+**The guard** (`.claude/hooks/guard.mjs`, tests: `npm run test:hooks`) refuses: a push to `main`, any force push, reading or printing `.env` files (`.env.example` is fine), and the moves listed in `.claude/dojo/forbidden.json`. It reminds, without blocking, when a commit or push has no spec or a push is past the last checkpoint. The lead (Karthick) enables pushing `main` for their own session only, in their git-ignored `.claude/settings.local.json`: `{ "env": { "VMS_LEAD": "1" } }`. Force pushes stay refused for the lead too.
 
-Owner decisions (never guessed by Claude): sign-in, roles and permissions, money rules, the audit log, deleting data, any step on the live `sms_vms` database, Vercel settings, a new dependency, CI.
+Owner decisions (never guessed by Claude): sign-in, roles and permissions, money rules, the audit log, deleting data, any step on the live `sms_vms` database, Vercel settings, a new dependency, CI. On a feature branch, Claude writes such a question under `## Questions for the lead` in the spec and builds the rest; Karthick answers it at the lead review.
 
 ## Working rules learned from the client and owner
 - **Keep the UI.** Never redesign on your own initiative; simplify a page only when asked. Sidebar stays short: new non-daily pages go under "More".

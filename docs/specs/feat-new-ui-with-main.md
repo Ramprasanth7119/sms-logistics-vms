@@ -18,6 +18,7 @@ A pull request into `main` that, once merged, shows the new Warm bento screens e
 - The new UI moved the trip board row into `components/trips/board-row.tsx` and the vehicle tabs into `components/fleet/vehicle-360-tabs.tsx`; Ramprasanth's row and tab changes were carried into those files rather than the old inline code.
 - Ramprasanth removed the late warnings (delay badge, "+n min") in favour of the journey line; that removal is kept in the new screens.
 - CI: the workflow token also gets `pull-requests: read`, which gitleaks needs on a pull request (approved by Karthick, 2026-12-17).
+- Roles (Karthick, 2026-12-17): Karthick is the lead and merges into `main` after re-testing with the new `lead-review` skill; Ramprasanth builds on branches and opens pull requests. The guard stays light (reminders only).
 - The branch includes the agent workflow (`.claude/`) because it was cut from `chore/agent-workflow`.
 
 ## Checkpoints
