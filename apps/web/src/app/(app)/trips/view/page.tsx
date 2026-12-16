@@ -13,7 +13,9 @@ import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
-import { DelayBadge, formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
+import { TripAdvances } from "@/components/trips/trip-advances";
+import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
+import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
@@ -172,7 +174,11 @@ function Detail({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{t.code}</h1>
               <StatusPill styles={TRIP_STATUS} value={t.status} />
-              <DelayBadge minutes={t.delayMinutes} />
+              {t.status === "running" && t.journey && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  <EtaText journey={t.journey} planAt={t.expectedArrivalAt} />
+                </span>
+              )}
               {t.status === "on_hold" && t.closeReason && <span className="text-sm text-ink-3">({t.closeReason})</span>}
             </div>
             <p className="mt-1.5 text-sm text-ink-3">
@@ -262,8 +268,10 @@ function Detail({ id }: { id: string }) {
                 <Link href={`/vehicles/view?id=${t.vehicle.id}`} className="flex items-center gap-2 font-medium hover:underline">
                   <Truck className="size-4 text-muted-foreground" aria-hidden /> {formatRegistration(t.vehicle.registrationNumber)}
                 </Link>
-                <p className="flex items-center gap-2">
+                <p className="flex flex-wrap items-center gap-2">
                   <UserRound className="size-4 text-muted-foreground" aria-hidden /> {t.driver?.name ?? "No driver"}
+                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{t.driver.phone}</span>}
+                  {["assigned", "dispatched", "running"].includes(t.status) && <CallDriverButton driver={t.driver} className="ml-auto" />}
                 </p>
               </div>
             ) : (
@@ -291,10 +299,47 @@ function Detail({ id }: { id: string }) {
             )}
           </Panel>
 
+          {t.status === "running" && t.journey && (
+            <Panel title="Journey">
+              <div className="grid gap-3 text-sm">
+                <p className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-base font-semibold">{t.journey.headline}</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    {t.journey.source === "gps" ? "From GPS" : "Estimated automatically"}
+                  </span>
+                </p>
+                <ProgressBar value={t.journey.progressPct} className="h-2" />
+                <p className="flex flex-wrap justify-between gap-2 text-muted-foreground">
+                  <span className="tabular-nums">{t.journey.remainingKm} km to go of {t.journey.totalKm} km</span>
+                  <EtaText journey={t.journey} planAt={t.expectedArrivalAt} />
+                </p>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-muted/40 p-3 text-xs sm:grid-cols-3">
+                  {[
+                    ["Left pickup", formatWhen(t.startedAt)],
+                    ["Planned arrival", t.expectedArrivalAt ? formatWhen(t.expectedArrivalAt) : "—"],
+                    ["Estimated arrival", formatWhen(t.journey.etaAt)],
+                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : "On time"],
+                    ["Average speed", `${t.journey.averageKph} km/h`],
+                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="font-medium tabular-nums">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {t.journey.behindMinutes > 0 && t.driver?.phone && <AutoCallLog name={t.driver.name} place={t.journey.near ?? t.journey.nextTown ?? t.journey.headline} />}
+                <JourneyTrail journey={t.journey} origin={t.origin.short ?? t.origin.name} destination={t.destination.short ?? t.destination.name} />
+              </div>
+            </Panel>
+          )}
+
+          {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
+
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
               {(() => {
-                const pct = t.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0);
+                const pct = t.progressPct ?? t.journey?.progressPct ?? (["arrived", "completed"].includes(t.status) ? 100 : 0);
                 return (
                   <div className="flex items-center gap-3">
                     <ProgressBar value={pct} className="h-4" />

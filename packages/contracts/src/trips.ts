@@ -207,6 +207,25 @@ const ref = z.object({ id: uuid, name: z.string() });
 /** `short`: the city or locality for boards ("Pune"); `name` is the full site name. */
 const place = z.object({ name: z.string(), short: z.string(), latitude: z.number().nullable(), longitude: z.number().nullable() });
 
+export const tripJourney = z.object({
+  source: z.enum(["gps", "estimated"]),
+  headline: z.string(),
+  near: z.string().nullable(),
+  nextTown: z.string().nullable(),
+  nextKm: z.number().nullable(),
+  passed: z.array(z.string()),
+  ahead: z.array(z.string()),
+  latitude: z.number(),
+  longitude: z.number(),
+  progressPct: z.number(),
+  remainingKm: z.number(),
+  totalKm: z.number(),
+  etaAt: isoDateTime,
+  behindMinutes: z.number().int(),
+  averageKph: z.number(),
+});
+export type TripJourney = z.infer<typeof tripJourney>;
+
 export const tripListItem = z.object({
   id: uuid,
   code: z.string(),
@@ -230,6 +249,8 @@ export const tripListItem = z.object({
   etaAt: isoDateTime.nullable(),
   remainingKm: z.number().nullable(),
   delayMinutes: z.number().int(),
+  /** Where a running truck is now and what is ahead: from GPS, or worked out automatically from time and distance. */
+  journey: tripJourney.nullable(),
   estimatedDistanceKm: z.string().nullable(),
   actualDistanceKm: z.string().nullable(),
   cargoDescription: z.string().nullable(),

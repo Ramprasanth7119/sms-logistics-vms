@@ -4,6 +4,8 @@ import type { TripListItem } from "@vms/contracts";
 import { AlertTriangle, ArrowRight, MapPin, Phone, Timer, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { StatusPill, TONE, TRIP_STATUS } from "@/components/common/status";
+import { AutoCallNote } from "@/components/trips/journey";
+import { LrCell } from "@/components/trips/lr-cell";
 import { formatWhen, ProgressBar } from "@/components/trips/trip-ui";
 import { formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,26 @@ export function Place({ name, full }: { name: string; full: string }) {
   );
 }
 
+/** The row is itself a link, so the call button is a button (an anchor inside an anchor is invalid). */
+function CallBtn({ driver }: { driver: { name: string; phone: string | null } }) {
+  if (!driver.phone) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Call driver ${driver.name}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.location.href = `tel:${driver.phone!.replace(/[^\d+]/g, "")}`;
+      }}
+      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-xs font-medium text-foreground hover:bg-muted"
+    >
+      <Phone className="size-3 text-primary" aria-hidden />
+      Call
+    </button>
+  );
+}
+
 /** One row of the board: departures and arrivals at a glance. */
 export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
   const near = nearDestination(t);
@@ -63,11 +85,13 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.status === "running"
       ? (t.etaAt ?? t.expectedArrivalAt)
       : (arrived ?? t.expectedArrivalAt);
-  const late = t.delayMinutes > 0;
+  const journey = t.status === "running" ? t.journey : null;
   const totalKm =
     Number(t.actualDistanceKm ?? t.estimatedDistanceKm ?? 0) || null;
   const pct =
-    t.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
+    t.progressPct ?? journey?.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
+  const remainingKm = t.remainingKm ?? journey?.remainingKm ?? null;
+  const canCall = ["assigned", "dispatched", "running"].includes(t.status);
   const alertsOpen = t.openAlerts ?? 0;
   return (
     <Link
@@ -93,9 +117,10 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
           </span>
         </p>
         <p className="truncate text-[13px] text-ink-3">
-          {t.lrNumber ? `LR ${t.lrNumber}` : "No LR yet"} · {t.vendor.name}
+          {t.vendor.name}
           {t.swapped && " · swapped"}
         </p>
+        <LrCell trip={t} />
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
             <AlertTriangle className="size-3.5" aria-hidden />
@@ -141,22 +166,11 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* ETA / arrival */}
       <div className="num text-[13px] max-lg:text-right lg:text-center">
-        <p
-          className={cn(
-            "font-medium",
-            late && !arrived
-              ? t.delayMinutes >= 60
-                ? "text-status-critical"
-                : "text-status-warning"
-              : near && "text-status-warning",
-          )}
-        >
+        <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
-        {late ? (
-          <p className="text-xs text-status-warning">
-            +{t.delayMinutes >= 60 ? `${Math.floor(t.delayMinutes / 60)} h ${t.delayMinutes % 60}` : t.delayMinutes} min
-          </p>
+        {journey && t.expectedArrivalAt && journey.behindMinutes > 0 ? (
+          <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
           <p className="text-xs text-muted-foreground lg:hidden">
             {arrived ? "Arrived" : "ETA"}
@@ -183,9 +197,9 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         ) : (
           <>
             <p className="num flex justify-between text-xs text-ink-3">
-              <span>{pct !== null ? `${pct}%` : "No GPS"}</span>
-              {t.remainingKm !== null && t.status === "running" && (
-                <span>{Math.round(t.remainingKm)} km</span>
+              <span>{pct !== null ? `${pct}%` : "—"}</span>
+              {remainingKm !== null && t.status === "running" && (
+                <span>{Math.round(remainingKm)} km to go</span>
               )}
             </p>
             <ProgressBar
@@ -193,16 +207,26 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               className="mt-1.5 h-2"
               fill={near ? "bg-status-warning" : arrived ? "bg-status-good" : "bg-brand"}
             />
-            <p className="num mt-1 text-xs text-ink-3">
-              {totalKm ? `${Math.round(totalKm)} km` : "—"}
-            </p>
+            {journey ? (
+              <>
+                <p className="mt-1 flex items-center gap-1 truncate text-xs font-medium text-foreground" title={journey.headline}>
+                  <MapPin className="size-3 shrink-0 text-primary" aria-hidden />
+                  {journey.headline}
+                </p>
+                {canCall && t.driver?.phone && journey.behindMinutes > 0 && <AutoCallNote name={t.driver.name} place={journey.near ?? journey.nextTown ?? journey.headline} />}
+              </>
+            ) : (
+              <p className="num mt-1 text-xs text-ink-3">
+                {totalKm ? `${Math.round(totalKm)} km` : "—"}
+              </p>
+            )}
           </>
         )}
       </div>
 
       {/* Phones: driver under the progress (the status column is hidden there). */}
       {t.driver && (
-        <p className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span>{t.driver.name}</span>
           {t.driver.phone && (
@@ -210,6 +234,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               · {formatPhone(t.driver.phone)}
             </span>
           )}
+          {canCall && <CallBtn driver={t.driver} />}
         </p>
       )}
 
@@ -226,6 +251,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               <p className="num flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Phone className="size-3.5 shrink-0" aria-hidden />
                 {formatPhone(t.driver.phone)}
+                {canCall && <CallBtn driver={t.driver} />}
               </p>
             )}
           </>

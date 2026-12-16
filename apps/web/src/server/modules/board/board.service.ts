@@ -18,6 +18,7 @@ import { Errors } from "../../core/errors";
 import { type Doc, col, tx } from "../../core/mongo";
 import { assertVersion, bumpVersion, found } from "../../core/query";
 import { ratesService } from "../rates/rates.service";
+import { buildJourney, stopPoint } from "../trips/route-estimate";
 import { tripsService } from "../trips/trips.service";
 
 /**
@@ -54,6 +55,7 @@ interface TripDoc extends Doc {
   customerId: string | null;
   lrNumber: string | null;
   plannedDepartureAt: Date | null;
+  expectedArrivalAt?: Date | null;
   dispatchedAt: Date | null;
   startedAt: Date | null;
   arrivedAt: Date | null;
@@ -77,6 +79,15 @@ export function boardStatus(vehicle: { operationalStatus: string }, trip: { stat
 }
 
 export class BoardService {
+  /** Automatic location progress for a moving truck (GPS-free: time and distance along the route). */
+  private journeyOf(t: TripDoc, stops: { name: string; latitude: number | null; longitude: number | null }[]) {
+    if (t.status !== "running" || !t.startedAt || stops.length < 2) return null;
+    const o = stopPoint(stops[0]);
+    const d = stopPoint(stops[stops.length - 1]);
+    if (!o || !d) return null;
+    return buildJourney({ tripId: t._id, origin: o, destination: d, startedAt: t.startedAt, expectedArrivalAt: t.expectedArrivalAt ?? null, originName: stops[0]!.name, destinationName: stops[stops.length - 1]!.name, gps: null });
+  }
+
   /** `vehicleIds` (internal): just these vehicles, whatever their lifecycle (Vehicle 360). */
   async board(query: BoardQuery & { vehicleIds?: string[] }): Promise<BoardResponse> {
     const found = await col<VehicleDoc>("vehicles")
@@ -112,7 +123,7 @@ export class BoardService {
     const driverIds = [...new Set([...assignments.map((a) => a.driverId as string), ...currentTrips.map((t) => t.driverId).filter((d): d is string => !!d)])];
     const [drivers, stops, customers, advances] = await Promise.all([
       col("drivers").find({ _id: { $in: driverIds } }, { projection: { name: 1, phone: 1 } }).toArray(),
-      col("trip_stops").find({ tripId: { $in: currentTrips.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1 }, sort: { seq: 1 } }).toArray(),
+      col("trip_stops").find({ tripId: { $in: currentTrips.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1, latitude: 1, longitude: 1 }, sort: { seq: 1 } }).toArray(),
       col("customers").find({ _id: { $in: [...new Set(currentTrips.map((t) => t.customerId).filter((c): c is string => !!c))] } }, { projection: { name: 1 } }).toArray(),
       // this month's advances per driver: paid, and requested but not paid yet (rejected / cancelled left out)
       col("driver_advances")
@@ -133,10 +144,10 @@ export class BoardService {
       else Object.assign(cur, { pending: Number(decOut(a.total)), pendingCount: a.n });
       advancesByDriver.set(a._id.driverId, cur);
     }
-    const stopsByTrip = new Map<string, { seq: number; name: string }[]>();
+    const stopsByTrip = new Map<string, { seq: number; name: string; latitude: number | null; longitude: number | null }[]>();
     for (const s of stops) {
       const list = stopsByTrip.get(s.tripId as string) ?? [];
-      list.push({ seq: s.seq as number, name: s.name as string });
+      list.push({ seq: s.seq as number, name: s.name as string, latitude: (s.latitude as number | null | undefined) ?? null, longitude: (s.longitude as number | null | undefined) ?? null });
       stopsByTrip.set(s.tripId as string, list);
     }
 
@@ -171,6 +182,8 @@ export class BoardService {
               startOdometerKm: toNumber(t.startOdometerKm),
               incomeAmount: t.incomeAmount,
               nextActions: allowedTripActions(t.status).filter((a) => BOARD_ACTIONS.includes(a)),
+              expectedArrivalAt: iso(t.expectedArrivalAt),
+              journey: this.journeyOf(t, tripStops),
             }
           : null,
         location: v.currentLocation ?? null,

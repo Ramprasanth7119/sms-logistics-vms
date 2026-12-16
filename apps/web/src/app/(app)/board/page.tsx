@@ -26,6 +26,7 @@ import {
   TripProgress,
   type TripMove,
 } from "@/components/operations/board-ui";
+import { EtaText, JourneyLine } from "@/components/trips/journey";
 import { timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -354,6 +355,12 @@ function BoardScreen() {
                     <TripProgress row={r} />
                   </div>
                 )}
+                {r.trip?.journey && (
+                  <div className="mt-1.5 grid gap-0.5">
+                    <JourneyLine journey={r.trip.journey} />
+                    <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-ink-3" />
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
                   {r.driver ? (
                     <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 text-foreground">
@@ -440,6 +447,12 @@ function BoardScreen() {
                             <p className="truncate text-[13px] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
                               {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                             </p>
+                            {r.trip.journey && (
+                              <div className="mt-0.5">
+                                <JourneyLine journey={r.trip.journey} />
+                                <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-muted-foreground" />
+                              </div>
+                            )}
                           </>
                         ) : (
                           <span className="text-muted-foreground">No load</span>

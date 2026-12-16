@@ -8,6 +8,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { FilterChips } from "@/components/common/status";
 import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
@@ -32,6 +33,7 @@ function TripsScreen() {
   const [search, setSearch] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [delayed, setDelayed] = useState(false);
+  const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
   const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? "quick" : false));
   usePrefetchCreateTrip(can("trip.create") && can("trip.assign"));
@@ -64,9 +66,20 @@ function TripsScreen() {
     // all be downloaded again each time; the refresh button reloads them on request).
     refetchInterval: (q) => (view === "active" && (q.state.data?.pages.length ?? 1) <= 1 ? 30_000 : false),
   });
-  const items = useMemo(
+  const allItems = useMemo(
     () => list.data?.pages.flatMap((p) => p.items) ?? [],
     [list.data],
+  );
+  const paceOf = (t: TripListItem) =>
+    t.status !== "running" ? "ontime" : (t.journey?.progressPct ?? t.progressPct ?? 0) >= 90 ? "near" : (t.journey?.behindMinutes ?? t.delayMinutes ?? 0) > 0 ? "late" : "ontime";
+  const paceCount = useMemo(() => {
+    const c = { all: allItems.length, late: 0, ontime: 0, near: 0 };
+    for (const t of allItems) c[paceOf(t)]++;
+    return c;
+  }, [allItems]);
+  const items = useMemo(
+    () => (view === "active" && pace !== "all" ? allItems.filter((t) => paceOf(t) === pace) : allItems),
+    [allItems, pace, view],
   );
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -158,6 +171,19 @@ function TripsScreen() {
             { key: "history", label: "History" },
           ]}
         />
+        {view === "active" && (
+          <FilterChips
+            label="Pace"
+            value={pace}
+            onChange={setPace}
+            options={[
+              { value: "all", label: `All ${paceCount.all}` },
+              { value: "late", label: `Running late ${paceCount.late}` },
+              { value: "ontime", label: `On time ${paceCount.ontime}` },
+              { value: "near", label: `Near destination ${paceCount.near}` },
+            ]}
+          />
+        )}
         {delayed && (
           <Button variant="outline" size="sm" onClick={() => setDelayed(false)}>
             Delayed only ✕
@@ -227,8 +253,8 @@ function TripsScreen() {
             title="No trips here"
             text={
               view === "active"
-                ? "No trip is under way right now."
-                : q || vendorId || delayed
+                ? pace !== "all" ? "No trips match this filter." : "No trip is under way right now."
+                : q || vendorId || delayed || pace !== "all"
                   ? "Try different filters."
                   : "Trips you plan appear here."
             }

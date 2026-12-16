@@ -179,7 +179,7 @@ export class AdvancesService {
   async list(actor: AuthContext, query: AdvanceListQuery, opts: { byPaidDate?: boolean } = {}): Promise<Page<AdvanceItem>> {
     const filter: Filter<Doc> = { deletedAt: null };
     const and: Filter<Doc>[] = [];
-    for (const k of ["status", "type", "driverId", "vehicleId", "vendorId"] as const) if (query[k]) filter[k] = query[k];
+    for (const k of ["status", "type", "driverId", "vehicleId", "vendorId", "tripId"] as const) if (query[k]) filter[k] = query[k];
     if (query.from || query.to) {
       const range = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
       if (opts.byPaidDate) and.push({ $or: [{ status: "paid", paidOn: range }, { status: { $ne: "paid" }, requestDate: range }] });
