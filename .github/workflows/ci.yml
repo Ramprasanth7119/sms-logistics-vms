@@ -11,6 +11,8 @@ concurrency:
 
 permissions:
   contents: read
+  # gitleaks lists the commits of a pull request through the API.
+  pull-requests: read
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
