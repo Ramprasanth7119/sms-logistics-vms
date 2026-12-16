@@ -23,3 +23,4 @@ In a Claude Code session in this repo, `git push origin main`, any force push an
 - Reviewer agents run on `claude-sonnet-5-5`.
 
 ## Checkpoints
+Checkpoint: PASS 99b312a 2026-12-17 frontend-standards-reviewer (must fix: 0; judgement 1 fixed: autoCorrect="off"; browser check of the login toggle done) — checks: typecheck, lint, unit (components, lib/auth), test:hooks
