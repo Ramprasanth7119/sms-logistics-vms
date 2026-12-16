@@ -151,3 +151,6 @@ blob-report/
 
 # Phase 0.5 baseline screenshots (local visual reference, 2.3 MB)
 docs/audit/baseline/
+
+# Claude Code: personal settings (the lead sets VMS_LEAD=1 here) stay on each machine.
+.claude/settings.local.json

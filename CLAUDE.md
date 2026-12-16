@@ -41,6 +41,19 @@ Last commit `de5a48b` (2026-10-12). Feature-complete for the MRF scope below; no
 Done: MRF data model and Excel import wizard (batches, matching, conflicts, undo) · daily board · trips and Trip History PDF · advances with settlement, recovery and driver `/account` portal · lane rate card · fuel and toll (duplicate guards) · fleet intelligence dashboard · finance role portal (`finance_manager`, own menu) · reports and Excel exports in the client's own sheet layouts · live tracking and geofencing with a Demo simulation (`tracking/demo.ts`) · offline engine and sync · audit log.
 **Waiting, not built:** module 6 (cloud connector to MRF's Excel storage: no access given) and module 7 (historical workbooks: files not sent). SMS sign-in for drivers is off until an SMS provider exists (`SMS_PROVIDER=none`); no SMTP, so new users are activated with "Copy set-password link". Admin password change was pending the owner's choice.
 
+## How every task runs
+The flow is light on purpose: only four things are refused (below); everything else is a reminder.
+1. **Branch.** Never change code on `main`: `git switch -c feat/<name>` (or `fix/<name>`).
+2. **Spec.** Run the `feature-intake` skill. It writes `docs/specs/<branch with / replaced by ->.md`. Screen-only changes and bug fixes use its short form (outcome, at most 5 checks); API, database, permission, money, import, cron and sync work uses the full form.
+3. **Build** test-first with the `tdd` skill; `frontend-engineering`, `backend-engineering` and `database-engineering` are the standards for their folders, `.claude/rules/` the short binding form.
+4. **Checkpoint** with the `checkpoint` skill before saying the work is done, and again before a push only if commits came after it. It runs the fast checks (typecheck, lint, the unit tests and integration files for what changed), then only the reviewers whose folders changed: `frontend-standards-reviewer`, `backend-standards-reviewer`, `database-reviewer`, `api-complexity-reviewer`. They report **must fix** and **judgement** findings; must-fix items are fixed before the push. The production build and the full test suites run in CI on the pull request, not locally.
+5. **Commit** with explicit paths (never `git add -A` / `git add .`), conventional messages.
+6. **Push** the branch and open a pull request. The lead (Ramprasanth) reviews and merges into `main`; nobody else pushes `main`.
+
+**The guard** (`.claude/hooks/guard.mjs`, tests: `npm run test:hooks`) refuses: a push to `main`, any force push, reading or printing `.env` files (`.env.example` is fine), and the moves listed in `.claude/dojo/forbidden.json`. It reminds, without blocking, when a commit or push has no spec or a push is past the last checkpoint. The lead enables pushing `main` for his own session only, in his git-ignored `.claude/settings.local.json`: `{ "env": { "VMS_LEAD": "1" } }`. Force pushes stay refused for him too.
+
+Owner decisions (never guessed by Claude): sign-in, roles and permissions, money rules, the audit log, deleting data, any step on the live `sms_vms` database, Vercel settings, a new dependency, CI.
+
 ## Working rules learned from the client and owner
 - **Keep the UI.** Never redesign on your own initiative; simplify a page only when asked. Sidebar stays short: new non-daily pages go under "More".
 - Deliver **one module at a time** and stop for "continue" when the owner/client asked for that.
