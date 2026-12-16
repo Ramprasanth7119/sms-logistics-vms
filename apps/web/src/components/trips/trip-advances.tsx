@@ -47,7 +47,7 @@ export function TripAdvances({ trip }: { trip: TripDetail }) {
     <Panel title="Advances & payments" description="Money given to the driver for this trip, at loading, on the road and at unloading.">
       {list.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <QueryError query={list} what="Advances" card={false} />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No advance on this trip yet.</p>
