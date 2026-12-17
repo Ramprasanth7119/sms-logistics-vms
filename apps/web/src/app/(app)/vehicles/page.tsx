@@ -322,7 +322,7 @@ function VehiclesScreen() {
         title="Fleet"
         actions={
           <>
-            <ExportExcelButton path="/vehicles/export" name="vehicles" permission="vehicle.read" query={filterQuery} />
+            <ExportExcelButton path="/vehicles/export" name="vehicles" permission="vehicle.read" query={filterQuery as Record<string, string | undefined>} />
             {can("vehicle.create") && (
               <Button onClick={() => setAdding(true)}>
                 <Plus aria-hidden /> Add vehicle

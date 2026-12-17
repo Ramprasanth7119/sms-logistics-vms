@@ -78,3 +78,5 @@ Pre-mortem: a list service whose page is slow (trips journeys) could use the 40 
 - Browser check not done (no database in this worktree).
 
 ## Checkpoints
+
+Checkpoint: PASS pending-sha 2026-12-17 self-review (subagent) 2 must-fix fixed (vehicles page query typing; integration test used invalid status and 400 instead of 422)

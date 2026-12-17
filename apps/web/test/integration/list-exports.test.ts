@@ -52,9 +52,9 @@ beforeAll(async () => {
   await put("customers", customer);
   await put("customers", { id: uuidv7(), tenantId: world.tenantB, code: "CB", name: "Tenant B Customer" });
 
-  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-1", status: "in_transit", driverId: world.drivers.a, vehicleId: veh1.id, customerId: customer.id, incomeAmount: "12000.50" });
+  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-1", status: "running", driverId: world.drivers.a, vehicleId: veh1.id, customerId: customer.id, incomeAmount: "12000.50" });
   await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-2", status: "scheduled", driverId: world.drivers.b });
-  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v2, code: "TR-EX-3", status: "in_transit", driverId: world.drivers.v2 });
+  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v2, code: "TR-EX-3", status: "running", driverId: world.drivers.v2 });
 
   await put("invoices", { id: uuidv7(), tenantId: t, customerId: customer.id, number: "INV-1", invoiceDate: "2026-12-01", dueDate: "2026-12-31", taxType: "intra", status: "issued", taxable: "1000.10", total: "1180.12", paid: "0.00" });
   await put("invoices", { id: uuidv7(), tenantId: t, customerId: customer.id, number: "INV-2", invoiceDate: "2026-12-02", dueDate: "2027-01-01", taxType: "intra", status: "paid", taxable: "500.00", total: "590.00", paid: "590.00" });
@@ -105,7 +105,7 @@ describe("list exports", () => {
     expect(all.rows.find((r) => r[0] === "TR-EX-1")![income]).toBe(12000.5);
     expect(all.ws.getColumn(income + 1).numFmt).toBe('"₹"#,##0.00');
 
-    const running = await sheet(as.adminA, "/trips/export?view=all&status=in_transit");
+    const running = await sheet(as.adminA, "/trips/export?view=all&status=running");
     expect(running.rows.map((r) => r[0]).sort()).toEqual(["TR-EX-1", "TR-EX-3"]);
     const found = await sheet(as.adminA, "/trips/export?view=all&search=TR-EX-2");
     expect(found.rows.map((r) => r[0])).toEqual(["TR-EX-2"]);
@@ -117,7 +117,7 @@ describe("list exports", () => {
 
   it("rejects a filter it does not know without echoing it", async () => {
     const res = await file(as.adminA, "/trips/export?status=%3Cscript%3E");
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(await res.text()).not.toContain("<script>");
   });
 
