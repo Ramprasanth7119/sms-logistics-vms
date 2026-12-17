@@ -107,11 +107,11 @@ describe("LR copy of a trip", () => {
     expect((await as.driverA.call("POST", "/files/uploads", body)).status).toBe(403);
     expect((await as.driverA.call("GET", `/files?ownerType=trip&ownerId=${t.id}`)).status).toBe(404);
     const bad = await as.opsA.call("POST", "/files/uploads", { ...body, contentType: "text/html" });
-    expect(bad.status).toBe(400);
+    expect(bad.status).toBe(422);
     expect(JSON.stringify(bad.data)).not.toContain("text/html");
     expect((await as.adminB.call("POST", "/files/uploads", body)).status).toBe(404);
     expect((await as.adminB.call("GET", `/files?ownerType=trip&ownerId=${t.id}`)).status).toBe(404);
-    expect((await as.opsA.call("GET", `/files?ownerType=vendor&ownerId=${t.id}`)).status).toBe(400);
+    expect((await as.opsA.call("GET", `/files?ownerType=vendor&ownerId=${t.id}`)).status).toBe(422);
   });
 });
 
@@ -126,7 +126,7 @@ describe("indent type and 3PL", () => {
     expect(await db.collection("trips").findOne({ _id: extra.id } as never)).toMatchObject({ indentType: "additional", thirdParty: true });
 
     const bad = await as.opsA.call("POST", "/trips", trip({ indentType: "bogus" }));
-    expect(bad.status).toBe(400);
+    expect(bad.status).toBe(422);
     expect(JSON.stringify(bad.data)).not.toContain("bogus");
 
     const only3pl = (await as.opsA.call("GET", "/trips?view=upcoming&thirdParty=true&limit=200")).data.items.map((x: any) => x.id);
@@ -172,7 +172,7 @@ describe("Actual vs additional counts", () => {
     await mk("2031-06-09", { customerId: otherId, indentType: "additional" });
     await mk("2031-06-10", {});
     const cancelled = await mk("2031-06-11", { customerId: otherId });
-    expect((await as.adminA.call("POST", `/trips/${cancelled.id}/actions`, { action: "cancel", reason: "test", version: cancelled.version })).status).toBe(200);
+    expect((await as.adminA.call("POST", `/trips/${cancelled.id}/cancel`, { reason: "test", version: cancelled.version })).status).toBe(200);
 
     const weekly = await as.adminA.call("GET", "/reports/indent_counts_weekly?from=2031-06-01&to=2031-06-30");
     expect(weekly.status, JSON.stringify(weekly.data)).toBe(200);

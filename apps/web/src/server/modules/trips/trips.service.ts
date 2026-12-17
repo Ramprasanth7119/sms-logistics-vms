@@ -1,7 +1,7 @@
 import "server-only";
 import type {
   AssignTripRequest,
-  type IndentType,
+  IndentType,
   Page,
   StopActionRequest,
   SwapVehicleRequest,
