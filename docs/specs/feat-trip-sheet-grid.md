@@ -27,3 +27,4 @@ On /trips/sheet (link "Sheet view" on /trips) trips show as one row each in a gr
 - Freight, e-way bill and extra fields are not columns (not in the trips list contract); adding them needs list fields on the server.
 
 ## Checkpoints
+Checkpoint: PASS e35042d 2026-12-17 self-review (subagent) 0 must-fix fixed
