@@ -10,6 +10,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { financeService } from "@/server/modules/finance/finance.service";
 import { idsOf, isNullFlag, lookup, notEndedBefore, num, routeEnds, tripEnd, zonedMidnight } from "./shared";
 import ExcelJS from "exceljs";
+import { buildCardReport } from "./card-reports";
 import { buildFinanceReport } from "./finance-reports";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
@@ -50,6 +51,8 @@ const NEEDS: Partial<Record<ReportKey, Permission>> = {
   driver_performance: "trip.read",
   fuel_efficiency: "fuel.read",
   fuel_cost: "fuel.read",
+  fuel_by_card: "fuel.read",
+  toll_by_card: "finance.read",
   expense_summary: "finance.read",
   income_summary: "finance.read",
   vendor_pnl: "finance.read",
@@ -213,6 +216,10 @@ export class ReportsService {
       case "driver_payments":
       case "monthly_finance":
         return buildFinanceReport(key, q, c.from, c.to);
+      case "fuel_by_card":
+        return buildCardReport("fuel", q, c.from, c.to, MAX_ROWS);
+      case "toll_by_card":
+        return buildCardReport("toll", q, c.from, c.to, MAX_ROWS);
       case "fuel_by_bunk": {
         // One block per bunk: a heading row with the bunk's totals, then its fills in time order.
         const found = await col("fuel_transactions")

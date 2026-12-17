@@ -19,6 +19,8 @@ export const REPORTS = [
   { key: "driver_performance", group: "Trips", title: "Driver performance", description: "Trips, on-time arrivals, distance and safety events per driver.", filters: ["period", "vendor", "driver"] },
   { key: "fuel_efficiency", group: "Fuel", title: "Fuel efficiency", description: "Mileage and fuel cost per km per vehicle.", filters: ["period", "vendor", "vehicle"], hidden: true },
   { key: "fuel_cost", group: "Fuel", title: "Fuel cost", description: "Fuel fills with litres, price and cost.", filters: ["period", "vendor", "vehicle", "driver", "status"] },
+  { key: "fuel_by_card", group: "Fuel", title: "Fuel by vehicle and card", description: "Fuel bought on fleet cards across every bunk: per vehicle and card, the lines with litres and amount, and the totals. Cards not tied to a vehicle are listed apart.", filters: ["period", "vendor", "vehicle"] },
+  { key: "toll_by_card", group: "Fuel", title: "Toll by vehicle and card", description: "FASTag and toll spend across every plaza: per vehicle and card, the lines and the totals. Cards not tied to a vehicle are listed apart.", filters: ["period", "vendor", "vehicle"] },
   { key: "expense_summary", group: "Finance", title: "Expense summary", description: "Posted expenses by category and vendor.", filters: ["period", "vendor", "vehicle", "category"] },
   { key: "income_summary", group: "Finance", title: "Income summary", description: "Posted income by category and customer.", filters: ["period", "vendor", "customer", "category"] },
   { key: "vendor_pnl", group: "Finance", title: "Vendor P&L", description: "Revenue, expenses and profit per vendor.", filters: ["period", "vendor"], hidden: true },
