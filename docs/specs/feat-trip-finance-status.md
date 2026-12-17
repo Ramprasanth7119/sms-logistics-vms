@@ -77,3 +77,4 @@ See Questions for the lead.
 6. Index `trips_billing_due_idx` is created on app start against live `trips` (small partial index, no data breaks it). Owner to confirm the deploy.
 
 ## Checkpoints
+Checkpoint: PASS 935534a 2026-12-17 typecheck (web), eslint on changed files, domain unit test, integration phase12-trip-billing + phase6-jobs; reviewers: self-review (subagent) for backend, database (new partial index), frontend; 0 must-fix. Browser check not run (no live DB).
