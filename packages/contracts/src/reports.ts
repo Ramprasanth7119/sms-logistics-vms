@@ -15,6 +15,8 @@ export const REPORTS = [
   { key: "fleet_summary", group: "Fleet", title: "Fleet summary", description: "Vehicles, trips, distance and profit per vendor.", filters: ["period", "vendor"] },
   { key: "vehicle_utilization", group: "Fleet", title: "Vehicle utilization", description: "Days on trips, distance and hours per vehicle.", filters: ["period", "vendor", "vehicle"], hidden: true },
   { key: "trip_history", group: "Trips", title: "Vehicle trip history", description: "Every trip with route, timing, distance and income.", filters: ["period", "vendor", "vehicle", "driver", "customer", "status"] },
+  { key: "indent_counts_weekly", group: "Trips", title: "Actual vs additional trips, weekly", description: "Per week (Monday start) and customer: how many trips were Actual and how many Additional.", filters: ["period", "vendor", "customer"] },
+  { key: "indent_counts_monthly", group: "Trips", title: "Actual vs additional trips, monthly", description: "Per month and customer: how many trips were Actual and how many Additional.", filters: ["period", "vendor", "customer"] },
   { key: "trip_profitability", group: "Trips", title: "Trip profitability", description: "Income against the trip's own costs for completed trips.", filters: ["period", "vendor", "vehicle", "customer"], hidden: true },
   { key: "driver_performance", group: "Trips", title: "Driver performance", description: "Trips, on-time arrivals, distance and safety events per driver.", filters: ["period", "vendor", "driver"] },
   { key: "fuel_efficiency", group: "Fuel", title: "Fuel efficiency", description: "Mileage and fuel cost per km per vehicle.", filters: ["period", "vendor", "vehicle"], hidden: true },
