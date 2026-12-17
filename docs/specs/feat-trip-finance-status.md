@@ -78,3 +78,5 @@ See Questions for the lead.
 
 ## Checkpoints
 Checkpoint: PASS 935534a 2026-12-17 typecheck (web), eslint on changed files, domain unit test, integration phase12-trip-billing + phase6-jobs; reviewers: self-review (subagent) for backend, database (new partial index), frontend; 0 must-fix. Browser check not run (no live DB).
+
+Re-verified by checker 2026-12-17: web tsc, eslint, domain trip-billing (3), integration phase12-trip-billing (9), phase6-jobs (7), phase7-queries (11), phase3-money (15) all pass; no fixes needed.
