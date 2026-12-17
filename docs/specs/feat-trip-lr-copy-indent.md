@@ -94,4 +94,4 @@ Pre-mortem: the weekly report relies on `$dateTrunc` (MongoDB 5+); Atlas and the
 
 ## Checkpoints
 
-Checkpoint: PASS pending-sha 2026-12-17 self-review (subagent) 2 must-fix fixed (trips.service.ts import type error; integration test status codes 422 and /cancel route)
+Checkpoint: PASS 0f8bf80 2026-12-17 self-review (subagent) 2 must-fix fixed (trips.service.ts import type error; integration test status codes 422 and /cancel route)
