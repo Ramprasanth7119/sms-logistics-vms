@@ -87,3 +87,4 @@ Pre-mortem: a driver-scope user could download a report; they only see their own
 4. Unloading actions work online only. Add them to the offline queue for drivers?
 
 ## Checkpoints
+Checkpoint: PASS 7727286 2026-12-18 self-review (subagent) 0 must-fix fixed
