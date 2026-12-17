@@ -3,6 +3,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { Page, TripListItem, TripStats } from "@vms/contracts";
 import { Loader2, Plus, Route, Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
@@ -13,7 +14,7 @@ import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
@@ -107,11 +108,16 @@ function TripsScreen() {
             : "Departures and arrivals"
         }
         actions={
-          can("trip.create") && (
+          <>
+            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              Sheet view
+            </Link>
+          {can("trip.create") && (
             <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
               <Plus aria-hidden /> Create trip
             </Button>
-          )
+          )}
+          </>
         }
       />
       <SummaryStrip
