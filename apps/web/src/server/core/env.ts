@@ -48,9 +48,17 @@ export const envSchema = z
 
     API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(600),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(5).max(1000).default(30),
+    /** Self-hosted behind a proxy: the header that proxy sets to the caller's address (on Vercel, x-vercel-forwarded-for is used). */
+    TRUSTED_PROXY_HEADER: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).optional(),
     /** Require two-factor sign-in for admin roles. Off unless set to true (the organization's choice). */
     MFA_ENFORCEMENT: bool.default(false),
 
+    /**
+     * Key for the audit-log hash chain (HMAC-SHA256), kept outside the database so someone who can
+     * write to the database cannot rewrite a row and recompute the chain. At least 32 characters;
+     * never change it once set (rows written with the old key would no longer verify).
+     */
+    AUDIT_HMAC_KEY: z.string().min(32).optional(),
     /** Shared secret for /api/v1/internal/cron/* (scheduled jobs on hosts without a long-running process). */
     CRON_SECRET: z.string().min(16).optional(),
     /** Run the background jobs (alert scanner, housekeeping…) inside this server process. */

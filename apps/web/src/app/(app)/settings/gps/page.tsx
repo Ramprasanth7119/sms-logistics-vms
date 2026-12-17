@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GPS_PROVIDER_LABELS, GPS_PROVIDERS, type GpsAccountItem, type GpsAccountSecret, type GpsHealth, type GpsProvider } from "@vms/contracts";
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleOff, Clock, Copy, KeyRound, Loader2, Plus, Radio, Satellite } from "lucide-react";
+import { Copy, KeyRound, Loader2, Plus, Radio } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
@@ -48,12 +48,12 @@ function SecretDialog({ secret, onClose }: { secret: GpsAccountSecret; onClose: 
             { label: "Token (header X-VMS-Token)", value: secret.token },
           ].map((row) => (
             <div key={row.label}>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">{row.label}</p>
-              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+              <p className="mb-1 text-xs font-medium text-ink-3">{row.label}</p>
+              <div className="flex items-center gap-2 rounded-md bg-surface-inset py-1.5 pr-1.5 pl-4">
                 <code className="min-w-0 flex-1 truncate font-mono text-xs" data-testid={row.label.startsWith("Token") ? "gps-token" : undefined}>
                   {row.value}
                 </code>
-                <Button size="icon" variant="ghost" className="size-7" onClick={() => copy(row.value)} aria-label={`Copy ${row.label}`}>
+                <Button size="icon" variant="ghost" className="size-8" onClick={() => copy(row.value)} aria-label={`Copy ${row.label}`}>
                   <Copy aria-hidden />
                 </Button>
               </div>
@@ -61,13 +61,13 @@ function SecretDialog({ secret, onClose }: { secret: GpsAccountSecret; onClose: 
           ))}
           {secret.provider === "generic" && (
             <div>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">Example request</p>
-              <pre className="overflow-x-auto rounded-lg bg-muted/60 p-3 text-[0.7rem] leading-relaxed">{example}</pre>
+              <p className="mb-1 text-xs font-medium text-ink-3">Example request</p>
+              <pre className="overflow-x-auto rounded-[20px] bg-surface-inset p-4 text-xs leading-relaxed">{example}</pre>
             </div>
           )}
           {secret.provider === "traccar" && (
-            <p className="text-xs text-muted-foreground">
-              In Traccar, set <code>forward.enable=true</code>, <code>forward.json=true</code>, <code>forward.url</code> to the webhook URL with <code>?token=…</code>. Devices are matched by their unique id (IMEI).
+            <p className="text-xs text-ink-3">
+              In Traccar, set <code>forward.enable=true</code>, <code>forward.json=true</code>, <code>forward.url</code> to the webhook URL, and <code>forward.header</code> to <code>X-VMS-Token: …</code> (the token above). Devices are matched by their unique id (IMEI).
             </p>
           )}
         </div>
@@ -171,12 +171,12 @@ export default function GpsSettingsPage() {
       {h && (
         <SummaryStrip
           items={[
-            { label: "Reporting", value: h.online, icon: CheckCircle2, tone: "emerald" },
-            { label: "Stale", value: h.stale, icon: Clock, tone: "amber" },
-            { label: "Offline", value: h.offline, icon: CircleOff, tone: "red" },
-            { label: "Waiting for first position", value: h.awaitingFirstPosition, icon: CircleDashed, tone: "slate" },
-            { label: "Active without GPS", value: h.withoutDevice, icon: Satellite, tone: "violet" },
-            { label: "Bad positions (24 h)", value: h.invalidLast24h, icon: AlertTriangle, tone: "orange" },
+            { label: "Reporting", value: h.online },
+            { label: "Stale", value: h.stale },
+            { label: "Offline", value: h.offline },
+            { label: "Waiting for first position", value: h.awaitingFirstPosition },
+            { label: "Active without GPS", value: h.withoutDevice },
+            { label: "Bad positions (24 h)", value: h.invalidLast24h },
           ]}
         />
       )}
@@ -191,7 +191,7 @@ export default function GpsSettingsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-medium">{a.name}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-ink-3">
                         {GPS_PROVIDER_LABELS[a.provider]} · token …{a.tokenHint} · {formatInt(a.pointsReceived)} positions · last call {timeAgo(a.lastSeenAt)}
                       </p>
                       {a.lastError && (
@@ -221,30 +221,30 @@ export default function GpsSettingsPage() {
         </Panel>
         <Panel title="Trackers needing attention" description="Not reporting, or sending positions that were rejected in the last 24 hours.">
           {!attention.length ? (
-            <p className="text-sm text-muted-foreground">All trackers are reporting normally.</p>
+            <p className="text-sm text-ink-3">All trackers are reporting normally.</p>
           ) : (
             <div className="max-h-[420px] overflow-y-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
+                <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                   <tr>
-                    <th className="py-2 pr-3 font-medium">Vehicle</th>
-                    <th className="py-2 pr-3 font-medium">Status</th>
-                    <th className="py-2 pr-3 font-medium">Last position</th>
-                    <th className="py-2 font-medium">Problem</th>
+                    <th className="h-10 rounded-l-xl px-3 font-medium">Vehicle</th>
+                    <th className="h-10 px-3 font-medium">Status</th>
+                    <th className="h-10 px-3 font-medium">Last position</th>
+                    <th className="h-10 rounded-r-xl px-3 font-medium">Problem</th>
                   </tr>
                 </thead>
                 <tbody>
                   {attention.map((v) => (
                     <tr key={v.vehicleId} className="border-t border-border">
-                      <td className="py-2 pr-3 whitespace-nowrap">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
                         {formatRegistration(v.registrationNumber)}
-                        <span className="block text-xs text-muted-foreground">{v.vendorName}</span>
+                        <span className="block text-xs text-ink-3">{v.vendorName}</span>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className="px-3 py-2.5">
                         <StatusPill styles={CONNECTIVITY_STATUS} value={v.connectivity} />
                       </td>
-                      <td className="py-2 pr-3 whitespace-nowrap">{timeAgo(v.lastAt)}</td>
-                      <td className="py-2 text-xs text-muted-foreground">{v.lastInvalidReason ? (REASONS[v.lastInvalidReason] ?? v.lastInvalidReason) : v.connectivity === "never" ? "Never reported" : "Silent"}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{timeAgo(v.lastAt)}</td>
+                      <td className="px-3 py-2.5 text-xs text-ink-3">{v.lastInvalidReason ? (REASONS[v.lastInvalidReason] ?? v.lastInvalidReason) : v.connectivity === "never" ? "Never reported" : "Silent"}</td>
                     </tr>
                   ))}
                 </tbody>

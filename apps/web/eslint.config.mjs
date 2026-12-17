@@ -5,6 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    rules: {
+      // `const { version: _v, ...patch } = input` drops a field: the omitted names are the point.
+      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
@@ -17,6 +23,8 @@ const eslintConfig = defineConfig([
     "src/legacy/**",
     "src/app/legacy/**",
     "playwright-report/**",
+    // Copied from node_modules at dev/build time (scripts/copy-maplibre-worker.mjs), git-ignored.
+    "public/vendor/**",
   ]),
 ]);
 

@@ -2,7 +2,6 @@ import "server-only";
 import { mfaEnforced } from "./mfa-policy";
 import type { Permission } from "@vms/permissions";
 import { type AuthContext, requestContext } from "@/server/core/context";
-import { env } from "@/server/core/env";
 import { Errors } from "@/server/core/errors";
 import { type AuthGuard, setAuthGuard } from "@/server/core/router";
 import { AccessService, accessService, MFA_REQUIRED_ROLES } from "./access.service";
@@ -64,6 +63,10 @@ export const authGuard: AuthGuard = async (bearer, route) => {
     };
   }
   requestContext.setAuth(auth);
+
+  // Two-factor applies to every session of a user who has it, not only to new sign-ins.
+  // (allowWithoutMfa is for setting two-factor up; it does not let such a session change the password.)
+  if (user.mfaEnabled && !session.mfaVerified) throw Errors.sessionRevoked();
 
   const privileged = user.isPlatformAdmin || (auth.roleKey !== null && MFA_REQUIRED_ROLES.has(auth.roleKey));
   if (mfaEnforced() && privileged && !user.mfaEnabled && !route.allowWithoutMfa) {

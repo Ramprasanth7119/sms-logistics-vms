@@ -9,34 +9,34 @@ import {
   type AdvanceSettings,
   type AdvanceType,
   type DriverBankAccount,
-  type DriverListItem,
   type LaneCosts,
   type Page,
   type TripListItem,
-  type VehicleListItem,
 } from "@vms/contracts";
 import { Ban, CheckCircle2, Clock, Copy, Loader2, UserRound, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
+import { Segmented } from "@/components/common/status";
 import { FormDialog } from "@/components/common/form-dialog";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { prefetchOptions, useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatPhone } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 export const ADVANCE_STATUS = {
-  requested: { label: "Waiting for payment", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  paid: { label: "Paid", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  rejected: { label: "Rejected", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
-  cancelled: { label: "Cancelled", icon: Ban, cls: "bg-muted text-muted-foreground" },
+  requested: { label: "Waiting for payment", icon: Clock, cls: "tone-warning" },
+  paid: { label: "Paid", icon: CheckCircle2, cls: "tone-good" },
+  rejected: { label: "Rejected", icon: XCircle, cls: "tone-critical" },
+  cancelled: { label: "Cancelled", icon: Ban, cls: "tone-neutral" },
 };
 
 export function payeeName(a: AdvanceItem): string {
@@ -53,12 +53,16 @@ export function useInvalidateAdvances() {
     void qc.invalidateQueries({ queryKey: [tenant, "finance"] });
     void qc.invalidateQueries({ queryKey: [tenant, "vehicles"] });
     void qc.invalidateQueries({ queryKey: [tenant, "vehicle"] });
+    // the driver's own account page and the dashboard's advance figures
+    void qc.invalidateQueries({ queryKey: [tenant, "account"] });
+    void qc.invalidateQueries({ queryKey: [tenant, "dashboard"] });
   };
 }
 
 export function useAdvanceLimits() {
   const tenant = useTenantKey();
-  return useQuery({ queryKey: [tenant, "advances", "limits"], queryFn: () => api<AdvanceLimits>("/advances/limits"), staleTime: 5 * 60_000 });
+  // One request and one cache entry for both hooks: the limits are part of the settings.
+  return useQuery({ queryKey: [tenant, "advances", "settings"], queryFn: () => api<AdvanceSettings>("/advances/settings"), staleTime: 5 * 60_000, select: (s): AdvanceLimits => s.limits });
 }
 
 export function useAdvanceSettings() {
@@ -66,10 +70,8 @@ export function useAdvanceSettings() {
   return useQuery({ queryKey: [tenant, "advances", "settings"], queryFn: () => api<AdvanceSettings>("/advances/settings"), staleTime: 5 * 60_000 });
 }
 
-const driverOptionsKey = (tenant: unknown) => [tenant, "drivers", "options"] as const;
-const vehicleOptionsKey = (tenant: unknown) => [tenant, "vehicles", "options"] as const;
-const fetchDriverOptions = async () => (await api<Page<DriverListItem>>("/drivers", { query: { status: "active", limit: 200 } })).items;
-const fetchVehicleOptions = async () => (await api<Page<VehicleListItem>>("/vehicles", { query: { lifecycle: "active", limit: 200 } })).items;
+const ACTIVE_DRIVERS = { status: "active" } as const;
+const ACTIVE_VEHICLES = { lifecycle: "active" } as const;
 
 /** Load the drivers and vehicles in the background (Advances page), so the request form opens ready. */
 export function usePrefetchAdvanceForm(enabled: boolean) {
@@ -77,8 +79,8 @@ export function usePrefetchAdvanceForm(enabled: boolean) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!enabled) return;
-    void qc.prefetchQuery({ queryKey: driverOptionsKey(tenant), queryFn: fetchDriverOptions, staleTime: 60_000 });
-    void qc.prefetchQuery({ queryKey: vehicleOptionsKey(tenant), queryFn: fetchVehicleOptions, staleTime: 60_000 });
+    prefetchOptions(qc, tenant, "drivers", ACTIVE_DRIVERS);
+    prefetchOptions(qc, tenant, "vehicles", ACTIVE_VEHICLES);
   }, [enabled, qc, tenant]);
 }
 
@@ -117,14 +119,19 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
     paymentMode: "bank_transfer",
     paidOn: localToday(),
   });
-  const drivers = useQuery({ queryKey: driverOptionsKey(tenant), queryFn: fetchDriverOptions, staleTime: 60_000 });
-  const vehicles = useQuery({ queryKey: vehicleOptionsKey(tenant), queryFn: fetchVehicleOptions, staleTime: 60_000 });
+  const drivers = useDriverOptions(ACTIVE_DRIVERS, { selectedId: f.values.driverId || null });
+  const vehicles = useVehicleOptions(ACTIVE_VEHICLES, { selectedId: f.values.vehicleId || null });
   const trips = useQuery({
     queryKey: [tenant, "trips", "for-advance", f.values.vehicleId],
     queryFn: async () => (await api<Page<TripListItem>>("/trips", { query: { vehicleId: f.values.vehicleId, view: "all", limit: 8 } })).items,
     enabled: !!f.values.vehicleId,
     staleTime: 30_000,
   });
+  const attempt = useAttemptKey();
+  // The sheet stays mounted between openings: each opening is a new save attempt.
+  useEffect(() => {
+    if (open) attempt.reset();
+  }, [open, attempt]);
   const save = useMutation({
     mutationFn: () =>
       api<AdvanceItem>("/advances", {
@@ -141,13 +148,16 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
             ? { payment: { paymentReference: f.values.paymentReference.trim(), paymentMode: f.values.paymentMode, paidOn: f.values.paidOn } }
             : {}),
         },
+        idempotencyKey: attempt.get(),
       }),
     onSuccess: (a) => {
+      attempt.settle();
       invalidate();
       toast.success(a.status === "paid" ? `${a.code} paid · ${formatMoney(a.amount)} to ${payeeName(a)}` : `${a.code} requested · ${formatMoney(a.amount)} for ${payeeName(a)}`);
       onOpenChange(false);
     },
     onError: (e) => {
+      attempt.settle(e);
       setReviewing(false);
       f.fail(e);
     },
@@ -156,8 +166,8 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
   const limit = limits.data?.[f.values.type as AdvanceType];
   const amount = Number(f.values.amount);
   const outOfRange = !!limit && !!f.values.amount && (amount < limit.min || amount > limit.max);
-  const driver = drivers.data?.find((d) => d.id === f.values.driverId);
-  const vehicle = vehicles.data?.find((v) => v.id === f.values.vehicleId);
+  const driver = drivers.items.find((d) => d.id === f.values.driverId);
+  const vehicle = vehicles.items.find((v) => v.id === f.values.vehicleId);
   const trip = trips.data?.find((t) => t.id === f.values.tripId);
   // The lane of the trip (chosen, else the vehicle's open trip): what is usually paid on it, from one
   // source — /trips/lane-costs (the rate card where it has the lane, else earlier trips from the sheets).
@@ -214,7 +224,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         error={f.formError}
         onSubmit={() => save.mutate()}
       >
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-[20px] bg-surface-inset p-4 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-muted-foreground">{k}</dt>
@@ -243,20 +253,16 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         else f.fail(new Error(!recipient ? "Choose who is paid." : !amount ? "Enter an amount." : outOfRange ? "The amount is outside the allowed range." : "Enter the UTR / payment reference."));
       }}
     >
-      <div role="radiogroup" aria-label="Paid to" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
-        {(["driver", "other"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={payeeMode === m}
-            onClick={() => setPayeeMode(m)}
-            className={payeeMode === m ? "rounded-md bg-card px-3 py-1.5 font-medium shadow-xs" : "rounded-md px-3 py-1.5 text-muted-foreground"}
-          >
-            {m === "driver" ? "Driver" : "Someone else (clerk, workshop…)"}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Paid to"
+        value={payeeMode}
+        onChange={setPayeeMode}
+        className="grid w-full grid-cols-2 [&>button]:h-auto [&>button]:min-h-9 [&>button]:justify-center [&>button]:py-1.5 [&>button]:text-center [&>button]:whitespace-normal"
+        options={[
+          { value: "driver", label: "Driver" },
+          { value: "other", label: "Someone else (clerk, workshop…)" },
+        ]}
+      />
       {payeeMode === "driver" ? (
         <>
           <FormRow>
@@ -269,7 +275,9 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
                   clearable
                   placeholder="Vehicle number"
                   searchPlaceholder="Vehicle number, e.g. 2165"
-                  options={(vehicles.data ?? []).map((v) => ({
+                  onSearch={vehicles.setSearch}
+                  footnote={vehicles.footnote}
+                  options={vehicles.items.map((v) => ({
                     value: v.id,
                     label: v.registrationNumber,
                     hint: [v.currentTrip?.driver?.name ?? v.driver?.name ?? "No driver", v.currentTrip ? v.currentTrip.code : null].filter(Boolean).join(" · "),
@@ -278,7 +286,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
                     f.setValue("vehicleId", v);
                     f.setValue("tripId", "");
                     // the driver on the vehicle's trip (may be a replacement), else its regular driver
-                    const veh = vehicles.data?.find((x) => x.id === v);
+                    const veh = vehicles.items.find((x) => x.id === v);
                     const d = veh?.currentTrip?.driver ?? veh?.driver;
                     f.setValue("driverId", d?.id ?? "");
                   }}
@@ -293,10 +301,12 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
                   loading={drivers.isLoading}
                   invalid={!!f.errors.driverId}
                   placeholder="Search name or phone"
-                  options={(drivers.data ?? []).map((d) => ({ value: d.id, label: d.name, hint: [formatPhone(d.phone), d.vehicle?.registrationNumber].filter(Boolean).join(" · ") }))}
+                  onSearch={drivers.setSearch}
+                  footnote={drivers.footnote}
+                  options={drivers.items.map((d) => ({ value: d.id, label: d.name, hint: [formatPhone(d.phone), d.vehicle?.registrationNumber].filter(Boolean).join(" · ") }))}
                   onChange={(v) => {
                     f.setValue("driverId", v);
-                    const d = drivers.data?.find((x) => x.id === v);
+                    const d = drivers.items.find((x) => x.id === v);
                     if (d?.vehicle && !f.values.vehicleId) f.setValue("vehicleId", d.vehicle.id);
                   }}
                 />
@@ -304,7 +314,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
             </Field>
           </FormRow>
           {driver && (
-            <div className="flex min-w-0 items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
+            <div className="flex min-w-0 items-center gap-3 rounded-2xl bg-surface-inset px-4 py-3 text-sm">
               <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{driver.name}</p>
@@ -314,7 +324,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
                     .join(" · ")}
                 </p>
               </div>
-              <a href={`tel:${driver.phone}`} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">
+              <a href={`tel:${driver.phone}`} className="shrink-0 rounded-full px-3 py-1.5 text-xs font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                 Call
               </a>
             </div>
@@ -384,7 +394,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         {(id) => <TextInput id={id} value={f.values.narration} onChange={f.set("narration")} placeholder="e.g. Unloading at Salem FDC" />}
       </Field>
       {payer && (
-        <div className="grid gap-3 rounded-lg border border-border p-3">
+        <div className="grid gap-3 rounded-[20px] bg-surface-inset p-4">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />
             Already paid — record the payment now
@@ -419,7 +429,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="truncate font-mono text-sm">{value}</p>
+        <p className="num truncate text-sm">{value}</p>
       </div>
       <Button
         type="button"
@@ -440,7 +450,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
 /** Bank details of the advance's driver; editable when missing or wrong. */
 function BankDetails({ advance }: { advance: AdvanceItem }) {
   const invalidate = useInvalidateAdvances();
-  if (!advance.driver) return <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Not a fleet driver — pay as agreed with {advance.payeeName}.</p>;
+  if (!advance.driver) return <p className="rounded-2xl bg-surface-inset px-4 py-3 text-[13px] text-ink-3">Not a fleet driver — pay as agreed with {advance.payeeName}.</p>;
   return <DriverBankEditor driverId={advance.driver.id} driverName={advance.driver.name} bank={advance.bank} onSaved={invalidate} />;
 }
 
@@ -489,13 +499,19 @@ export function DriverBankEditor({
         </div>
       );
     return (
-      <div className="grid gap-2 rounded-lg border border-border p-3">
+      <div className="grid gap-2 rounded-[20px] bg-surface-inset p-4">
+        {bank.recentChange && (
+          <p role="status" className="tone-warning rounded-xl px-3 py-2 text-[13px]">
+            Bank details changed on {new Date(bank.recentChange.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
+            {bank.recentChange.by ? ` by ${bank.recentChange.by}` : ""} (was ••••{bank.recentChange.previousLast4}). Confirm the new account with the driver before paying.
+          </p>
+        )}
         <CopyValue label="Account holder" value={bank.accountName} />
         <CopyValue label="Account number" value={bank.accountNumber} />
         <CopyValue label="IFSC" value={bank.ifsc} />
         {bank.bankName && <p className="text-xs text-muted-foreground">{bank.bankName}</p>}
         {canEdit && (
-          <button type="button" className="justify-self-start text-xs font-medium text-primary hover:underline" onClick={() => setEditing(true)}>
+          <button type="button" className="justify-self-start text-[13px] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => setEditing(true)}>
             Change bank details
           </button>
         )}
@@ -503,8 +519,8 @@ export function DriverBankEditor({
     );
   }
   return (
-    <div className="grid gap-3 rounded-lg border border-border p-3">
-      <p className="text-xs text-muted-foreground">
+    <div className="grid gap-3 rounded-[20px] bg-surface-inset p-4">
+      <p className="text-[13px] text-ink-3">
         {bank ? "Update" : "Add"} {driverName}&apos;s bank account (kept encrypted).
       </p>
       {f.formError && <p className="text-xs text-status-critical">{f.formError}</p>}
@@ -516,7 +532,7 @@ export function DriverBankEditor({
           {(id) => <TextInput id={id} inputMode="numeric" autoComplete="off" value={f.values.accountNumber} onChange={f.set("accountNumber")} />}
         </Field>
         <Field label="IFSC" error={f.errors.ifsc}>
-          {(id) => <TextInput id={id} className="uppercase" value={f.values.ifsc} onChange={f.set("ifsc")} placeholder="SBIN0001234" />}
+          {(id) => <TextInput id={id} className="" value={f.values.ifsc} onChange={f.set("ifsc")} placeholder="SBIN0001234" />}
         </Field>
         <Field label="Bank (optional)" error={f.errors.bankName}>
           {(id) => <TextInput id={id} value={f.values.bankName} onChange={f.set("bankName")} />}
@@ -568,7 +584,6 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
       }),
     onSuccess: (st) => {
       qc.setQueryData([tenant, "advances", "settings"], st);
-      qc.setQueryData([tenant, "advances", "limits"], st.limits);
       void qc.invalidateQueries({ queryKey: [tenant, "advances"] });
       toast.success("Advance settings saved");
       setEdits({});
@@ -623,7 +638,7 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
                     aria-label={`${ADVANCE_TYPE_LABELS[t]} ${k === "min" ? "lower" : "upper"} limit`}
                     inputMode="numeric"
                     autoComplete="off"
-                    className="px-2.5 tabular-nums"
+                    className="num px-3"
                     aria-invalid={bad.includes(t) || undefined}
                     disabled={limits.isLoading}
                     value={value(t, k)}
@@ -695,9 +710,9 @@ export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; o
         >
           <BankDetails advance={advance} />
           {f.formError && (
-            <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">
+            <FormError>
               {f.formError}
-            </p>
+            </FormError>
           )}
           <Field label="UTR / payment reference" error={f.errors.paymentReference}>
             {(id) => <TextInput id={id} autoFocus value={f.values.paymentReference} onChange={f.set("paymentReference")} placeholder="From the bank / UPI app" />}

@@ -18,6 +18,8 @@ export interface MembershipAccess {
   scope: ScopeType;
   vendorIds: string[];
   permissions: Permission[];
+  /** The membership's version when this was loaded: every role, status or vendor change raises it. */
+  version: number;
 }
 
 export interface TenantChoice {
@@ -35,13 +37,18 @@ export const MFA_REQUIRED_ROLES = new Set(["tenant_admin", "finance_manager"]);
 const cache = new TtlCache<MembershipAccess>("access", ACCESS_CACHE_TTL_SECONDS * 1000);
 
 /**
- * Resolves what a membership may do: role permissions and vendor scope. Cached briefly
- * and invalidated whenever a membership changes, so role changes apply within seconds.
+ * Resolves what a membership may do: role permissions and vendor scope. The cache (per server
+ * instance) is checked against the membership's version on every request, one small indexed read,
+ * so a role, status or vendor change applies on the next request on every instance.
  */
 export class AccessService {
   async getMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
     const cached = cache.get(membershipId);
-    if (cached && cached.userId === userId) return cached;
+    if (cached && cached.userId === userId) {
+      const current = await sys("memberships").findOne({ _id: membershipId }, { projection: { version: 1 } });
+      if (current && current.version === cached.version) return cached;
+      cache.delete(membershipId);
+    }
 
     const access = await this.loadMembershipAccess(membershipId, userId);
     if (access) cache.set(membershipId, access);
@@ -107,6 +114,7 @@ export class AccessService {
       scope: m.scopeType as ScopeType,
       vendorIds,
       permissions: perms.map((p) => p.permissionKey as string).filter(isPermission),
+      version: (m.version as number | undefined) ?? 1,
     };
   }
 }

@@ -12,6 +12,7 @@ const values = {
   JWT_PUBLIC_KEY: Buffer.from(publicKey.export({ type: "spki", format: "pem" })).toString("base64"),
   DATA_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   CRON_SECRET: randomBytes(24).toString("hex"),
+  AUDIT_HMAC_KEY: randomBytes(32).toString("hex"),
 };
 
 for (const [key, value] of Object.entries(values)) {

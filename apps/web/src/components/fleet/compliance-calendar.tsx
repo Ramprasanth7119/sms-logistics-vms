@@ -29,11 +29,11 @@ import { cn } from "@/lib/utils";
 
 /** Sequential scale (one hue, light → dark) for documents expiring on a day. */
 const STEPS = [
-  "bg-muted",
+  "bg-surface-sunken",
   "bg-[color-mix(in_oklab,var(--series-1)_25%,var(--card))]",
   "bg-[color-mix(in_oklab,var(--series-1)_50%,var(--card))]",
   "bg-[color-mix(in_oklab,var(--series-1)_75%,var(--card))]",
-  "bg-[var(--series-1)]",
+  "bg-brand",
 ];
 const step = (n: number) =>
   n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <= 6 ? 3 : 4;
@@ -111,7 +111,7 @@ export function ComplianceCalendarPanel() {
       api<ComplianceCalendar>("/compliance/calendar", { query: { days: 120 } }),
   });
   const c = q.data;
-  if (!c) return <Skeleton className="mb-4 h-56 rounded-[var(--radius)]" />;
+  if (!c) return <Skeleton className="mb-4 h-56 rounded-[32px]" />;
   // Columns are weeks (Monday first), rows weekdays.
   const first = new Date(`${c.from}T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
@@ -171,9 +171,9 @@ export function ComplianceCalendarPanel() {
                         )
                       }
                       className={cn(
-                        "size-3.5 rounded-[3px] ring-offset-1",
+                        "size-3.5 rounded-[4px] ring-offset-1",
                         STEPS[step(d.count)],
-                        picked === d.date && "ring-2 ring-primary",
+                        picked === d.date && "ring-2 ring-ring",
                       )}
                     />
                   ) : (
@@ -189,14 +189,14 @@ export function ComplianceCalendarPanel() {
           >
             Fewer
             {STEPS.map((s, i) => (
-              <span key={i} className={cn("size-3 rounded-[3px]", s)} />
+              <span key={i} className={cn("size-3 rounded-[4px]", s)} />
             ))}
             More
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="mb-1 text-[13px] font-medium text-ink-3">
               {picked ? `Expiring ${formatDate(picked)}` : "Next to expire"}
             </p>
             <ul
@@ -226,7 +226,7 @@ export function ComplianceCalendarPanel() {
             </ul>
           </div>
           <div>
-            <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="mb-1 text-[13px] font-medium text-ink-3">
               Missing
             </p>
             <ul className="divide-y divide-border text-sm">

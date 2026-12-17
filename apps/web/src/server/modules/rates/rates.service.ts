@@ -1,6 +1,6 @@
 import "server-only";
-import type { FreightCheck, FreightCheckItem, ImportRowResult, LaneRate, LaneRateInput, LaneRateUpdate } from "@vms/contracts";
-import { uuidv7 } from "@vms/domain";
+import type { FreightCheck, FreightCheckItem, ImportRowResult, LaneRate, LaneRateInput, LaneRateUpdate, Page } from "@vms/contracts";
+import { dayOf, monthRange, todayIST, uuidv7 } from "@vms/domain";
 import ExcelJS from "exceljs";
 import type { Filter } from "mongodb";
 import { auditService } from "../../core/audit";
@@ -8,7 +8,26 @@ import type { AuthContext } from "../../core/context";
 import { Errors } from "../../core/errors";
 import { type Doc, col, defineCollection, tx } from "../../core/mongo";
 import { assertVersion, bumpVersion, found, likeRegex } from "../../core/query";
+import { tenantSettings } from "../../core/tenant-settings";
 import { bestRate, placeWords } from "./lane-match";
+import { assertSafeWorkbook } from "../../infra/zip-guard";
+import { scopeKey, TtlCache } from "../auth/cache";
+
+const freightChecks = new TtlCache<FreightCheck>("freight-check", 60_000, 2_000);
+
+/** The rate list's position: the last row's sort values, opaque to the client. */
+const rateCursor = {
+  encode: (c: { o: string; d: string; e: string; id: string }) => Buffer.from(JSON.stringify(c)).toString("base64url"),
+  decode(cursor: string): { o: string; d: string; e: string; id: string } {
+    try {
+      const c = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as Record<string, unknown>;
+      if ([c.o, c.d, c.e, c.id].every((v) => typeof v === "string")) return c as { o: string; d: string; e: string; id: string };
+    } catch {
+      // fall through
+    }
+    throw Errors.validation([{ path: "cursor", message: "Invalid cursor" }]);
+  },
+};
 
 /**
  * Lane rate card (replaces the "FG Freight" sheet): agreed freight per lane with the loading and
@@ -47,6 +66,7 @@ defineCollection("lane_rates", {
   timestamps: true,
   defaults: () => ({ customerId: null, vehicleType: null, cluster: null, marketFreight: null, transitDays: null, notes: null, createdBy: null, updatedBy: null, version: 1, deletedAt: null }),
   indexes: [
+    { key: { tenantId: 1, updatedAt: -1 }, name: "lane_rates_updated_idx" },
     { key: { tenantId: 1, laneKey: 1, effectiveFrom: -1 }, name: "lane_rates_lane" },
     { key: { tenantId: 1, customerId: 1, laneKey: 1, vehicleType: 1, effectiveFrom: 1 }, name: "lane_rates_unique", unique: true, partialFilterExpression: { deletedAt: { $type: "null" } } },
   ],
@@ -54,7 +74,6 @@ defineCollection("lane_rates", {
 
 const money = (n: number | null | undefined) => (n === null || n === undefined ? null : n.toFixed(2));
 const laneKey = (origin: string, destination: string) => `${placeWords(origin).join(" ")} > ${placeWords(destination).join(" ")}`;
-const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const clean = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
 
 export class RatesService {
@@ -63,23 +82,52 @@ export class RatesService {
     return col<LaneRateRow>("lane_rates").find({ deletedAt: null }, { sort: { laneKey: 1, effectiveFrom: -1 } }).toArray();
   }
 
-  async list(query: { search?: string; customerId?: string; on?: string }): Promise<LaneRate[]> {
+  /**
+   * The rate card a page at a time, by lane (origin, destination, newest first), with a keyset
+   * cursor. With `on`, only the rate in force that day for each lane (customer + lane + vehicle
+   * type), picked in the database so paging stays exact.
+   */
+  async list(query: { search?: string; customerId?: string; on?: string; cursor?: string; limit: number }): Promise<Page<LaneRate>> {
     const filter: Filter<Doc> = { deletedAt: null };
     if (query.customerId) filter.customerId = query.customerId;
     if (query.search) filter.$or = [{ origin: likeRegex(query.search) }, { destination: likeRegex(query.search) }, { cluster: likeRegex(query.search) }];
-    let rows = await col<LaneRateRow>("lane_rates").find(filter, { sort: { origin: 1, destination: 1, effectiveFrom: -1 } }).toArray();
-    if (query.on) {
-      // Only the rate in force on that date for each lane (customer + lane + vehicle type).
-      const seen = new Set<string>();
-      rows = rows.filter((r) => {
-        if (r.effectiveFrom > query.on!) return false;
-        const k = `${r.customerId}|${r.laneKey}|${r.vehicleType}`;
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-    }
-    return this.toItems(rows);
+    if (query.on) filter.effectiveFrom = { $lte: query.on };
+    const after = query.cursor ? rateCursor.decode(query.cursor) : null;
+    const rows = await col("lane_rates").aggregate<LaneRateRow>(
+      [
+        { $match: filter },
+        ...(query.on
+          ? [
+              { $sort: { customerId: 1, laneKey: 1, vehicleType: 1, effectiveFrom: -1, _id: 1 } },
+              { $group: { _id: { c: "$customerId", l: "$laneKey", v: "$vehicleType" }, row: { $first: "$$ROOT" } } },
+              { $replaceRoot: { newRoot: "$row" } },
+            ]
+          : []),
+        ...(after
+          ? [
+              {
+                $match: {
+                  $or: [
+                    { origin: { $gt: after.o } },
+                    { origin: after.o, destination: { $gt: after.d } },
+                    { origin: after.o, destination: after.d, effectiveFrom: { $lt: after.e } },
+                    { origin: after.o, destination: after.d, effectiveFrom: after.e, _id: { $gt: after.id } },
+                  ],
+                },
+              },
+            ]
+          : []),
+        { $sort: { origin: 1, destination: 1, effectiveFrom: -1, _id: 1 } },
+        { $limit: query.limit + 1 },
+      ],
+      { allowDiskUse: true },
+    );
+    const page = rows.slice(0, query.limit);
+    const last = page[page.length - 1];
+    return {
+      items: await this.toItems(page),
+      nextCursor: rows.length > query.limit && last ? rateCursor.encode({ o: last.origin, d: last.destination, e: last.effectiveFrom, id: last._id }) : null,
+    };
   }
 
   async lookup(q: { origin: string; destination: string; customerId?: string; on?: string }): Promise<LaneRate | null> {
@@ -88,6 +136,7 @@ export class RatesService {
   }
 
   async create(actor: AuthContext, input: LaneRateInput): Promise<LaneRate> {
+    assertTenantWide(actor);
     const id = uuidv7();
     await tx(async () => {
       if (input.customerId) found(await col("customers").findOne({ _id: input.customerId, deletedAt: null }, { projection: { _id: 1 } }), "Customer");
@@ -101,6 +150,7 @@ export class RatesService {
   }
 
   async update(actor: AuthContext, id: string, input: LaneRateUpdate): Promise<LaneRate> {
+    assertTenantWide(actor);
     await tx(async () => {
       const current = found(await col<LaneRateRow>("lane_rates").findOne({ _id: id, deletedAt: null }), "Rate");
       assertVersion(current, input.version);
@@ -108,8 +158,9 @@ export class RatesService {
         customerId: input.customerId === undefined ? current.customerId : input.customerId,
         origin: input.origin ?? current.origin,
         destination: input.destination ?? current.destination,
-        vehicleType: input.vehicleType ?? current.vehicleType ?? undefined,
-        cluster: input.cluster ?? current.cluster ?? undefined,
+        // undefined keeps the stored value; null or "" clears it
+        vehicleType: input.vehicleType === undefined ? (current.vehicleType ?? undefined) : (input.vehicleType ?? undefined),
+        cluster: input.cluster === undefined ? (current.cluster ?? undefined) : (input.cluster ?? undefined),
         effectiveFrom: input.effectiveFrom ?? current.effectiveFrom,
         freight: input.freight ?? Number(current.freight),
         loading: input.loading ?? Number(current.loading),
@@ -117,8 +168,10 @@ export class RatesService {
         marketFreight: input.marketFreight === undefined ? (current.marketFreight === null ? null : Number(current.marketFreight)) : input.marketFreight,
         tripAdvance: input.tripAdvance === undefined ? (current.tripAdvance == null ? null : Number(current.tripAdvance)) : input.tripAdvance,
         transitDays: input.transitDays === undefined ? current.transitDays : input.transitDays,
-        notes: input.notes ?? current.notes ?? undefined,
+        notes: input.notes === undefined ? (current.notes ?? undefined) : (input.notes ?? undefined),
       });
+      const clash = await col("lane_rates").findOne({ _id: { $ne: id }, deletedAt: null, customerId: merged.customerId, laneKey: merged.laneKey, vehicleType: merged.vehicleType, effectiveFrom: merged.effectiveFrom });
+      if (clash) throw Errors.conflict(`${merged.origin} → ${merged.destination} already has a rate from ${merged.effectiveFrom}. Edit that one instead.`);
       await col("lane_rates").updateOne({ _id: id }, { $set: { ...merged, updatedBy: actor.userId }, $inc: bumpVersion });
       await auditService.record({ action: "rate.updated", entityType: "lane_rate", entityId: id, before: { freight: current.freight, loading: current.loading, unloading: current.unloading, effectiveFrom: current.effectiveFrom }, after: merged });
     });
@@ -126,6 +179,7 @@ export class RatesService {
   }
 
   async remove(actor: AuthContext, id: string): Promise<void> {
+    assertTenantWide(actor);
     await tx(async () => {
       const current = found(await col<LaneRateRow>("lane_rates").findOne({ _id: id, deletedAt: null }), "Rate");
       await col("lane_rates").updateOne({ _id: id }, { $set: { deletedAt: new Date(), updatedBy: actor.userId }, $inc: bumpVersion });
@@ -137,10 +191,23 @@ export class RatesService {
    * Freight check for a month: each trip that ran (not cancelled) against the rate in force on its
    * date. Differences under ₹1 are rounding, not a mismatch.
    */
+  /**
+   * The month's freight check, kept 60 s per scope and month (the dashboard asks on every load). A
+   * rate change shows at once: the key holds the time of the latest rate write.
+   */
   async check(month: string): Promise<FreightCheck> {
-    const start = new Date(`${month}-01T00:00:00+05:30`);
-    const end = new Date(start);
-    end.setUTCMonth(end.getUTCMonth() + 1);
+    const latest = await col("lane_rates").findOne({}, { sort: { updatedAt: -1 }, projection: { updatedAt: 1 } });
+    const key = `${scopeKey()}|${month}|${(latest?.updatedAt as Date | undefined)?.getTime() ?? 0}`;
+    const hit = freightChecks.get(key);
+    if (hit) return hit;
+    const result = await this.computeCheck(month);
+    freightChecks.set(key, result);
+    return result;
+  }
+
+  private async computeCheck(month: string): Promise<FreightCheck> {
+    const { timezone } = await tenantSettings();
+    const { start, end } = monthRange(month, timezone);
     const rates = await this.all();
     const trips = await col("trips")
       .find(
@@ -168,7 +235,7 @@ export class RatesService {
     for (const t of trips) {
       const l = lane.get(t._id);
       if (!l) continue;
-      const date = new Date((t.plannedDepartureAt as Date).getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+      const date = dayOf(t.plannedDepartureAt as Date, timezone);
       const rate = bestRate(rates, { origin: l.origin, destination: l.destination, customerId: (t.customerId as string | null) ?? null, on: date });
       const freight = t.incomeAmount === null || t.incomeAmount === undefined ? null : Number(t.incomeAmount);
       const base = { tripId: t._id, code: t.code as string, lrNumber: (t.lrNumber as string | null) ?? null, date, vehicle: t.vehicleId ? (reg.get(t.vehicleId as string) ?? null) : null, customerName: t.customerId ? (customerName.get(t.customerId as string) ?? null) : null, ...l };
@@ -199,6 +266,7 @@ export class RatesService {
    * comes from a heading such as "Jun'26 Total Freight", else `effectiveFrom`.
    */
   async importSheet(actor: AuthContext, buffer: Buffer, opts: { dryRun: boolean; customerId: string | null; effectiveFrom: string }): Promise<ImportRowResult[]> {
+    assertSafeWorkbook(buffer);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer as unknown as ArrayBuffer);
     const key = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -360,6 +428,11 @@ export class RatesService {
       version: r.version,
     }));
   }
+}
+
+/** The rate card is the whole organization's: only tenant-wide users change it. */
+function assertTenantWide(actor: AuthContext): void {
+  if (actor.scope !== "tenant") throw Errors.forbidden("Only organization-wide users can change the rate card.");
 }
 
 export const ratesService = new RatesService();

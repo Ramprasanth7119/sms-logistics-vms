@@ -1,6 +1,7 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   type AggregateOptions,
   type AnyBulkWriteOperation,
@@ -99,6 +100,8 @@ export async function tx<T>(fn: () => Promise<T>): Promise<T> {
   try {
     let result!: T;
     await session.withTransaction(async () => {
+      // A retried attempt starts clean: work queued by an aborted attempt must not run.
+      afterCommitQueues.delete(session);
       result = await ambient.run(session, fn);
     });
     await runAfterCommit(session);
@@ -109,13 +112,22 @@ export async function tx<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Serializes transactions over one thing (a vehicle, a driver): each writes the same lock row, so
+ * when two run at once one conflicts and is retried, and its retry sees what the other committed.
+ */
+export async function lockFor(key: string): Promise<void> {
+  if (!ambient.getStore()) throw new Error("lockFor() must run inside tx()");
+  await sys("tx_locks").updateOne({ _id: key }, { $inc: { n: 1 } }, { upsert: true });
+}
+
 const afterCommitQueues = new WeakMap<ClientSession, (() => Promise<void> | void)[]>();
 
 /** Run `fn` after the current transaction commits (immediately when there is none). */
 export function afterCommit(fn: () => Promise<void> | void): void {
   const session = ambient.getStore();
   if (!session) {
-    void Promise.resolve().then(fn).catch((err) => console.error("afterCommit job failed", err));
+    void Promise.resolve().then(fn).catch((err) => console.error("afterCommit job failed", loggable(err)));
     return;
   }
   const q = afterCommitQueues.get(session) ?? [];
@@ -131,7 +143,7 @@ async function runAfterCommit(session: ClientSession) {
     try {
       await fn();
     } catch (err) {
-      console.error("afterCommit job failed", err);
+      console.error("afterCommit job failed", loggable(err));
     }
   }
 }
@@ -184,6 +196,14 @@ export interface CollectionSpec {
   appendOnly?: boolean;
   sync?: SyncSpec;
   indexes?: IndexDescription[];
+  /**
+   * Stored fields computed from other fields of the row (a generated column), so they can be indexed:
+   * `set` is an update-pipeline `$set` stage, re-applied after every write that changes one of
+   * `inputs`, and to rows that lack the fields when the index definitions change (backfill).
+   */
+  derived?: { inputs: string[]; set: Document };
+  /** One-off fill of stored fields on rows written before they existed; must be idempotent. Runs before `derived`. */
+  backfill?: { id: string; run: (db: Db) => Promise<void> };
 }
 
 const registry = new Map<string, CollectionSpec>();
@@ -212,7 +232,11 @@ export function collectionSpec(name: string): CollectionSpec {
  */
 async function ensureIndexes(db: Db): Promise<void> {
   const specs = [...registry].filter(([, spec]) => spec.indexes?.length).map(([name, spec]) => [name, spec.indexes!] as const);
-  const signature = createHash("sha256").update(JSON.stringify(specs)).digest("hex");
+  const derived = [...registry].filter(([, spec]) => spec.derived).map(([name, spec]) => [name, spec.derived!] as const);
+  const backfills = [...registry].filter(([, spec]) => spec.backfill).map(([name, spec]) => [name, spec.backfill!] as const);
+  const signature = createHash("sha256")
+    .update(JSON.stringify([specs, derived, backfills.map(([name, b]) => [name, b.id])]))
+    .digest("hex");
   const meta = db.collection<{ _id: string; signature: string; at: Date }>("app_meta");
   if ((await meta.findOne({ _id: "indexes" }))?.signature === signature) return;
   const results = await Promise.all(
@@ -226,7 +250,45 @@ async function ensureIndexes(db: Db): Promise<void> {
       }
     }),
   );
+  for (const [name, b] of backfills) {
+    try {
+      await b.run(db);
+    } catch (err) {
+      console.error(`Backfill ${b.id} failed for ${name}`, err);
+      results.push(false);
+    }
+  }
+  // Backfill derived fields on rows written before they existed (idempotent: only rows without them).
+  for (const [name, d] of derived) {
+    try {
+      await db.collection(name).updateMany({ $or: Object.keys(d.set).map((f) => ({ [f]: { $exists: false } })) }, [{ $set: d.set }]);
+    } catch (err) {
+      console.error(`Derived-field backfill failed for ${name}`, err);
+      results.push(false);
+    }
+  }
   if (results.every(Boolean)) await meta.updateOne({ _id: "indexes" }, { $set: { signature, at: new Date() } }, { upsert: true });
+}
+
+/** Whether a write may change a derived field's inputs (a pipeline update always may). */
+function touchesInputs(spec: CollectionSpec, update: Document | Document[]): boolean {
+  if (!spec.derived) return false;
+  if (Array.isArray(update)) return true;
+  const fields = new Set([...Object.keys(update.$set ?? {}), ...Object.keys(update.$unset ?? {}), ...Object.keys(update.$setOnInsert ?? {}), ...Object.keys(update.$rename ?? {})]);
+  return spec.derived.inputs.some((f) => fields.has(f));
+}
+
+/** A collection's derived fields (writers outside ScopedCollection, like the seed importer, apply them too). */
+export function derivedFields(name: string): CollectionSpec["derived"] {
+  return registry.get(name)?.derived;
+}
+
+/** Re-apply a collection's derived fields to the given rows (one pipeline update), in the caller's session. */
+export async function refreshDerived(name: string, ids: unknown[]): Promise<void> {
+  const d = registry.get(name)?.derived;
+  if (!d || !ids.length) return;
+  const session = ambient.getStore();
+  await (await database()).collection(name).updateMany({ _id: { $in: ids } } as Filter<Document>, [{ $set: d.set }], session ? { session } : {});
 }
 
 /** Re-run index creation (after modules registered more collections, e.g. in the seed script). */
@@ -382,10 +444,23 @@ export class ScopedCollection<T extends Document = Doc> {
 
   /** WITH CHECK for updates: the vendor/tenant a $set moves a row to must be inside the scope. */
   private checkUpdate(update: UpdateFilter<T> | Document[], before: Document) {
-    if (this.mode === "system" || Array.isArray(update)) return;
-    const set = (update as { $set?: Document }).$set;
-    if (!set) return;
-    if ("tenantId" in set || "vendorId" in set || "userId" in set) this.check({ ...before, ...set });
+    if (this.mode === "system") return;
+    // Removing, renaming or computing a scope field could move a row out of every scope check.
+    const refuse = () => {
+      throw Errors.forbidden("This change would move the record out of your organization or vendor.");
+    };
+    if (Array.isArray(update)) {
+      for (const stage of update as Document[]) {
+        if ("$replaceRoot" in stage || "$replaceWith" in stage) refuse();
+        for (const op of ["$set", "$addFields", "$project"]) if (stage[op] && SCOPE_FIELDS.some((f) => f in stage[op])) refuse();
+        if (stage.$unset && ([] as string[]).concat(stage.$unset).some((f) => SCOPE_FIELDS.includes(f))) refuse();
+      }
+      return;
+    }
+    const u = update as { $set?: Document; $unset?: Document; $rename?: Record<string, string> };
+    if (u.$unset && SCOPE_FIELDS.some((f) => f in u.$unset!)) refuse();
+    if (u.$rename && Object.entries(u.$rename).some(([from, to]) => SCOPE_FIELDS.includes(from) || SCOPE_FIELDS.includes(to))) refuse();
+    if (u.$set && SCOPE_FIELDS.some((f) => f in u.$set!)) this.check({ ...before, ...u.$set });
   }
 
   // reads
@@ -420,6 +495,7 @@ export class ScopedCollection<T extends Document = Doc> {
   async insertOne(doc: OptionalUnlessRequiredId<T> | Document) {
     const prepared = this.prepareInsert(doc as Document);
     const res = await (await this.raw()).insertOne(prepared as OptionalUnlessRequiredId<T>, this.opts({}));
+    await refreshDerived(this.name, [prepared._id]);
     await this.logSync([], [prepared]);
     return res;
   }
@@ -428,6 +504,7 @@ export class ScopedCollection<T extends Document = Doc> {
     if (!docs.length) return { insertedCount: 0 };
     const prepared = docs.map((d) => this.prepareInsert(d as Document));
     const res = await (await this.raw()).insertMany(prepared as OptionalUnlessRequiredId<T>[], this.opts({}));
+    await refreshDerived(this.name, prepared.map((d) => d._id));
     await this.logSync([], prepared);
     return res;
   }
@@ -462,6 +539,7 @@ export class ScopedCollection<T extends Document = Doc> {
     if (before) this.checkUpdate(update, before);
     if (!before && options?.upsert) {
       const res = await coll.updateOne(scoped, this.touchUpsert(update), this.opts(options));
+      if (res.upsertedId && touchesInputs(this.spec(), update)) await refreshDerived(this.name, [res.upsertedId]);
       if (res.upsertedId) {
         const after = await coll.findOne({ _id: res.upsertedId } as Filter<T>, this.opts({}));
         if (after) {
@@ -472,22 +550,36 @@ export class ScopedCollection<T extends Document = Doc> {
       return res;
     }
     if (!before && (sync || this.mode === "scoped")) return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0, upsertedId: null };
-    const res = await coll.updateOne(before ? ({ _id: before._id } as Filter<T>) : scoped, this.touch(update), this.opts(options));
-    if (sync && before) {
-      const after = await coll.findOne({ _id: before._id } as Filter<T>, this.opts({}));
-      if (after) await this.logSync([before], [after]);
+    // The write repeats the caller's filter (a guard like status: "requested"), so a change made
+    // between the read and the write outside a transaction is not overwritten.
+    const guarded = before ? ({ $and: [scoped, { _id: before._id }] } as Filter<T>) : scoped;
+    if (!(sync && before)) {
+      const ids = touchesInputs(this.spec(), update) ? (before ? [before._id] : ((await coll.find(guarded, this.opts({ projection: { _id: 1 }, limit: 1 })).toArray()).map((d) => d._id))) : [];
+      const res = await coll.updateOne(guarded, this.touch(update), this.opts(options));
+      if (before && !res.matchedCount) throw Errors.conflict("The record changed while you were saving it. Refresh and try again.");
+      await refreshDerived(this.name, ids);
+      return res;
     }
-    return res;
+    // The change log needs the row after the write: take it from the write itself (one round trip, not two).
+    const extra = { ...(options?.arrayFilters ? { arrayFilters: options.arrayFilters } : {}), ...(options?.collation ? { collation: options.collation } : {}) };
+    const after = await coll.findOneAndUpdate(guarded, this.touch(update), this.opts({ ...extra, returnDocument: "after" as const }));
+    if (!after) throw Errors.conflict("The record changed while you were saving it. Refresh and try again.");
+    if (touchesInputs(this.spec(), update)) await refreshDerived(this.name, [before._id]);
+    await this.logSync([before], [after as Document]);
+    return { acknowledged: true, matchedCount: 1, modifiedCount: isDeepStrictEqual(before, after) ? 0 : 1, upsertedCount: 0, upsertedId: null };
   }
 
   async updateMany(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
     const coll = await this.raw();
     const scoped = this.scope(filter);
     const sync = this.syncEnabled();
-    const needsBefore = sync || (this.mode === "scoped" && !Array.isArray(update) && hasScopeFieldInSet(update));
+    const needsBefore = sync || (this.mode === "scoped" && touchesScopeFields(update));
     const before = needsBefore ? await coll.find(scoped, this.opts({})).toArray() : [];
     for (const b of before) this.checkUpdate(update, b);
-    const res = await coll.updateMany(needsBefore ? ({ _id: { $in: before.map((b) => b._id) } } as Filter<T>) : scoped, this.touch(update), this.opts(options));
+    // The rows to re-derive are fixed before the write: it may change the fields the filter matched on.
+    const derive = touchesInputs(this.spec(), update) ? (needsBefore ? before.map((b) => b._id) : await coll.distinct("_id", scoped, this.opts({}))) : [];
+    const res = await coll.updateMany(needsBefore ? ({ $and: [scoped, { _id: { $in: before.map((b) => b._id) } }] } as Filter<T>) : scoped, this.touch(update), this.opts(options));
+    await refreshDerived(this.name, derive);
     if (sync && before.length) {
       const after = await coll.find({ _id: { $in: before.map((b) => b._id) } } as Filter<T>, this.opts({})).toArray();
       await this.logSync(before, after);
@@ -501,6 +593,7 @@ export class ScopedCollection<T extends Document = Doc> {
     if (!before) {
       if (!options.upsert) return null;
       const res = await coll.findOneAndUpdate(this.scope(filter), this.touchUpsert(update), this.opts({ ...options, returnDocument: "after" }));
+      if (res && touchesInputs(this.spec(), update)) await refreshDerived(this.name, [res._id]);
       if (res) {
         this.check(res);
         await this.logSync([], [res]);
@@ -508,8 +601,10 @@ export class ScopedCollection<T extends Document = Doc> {
       return res;
     }
     this.checkUpdate(update, before);
-    const after = await coll.findOneAndUpdate({ _id: before._id } as Filter<T>, this.touch(update), this.opts({ ...options, returnDocument: "after" }));
-    if (after) await this.logSync([before], [after]);
+    const after = await coll.findOneAndUpdate({ $and: [this.scope(filter), { _id: before._id }] } as Filter<T>, this.touch(update), this.opts({ ...options, returnDocument: "after" }));
+    if (!after) throw Errors.conflict("The record changed while you were saving it. Refresh and try again.");
+    if (touchesInputs(this.spec(), update)) await refreshDerived(this.name, [before._id]);
+    await this.logSync([before], [after]);
     return options.returnDocument === "before" ? before : after;
   }
 
@@ -550,6 +645,7 @@ export class ScopedCollection<T extends Document = Doc> {
     const sync = this.spec().sync;
     if (!sync) return;
     const beforeById = new Map(before.map((b) => [String(b._id), b]));
+    const changes: SyncChange[] = [];
     for (const n of after) {
       const o = beforeById.get(String(n._id));
       if (!sync.onlyDependents) {
@@ -558,19 +654,28 @@ export class ScopedCollection<T extends Document = Doc> {
         const newVendor = vendorOf(n);
         if (o) {
           const oldVendor = vendorOf(o);
-          if (oldVendor !== newVendor) await syncLog(String(o.tenantId), sync.entity, String(o._id), "delete", oldVendor, sync.wide);
+          if (oldVendor !== newVendor) changes.push({ tenantId: String(o.tenantId), entity: sync.entity, entityId: String(o._id), op: "delete", vendorId: oldVendor, tenantWide: sync.wide });
         }
         const op = n.deletedAt ? "delete" : n.isCurrent === false || n.isCurrent === 0 ? "delete" : "upsert";
-        await syncLog(String(n.tenantId), sync.entity, String(n._id), op, newVendor, sync.wide);
+        changes.push({ tenantId: String(n.tenantId), entity: sync.entity, entityId: String(n._id), op, vendorId: newVendor, tenantWide: sync.wide });
       }
-      for (const d of sync.dependents?.(n) ?? []) await syncLog(String(n.tenantId), d.entity, d.id, "upsert", d.vendorId, d.wide);
+      for (const d of sync.dependents?.(n) ?? []) changes.push({ tenantId: String(n.tenantId), entity: d.entity, entityId: d.id, op: "upsert", vendorId: d.vendorId, tenantWide: d.wide });
     }
+    await syncLogMany(changes);
   }
 }
 
-function hasScopeFieldInSet(update: Document): boolean {
-  const set = (update as { $set?: Document }).$set;
-  return !!set && ("tenantId" in set || "vendorId" in set || "userId" in set);
+const SCOPE_FIELDS = ["tenantId", "vendorId", "userId"];
+
+/** Whether an update may change a scope field (then every matched row is checked first). */
+function touchesScopeFields(update: Document | Document[]): boolean {
+  if (Array.isArray(update)) return true;
+  const u = update as { $set?: Document; $unset?: Document; $rename?: Record<string, string> };
+  return (
+    (!!u.$set && SCOPE_FIELDS.some((f) => f in u.$set!)) ||
+    (!!u.$unset && SCOPE_FIELDS.some((f) => f in u.$unset!)) ||
+    (!!u.$rename && Object.entries(u.$rename).some(([from, to]) => SCOPE_FIELDS.includes(from) || SCOPE_FIELDS.includes(to)))
+  );
 }
 
 function stripUndefined<T extends Document>(doc: T): T {
@@ -591,17 +696,48 @@ export function sys<T extends Document = Doc>(name: string): ScopedCollection<T>
 
 // ── Sync change log (port of sync_log()) ─────────────────────────────────────────────────────
 
-/** Append one change for a tenant. Sequence numbers are per tenant and increase in commit order within a transaction. */
-export async function syncLog(tenantId: string, entity: string, entityId: string, op: "upsert" | "delete", vendorId: string | null, tenantWide: boolean) {
+interface SyncChange {
+  tenantId: string;
+  entity: string;
+  entityId: string;
+  op: "upsert" | "delete";
+  vendorId: string | null;
+  tenantWide: boolean;
+}
+
+/**
+ * Append changes, keeping their order. Sequence numbers are per tenant and increase in commit order
+ * within a transaction: each tenant's block of numbers is reserved with one `$inc`, and the rows are
+ * written with one insertMany (two round trips per tenant instead of two per change).
+ */
+export async function syncLogMany(changes: SyncChange[]): Promise<void> {
+  if (!changes.length) return;
   const db = await database();
   const session = ambient.getStore();
-  const counter = await db
-    .collection<{ _id: string; seq: number }>("sync_counters")
-    .findOneAndUpdate({ _id: tenantId }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after", ...(session ? { session } : {}) });
-  await db.collection("sync_change_log").insertOne(
-    { tenantId, seq: counter!.seq, entity, entityId, op, vendorId, tenantWide, changedAt: new Date() },
-    session ? { session } : {},
+  const opts = session ? { session } : {};
+  const counts = new Map<string, number>();
+  for (const c of changes) counts.set(c.tenantId, (counts.get(c.tenantId) ?? 0) + 1);
+  const next = new Map<string, number>();
+  for (const [tenantId, n] of counts) {
+    const counter = await db
+      .collection<{ _id: string; seq: number }>("sync_counters")
+      .findOneAndUpdate({ _id: tenantId }, { $inc: { seq: n } }, { upsert: true, returnDocument: "after", ...opts });
+    next.set(tenantId, counter!.seq - n + 1);
+  }
+  const changedAt = new Date();
+  await db.collection("sync_change_log").insertMany(
+    changes.map((c) => {
+      const seq = next.get(c.tenantId)!;
+      next.set(c.tenantId, seq + 1);
+      return { ...c, seq, changedAt };
+    }),
+    { ...opts, ordered: true },
   );
+}
+
+/** Append one change for a tenant. */
+export async function syncLog(tenantId: string, entity: string, entityId: string, op: "upsert" | "delete", vendorId: string | null, tenantWide: boolean) {
+  await syncLogMany([{ tenantId, entity, entityId, op, vendorId, tenantWide }]);
 }
 
 // ── Error helpers (port of common/pg-errors.ts) ──────────────────────────────────────────────
@@ -609,6 +745,15 @@ export async function syncLog(tenantId: string, entity: string, entityId: string
 /** Duplicate key on a unique index (old SQLSTATE 23505). */
 export function isUniqueViolation(err: unknown): boolean {
   return err instanceof MongoServerError && err.code === 11000;
+}
+
+/**
+ * An error as it may be logged: a duplicate-key error carries the duplicated values (emails,
+ * phone numbers, references) in its message and keyValue, so only its index name is kept.
+ */
+export function loggable(err: unknown): unknown {
+  if (isUniqueViolation(err)) return { name: "MongoServerError", code: 11000, index: constraintName(err) ?? "unknown" };
+  return err;
 }
 
 /** Name of the unique index that was violated, when reported. */

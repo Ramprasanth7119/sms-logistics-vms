@@ -41,9 +41,9 @@ import { cn } from "@/lib/utils";
  */
 
 const SEVERITY = {
-  critical: { icon: AlertOctagon, cls: "text-status-critical bg-status-critical/12" },
-  warning: { icon: AlertTriangle, cls: "text-status-warning bg-status-warning/15" },
-  info: { icon: Info, cls: "text-primary bg-brand-soft" },
+  critical: { icon: AlertOctagon, cls: "tone-critical" },
+  warning: { icon: AlertTriangle, cls: "tone-warning" },
+  info: { icon: Info, cls: "tone-info" },
 };
 const TIMELINE_ICON: Record<VehicleTimelineItem["kind"], typeof Route> = { trip: Route, advance: HandCoins, driver: UserRound, fuel: Fuel, maintenance: Wrench, place: MapPin };
 
@@ -60,7 +60,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
   const can = useCan();
   const q = useVehicleOverview(v.id);
   const [dialog, setDialog] = useState<{ kind: "move"; move: TripMove } | { kind: "position" } | { kind: "load" } | { kind: "advance" } | { kind: "fuel" } | null>(startLoad ? { kind: "load" } : null);
-  if (q.isLoading) return <Skeleton className="h-56 rounded-[var(--radius)]" />;
+  if (q.isLoading) return <Skeleton className="h-56 rounded-[28px]" />;
   if (q.isError || !q.data) return <p className="text-sm text-status-critical">Could not load the vehicle overview: {errorMessage(q.error)}</p>;
   const o = q.data;
   const r = o.board;
@@ -86,7 +86,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                   </p>
                   <p className="mt-0.5 text-sm text-muted-foreground">
                     {[r.trip.customerName, r.trip.lrNumber && `LR ${r.trip.lrNumber}`].filter(Boolean).join(" · ")}{" "}
-                    <Link href={`/trips/view?id=${r.trip.id}`} className="text-primary hover:underline">
+                    <Link href={`/trips/view?id=${r.trip.id}`} className="text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                       {r.trip.code}
                     </Link>
                   </p>
@@ -96,11 +96,11 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                       { label: "In transit", at: r.trip.startedAt },
                       { label: "Arrived", at: r.trip.reachedAt },
                     ].map((s) => (
-                      <li key={s.label} className={cn("rounded-lg border px-2.5 py-1.5", s.at ? "border-status-good/40 bg-status-good/8" : "border-border text-muted-foreground")}>
+                      <li key={s.label} className={cn("rounded-xl px-3 py-2", s.at ? "tone-good" : "bg-surface-inset text-ink-3")}>
                         <span className="flex items-center gap-1 font-medium">
                           {s.at && <CheckCircle2 className="size-3.5 text-status-good" aria-hidden />} {s.label}
                         </span>
-                        <span className="tabular-nums">{s.at ? shortDate(s.at) : "—"}</span>
+                        <span className="num">{s.at ? shortDate(s.at) : "—"}</span>
                       </li>
                     ))}
                   </ol>
@@ -126,7 +126,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">KM reading</dt>
-                  <dd className="font-medium tabular-nums">{r.odometerKm !== null ? `${formatInt(r.odometerKm)} km` : "—"}</dd>
+                  <dd className="font-medium num">{r.odometerKm !== null ? `${formatInt(r.odometerKm)} km` : "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Advances this month</dt>
@@ -169,8 +169,8 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 const S = SEVERITY[a.severity];
                 return (
                   <li key={a.key}>
-                    <Link href={a.href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", S.cls)}>
+                    <Link href={a.href} className="flex items-center gap-3 px-5 py-3 hover:bg-[var(--row-hover)] sm:px-6">
+                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-xl", S.cls)}>
                         <S.icon className="size-4" aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -198,24 +198,24 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 { label: "Costs", value: formatMoney(o.month.expenses) },
                 { label: "Profit", value: formatMoney(o.month.profit), tone: Number(o.month.profit) < 0 ? "text-status-critical" : "text-status-good" },
               ].map((x) => (
-                <div key={x.label} className="rounded-lg bg-muted/50 px-3 py-2">
+                <div key={x.label} className="rounded-2xl bg-surface-inset px-4 py-3">
                   <dt className="text-xs text-muted-foreground">{x.label}</dt>
-                  <dd className={cn("font-semibold tabular-nums", x.tone)}>{x.value}</dd>
+                  <dd className={cn("font-semibold num", x.tone)}>{x.value}</dd>
                 </div>
               ))}
             </dl>
             <dl className="mt-3 grid gap-1.5 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Trips completed</dt>
-                <dd className="tabular-nums">{o.month.tripsCompleted}</dd>
+                <dd className="num">{o.month.tripsCompleted}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Advances paid</dt>
-                <dd className="tabular-nums">{formatMoney(o.month.advancesPaid)}</dd>
+                <dd className="num">{formatMoney(o.month.advancesPaid)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Cost per km</dt>
-                <dd className="tabular-nums">{o.month.costPerKm ? `₹${o.month.costPerKm}` : "Needs KM readings"}</dd>
+                <dd className="num">{o.month.costPerKm ? `₹${o.month.costPerKm}` : "Needs KM readings"}</dd>
               </div>
             </dl>
             {o.month.topExpenses.length > 0 && (
@@ -227,10 +227,10 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                     <div key={e.name} className="text-xs">
                       <div className="flex justify-between">
                         <span>{e.name}</span>
-                        <span className="tabular-nums">{formatMoney(e.amount)}</span>
+                        <span className="num">{formatMoney(e.amount)}</span>
                       </div>
-                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-[var(--series-1)]" style={{ width: `${Math.max(2, pct)}%` }} />
+                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-inset">
+                        <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(2, pct)}%` }} />
                       </div>
                     </div>
                   );
@@ -247,14 +247,14 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 const Icon = TIMELINE_ICON[t.kind] ?? History;
                 const body = (
                   <>
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface-inset text-ink-3">
                       <Icon className="size-4" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm">{t.title}</span>
                       {t.detail && <span className="block truncate text-xs text-muted-foreground">{t.detail}</span>}
                     </span>
-                    <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={t.at}>
+                    <time className="shrink-0 text-xs text-muted-foreground num" dateTime={t.at}>
                       {formatWhen(t.at)}
                     </time>
                   </>
@@ -262,11 +262,11 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 return (
                   <li key={`${t.at}-${i}`}>
                     {t.href ? (
-                      <Link href={t.href} className="flex items-center gap-3 px-4 py-2 hover:bg-muted/40">
+                      <Link href={t.href} className="flex items-center gap-3 px-5 py-2.5 hover:bg-[var(--row-hover)] sm:px-6">
                         {body}
                       </Link>
                     ) : (
-                      <div className="flex items-center gap-3 px-4 py-2">{body}</div>
+                      <div className="flex items-center gap-3 px-5 py-2.5 sm:px-6">{body}</div>
                     )}
                   </li>
                 );

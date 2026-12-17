@@ -83,8 +83,9 @@ route<CreateTenantRequest>({
         admin = (await sys("users").findOne({ _id: id }))!;
       }
       const role = (await sys("roles").findOne({ key: "tenant_admin", tenantId: null }))!;
+      const membershipId = uuidv7();
       await sys("memberships").insertOne({
-        id: uuidv7(),
+        id: membershipId,
         tenantId,
         userId: admin._id,
         roleId: role._id,
@@ -103,11 +104,11 @@ route<CreateTenantRequest>({
         aggregateId: tenantId,
         payload: { tenantId, slug: tenant.slug, adminUserId: admin._id },
       });
-      return { tenant, admin };
+      return { tenant, admin, membershipId };
     });
 
     if (!result.admin.passwordHash && result.admin.email) {
-      await authService.sendInvite(String(result.admin._id), result.admin.email, result.admin.name, result.tenant.name);
+      await authService.sendInvite(String(result.admin._id), result.admin.email, result.admin.name, result.tenant.name, result.membershipId);
     }
     return toItem(result.tenant);
   },

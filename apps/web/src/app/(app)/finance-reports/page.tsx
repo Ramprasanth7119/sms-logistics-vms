@@ -63,18 +63,18 @@ export default function FinanceReportsPage() {
   return (
     <>
       <PageHeader title="Reports & downloads" description="Finance reports for the chosen period, as CSV or Excel. Each file starts with the report name, period and when it was made." />
-      <div className="vms-card mb-4 flex flex-wrap items-end gap-3 p-4">
-        <label className="grid gap-1 text-xs text-muted-foreground">
+      <div className="vms-card mb-3 flex flex-wrap items-end gap-3 p-5 sm:p-6">
+        <label className="grid gap-1.5 text-sm text-ink-3">
           From
-          <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="h-9 w-40" />
+          <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="w-40" />
         </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">
+        <label className="grid gap-1.5 text-sm text-ink-3">
           To
-          <TextInput type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className="h-9 w-40" />
+          <TextInput type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className="w-40" />
         </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">
+        <label className="grid gap-1.5 text-sm text-ink-3">
           Payment status (advances)
-          <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 w-44">
+          <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} className="w-44">
             <option value="">All</option>
             <option value="pending">Pending</option>
             <option value="paid">Paid</option>
@@ -87,15 +87,15 @@ export default function FinanceReportsPage() {
         {list.map((r) => {
           const Icon = r.icon;
           return (
-            <li key={r.key} className="vms-card flex flex-col gap-4 p-4">
+            <li key={r.key} className="vms-card flex flex-col gap-5 p-5 sm:p-6">
               <div className="flex min-w-0 flex-1 gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-primary">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-inset text-ink-2">
                   <Icon className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-semibold">{r.label}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{r.def.description}</p>
-                  {r.status && status && <p className="mt-1 text-xs font-medium text-primary">Only {status} advances</p>}
+                  <h2 className="text-[15px] font-semibold">{r.label}</h2>
+                  <p className="mt-1 text-sm text-ink-3">{r.def.description}</p>
+                  {r.status && status && <p className="mt-1 text-xs font-medium text-foreground">Only {status} advances</p>}
                 </div>
               </div>
               {canExport ? (
@@ -108,7 +108,7 @@ export default function FinanceReportsPage() {
                   </Button>
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">Your role can view but not download reports.</p>
+                <p className="text-xs text-ink-3">Your role can view but not download reports.</p>
               )}
             </li>
           );

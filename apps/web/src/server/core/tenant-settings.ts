@@ -1,5 +1,7 @@
 import "server-only";
 import { todayIn } from "@vms/domain";
+
+export { addDays } from "@vms/domain";
 import { requestContext } from "./context";
 import { sys } from "./mongo";
 
@@ -24,11 +26,6 @@ export async function tenantSettings(): Promise<TenantSettings> {
   const t = await sys("tenants").findOne({ _id: tenantIdOrThrow("tenantSettings") });
   if (!t) throw new Error("Tenant not visible in this context");
   return { countryCode: t.countryCode, timezone: t.timezone, currency: t.currency, today: todayIn(t.timezone) };
-}
-
-/** YYYY-MM-DD shifted by a number of days. */
-export function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
 
 export interface TrackingSettings {

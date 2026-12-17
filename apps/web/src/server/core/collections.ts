@@ -13,13 +13,27 @@ defineCollection("audit_logs", {
   ],
 });
 defineCollection("audit_chain", { policy: { kind: "global" } });
+// Results of the weekly audit-chain check (modules/audit/jobs.ts).
+defineCollection("audit_verifications", { policy: { kind: "global" }, indexes: [{ key: { at: -1 } }] });
 defineCollection("event_outbox", {
   policy: { kind: "global" },
-  indexes: [{ key: { publishedAt: 1, recordedAt: 1 } }],
+  indexes: [
+    { key: { publishedAt: 1, recordedAt: 1 } },
+    // Published events are removed after 30 days; unpublished ones (publishedAt null) are kept.
+    { key: { publishedAt: 1 }, name: "event_outbox_published_ttl", expireAfterSeconds: 30 * 86_400 },
+  ],
 });
-defineCollection("processed_events", { policy: { kind: "global" } });
+defineCollection("processed_events", {
+  policy: { kind: "global" },
+  indexes: [{ key: { processedAt: 1 }, name: "processed_events_ttl", expireAfterSeconds: 30 * 86_400 }],
+});
 defineCollection("idempotency_keys", {
   policy: { kind: "user" },
+  indexes: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }],
+});
+defineCollection("tx_locks", { policy: { kind: "global" } });
+defineCollection("rate_limits", {
+  policy: { kind: "global" },
   indexes: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0 }],
 });
 defineCollection("sync_counters", { policy: { kind: "global" } });

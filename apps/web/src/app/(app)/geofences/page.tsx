@@ -6,7 +6,7 @@ import { Circle, Hexagon, Loader2, MapPinned, Plus, Search, Trash2, Undo2 } from
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
-import { EmptyState, PageHeader, Panel } from "@/components/common/page";
+import { DataTable, EmptyState, PageHeader, Panel } from "@/components/common/page";
 import { GeofencesLayer } from "@/components/map/layers";
 import { ensureLayer, ensureSource, MapView, useMapEffect, useMapState } from "@/components/map/map-view";
 import { formatDuration, formatWhen } from "@/components/trips/trip-ui";
@@ -140,28 +140,27 @@ function GeofenceEditor({ existing, draft, setDraft, onDone }: { existing: Geofe
         save.mutate();
       }}
     >
-      <div className="flex gap-1.5">
+      <div className="vms-seg w-fit" role="group" aria-label="Shape">
         {(["circle", "polygon"] as const).map((shape) => (
-          <Button
+          <button
             key={shape}
             type="button"
-            size="sm"
-            variant={draft?.shape === shape ? "default" : "outline"}
+            aria-pressed={draft?.shape === shape}
             onClick={() => setDraft(shape === "circle" ? { shape, center: existing?.shape === "circle" ? existing.center : null, radiusM: existing?.radiusM ?? 500 } : { shape, points: [] })}
           >
             {shape === "circle" ? <Circle aria-hidden /> : <Hexagon aria-hidden />}
             {existing ? `Redraw as ${shape}` : shape === "circle" ? "Circle" : "Polygon"}
-          </Button>
+          </button>
         ))}
       </div>
       {draft && (
-        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="draw-hint">
+        <p className="rounded-[20px] bg-surface-inset px-4 py-3 text-[13px] text-ink-2" data-testid="draw-hint">
           {draft.shape === "circle" ? (draft.center ? "Click the map to move the centre." : "Click the map to place the centre.") : `Click the map to add corners (${draft.points.length} so far, at least 3).`}
         </p>
       )}
       {draft?.shape === "circle" && (
         <Field label={`Radius: ${draft.radiusM} m`}>
-          {(id) => <input id={id} type="range" min={50} max={5000} step={50} value={draft.radiusM} onChange={(e) => setDraft({ ...draft, radiusM: Number(e.target.value) })} className="accent-[var(--primary)]" />}
+          {(id) => <input id={id} type="range" min={50} max={5000} step={50} value={draft.radiusM} onChange={(e) => setDraft({ ...draft, radiusM: Number(e.target.value) })} className="accent-[var(--brand)]" />}
         </Field>
       )}
       {draft?.shape === "polygon" && draft.points.length > 0 && (
@@ -199,12 +198,12 @@ function GeofenceEditor({ existing, draft, setDraft, onDone }: { existing: Geofe
         {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={dwell} onChange={(e) => setDwell(e.target.value)} />}
       </Field>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={restricted || kind === "restricted"} disabled={kind === "restricted"} onChange={(e) => setRestricted(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+        <input type="checkbox" checked={restricted || kind === "restricted"} disabled={kind === "restricted"} onChange={(e) => setRestricted(e.target.checked)} className="size-4 accent-[var(--brand)]" />
         Entering is not allowed (flag every entry)
       </label>
       {existing && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={status === "active"} onChange={(e) => setStatus(e.target.checked ? "active" : "inactive")} className="size-4 accent-[var(--primary)]" />
+          <input type="checkbox" checked={status === "active"} onChange={(e) => setStatus(e.target.checked ? "active" : "inactive")} className="size-4 accent-[var(--brand)]" />
           Active
         </label>
       )}
@@ -296,13 +295,13 @@ export default function GeofencesPage() {
             </Panel>
           ) : (
             <section className="vms-card overflow-hidden">
-              <div className="border-b border-border p-3">
+              <div className="p-4 pb-2">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-                  <TextInput aria-label="Search geofences" placeholder="Search" className="h-9 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+                  <TextInput aria-label="Search geofences" placeholder="Search" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
               </div>
-              <ul className="max-h-[520px] overflow-y-auto p-1.5">
+              <ul className="max-h-[520px] overflow-y-auto px-2 pb-2">
                 {shown.length === 0 && <EmptyState icon={MapPinned} title="No geofences" text="Draw depots, customer sites and restricted zones on the map." />}
                 {shown.map((g) => (
                   <li key={g.id}>
@@ -310,25 +309,25 @@ export default function GeofencesPage() {
                       type="button"
                       onClick={() => setSelectedId(g.id)}
                       aria-pressed={g.id === selectedId}
-                      className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-muted/60", g.id === selectedId && "bg-brand-soft")}
+                      className={cn("flex w-full items-center gap-3 rounded-[20px] px-3 py-2.5 text-left transition-colors duration-[120ms] hover:bg-surface-inset", g.id === selectedId && "bg-surface-inset ring-1 ring-foreground/80")}
                     >
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", g.restricted ? "bg-status-critical/12 text-status-critical" : "bg-[var(--series-7)]/12 text-[var(--series-7)]")}>
+                      <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", g.restricted ? "tone-critical" : "tone-info")}>
                         {g.shape === "circle" ? <Circle className="size-4" aria-hidden /> : <Hexagon className="size-4" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{g.name}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
+                        <span className="block truncate text-sm font-semibold">{g.name}</span>
+                        <span className="block truncate text-[13px] text-ink-3">
                           {GEOFENCE_KIND_LABELS[g.kind]} · {g.vendor?.name ?? "All vendors"}
                           {g.status === "inactive" && " · inactive"}
                         </span>
                       </span>
-                      {g.vehiclesInside > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{g.vehiclesInside} inside</span>}
+                      {g.vehiclesInside > 0 && <span className="num inline-flex h-[22px] shrink-0 items-center rounded-full bg-surface-warm px-2.5 text-xs font-semibold text-ink-2">{g.vehiclesInside} inside</span>}
                     </button>
                   </li>
                 ))}
               </ul>
               {selected && can("geofence.manage") && (
-                <div className="border-t border-border p-3">
+                <div className="border-t border-border px-4 py-3">
                   <Button size="sm" variant="outline" onClick={() => setEditing("edit")}>
                     Edit {selected.name}
                   </Button>
@@ -338,7 +337,7 @@ export default function GeofencesPage() {
           )}
         </div>
         <div className="grid gap-3">
-          <section className="vms-card overflow-hidden">
+          <section className="vms-card overflow-hidden p-2">
             <MapView className="h-[520px]">
               <GeofencesLayer geofences={items} highlightId={selectedId} onSelect={editing ? undefined : setSelectedId} />
               <DraftLayer draft={draft} onClick={onMapClick} />
@@ -348,29 +347,28 @@ export default function GeofencesPage() {
           </section>
           <Panel title={selected ? `Recent events · ${selected.name}` : "Recent events"} description="From GPS positions: entries, exits, long stays and entries into restricted zones.">
             {events.data?.items.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-muted-foreground">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Time</th>
-                      <th className="py-2 pr-3 font-medium">Vehicle</th>
-                      <th className="py-2 pr-3 font-medium">Event</th>
-                      <th className="py-2 pr-3 font-medium">Geofence</th>
-                      <th className="py-2 font-medium">Time inside</th>
+              <div className="-mx-5 sm:-mx-6">
+                <DataTable
+                  head={
+                    <>
+                      <th className="py-2.5 pr-3 pl-5 font-medium sm:pl-6">Time</th>
+                      <th className="py-2.5 pr-3 font-medium">Vehicle</th>
+                      <th className="py-2.5 pr-3 font-medium">Event</th>
+                      <th className="py-2.5 pr-3 font-medium">Geofence</th>
+                      <th className="py-2.5 pr-5 font-medium sm:pr-6">Time inside</th>
+                    </>
+                  }
+                >
+                  {events.data.items.map((e) => (
+                    <tr key={e.id}>
+                      <td className="num py-2.5 pr-3 pl-5 whitespace-nowrap sm:pl-6">{formatWhen(e.at)}</td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">{formatRegistration(e.vehicle.registrationNumber)}</td>
+                      <td className={cn("py-2.5 pr-3", e.type === "unauthorized_entry" && "font-medium text-status-critical")}>{EVENT_LABELS[e.type]}</td>
+                      <td className="py-2.5 pr-3">{e.geofence.name}</td>
+                      <td className="num py-2.5 pr-5 sm:pr-6">{e.durationS !== null ? formatDuration(e.durationS / 60) : "—"}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {events.data.items.map((e) => (
-                      <tr key={e.id} className="border-t border-border">
-                        <td className="py-2 pr-3 tabular-nums whitespace-nowrap">{formatWhen(e.at)}</td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{formatRegistration(e.vehicle.registrationNumber)}</td>
-                        <td className={cn("py-2 pr-3", e.type === "unauthorized_entry" && "font-medium text-status-critical")}>{EVENT_LABELS[e.type]}</td>
-                        <td className="py-2 pr-3">{e.geofence.name}</td>
-                        <td className="py-2 tabular-nums">{e.durationS !== null ? formatDuration(e.durationS / 60) : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                  ))}
+                </DataTable>
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">No events yet.</p>

@@ -14,12 +14,14 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
-import { Panel } from "@/components/common/page";
+import { Panel, TABLE_HEAD } from "@/components/common/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { api, downloadFile, errorMessage } from "@/lib/api/client";
+import { api, ApiError, downloadFile, errorMessage } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
+import { localToday } from "@/lib/dates";
+import { onTabListKeyDown } from "@/components/common/tabs";
 
 /**
  * Excel import in five steps: upload → sheet and data type → map columns → review (nothing saved
@@ -32,15 +34,15 @@ const STEPS = ["Upload", "Sheet & data type", "Map columns", "Review", "Done"] a
 type Step = 0 | 1 | 2 | 3 | 4;
 
 const OUTCOME: Record<ImportRowOutcome, { label: string; cls: string }> = {
-  created: { label: "New", cls: "bg-status-good/12 text-status-good-text" },
-  updated: { label: "Update", cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
-  unchanged: { label: "Already in VMS", cls: "bg-muted text-muted-foreground" },
-  changed: { label: "Changed in file", cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
-  conflict: { label: "Conflict", cls: "bg-status-critical/12 text-status-critical-text" },
-  review: { label: "Needs review", cls: "bg-status-warning/15 text-status-warning-text" },
-  invalid: { label: "Invalid", cls: "bg-status-critical/12 text-status-critical-text" },
-  duplicate: { label: "Duplicate", cls: "bg-status-warning/15 text-status-warning-text" },
-  failed: { label: "Failed", cls: "bg-status-critical/12 text-status-critical-text" },
+  created: { label: "New", cls: "tone-good" },
+  updated: { label: "Update", cls: "tone-info" },
+  unchanged: { label: "Already in VMS", cls: "tone-neutral" },
+  changed: { label: "Changed in file", cls: "tone-info" },
+  conflict: { label: "Conflict", cls: "tone-critical" },
+  review: { label: "Needs review", cls: "tone-warning" },
+  invalid: { label: "Invalid", cls: "tone-critical" },
+  duplicate: { label: "Duplicate", cls: "tone-warning" },
+  failed: { label: "Failed", cls: "tone-critical" },
 };
 
 async function toBase64(file: File): Promise<string> {
@@ -54,13 +56,13 @@ const defOf = (k: ImportDataset) => IMPORT_DATASET_DEFS.find((d) => d.key === k)
 
 function Stepper({ step }: { step: Step }) {
   return (
-    <ol className="mb-4 flex gap-1 overflow-x-auto pb-1 text-xs" aria-label="Import steps">
+    <ol className="mb-4 flex gap-1 overflow-x-auto pb-1 text-[13px]" aria-label="Import steps">
       {STEPS.map((label, i) => (
         <li key={label} aria-current={i === step ? "step" : undefined} className="flex shrink-0 items-center gap-1.5">
           <span
             className={cn(
-              "grid size-6 place-items-center rounded-full border text-[11px] font-semibold",
-              i < step ? "border-status-good bg-status-good text-white" : i === step ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground",
+              "grid size-7 place-items-center rounded-full border text-xs font-semibold",
+              i < step ? "tone-good border-transparent" : i === step ? "border-primary bg-primary text-primary-foreground" : "border-line-strong text-ink-3",
             )}
           >
             {i < step ? <Check className="size-3.5" aria-hidden /> : i + 1}
@@ -92,9 +94,11 @@ export function ImportWizard() {
   /** Create records the file names but VMS lacks / apply the file's changes to rows imported before. */
   const [flags, setFlags] = useState({ allowNew: false, applyChanges: false });
   const [result, setResult] = useState<ImportRunResult | null>(null);
+  /** Rows saved so far of a fuel or expenses import that is saved in parts. */
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [vendorId, setVendorId] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState(() => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 8) + "01");
+  const [effectiveFrom, setEffectiveFrom] = useState(() => `${localToday().slice(0, 7)}-01`);
 
   const sheet = inspect?.sheets.find((s) => s.name === sheetName);
   const def = dataset ? defOf(dataset) : null;
@@ -175,8 +179,33 @@ export function ImportWizard() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  /**
+   * One part of a fuel or expenses import: retried while the server is busy (429), unreachable or
+   * failing (5xx); the run id makes a resend continue where the import got to, never save twice.
+   */
+  const part = async (payload: Record<string, unknown>) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await api<ImportRunResult>("/imports/run", { method: "POST", body: payload });
+      } catch (e) {
+        const retry = e instanceof TypeError || (e instanceof ApiError && (e.status === 429 || e.status >= 500));
+        if (!retry || attempt >= 5) throw e;
+        await new Promise((r) => setTimeout(r, [5, 10, 20, 30, 60][attempt]! * 1000));
+      }
+    }
+  };
+
   const commit = useMutation({
-    mutationFn: (rows: number[]) => api<ImportRunResult>("/imports/run", { method: "POST", body: body("commit", rows) }),
+    /** Selected rows (a new import) or the run to resume; parts are sent until the import is done. */
+    mutationFn: async (what: number[] | { runId: string }) => {
+      setProgress(null);
+      let r = await api<ImportRunResult>("/imports/run", { method: "POST", body: Array.isArray(what) ? body("commit", what) : { ...body("commit"), runId: what.runId } });
+      while (r.status === "running" && r.runId) {
+        setProgress(r.progress);
+        r = await part({ ...body("commit"), runId: r.runId });
+      }
+      return r;
+    },
     onSuccess: (r) => {
       setResult(r);
       setConfirming(false);
@@ -187,6 +216,7 @@ export function ImportWizard() {
       else toast.error("Nothing was imported");
     },
     onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () => setProgress(null),
   });
 
   const report = useMutation({
@@ -202,7 +232,7 @@ export function ImportWizard() {
         <Panel title="Upload an Excel workbook" description="Today Booking, Indent sheet, truck list, diesel fills, expenses (toll, repairs…) or the freight rate card.">
           <label
             className={cn(
-              "grid cursor-pointer place-items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-10 text-center hover:border-primary/50 hover:bg-muted/30",
+              "grid cursor-pointer place-items-center gap-2 rounded-[20px] border-2 border-dashed border-line-strong bg-surface-inset px-4 py-12 text-center transition-colors duration-[120ms] hover:border-ink-3 hover:bg-surface-sunken",
               read.isPending && "pointer-events-none opacity-70",
             )}
             onDragOver={(e) => e.preventDefault()}
@@ -212,7 +242,7 @@ export function ImportWizard() {
               if (f) read.mutate(f);
             }}
           >
-            {read.isPending ? <Loader2 className="size-8 animate-spin text-primary" aria-hidden /> : <FileUp className="size-8 text-primary" aria-hidden />}
+            {read.isPending ? <Loader2 className="size-8 animate-spin text-ink-3" aria-hidden /> : <FileUp className="size-8 text-ink-2" aria-hidden />}
             <span className="text-sm font-medium">{read.isPending ? "Reading the workbook…" : "Drop the file here or choose it"}</span>
             <span className="text-xs text-muted-foreground">.xlsx, up to 3 MB. Older .xls files: save them as .xlsx in Excel first.</span>
             <input
@@ -256,7 +286,7 @@ export function ImportWizard() {
                     aria-checked={s.name === sheetName}
                     disabled={!s.rowCount}
                     onClick={() => pickSheet(s.name)}
-                    className={cn("w-full rounded-lg border border-border px-3 py-2 text-left hover:bg-muted/50 disabled:opacity-50", s.name === sheetName && "border-primary bg-brand-soft")}
+                    className={cn("w-full rounded-[20px] bg-surface-inset px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-sunken disabled:opacity-50", s.name === sheetName && "bg-card ring-2 ring-primary hover:bg-card")}
                   >
                     <span className="flex items-center gap-1.5 text-sm font-medium">
                       <FileSpreadsheet className="size-4 text-status-good" aria-hidden /> {s.name}
@@ -294,7 +324,7 @@ export function ImportWizard() {
                   )}
                 </Field>
                 {def && (
-                  <div className="rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                  <div className="vms-tile px-4 py-3 text-[13px]">
                     <p>{def.description}</p>
                     <p className="mt-1 text-muted-foreground">After import it appears in: {def.appearsIn.join(" · ")}</p>
                   </div>
@@ -319,14 +349,14 @@ export function ImportWizard() {
                   </div>
                 )}
                 <div>
-                  <p className="mb-1.5 text-xs font-medium text-muted-foreground">First rows of “{sheet.name}” (header on row {sheet.headerRow})</p>
-                  <div className="max-h-72 overflow-auto rounded-lg border border-border">
+                  <p className="mb-2 text-[13px] font-medium text-ink-3">First rows of “{sheet.name}” (header on row {sheet.headerRow})</p>
+                  <div className="max-h-72 overflow-auto rounded-[20px] bg-surface-inset">
                     <table className="w-full text-xs">
-                      <thead className="sticky top-0 bg-muted">
+                      <thead className="sticky top-0 bg-surface-sunken">
                         <tr>
-                          <th scope="col" className="px-2 py-1.5 text-left font-medium text-muted-foreground">Row</th>
+                          <th scope="col" className="h-9 px-3 text-left font-medium text-ink-3">Row</th>
                           {sheet.columns.map((c) => (
-                            <th key={c.index} scope="col" className="max-w-40 truncate px-2 py-1.5 text-left font-medium whitespace-nowrap">
+                            <th key={c.index} scope="col" className="h-9 max-w-40 truncate px-3 text-left font-medium whitespace-nowrap text-ink-3">
                               {c.header}
                             </th>
                           ))}
@@ -335,9 +365,9 @@ export function ImportWizard() {
                       <tbody>
                         {sheet.sample.map((r) => (
                           <tr key={r.row} className="border-t border-border">
-                            <td className="px-2 py-1 text-muted-foreground tabular-nums">{r.row}</td>
+                            <td className="num px-3 py-1.5 text-ink-3">{r.row}</td>
                             {r.cells.map((c, i) => (
-                              <td key={i} className="max-w-40 truncate px-2 py-1 whitespace-nowrap" title={c}>
+                              <td key={i} className="max-w-40 truncate px-3 py-1.5 whitespace-nowrap" title={c}>
                                 {c || <span className="text-subtle">—</span>}
                               </td>
                             ))}
@@ -390,12 +420,12 @@ export function ImportWizard() {
           }
           bodyClassName="p-0"
         >
-          <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-5 py-3 text-xs">
             <span className="text-muted-foreground">Required:</span>
             {def.fields
               .filter((x) => x.required)
               .map((x) => (
-                <span key={x.key} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium", x.key in mapping ? "bg-status-good/12 text-status-good-text" : "bg-status-critical/12 text-status-critical-text")}>
+                <span key={x.key} className={cn("inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 font-semibold", x.key in mapping ? "tone-good" : "tone-critical")}>
                   {x.key in mapping ? <Check className="size-3" aria-hidden /> : <XCircle className="size-3" aria-hidden />} {x.label}
                 </span>
               ))}
@@ -426,12 +456,12 @@ export function ImportWizard() {
           </ul>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[40rem] text-sm">
-              <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <thead className={TABLE_HEAD}>
                 <tr>
-                  <th scope="col" className="px-4 py-2 text-left font-medium">Excel column</th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">Sample values</th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">VMS field</th>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">Action</th>
+                  <th scope="col" className="h-10 px-4 font-medium">Excel column</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Sample values</th>
+                  <th scope="col" className="h-10 px-3 font-medium">VMS field</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -440,12 +470,12 @@ export function ImportWizard() {
                   const field = def.fields.find((x) => x.key === key);
                   const auto = key && suggested[key] === c.index;
                   return (
-                    <tr key={c.index} className="border-t border-border">
-                      <td className="px-4 py-2 font-medium">{c.header}</td>
-                      <td className="max-w-56 truncate px-3 py-2 text-xs text-muted-foreground" title={c.samples.join(" · ")}>
+                    <tr key={c.index} className="border-b border-border last:border-0">
+                      <td className="px-4 py-3 font-medium">{c.header}</td>
+                      <td className="max-w-56 truncate px-3 py-3 text-[13px] text-ink-3" title={c.samples.join(" · ")}>
                         {c.samples.join(" · ") || "—"}
                       </td>
-                      <td className="px-3 py-1.5">
+                      <td className="px-3 py-2">
                         <NativeSelect aria-label={`VMS field for ${c.header}`} className="h-9 min-w-48" value={key} onChange={(e) => setColumn(c.index, e.target.value)}>
                           <option value="">— Ignore —</option>
                           {def.fields.map((x) => (
@@ -457,9 +487,9 @@ export function ImportWizard() {
                           ))}
                         </NativeSelect>
                       </td>
-                      <td className="px-3 py-2 text-xs">
+                      <td className="px-3 py-3 text-[13px]">
                         {field ? (
-                          <span className={cn("font-medium", auto ? "text-status-good-text" : "text-[var(--series-1)]")} title={field.hint}>
+                          <span className={cn("font-medium", auto ? "text-status-good-text" : "text-brand-text")} title={field.hint}>
                             {auto ? "Mapped" : "Mapped by you"}
                           </span>
                         ) : (
@@ -520,11 +550,11 @@ export function ImportWizard() {
     const allTiles: Tile[] = [
       { key: "all", label: "Rows", value: c.total },
       { key: "created", label: "New", value: c.created, tone: "text-status-good-text" },
-      { key: "updated", label: "Updates", value: c.updated, tone: "text-[var(--series-1)]" },
+      { key: "updated", label: "Updates", value: c.updated, tone: "text-brand-text" },
       { key: "unchanged", label: "Already in VMS", value: c.unchanged },
       { key: "invalid", label: "Invalid", value: c.invalid, tone: c.invalid ? "text-status-critical-text" : undefined },
       { key: "duplicate", label: "Duplicates", value: c.duplicate, tone: c.duplicate ? "text-status-warning-text" : undefined },
-      { key: "changed", label: "Changed in file", value: c.changed, tone: "text-[var(--series-1)]" },
+      { key: "changed", label: "Changed in file", value: c.changed, tone: "text-brand-text" },
       { key: "conflict", label: "Conflicts", value: c.conflict, tone: "text-status-critical-text" },
       { key: "review", label: "Needs review", value: c.review, tone: "text-status-warning-text" },
     ];
@@ -535,8 +565,8 @@ export function ImportWizard() {
     return (
       <>
         <Stepper step={3} />
-        <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--series-1)]/30 bg-[var(--series-1)]/8 px-3 py-2 text-sm">
-          <Info className="mt-0.5 size-4 shrink-0 text-[var(--series-1)]" aria-hidden />
+        <div className="tone-info mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Preview only — nothing has been saved. {c.valid} of {c.total} rows are valid. Choose the rows to import, then confirm.
             {review.period && (
@@ -548,9 +578,28 @@ export function ImportWizard() {
             {review.message && <span className="block text-xs text-muted-foreground">{review.message}</span>}
           </span>
         </div>
+        {review.unfinished && (
+          <div className="tone-warning mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="status">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="grid gap-2">
+              <span>
+                An import of this file stopped part-way on {new Date(review.unfinished.at).toLocaleString("en-IN")}: {review.unfinished.done} of {review.unfinished.total} rows were saved. Resume it to save the
+                rest with the same choices, or undo it under Import history.
+              </span>
+              <Button size="sm" className="justify-self-start" disabled={commit.isPending} onClick={() => commit.mutate({ runId: review.unfinished!.runId })}>
+                {commit.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCcw aria-hidden />} Resume import
+              </Button>
+              {commit.isPending && progress && (
+                <span className="text-xs text-muted-foreground">
+                  Saved {progress.done} of {progress.total} rows. Keep this page open.
+                </span>
+              )}
+            </span>
+          </div>
+        )}
         {review.previousImport && (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-status-warning/40 bg-status-warning/10 px-3 py-2 text-sm" role="status">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning-text" aria-hidden />
+          <div className="tone-warning mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="status">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               This exact file was imported on {new Date(review.previousImport.at).toLocaleString("en-IN")}
               {review.previousImport.by ? ` by ${review.previousImport.by}` : ""}. Its rows are recognised: nothing is added twice.
@@ -558,7 +607,7 @@ export function ImportWizard() {
           </div>
         )}
         {(newCount > 0 || flags.allowNew) && (
-          <div className="vms-card mb-3 grid gap-2 p-3 text-sm">
+          <div className="vms-card mb-3 grid gap-2 p-5 text-sm">
             <p className="font-medium">{newCount ? `The file names ${newCount} record${newCount === 1 ? "" : "s"} VMS does not have yet` : "New records will be created"}</p>
             {newCount > 0 && (
               <ul className="grid gap-0.5 text-xs text-muted-foreground">
@@ -571,7 +620,7 @@ export function ImportWizard() {
             <label className="flex items-start gap-2">
               <input
                 type="checkbox"
-                className="mt-0.5 size-4 accent-[var(--primary)]"
+                className="mt-0.5 size-4 accent-[var(--brand)]"
                 checked={flags.allowNew}
                 disabled={validate.isPending}
                 onChange={(e) => validate.mutate({ ...flags, allowNew: e.target.checked })}
@@ -584,10 +633,10 @@ export function ImportWizard() {
           </div>
         )}
         {(c.changed > 0 || flags.applyChanges) && (
-          <label className="vms-card mb-3 flex items-start gap-2 p-3 text-sm">
+          <label className="vms-card mb-3 flex items-start gap-2 p-5 text-sm">
             <input
               type="checkbox"
-              className="mt-0.5 size-4 accent-[var(--primary)]"
+              className="mt-0.5 size-4 accent-[var(--brand)]"
               checked={flags.applyChanges}
               disabled={validate.isPending}
               onChange={(e) => validate.mutate({ ...flags, applyChanges: e.target.checked })}
@@ -598,18 +647,19 @@ export function ImportWizard() {
             </span>
           </label>
         )}
-        <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-9" role="tablist" aria-label="Filter rows">
+        <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-9" role="tablist" aria-label="Filter rows" onKeyDown={onTabListKeyDown}>
           {tiles.map((t) => (
             <button
               key={t.key}
               type="button"
               role="tab"
               aria-selected={filter === t.key}
+              tabIndex={filter === t.key ? 0 : -1}
               onClick={() => setFilter(t.key)}
-              className={cn("rounded-xl border border-border bg-card px-3 py-2 text-left hover:border-primary/40", filter === t.key && "border-primary ring-1 ring-primary/30")}
+              className={cn("rounded-[20px] bg-card px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]", filter === t.key && "ring-2 ring-primary")}
             >
-              <span className="block text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t.label}</span>
-              <span className={cn("text-xl font-semibold tabular-nums", t.tone)}>{t.value}</span>
+              <span className="block text-[13px] font-medium text-ink-3">{t.label}</span>
+              <span className={cn("num text-[22px] font-semibold", t.tone)}>{t.value}</span>
             </button>
           ))}
         </div>
@@ -620,7 +670,7 @@ export function ImportWizard() {
           </p>
         )}
         <div className="vms-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-[13px]">
             <span>
               {chosen.length} of {importable.length} importable rows selected
             </span>
@@ -635,29 +685,29 @@ export function ImportWizard() {
           </div>
           <div className="max-h-[28rem] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 z-[1] bg-muted text-xs text-muted-foreground">
+              <thead className={cn("sticky top-0 z-[1]", TABLE_HEAD)}>
                 <tr>
-                  <th scope="col" className="w-10 px-3 py-2">
+                  <th scope="col" className="h-10 w-10 px-3">
                     <span className="sr-only">Import</span>
                   </th>
-                  <th scope="col" className="w-16 px-2 py-2 text-left font-medium">Row</th>
-                  <th scope="col" className="w-32 px-2 py-2 text-left font-medium">Result</th>
-                  <th scope="col" className="px-2 py-2 text-left font-medium">Details</th>
+                  <th scope="col" className="h-10 w-16 px-2 font-medium">Row</th>
+                  <th scope="col" className="h-10 w-36 px-2 font-medium">Result</th>
+                  <th scope="col" className="h-10 px-2 font-medium">Details</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.slice(0, 1000).map((r) => {
                   const can = r.outcome === "created" || r.outcome === "updated";
                   return (
-                    <tr key={r.row} className="border-t border-border">
-                      <td className="px-3 py-1.5">
-                        {can && <input type="checkbox" className="size-4 accent-[var(--primary)]" aria-label={`Import row ${r.row}`} checked={selected.has(r.row)} onChange={() => toggle(r.row)} />}
+                    <tr key={r.row} className="border-b border-border">
+                      <td className="px-3 py-2.5">
+                        {can && <input type="checkbox" className="size-4 accent-[var(--brand)]" aria-label={`Import row ${r.row}`} checked={selected.has(r.row)} onChange={() => toggle(r.row)} />}
                       </td>
-                      <td className="px-2 py-1.5 text-muted-foreground tabular-nums">{r.row}</td>
-                      <td className="px-2 py-1.5">
-                        <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
+                      <td className="num px-2 py-2.5 text-ink-3">{r.row}</td>
+                      <td className="px-2 py-2.5">
+                        <span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
                       </td>
-                      <td className="px-2 py-1.5 text-xs">{r.message}</td>
+                      <td className="px-2 py-2.5 text-[13px]">{r.message}</td>
                     </tr>
                   );
                 })}
@@ -705,20 +755,25 @@ export function ImportWizard() {
             </DialogHeader>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">New records</dt>
-              <dd className="text-right font-semibold tabular-nums">{chosen.filter((r) => r.outcome === "created").length}</dd>
+              <dd className="num text-right font-semibold">{chosen.filter((r) => r.outcome === "created").length}</dd>
               <dt className="text-muted-foreground">Existing records updated</dt>
-              <dd className="text-right font-semibold tabular-nums">{chosen.filter((r) => r.outcome === "updated").length}</dd>
+              <dd className="num text-right font-semibold">{chosen.filter((r) => r.outcome === "updated").length}</dd>
               <dt className="text-muted-foreground">Rows skipped</dt>
-              <dd className="text-right font-semibold tabular-nums">{c.total - chosen.length}</dd>
+              <dd className="num text-right font-semibold">{c.total - chosen.length}</dd>
             </dl>
             <p className="text-xs text-muted-foreground">
               Rows already in VMS are never overwritten{flags.applyChanges ? " (except the changes you chose to apply)" : ""}. Conflicts and rows needing review are not saved and stay listed under Import history. The
               import is logged with your name and the time, and can be undone while nothing has been done with its records.
             </p>
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
               I have checked the summary and want to save these rows.
             </label>
+            {commit.isPending && progress && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Saved {progress.done} of {progress.total} rows. Keep this page open.
+              </p>
+            )}
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirming(false)} disabled={commit.isPending}>
                 Cancel
@@ -738,13 +793,13 @@ export function ImportWizard() {
   if (step === 4 && result) {
     const c = result.counts;
     const failedRows = result.rows.filter((r) => r.outcome === "failed").map((r) => r.row);
-    const tone = result.status === "success" ? "border-status-good/40 bg-status-good/8" : result.status === "partial" ? "border-status-warning/40 bg-status-warning/10" : "border-status-critical/40 bg-status-critical/8";
+    const tone = result.status === "success" ? "tone-good" : result.status === "partial" ? "tone-warning" : "tone-critical";
     const Icon = result.status === "success" ? CheckCircle2 : result.status === "partial" ? AlertTriangle : XCircle;
     const links: Record<string, string> = { Trips: "/trips", "Daily board": "/board", Vehicles: "/vehicles", "Vehicle 360": "/vehicles", Drivers: "/drivers", "Fuel & toll": "/fuel", "Expenses & income": "/finance", "Advances & settlements": "/advances", Advances: "/advances", Dashboard: "/dashboard", Reports: "/reports", "Rate card": "/rates" };
     return (
       <>
         <Stepper step={4} />
-        <div className={cn("mb-3 flex items-start gap-3 rounded-xl border px-4 py-3", tone)} role="status">
+        <div className={cn("mb-3 flex items-start gap-3 rounded-[20px] px-5 py-4", tone)} role="status">
           <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
           <div>
             <p className="font-semibold">
@@ -770,7 +825,7 @@ export function ImportWizard() {
           </div>
         )}
         {failedRows.length > 0 && (
-          <div className="vms-card mb-3 p-3">
+          <div className="vms-card mb-3 p-5">
             <p className="mb-2 text-sm font-medium">Failed rows</p>
             <ul className="grid gap-1 text-xs">
               {result.rows

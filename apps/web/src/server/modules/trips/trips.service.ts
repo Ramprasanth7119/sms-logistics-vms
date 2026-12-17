@@ -18,17 +18,21 @@ import type {
 import {
   CLOSED_TRIP_STATUSES,
   canSwapVehicle,
-  drivenDistanceKm,
+  dayOf,
+  fixed,
+  fixedOrNull,
   nextTripStatus,
   pathLengthKm,
   ROAD_FACTOR,
   shortPlaceName,
+  sumDecimals,
   type RateType,
   type TripAction,
   type TripStatus,
   TripTransitionError,
   tripIncome,
   uuidv7,
+  zonedMidnight,
 } from "@vms/domain";
 import type { Permission } from "@vms/permissions";
 import type { Filter } from "mongodb";
@@ -36,12 +40,15 @@ import { auditService } from "@/server/core/audit";
 import { type AuthContext, requestContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, type Doc, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { col, type Doc, isUniqueViolation, lockFor, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, definedOnly, found, likeRegex } from "@/server/core/query";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { postAutomatic } from "@/server/modules/finance/postings";
 import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
+import { myDriverIds } from "@/server/modules/auth/self-scope";
 import { tripProgress } from "./trip-progress";
+import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
+import { nextTenantCounter } from "@/server/core/counters";
 import { buildJourney, stopPoint } from "./route-estimate";
 
 // Port of apps/api/src/modules/trips/trips.service.ts. Methods keep their old names and parameters
@@ -69,6 +76,8 @@ export interface TripRow {
   arrivedAt: Date | null;
   completedAt: Date | null;
   cancelledAt: Date | null;
+  originName?: string | null;
+  destinationName?: string | null;
   closeReason: string | null;
   cargoDescription: string | null;
   cargoWeightTonnes: string | null;
@@ -130,6 +139,7 @@ interface SegmentRow {
   endFuelPct: number | null;
   gpsDistanceKm: string | null;
   endReason: string | null;
+  gps?: SegmentGps | null;
 }
 
 interface EventRow {
@@ -199,11 +209,10 @@ export class TripsService {
     return tx(async () => {
       const filters: Filter<Doc>[] = [{ deletedAt: null }];
       const history = query.view === "history" || query.view === "all";
-      // coalesce(completed_at, cancelled_at, planned_departure_at, created_at) for history views,
-      // coalesce(planned_departure_at, created_at) otherwise.
-      const sortKey = history
-        ? { $ifNull: ["$completedAt", { $ifNull: ["$cancelledAt", { $ifNull: ["$plannedDepartureAt", "$createdAt"] }] }] }
-        : { $ifNull: ["$plannedDepartureAt", "$createdAt"] };
+      // Stored on every write (trips' derived fields), so the sort walks an index:
+      // historyAt = coalesce(completed, cancelled, planned departure, created) for history views,
+      // sortAt = coalesce(planned departure, created) otherwise.
+      const key = history ? "historyAt" : "sortAt";
       if (query.view === "active") filters.push({ status: { $in: ["dispatched", "running", "arrived", "on_hold"] } });
       if (query.view === "upcoming") filters.push({ status: { $in: ["draft", "scheduled", "assigned"] } });
       if (query.view === "history") filters.push({ status: { $in: ["completed", "cancelled", "aborted"] } });
@@ -223,8 +232,8 @@ export class TripsService {
       if (actor.scope === "self") filters.push(await this.selfFilter(actor));
 
       const range: Filter<Doc>[] = [];
-      if (query.from) range.push({ sortAt: { $gte: new Date(query.from) } });
-      if (query.to) range.push({ sortAt: { $lt: new Date(query.to) } });
+      if (query.from) range.push({ [key]: { $gte: new Date(query.from) } });
+      if (query.to) range.push({ [key]: { $lt: new Date(query.to) } });
       if (query.cursor) {
         const [at, id] = query.cursor.split("|");
         const atDate = new Date(at ?? "");
@@ -232,23 +241,19 @@ export class TripsService {
         // Row comparison (sort_at, id) < / > (cursor_at, cursor_id)
         range.push(
           history
-            ? { $or: [{ sortAt: { $lt: atDate } }, { sortAt: atDate, _id: { $lt: id } }] }
-            : { $or: [{ sortAt: { $gt: atDate } }, { sortAt: atDate, _id: { $gt: id } }] },
+            ? { $or: [{ [key]: { $lt: atDate } }, { [key]: atDate, _id: { $lt: id } }] }
+            : { $or: [{ [key]: { $gt: atDate } }, { [key]: atDate, _id: { $gt: id } }] },
         );
       }
       const dir = history ? -1 : 1;
-      const rows = await col("trips").aggregate<TripRow & { sortAt: Date }>([
-        { $match: { $and: filters } },
-        { $addFields: { sortAt: sortKey } },
-        ...(range.length ? [{ $match: { $and: range } }] : []),
-        { $sort: { sortAt: dir, _id: dir } },
-        { $limit: query.limit + 1 },
-      ]);
+      const rows = (await col("trips")
+        .find({ $and: [...filters, ...range] }, { sort: { [key]: dir, _id: dir }, limit: query.limit + 1 })
+        .toArray()) as unknown as (TripRow & { sortAt: Date; historyAt: Date })[];
       const page = rows.slice(0, query.limit);
       const last = page[page.length - 1];
       return {
         items: await this.enrich(page),
-        nextCursor: rows.length > query.limit && last ? `${last.sortAt.toISOString()}|${last._id}` : null,
+        nextCursor: rows.length > query.limit && last ? `${(history ? last.historyAt : last.sortAt).toISOString()}|${last._id}` : null,
       };
     });
   }
@@ -281,8 +286,8 @@ export class TripsService {
         onHold: n("on_hold"),
         delayed,
         completedToday: done.length,
-        incomeToday: sumDecimals(done.map((d) => d.incomeAmount), 2),
-        distanceTodayKm: sumDecimals(done.map((d) => d.actualDistanceKm), 1),
+        incomeToday: fixed(sumDecimals(done.map((d) => d.incomeAmount)), 2),
+        distanceTodayKm: fixed(sumDecimals(done.map((d) => d.actualDistanceKm)), 1),
       };
     });
   }
@@ -388,41 +393,16 @@ export class TripsService {
     });
   }
 
-  /** GPS track of the trip: every vehicle segment, thinned to `maxPoints`. */
+  /** GPS track of the trip: every vehicle segment, thinned by time to about `maxPoints`. */
   track(actor: AuthContext, id: string, maxPoints = 2000): Promise<TrackResponse> {
     return tx(async () => {
       const [trip] = await this.loadMany(actor, [id], { eventLimit: 1 });
       if (!trip) throw Errors.notFound("Trip");
-      const points: { ts: Date; latitude: number; longitude: number; speedKph: number | null; ignition: boolean | null }[] = [];
-      for (const s of trip.segments) {
-        const rows = await col("telemetry_points")
-          .find(
-            {
-              vehicleId: s.vehicle.id,
-              quality: "ok",
-              ts: { $gte: new Date(s.startsAt), ...(s.endsAt ? { $lt: new Date(s.endsAt) } : {}) },
-            },
-            { sort: { ts: 1 }, projection: { ts: 1, latitude: 1, longitude: 1, speedKph: 1, ignition: 1 } },
-          )
-          .toArray();
-        points.push(
-          ...rows.map((r) => ({
-            ts: r.ts as Date,
-            latitude: r.latitude as number,
-            longitude: r.longitude as number,
-            speedKph: (r.speedKph as number | null) ?? null,
-            ignition: (r.ignition as boolean | null) ?? null,
-          })),
-        );
-      }
-      const distanceKm = Math.round(drivenDistanceKm(points.map((p) => ({ ...p, timestamp: p.ts }))) * 10) / 10;
-      const step = Math.ceil(points.length / maxPoints);
-      const kept = step > 1 ? points.filter((_, i) => i % step === 0 || i === points.length - 1) : points;
-      return {
-        points: kept.map((p) => ({ ts: p.ts.toISOString(), latitude: p.latitude, longitude: p.longitude, speedKph: p.speedKph, ignition: p.ignition })),
-        distanceKm,
-        sampled: step > 1,
-      };
+      const latest = new Date(Date.now() + 10 * 60_000); // an open segment: positions up to now (devices may run a little ahead)
+      return sampledTrack(
+        trip.segments.map((s) => ({ vehicleId: s.vehicle.id, from: new Date(s.startsAt), to: s.endsAt ? new Date(new Date(s.endsAt).getTime() - 1) : latest })),
+        maxPoints,
+      );
     });
   }
 
@@ -436,10 +416,11 @@ export class TripsService {
       if (input.customerId) await assertCustomer(input.customerId);
       const stops = await resolveStops(input.stops);
       const settings = await tenantSettings();
-      const year = new Date().getUTCFullYear();
+      // The year in the tenant's time zone: 1 January 00:10 in India is still 2026 in UTC.
+      const year = settings.today.slice(0, 4);
       const n = await nextTenantCounter(actor.tenantId!, `trip:${year}`);
       const code = `TRP-${year}-${String(n).padStart(6, "0")}`;
-      const estimated = scaled(input.estimatedDistanceKm ?? estimateDistance(stops), 1);
+      const estimated = fixedOrNull(input.estimatedDistanceKm ?? estimateDistance(stops), 1);
       const status: TripStatus = input.draft || !input.plannedDepartureAt ? "draft" : "scheduled";
       const plannedDepartureAt = input.plannedDepartureAt ? new Date(input.plannedDepartureAt) : null;
       const expectedArrivalAt = input.expectedArrivalAt ? new Date(input.expectedArrivalAt) : null;
@@ -468,16 +449,17 @@ export class TripsService {
           cancelledAt: null,
           closeReason: null,
           cargoDescription: input.cargoDescription ?? null,
-          cargoWeightTonnes: scaled(input.cargoWeightTonnes, 2),
+          cargoWeightTonnes: fixedOrNull(input.cargoWeightTonnes, 2),
           packages: input.packages ?? null,
           estimatedDistanceKm: estimated,
+          ...stopEnds(stops),
           actualDistanceKm: null,
           distanceSource: null,
           startOdometerKm: null,
           endOdometerKm: null,
           rateType: input.rateType ?? null,
-          rateAmount: scaled(input.rateAmount, 2),
-          incomeAmount: scaled(tripIncome((input.rateType ?? null) as RateType | null, input.rateAmount ?? null, estimated, input.cargoWeightTonnes ?? null), 2),
+          rateAmount: fixedOrNull(input.rateAmount, 2),
+          incomeAmount: fixedOrNull(tripIncome((input.rateType ?? null) as RateType | null, input.rateAmount ?? null, estimated, input.cargoWeightTonnes ?? null), 2),
           currency: settings.currency,
           notes: input.notes ?? null,
           customFields: input.customFields ?? [],
@@ -524,26 +506,29 @@ export class TripsService {
       if (input.branchId) await assertBranchUsable(input.branchId);
       if (input.customerId) await assertCustomer(input.customerId);
       const vendorId = input.vendorId ?? trip.vendorId;
-      let estimated = input.estimatedDistanceKm !== undefined ? scaled(input.estimatedDistanceKm, 1) : trip.estimatedDistanceKm;
+      let estimated = input.estimatedDistanceKm !== undefined ? fixedOrNull(input.estimatedDistanceKm, 1) : trip.estimatedDistanceKm;
+      let ends: Partial<TripRow> = {};
       if (input.stops) {
         const stops = await resolveStops(input.stops);
         await col("trip_stops").deleteMany({ tripId: id });
         await insertStops(trip.tenantId, vendorId, id, stops);
-        if (input.estimatedDistanceKm === undefined) estimated = scaled(estimateDistance(stops), 1) ?? trip.estimatedDistanceKm;
+        ends = stopEnds(stops);
+        if (input.estimatedDistanceKm === undefined) estimated = fixedOrNull(estimateDistance(stops), 1) ?? trip.estimatedDistanceKm;
       }
       const { stops: _stops, version: _version, plannedDepartureAt, expectedArrivalAt, ...fields } = input;
       const patch: Partial<TripRow> = {
         ...(definedOnly(fields) as Partial<TripRow>),
-        ...(fields.cargoWeightTonnes !== undefined ? { cargoWeightTonnes: scaled(fields.cargoWeightTonnes, 2) } : {}),
-        ...(fields.rateAmount !== undefined ? { rateAmount: scaled(fields.rateAmount, 2) } : {}),
+        ...(fields.cargoWeightTonnes !== undefined ? { cargoWeightTonnes: fixedOrNull(fields.cargoWeightTonnes, 2) } : {}),
+        ...(fields.rateAmount !== undefined ? { rateAmount: fixedOrNull(fields.rateAmount, 2) } : {}),
         ...(plannedDepartureAt !== undefined ? { plannedDepartureAt: plannedDepartureAt ? new Date(plannedDepartureAt) : null } : {}),
         ...(expectedArrivalAt !== undefined ? { expectedArrivalAt: expectedArrivalAt ? new Date(expectedArrivalAt) : null } : {}),
         estimatedDistanceKm: estimated,
+        ...ends,
       };
       const rateType = (input.rateType !== undefined ? input.rateType : trip.rateType) as RateType | null;
       const rateAmount = input.rateAmount !== undefined ? input.rateAmount : trip.rateAmount;
       const weight = input.cargoWeightTonnes !== undefined ? input.cargoWeightTonnes : trip.cargoWeightTonnes;
-      patch.incomeAmount = scaled(tripIncome(rateType, rateAmount, trip.actualDistanceKm ?? estimated, weight), 2);
+      patch.incomeAmount = fixedOrNull(tripIncome(rateType, rateAmount, trip.actualDistanceKm ?? estimated, weight), 2);
       checkTimes(
         patch.plannedDepartureAt !== undefined ? patch.plannedDepartureAt : trip.plannedDepartureAt,
         patch.expectedArrivalAt !== undefined ? patch.expectedArrivalAt : trip.expectedArrivalAt,
@@ -576,6 +561,13 @@ export class TripsService {
     const status = nextOrFail(trip.status as TripStatus, "assign");
     if (!trip.plannedDepartureAt) throw Errors.validation([{ path: "plannedDepartureAt", message: "Plan the departure before assigning a vehicle" }]);
     const vehicle = await usableVehicle(input.vehicleId, trip.vendorId);
+    // One open trip per vehicle: concurrent assignments of one vehicle take turns on its lock.
+    await lockFor(`vehicle:${vehicle._id}`);
+    const busy = await col("trips").findOne(
+      { _id: { $ne: trip._id }, vehicleId: vehicle._id, deletedAt: null, status: { $in: ["assigned", "dispatched", "running", "arrived"] } },
+      { projection: { code: 1 } },
+    );
+    if (busy) throw Errors.conflict(`${vehicle.registrationNumber as string} already has trip ${busy.code as string}. Finish or cancel it first.`);
     const defaultDriver = await currentDriverOf(vehicle._id);
     const driver = await usableDriver(input.driverId ?? defaultDriver, trip.vendorId, trip.plannedDepartureAt);
     // The driver (default or a replacement for this trip) must not be out on another trip; a
@@ -609,7 +601,7 @@ export class TripsService {
       if (NEEDS_REASON.includes(action) && !opts.reason?.trim()) throw Errors.validation([{ path: "reason", message: "Give a reason" }]);
       const patch: Partial<TripRow> = { status: to };
       const userId = currentUserId();
-      const odometerIn = scaled(opts.odometerKm ?? null, 1);
+      const odometerIn = fixedOrNull(opts.odometerKm ?? null, 1);
 
       switch (action) {
         case "schedule":
@@ -682,7 +674,7 @@ export class TripsService {
           } else {
             Object.assign(patch, { cancelledAt: at, closeReason: opts.reason });
           }
-          patch.incomeAmount = scaled(tripIncome(trip.rateType as RateType | null, trip.rateAmount, closed.actualDistanceKm ?? trip.estimatedDistanceKm, trip.cargoWeightTonnes), 2);
+          patch.incomeAmount = fixedOrNull(tripIncome(trip.rateType as RateType | null, trip.rateAmount, closed.actualDistanceKm ?? trip.estimatedDistanceKm, trip.cargoWeightTonnes), 2);
           if (trip.vehicleId) await releaseVehicle(trip.vehicleId);
           break;
         }
@@ -746,14 +738,14 @@ export class TripsService {
 
       const oldVehicleId = trip.vehicleId!;
       const before = await vehicleReading(oldVehicleId);
-      const odometerIn = scaled(input.odometerKm ?? null, 1);
+      const odometerIn = fixedOrNull(input.odometerKm ?? null, 1);
       const running = (trip.status === "on_hold" ? trip.heldFromStatus : trip.status) === "running";
       let closedKm: string | null = null;
       if (running) {
         const open = (await col("trip_segments").findOne({ tripId: trip._id, endsAt: null })) as unknown as SegmentRow | null;
         if (open) {
           checkSegmentRange(open.startsAt, at);
-          const km = await gpsDistance(open.vehicleId, open.startsAt, at);
+          const km = await segmentDistanceKm(open, at);
           closedKm = km;
           await col("trip_segments").updateOne(
             { _id: open._id },
@@ -884,7 +876,7 @@ export class TripsService {
             endsAt: at,
             endOdometerKm: odometerKm ?? reading.odometerKm,
             endFuelPct: reading.fuelPct,
-            gpsDistanceKm: await gpsDistance(open.vehicleId, open.startsAt, at),
+            gpsDistanceKm: await segmentDistanceKm(open, at),
             endReason: reason,
             endedBy: currentUserId(),
           },
@@ -913,12 +905,12 @@ export class TripsService {
     return found((await col("trips").findOne({ $and: filters })) as unknown as TripRow | null, "Trip");
   }
 
-  /** Drivers see the trips they drive (or drove part of). */
-  private async selfFilter(actor: AuthContext): Promise<Filter<Doc>> {
-    const me = await col("drivers").findOne({ userId: actor.userId }, { projection: { _id: 1 } });
-    if (!me) return NOTHING;
-    const drove = await col("trip_segments").distinct("tripId", { driverId: me._id });
-    return { $or: [{ driverId: me._id }, { _id: { $in: drove } }] };
+  /** Drivers see the trips they drive (or drove part of), for every vendor they drive for. */
+  async selfFilter(actor: AuthContext): Promise<Filter<Doc>> {
+    const mine = await myDriverIds(actor);
+    if (!mine.length) return NOTHING;
+    const drove = await col("trip_segments").distinct("tripId", { driverId: { $in: mine } });
+    return { $or: [{ driverId: { $in: mine } }, { _id: { $in: drove } }] };
   }
 
   /** List items for trips (names, route ends, live progress). */
@@ -1076,24 +1068,14 @@ export async function lockTrip(id: string): Promise<TripRow> {
   return found((await col("trips").findOne({ _id: id, deletedAt: null })) as unknown as TripRow | null, "Trip");
 }
 
-/** Port of next_tenant_counter(key): per-tenant counter, serialized by the transaction's write on the counter document. */
-async function nextTenantCounter(tenantId: string, key: string): Promise<number> {
-  const row = await sys("tenant_counters").findOneAndUpdate(
-    { _id: `${tenantId}:${key}` },
-    { $inc: { value: 1 }, $setOnInsert: { tenantId, key } },
-    { upsert: true, returnDocument: "after" },
-  );
-  return Number(row!.value);
-}
-
 /** trips_times_ck: the old CHECK constraint failed the statement (HTTP 500). */
 function checkTimes(planned: Date | null, expected: Date | null): void {
-  if (planned && expected && !(expected > planned)) throw new Error('new row for relation "trips" violates check constraint "trips_times_ck"');
+  if (planned && expected && !(expected > planned)) throw Errors.validation([{ path: "expectedArrivalAt", message: "Arrival must be after departure" }]);
 }
 
-/** trip_segments_range_ck: the old CHECK constraint failed the statement (HTTP 500). */
+/** A vehicle segment cannot end before it starts. */
 function checkSegmentRange(startsAt: Date, endsAt: Date): void {
-  if (endsAt < startsAt) throw new Error('new row for relation "trip_segments" violates check constraint "trip_segments_range_ck"');
+  if (endsAt < startsAt) throw Errors.validation([{ path: "at", message: "This time is before the current vehicle's part of the trip started" }]);
 }
 
 function stopItem(s: StopRow) {
@@ -1150,6 +1132,11 @@ async function resolveStops(stops: TripStopInput[]): Promise<ResolvedStop[]> {
       longitude: s.longitude ?? (site?.longitude as number | null | undefined) ?? (fence?.centerLng as number | undefined) ?? null,
     };
   });
+}
+
+/** The first and last stop names, kept on the trip for the route filter (the same ends `routeEnds` reads). */
+function stopEnds(stops: { name: string }[]): Pick<TripRow, "originName" | "destinationName"> {
+  return { originName: stops[0]?.name ?? null, destinationName: stops[stops.length - 1]?.name ?? null };
 }
 
 async function insertStops(tenantId: string, vendorId: string, tripId: string, stops: ResolvedStop[]): Promise<void> {
@@ -1223,7 +1210,7 @@ async function usableDriver(driverId: string | null, vendorId: string, at: Date)
   if (!d) throw Errors.validation([{ path: "driverId", message: "Choose a driver you have access to" }]);
   if (d.vendorId !== vendorId) throw Errors.validation([{ path: "driverId", message: "The driver must belong to the trip's vendor" }]);
   if (d.status !== "active") throw Errors.validation([{ path: "driverId", message: `${d.name} is not active` }]);
-  if (d.licenseExpiry < at.toISOString().slice(0, 10)) throw Errors.validation([{ path: "driverId", message: `${d.name}'s licence expires before the trip (${d.licenseExpiry})` }]);
+  if (d.licenseExpiry < dayOf(at, (await tenantSettings()).timezone)) throw Errors.validation([{ path: "driverId", message: `${d.name}'s licence expires before the trip (${d.licenseExpiry})` }]);
   return d;
 }
 
@@ -1250,19 +1237,6 @@ async function vehicleReading(vehicleId: string): Promise<{ odometerKm: string |
   return { odometerKm: (v?.odometerKm as string | null | undefined) ?? null, fuelPct };
 }
 
-/** Validated GPS distance driven by a vehicle between two times (null without positions). */
-async function gpsDistance(vehicleId: string, from: Date, to: Date): Promise<string | null> {
-  const rows = await col("telemetry_points")
-    .find(
-      { vehicleId, quality: "ok", ts: { $gte: from, $lt: new Date(to.getTime() + 1) } },
-      { sort: { ts: 1 }, projection: { latitude: 1, longitude: 1, ts: 1, speedKph: 1 } },
-    )
-    .toArray();
-  if (rows.length < 2) return null;
-  const points = rows.map((r) => ({ latitude: r.latitude as number, longitude: r.longitude as number, timestamp: r.ts as Date, speedKph: (r.speedKph as number | null) ?? null }));
-  return (Math.round(drivenDistanceKm(points) * 10) / 10).toFixed(1);
-}
-
 async function idleStatusOf(vehicleId: string): Promise<"assigned" | "available"> {
   return (await currentDriverOf(vehicleId)) ? "assigned" : "available";
 }
@@ -1274,56 +1248,4 @@ async function setOperational(vehicleId: string, status: "on_trip"): Promise<voi
 /** After a trip: back to "assigned" (has a driver) or "available", unless sent to maintenance meanwhile. */
 async function releaseVehicle(vehicleId: string): Promise<void> {
   await col("vehicles").updateOne({ _id: vehicleId, operationalStatus: "on_trip" }, { $set: { operationalStatus: await idleStatusOf(vehicleId) }, $inc: bumpVersion });
-}
-
-// ── decimal / time helpers (replace numeric(p,s) columns and SQL date arithmetic) ──
-
-/** A decimal string at the column's scale, like PostgreSQL numeric(p, s) returns it ("12" → "12.0"). Rounds half away from zero. */
-function scaled(value: string | null | undefined, scale: number): string | null {
-  if (value === null || value === undefined) return null;
-  const m = /^(-?)(\d+)(?:\.(\d*))?$/.exec(value.trim());
-  if (!m) return value;
-  const [, sign, int, frac = ""] = m;
-  let units = BigInt(int! + frac.padEnd(scale, "0").slice(0, scale));
-  if (frac.length > scale && Number(frac[scale]) >= 5) units += BigInt(1);
-  return formatUnits(sign === "-" ? -units : units, scale);
-}
-
-function formatUnits(units: bigint, scale: number): string {
-  const neg = units < BigInt(0);
-  const digits = (neg ? -units : units).toString().padStart(scale + 1, "0");
-  const out = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
-  return neg && units !== BigInt(0) ? `-${out}` : out;
-}
-
-/** coalesce(sum(x), 0)::numeric(p, s)::text over decimal strings, exactly. */
-function sumDecimals(values: (string | null)[], scale: number): string {
-  let total = BigInt(0);
-  for (const v of values) {
-    const s = scaled(v, scale);
-    if (s !== null) total += BigInt(s.replace(".", ""));
-  }
-  return formatUnits(total, scale);
-}
-
-/** (day::date)::timestamp AT TIME ZONE tz → the UTC instant of local midnight. */
-function zonedMidnight(day: string, timeZone: string): Date {
-  const guess = Date.parse(`${day}T00:00:00Z`);
-  const offset = (t: number) => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    }).formatToParts(new Date(t));
-    const get = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
-    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second")) - t;
-  };
-  let at = guess - offset(guess);
-  at = guess - offset(at); // second pass for a DST change between the guess and the result
-  return new Date(at);
 }

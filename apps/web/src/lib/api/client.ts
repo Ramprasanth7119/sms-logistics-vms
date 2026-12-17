@@ -28,6 +28,8 @@ export function isNetworkError(err: unknown): boolean {
 }
 
 export function errorMessage(err: unknown): string {
+  // The same save key with a different form: the first try may have been saved before the edit.
+  if (err instanceof ApiError && err.code === "idempotency_conflict") return "Your earlier save may have gone through. Check the list before saving again.";
   if (err instanceof ApiError) return err.message;
   if (err instanceof TypeError) return "Cannot reach the server. Check your connection and try again.";
   if (err instanceof Error && err.message) return err.message;
@@ -66,11 +68,21 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError({ type: "about:blank", title: res.statusText || "Request failed", status: res.status, code: "internal_error" });
 }
 
+/** The server answered, but could not decide (5xx, 429): the session may still be valid. */
+class RefreshUnavailable extends Error {}
+
+/** Waits before each new refresh attempt while the server cannot be reached. */
+export const REFRESH_RETRY_MS = [1_000, 2_000, 5_000, 10_000] as const;
+
 /**
  * Exchange the refresh cookie for a new access token. Only one refresh runs at a time — across
  * tabs too (Web Locks), because the server revokes the session if a refresh token is used twice.
+ *
+ * Only a refusal (401, 403 or another 4xx) ends the session: listeners get `null`. A 5xx, a 429
+ * or a network error keeps it: the refresh is retried after 1, 2, 5 and 10 seconds (unless
+ * `retry` is false), then answers `null` with `refreshWasUnreachable()` true and no listener call.
  */
-export function refreshSession(): Promise<AuthTokensResponse | null> {
+export function refreshSession(options: { retry?: boolean } = {}): Promise<AuthTokensResponse | null> {
   refreshInFlight ??= (async () => {
     lastRefreshUnreachable = false;
     const run = async () => {
@@ -80,19 +92,31 @@ export function refreshSession(): Promise<AuthTokensResponse | null> {
         headers: { "content-type": "application/json", [CSRF_HEADER]: CSRF_HEADER_VALUE },
         body: "{}",
       });
+      if (res.status >= 500 || res.status === 429) throw new RefreshUnavailable(`refresh answered ${res.status}`);
       if (!res.ok) return null;
       return (await res.json()) as AuthTokensResponse;
     };
+    const waits = options.retry === false ? [] : REFRESH_RETRY_MS;
     try {
-      const tokens =
-        typeof navigator !== "undefined" && "locks" in navigator
-          ? await navigator.locks.request("vms-refresh", run)
-          : await run();
-      accessToken = tokens?.accessToken ?? null;
-      tokenListeners.forEach((l) => l(tokens));
-      return tokens;
-    } catch (err) {
-      lastRefreshUnreachable = isNetworkError(err);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const tokens = typeof navigator !== "undefined" && "locks" in navigator ? await navigator.locks.request("vms-refresh", run) : await run();
+          accessToken = tokens?.accessToken ?? null;
+          tokenListeners.forEach((l) => l(tokens));
+          return tokens;
+        } catch (err) {
+          if (!(err instanceof RefreshUnavailable) && !isNetworkError(err)) throw err;
+          const wait = waits[attempt];
+          if (wait === undefined) {
+            lastRefreshUnreachable = true;
+            offline?.networkFailed();
+            return null;
+          }
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+    } catch {
+      // An unreadable answer: treated as not refreshed (the caller decides), session left as it is.
       return null;
     } finally {
       refreshInFlight = null;
@@ -169,6 +193,8 @@ export interface RequestOptions {
   noRetry?: boolean;
   /** Always go to the server (the sync engine itself). */
   online?: boolean;
+  /** Cancels the request (React Query passes one: a superseded search stops downloading). */
+  signal?: AbortSignal;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -203,6 +229,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
         [CSRF_HEADER]: CSRF_HEADER_VALUE,
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
     });
 
   let res: Response;

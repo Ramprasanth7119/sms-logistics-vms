@@ -6,13 +6,14 @@ import { AlertTriangle, CheckCircle2, FileQuestion, FileText, Loader2, Truck, Us
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { KpiCard } from "@/components/common/kpi";
-import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { EmptyState, PageHeader, Panel, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { ComplianceCalendarPanel } from "@/components/fleet/compliance-calendar";
 import { EXPIRY_STATUS, FilterChips, StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { formatDate, formatRegistration } from "@/lib/format";
+import { QueryError } from "@/components/common/query-error";
 
 type Expiry = "expired" | "expiring_soon" | "valid";
 
@@ -30,13 +31,13 @@ function ComplianceBar({ label, icon: Icon, c }: { label: string; icon: typeof T
         <Icon className="size-4 text-muted-foreground" aria-hidden /> {label}
         <span className="text-muted-foreground">· {total} total</span>
       </p>
-      <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.label}: ${p.n}`).join(", ")}>
+      <div className="flex h-3 gap-1 overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.label}: ${p.n}`).join(", ")}>
         {parts.map((p) => p.n > 0 && <span key={p.key} className={p.cls} style={{ width: `${(p.n / total) * 100}%` }} />)}
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-3">
         {parts.map((p) => (
           <li key={p.key} className="flex items-center gap-1.5">
-            <span className={`size-2.5 rounded-[3px] ${p.cls}`} aria-hidden />
+            <span className={`size-2.5 rounded-full ${p.cls}`} aria-hidden />
             {p.label} <span className="font-medium text-foreground tabular-nums">{p.n}</span>
           </li>
         ))}
@@ -66,10 +67,10 @@ export default function CompliancePage() {
     <>
       <PageHeader title="Documents & compliance" description="RC, insurance, PUC, fitness, permits and driving licences across the fleet, with reminders before they expire." />
       <div className="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Vehicles with expired documents" value={s?.vehicles.expired ?? "—"} icon={XCircle} tone="red" onClick={() => setExpiry("expired")} active={expiry === "expired"} />
-        <KpiCard label="Expiring in 30 days" value={s ? s.vehicles.expiringSoon + s.drivers.expiringSoon : "—"} sub="vehicles + driver licences" icon={AlertTriangle} tone="amber" onClick={() => setExpiry("expiring_soon")} active={expiry === "expiring_soon"} />
-        <KpiCard label="Vehicles missing a required document" value={s?.vehicles.missing ?? "—"} sub="RC, insurance, PUC or fitness" icon={FileQuestion} tone="orange" />
-        <KpiCard label="Fully compliant vehicles" value={s?.vehicles.valid ?? "—"} icon={CheckCircle2} tone="emerald" onClick={() => setExpiry("valid")} active={expiry === "valid"} />
+        <KpiCard label="Vehicles with expired documents" value={s?.vehicles.expired ?? "—"} icon={XCircle} onClick={() => setExpiry("expired")} active={expiry === "expired"} />
+        <KpiCard label="Expiring in 30 days" value={s ? s.vehicles.expiringSoon + s.drivers.expiringSoon : "—"} sub="vehicles + driver licences" icon={AlertTriangle} onClick={() => setExpiry("expiring_soon")} active={expiry === "expiring_soon"} />
+        <KpiCard label="Vehicles missing a required document" value={s?.vehicles.missing ?? "—"} sub="RC, insurance, PUC or fitness" icon={FileQuestion} />
+        <KpiCard label="Fully compliant vehicles" value={s?.vehicles.valid ?? "—"} icon={CheckCircle2} onClick={() => setExpiry("valid")} active={expiry === "valid"} />
       </div>
       <ComplianceCalendarPanel />
       {s && (
@@ -97,40 +98,42 @@ export default function CompliancePage() {
           />
         }
       >
-        {list.isLoading ? (
+        {list.isError && !list.data ? (
+          <QueryError query={list} what="Documents" card={false} />
+        ) : list.isLoading ? (
           <Skeleton className="m-4 h-40" />
         ) : items.length === 0 ? (
           <EmptyState icon={FileText} title="Nothing here" text="No documents match this filter." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+              <thead className={TABLE_HEAD}>
                 <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">Record</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Document</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Number</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Expires</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Status</th>
+                  <th scope="col" className="h-10 px-4 font-medium">Record</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Document</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Number</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Expires</th>
+                  <th scope="col" className="h-10 px-4 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {items.map((d) => (
-                  <tr key={d.id} className="hover:bg-muted/40">
-                    <td className="px-4 py-2">
+                  <tr key={d.id} className="hover:bg-[var(--row-hover)]">
+                    <td className="px-4 py-3">
                       <Link href={ownerHref(d)} className="font-medium text-primary hover:underline">
                         {d.ownerType === "vehicle" ? formatRegistration(d.ownerLabel) : d.ownerLabel}
                       </Link>
-                      <span className="block text-xs capitalize text-muted-foreground">{d.ownerType}</span>
+                      <span className="block text-[13px] capitalize text-ink-3">{d.ownerType}</span>
                     </td>
-                    <td className="px-3 py-2.5">{DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs">{d.number ?? "—"}</td>
-                    <td className="px-3 py-2.5 tabular-nums">
+                    <td className="px-3 py-3">{DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType}</td>
+                    <td className="num px-3 py-3 text-[13px]">{d.number ?? "—"}</td>
+                    <td className="px-3 py-3 num">
                       {formatDate(d.expiresOn)}
                       {d.daysToExpiry !== null && (
                         <span className="block text-xs text-muted-foreground">{d.daysToExpiry < 0 ? `${-d.daysToExpiry} days ago` : `in ${d.daysToExpiry} days`}</span>
                       )}
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-4 py-3">
                       <StatusPill styles={EXPIRY_STATUS} value={d.expiryStatus} />
                     </td>
                   </tr>

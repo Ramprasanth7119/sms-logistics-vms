@@ -16,6 +16,7 @@ import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { ALERT_STATUS, AlertSheet, SEVERITY, SeverityDot, useInvalidateAlerts } from "./alert-ui";
 import { describeConditions, describeParams, RuleEditor } from "./rule-editor";
+import { QueryError } from "@/components/common/query-error";
 
 /** Vehicle 360: the alert rules as they apply to this vehicle, its own overrides, and its alerts. */
 export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorId: string; registrationNumber: string } }) {
@@ -43,19 +44,21 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Panel title="Alert rules for this vehicle" description="Organization settings, changed by vendor and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
-        {rules.isLoading ? (
-          <Skeleton className="m-5 h-64" />
+        {rules.isError && !rules.data ? (
+          <QueryError query={rules} what="Alert rules" card={false} />
+        ) : rules.isLoading ? (
+          <Skeleton className="mx-5 mb-5 h-64 rounded-[20px] sm:mx-6" />
         ) : (
-          <ul className="divide-y divide-border" data-testid="vehicle-rules">
+          <ul className="divide-y divide-border pb-2" data-testid="vehicle-rules">
             {(rules.data ?? []).map((e) => {
               const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Vendor ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
               return (
-                <li key={e.rule.id} className="flex flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center">
+                <li key={e.rule.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:px-6">
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">{e.rule.name}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[13px] text-ink-3">
                       {(e.rule.type === "custom" ? describeConditions(e.rule.conditions, e.rule.forSeconds) : describeParams(e.rule.type, e.effective.params)) || "—"} · {e.effective.channels.map((c) => CHANNEL_LABELS[c]).join(", ")} ·{" "}
-                      <span className={e.vehicleOverride ? "font-medium text-primary" : ""}>{source}</span>
+                      <span className={e.vehicleOverride ? "font-semibold text-foreground" : ""}>{source}</span>
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -77,14 +80,14 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
         {!list.data?.items.length ? (
           <EmptyState icon={BellRing} title="No alerts" text="Alerts for this vehicle appear here." />
         ) : (
-          <ul className="divide-y divide-border text-sm" data-testid="vehicle-alerts">
+          <ul className="divide-y divide-border pb-2 text-sm" data-testid="vehicle-alerts">
             {list.data.items.map((a) => (
               <li key={a.id}>
-                <button type="button" className="flex w-full items-start gap-3 px-4 py-2 text-left hover:bg-muted/50" onClick={() => setOpen(a.id)}>
+                <button type="button" className="flex min-h-12 w-full items-start gap-3 px-5 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)] sm:px-6" onClick={() => setOpen(a.id)}>
                   <SeverityDot severity={a.severity} className="mt-1.5" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{a.title}</span>
-                    <span className="block text-xs text-muted-foreground">{timeAgo(a.lastDetectedAt)}</span>
+                    <span className="num block text-[13px] text-ink-3">{timeAgo(a.lastDetectedAt)}</span>
                   </span>
                   <StatusPill styles={ALERT_STATUS} value={a.status} />
                 </button>

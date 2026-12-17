@@ -22,6 +22,7 @@ import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
 import { useLiveFleet } from "@/lib/live";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
+import { QueryError } from "@/components/common/query-error";
 
 type Filter = "all" | "moving" | "idle" | "stopped" | "offline" | "overspeed" | "geofence";
 
@@ -38,7 +39,7 @@ const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; tes
 
 /** A position from the Demo simulation: never presented as live GPS. */
 function SimulatedTag() {
-  return <span className="shrink-0 rounded bg-[var(--series-1)]/12 px-1 py-px text-[0.65rem] font-medium text-[var(--series-1)]">Simulated</span>;
+  return <span className="tone-info inline-flex h-[22px] shrink-0 items-center rounded-full px-2.5 text-xs font-semibold">Simulated</span>;
 }
 
 /**
@@ -97,21 +98,21 @@ function DemoBar({ empty }: { empty: boolean }) {
   if (!demo.data || (!demo.data.present && !(canRun && empty))) return null;
   const busy = act.isPending;
   const loading = demo.data.loading;
-  const link = "font-medium text-[var(--series-1)] hover:underline disabled:opacity-50";
+  const link = "min-h-8 rounded-full font-semibold text-foreground underline underline-offset-2 hover:text-ink-2 disabled:opacity-50";
   return (
-    <div className="rounded-lg border border-dashed border-[var(--series-1)]/50 bg-[var(--series-1)]/[0.06] px-3 py-2 text-xs" data-testid="demo-bar">
+    <div className="vms-hatch rounded-[20px] px-4 py-3 text-[13px]" data-testid="demo-bar">
       {demo.data.present ? (
         <>
           <div className="flex items-center justify-between gap-2">
             <p className="font-semibold text-foreground">Demo simulation</p>
             {canRun && (
-              <label className="inline-flex items-center gap-2 text-muted-foreground">
+              <label className="inline-flex items-center gap-2 text-ink-3">
                 {on ? "Moving" : "Paused"}
                 <Switch size="sm" checked={on} disabled={busy} onCheckedChange={(c) => act.mutate(c ? "start" : "stop")} aria-label="Simulated movement" />
               </label>
             )}
           </div>
-          <p className="mt-0.5 text-muted-foreground">
+          <p className="mt-1 text-ink-2">
             {loading
               ? `Loading the demo: step ${loading.done} of ${loading.total}. Positions are simulated, not live GPS.`
               : `${demo.data.vehicles.length} vehicles with simulated positions, not live GPS. ${on ? "Two trucks keep driving while this page is open." : "Movement is paused; the last positions are kept."}`}
@@ -119,7 +120,7 @@ function DemoBar({ empty }: { empty: boolean }) {
           {canRun && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
               {busy ? (
-                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 text-ink-3">
                   <Loader2 className="size-3.5 animate-spin" aria-hidden /> {loading ? `Loading… ${loading.done}/${loading.total}` : "Working…"}
                 </span>
               ) : loading && !confirming ? (
@@ -135,7 +136,7 @@ function DemoBar({ empty }: { empty: boolean }) {
               ) : confirming ? (
                 <>
                   <span className="text-foreground">Remove all demo data?</span>
-                  <button type="button" className={cn(link, "text-status-critical-text")} onClick={() => act.mutate("clear")}>
+                  <button type="button" className={cn(link, "text-status-critical")} onClick={() => act.mutate("clear")}>
                     Yes, remove
                   </button>
                   <button type="button" className={link} onClick={() => setConfirming(false)}>
@@ -157,7 +158,7 @@ function DemoBar({ empty }: { empty: boolean }) {
         </>
       ) : (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-muted-foreground">No tracker reports yet. Load 7 demo vehicles with simulated positions to show tracking and geofencing.</p>
+          <p className="text-ink-2">No tracker reports yet. Load 7 demo vehicles with simulated positions to show tracking and geofencing.</p>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act.mutate("seed")}>
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
             {busy ? "Loading…" : "Load demo"}
@@ -174,7 +175,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
     <div
       role="radiogroup"
       aria-label="Vehicle status"
-      className="absolute top-3 left-3 z-10 flex w-fit max-w-[calc(100%-4.5rem)] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-card/95 p-1 text-xs shadow-md backdrop-blur [scrollbar-width:none]"
+      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
     >
       {FILTERS.map((f) => (
         <button
@@ -184,8 +185,8 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
           aria-checked={filter === f.key}
           onClick={() => setFilter(f.key)}
           className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground",
-            filter === f.key && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
+            filter === f.key && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground",
           )}
         >
           {f.color && (
@@ -196,7 +197,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
             />
           )}
           {f.label}
-          <span className={cn("tabular-nums", filter === f.key ? "opacity-90" : "font-semibold text-foreground")}>{counts[f.key]}</span>
+          <span className={cn("num font-semibold", filter === f.key ? "opacity-90" : "text-foreground")}>{counts[f.key]}</span>
         </button>
       ))}
     </div>
@@ -232,19 +233,19 @@ function VehicleRow({ v, active, onClick }: { v: VehicleLive; active: boolean; o
       onClick={onClick}
       aria-pressed={active}
       data-testid="live-vehicle"
-      className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted/60", active && "bg-brand-soft")}
+      className={cn("flex w-full items-start gap-3 rounded-[20px] px-3.5 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-inset", active && "bg-surface-inset ring-1 ring-foreground/80 hover:bg-surface-inset")}
     >
       <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold tracking-wide">
+        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
           <span className="truncate">{formatRegistration(v.registrationNumber)}</span>
           {v.simulated && <SimulatedTag />}
         </p>
-        <p className="truncate text-xs text-muted-foreground">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
-        {v.geofences.length > 0 && <p className="truncate text-xs text-[var(--primary)]">In {v.geofences.map((g) => g.name).join(", ")}</p>}
+        <p className="truncate text-[13px] text-ink-3">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
+        {v.geofences.length > 0 && <p className="truncate text-[13px] font-medium text-foreground">In {v.geofences.map((g) => g.name).join(", ")}</p>}
       </div>
       <div className="shrink-0 text-right">
         <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
-        <p className="mt-1 text-[0.7rem] text-muted-foreground tabular-nums">
+        <p className="num mt-1 text-xs text-ink-3">
           {v.motion === "moving" ? `${Math.round(v.speedKph ?? 0)} km/h · ` : ""}
           {timeAgo(v.lastAt)}
         </p>
@@ -264,38 +265,38 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
   ];
   return (
     <div className="flex h-full flex-col" data-testid="vehicle-details">
-      <div className="flex items-start justify-between gap-2 border-b border-border p-4">
+      <div className="flex items-start justify-between gap-2 p-5 pb-3">
         <div className="min-w-0">
-          <p className="text-lg font-semibold tracking-wide">{formatRegistration(v.registrationNumber)}</p>
-          <p className="text-xs text-muted-foreground">{v.vendor.name}</p>
+          <p className="text-xl font-semibold">{formatRegistration(v.registrationNumber)}</p>
+          <p className="text-[13px] text-ink-3">{v.vendor.name}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
             <StatusPill styles={CONNECTIVITY_STATUS} value={v.connectivity} />
             {v.simulated && <SimulatedTag />}
           </div>
-          {v.simulated && <p className="mt-1.5 text-xs text-muted-foreground">Demo simulation: this position is simulated, not from a real tracker.</p>}
+          {v.simulated && <p className="mt-2 text-[13px] text-ink-3">Demo simulation: this position is simulated, not from a real tracker.</p>}
         </div>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close details">
+        <Button variant="secondary" size="icon-sm" onClick={onClose} aria-label="Close details">
           <X aria-hidden />
         </Button>
       </div>
-      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-sm">
         {v.trip && (
-          <Link href={`/trips/view?id=${v.trip.id}`} className="block rounded-lg border border-border p-3 hover:bg-muted/50">
-            <p className="flex items-center gap-1.5 font-medium">
-              {v.trip.code} <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden /> {v.trip.destination}
+          <Link href={`/trips/view?id=${v.trip.id}`} className="block rounded-[20px] bg-surface-inset p-4 transition-colors duration-[120ms] hover:bg-surface-sunken">
+            <p className="flex items-center gap-1.5 font-semibold">
+              {v.trip.code} <ArrowRight className="size-3.5 text-ink-3" aria-hidden /> {v.trip.destination}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <ProgressBar value={v.trip.progressPct} />
-              <span className="text-xs tabular-nums text-muted-foreground">{v.trip.progressPct ?? 0}%</span>
+              <span className="num shrink-0 text-xs font-medium text-ink-2">{v.trip.progressPct ?? 0}%</span>
             </div>
-            {v.trip.etaAt && <p className="mt-1 text-xs text-muted-foreground">ETA {formatWhen(v.trip.etaAt)}</p>}
+            {v.trip.etaAt && <p className="num mt-1.5 text-xs text-ink-3">ETA {formatWhen(v.trip.etaAt)}</p>}
           </Link>
         )}
         {v.driver && (
-          <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2">
+          <div className="flex items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
             <span className="font-medium">{v.driver.name}</span>
-            <a href={`tel:${v.driver.phone}`} className="inline-flex items-center gap-1 text-[var(--series-1)] hover:underline">
+            <a href={`tel:${v.driver.phone}`} className="num inline-flex min-h-9 items-center gap-1.5 rounded-full font-medium text-foreground underline-offset-2 hover:underline">
               <Phone className="size-3.5" aria-hidden /> {formatPhone(v.driver.phone)}
             </a>
           </div>
@@ -303,20 +304,20 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
         <dl className="grid gap-2">
           {rows.map(({ icon: Icon, label, value }) => (
             <div key={label} className="flex items-center justify-between gap-3">
-              <dt className="flex items-center gap-2 text-muted-foreground">
+              <dt className="flex items-center gap-2 text-ink-3">
                 <Icon className="size-4" aria-hidden /> {label}
               </dt>
-              <dd className="text-right tabular-nums">{value}</dd>
+              <dd className="num text-right">{value}</dd>
             </div>
           ))}
         </dl>
         {v.geofences.length > 0 && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-ink-3">
             Inside: <span className="text-foreground">{v.geofences.map((g) => g.name).join(", ")}</span>
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-border p-4">
+      <div className="flex flex-wrap gap-2 border-t border-border px-5 py-4">
         <Button size="sm" variant={follow ? "default" : "outline"} onClick={() => setFollow(!follow)}>
           <Crosshair aria-hidden /> {follow ? "Following" : "Follow"}
         </Button>
@@ -376,23 +377,23 @@ function TrackingScreen() {
   });
 
   return (
-    <div className="-mx-3 -mt-4 flex h-[calc(100dvh-4rem)] flex-col sm:-mx-5 lg:-mx-6 lg:-mb-4 lg:flex-row">
-      <aside className="order-2 flex max-h-[42dvh] flex-col border-t border-border bg-card lg:order-1 lg:max-h-none lg:w-[340px] lg:border-t-0 lg:border-r">
-        <div className="space-y-3 border-b border-border p-3">
+    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:flex-row">
+      <aside className="vms-card order-2 flex max-h-[70dvh] flex-col overflow-hidden lg:order-1 lg:max-h-none lg:w-[340px] lg:shrink-0">
+        <div className="space-y-3 p-5 pb-3">
           <div className="flex items-center justify-between">
-            <h1 className="text-base font-semibold">Live tracking</h1>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="stream-state">
+            <h1 className="text-xl leading-tight font-semibold">Live tracking</h1>
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-inset px-2.5 text-xs font-medium text-ink-2" data-testid="stream-state">
               <span className={cn("size-2 rounded-full", live.stream === "live" ? "bg-status-good" : live.stream === "connecting" ? "bg-status-warning" : "bg-muted-foreground")} aria-hidden />
               {live.stream === "live" ? "Live" : live.stream === "connecting" ? "Connecting" : "Refreshing every minute"}
             </span>
           </div>
           {all.length > 0 && (
-            <p className="text-xs text-muted-foreground" data-testid="tracking-summary">
+            <p className="text-[13px] text-ink-3" data-testid="tracking-summary">
               {all.length} vehicles · {counts.moving} moving · {counts.offline} without signal · {counts.geofence} in a geofence
               {alerts.data && (
                 <>
                   {" · "}
-                  <Link href="/alerts" className={cn("hover:underline", alerts.data.active > 0 && "font-medium text-status-critical-text")}>
+                  <Link href="/alerts" className={cn("hover:underline", alerts.data.active > 0 && "font-medium text-status-critical")}>
                     {alerts.data.active} open alert{alerts.data.active === 1 ? "" : "s"}
                   </Link>
                 </>
@@ -401,11 +402,11 @@ function TrackingScreen() {
           )}
           <DemoBar empty={!live.isLoading && all.length === 0} />
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-            <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-9 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+            <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-9">
+            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-10 rounded-full">
               <option value="">All vendors</option>
               {vendors.data!.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -415,8 +416,10 @@ function TrackingScreen() {
             </NativeSelect>
           )}
         </div>
-        <div className="flex-1 overflow-y-auto p-1.5">
-          {live.isLoading ? (
+        <div className="flex-1 overflow-y-auto px-2 pb-2">
+          {live.isError && !live.data ? (
+            <QueryError query={live} what="Live positions" card={false} />
+          ) : live.isLoading ? (
             <div className="flex justify-center p-6">
               <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />
             </div>
@@ -437,12 +440,12 @@ function TrackingScreen() {
           )}
         </div>
         {(live.data?.awaitingFirstPosition ?? 0) > 0 && (
-          <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">{live.data!.awaitingFirstPosition} vehicles with GPS have not reported yet.</p>
+          <p className="border-t border-border px-5 py-3 text-[13px] text-ink-3">{live.data!.awaitingFirstPosition} vehicles with GPS have not reported yet.</p>
         )}
       </aside>
 
-      <div className="relative order-1 min-h-[300px] flex-1 lg:order-2">
-        <MapView className="absolute inset-0">
+      <div className="vms-card relative order-1 h-[52dvh] min-h-[300px] overflow-hidden p-2 lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
+        <MapView className="absolute inset-2">
           {fences.data && <GeofencesLayer geofences={fences.data.items} />}
           <TripLayer stops={[]} track={history ? (track.data?.points ?? []) : []} />
           <VehiclesLayer vehicles={shown} selectedId={selectedId} onSelect={setSelectedId} />
@@ -450,14 +453,14 @@ function TrackingScreen() {
         </MapView>
         <StatusLegend counts={counts} filter={filter} setFilter={setFilter} />
         {history && track.data && (
-          <div className="absolute top-14 left-3 rounded-lg bg-card/95 px-3 py-2 text-xs shadow-md">
+          <div className="absolute top-[4.25rem] left-4 rounded-2xl bg-card px-4 py-2.5 text-[13px] font-medium shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
             Last 6 hours: {track.data.distanceKm.toFixed(1)} km driven{track.data.sampled ? " (simplified)" : ""}
           </div>
         )}
       </div>
 
       {selected && (
-        <aside className="order-3 border-t border-border bg-card max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-t-2xl max-lg:shadow-2xl lg:w-[320px] lg:border-t-0 lg:border-l">
+        <aside className="vms-card order-3 overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[320px] lg:shrink-0">
           <Details v={selected} onClose={() => setSelectedId(null)} follow={follow} setFollow={setFollow} history={history} setHistory={setHistory} />
         </aside>
       )}

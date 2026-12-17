@@ -17,25 +17,29 @@ export function SyncIndicator() {
 
   let Icon = CloudCheck;
   let label = s.lastSyncAt ? "Up to date" : "Not synced yet";
-  let tone = "text-muted-foreground";
+  let tone = "text-ink-3";
   if (s.attention > 0) {
     Icon = AlertTriangle;
     label = `${s.attention} to review`;
-    tone = "bg-status-critical/12 text-status-critical";
+    tone = "tone-critical";
+  } else if (s.error && !offline) {
+    Icon = AlertTriangle;
+    label = "Sync failed: tap for details";
+    tone = "tone-critical";
   } else if (offline) {
     Icon = CloudOff;
     label = s.pending > 0 ? `Offline · ${s.pending} queued` : "Offline";
-    tone = "bg-status-warning/15 text-status-warning";
+    tone = "tone-warning";
   } else if (s.syncing && !s.ready) {
     Icon = Loader2;
     label = "Downloading";
   } else if (s.pending > 0) {
     Icon = s.syncing ? Loader2 : CloudUpload;
     label = `${s.pending} to sync`;
-    tone = "bg-[var(--series-1)]/12 text-[var(--series-1)]";
+    tone = "tone-info";
   }
   const spinning = Icon === Loader2;
-  const title = s.lastSyncAt ? `Offline copy on this device last updated ${new Date(s.lastSyncAt).toLocaleString()}` : "This device has not finished its first sync";
+  const title = s.error && !offline ? s.error : s.lastSyncAt ? `Offline copy on this device last updated ${new Date(s.lastSyncAt).toLocaleString()}` : "This device has not finished its first sync";
 
   return (
     <Link
@@ -43,12 +47,12 @@ export function SyncIndicator() {
       title={title}
       aria-label={`Device data: ${label}. ${title}`}
       data-testid="sync-indicator"
-      data-state={s.attention > 0 ? "attention" : offline ? "offline" : s.pending > 0 ? "pending" : "synced"}
-      className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors hover:bg-muted", tone)}
+      data-state={s.attention > 0 || (s.error && !offline) ? "attention" : offline ? "offline" : s.pending > 0 ? "pending" : "synced"}
+      className={cn("inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors hover:bg-surface-warm", tone)}
     >
       <Icon className={cn("size-4", spinning && "animate-spin")} aria-hidden />
       {/* Phones and tablets: routine states show as the icon only (the label is in aria-label and title); offline / pending / problems keep their words. */}
-      <span className={cn((label === "Up to date" || label === "Downloading") && "hidden lg:inline")}>{label}</span>
+      <span className={cn((label === "Up to date" || label === "Downloading") && "hidden xl:inline")}>{label}</span>
     </Link>
   );
 }

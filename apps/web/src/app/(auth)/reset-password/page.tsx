@@ -22,8 +22,8 @@ function ResetPasswordScreen() {
   if (!token) {
     return (
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Link not valid</h2>
-        <p className="mt-2 text-sm text-muted-foreground">This link is incomplete. Request a new one from the sign-in page.</p>
+        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Link not valid</h1>
+        <p className="mt-2 text-sm text-ink-3">This link is incomplete. Request a new one from the sign-in page.</p>
         <Button variant="outline" className="mt-6 w-full" nativeButton={false} render={<Link href="/forgot-password" />}>
           Request a new link
         </Button>
@@ -34,11 +34,11 @@ function ResetPasswordScreen() {
   if (done) {
     return (
       <div>
-        <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-primary">
+        <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
           <CheckCircle2 className="size-6" aria-hidden />
         </span>
-        <h2 className="mt-5 text-2xl font-semibold tracking-tight">{invite ? "Your account is ready" : "Password updated"}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h1 className="mt-5 text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Your account is ready" : "Password updated"}</h1>
+        <p className="mt-2 text-sm text-ink-3">
           {invite ? "Sign in with your email and the password you just set." : "For your security, you have been signed out of all devices."}
         </p>
         <Button className="mt-8 w-full" size="lg" nativeButton={false} render={<Link href="/login" />}>
@@ -50,16 +50,16 @@ function ResetPasswordScreen() {
 
   return (
     <div>
-      <h2 className="text-2xl font-semibold tracking-tight">{invite ? "Set your password" : "Choose a new password"}</h2>
-      <p className="mt-1.5 text-sm text-muted-foreground">
+      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Set your password" : "Choose a new password"}</h1>
+      <p className="mt-1.5 text-sm text-ink-3">
         Use at least {PASSWORD_MIN_LENGTH} characters. A short phrase of unrelated words works well.
       </p>
       {errors.form && (
-        <div role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-2.5 text-sm text-status-critical">
+        <div role="alert" className="tone-critical mt-6 rounded-md px-4 py-3 text-sm">
           {errors.form}
         </div>
       )}
-      <form
+      <form method="post"
         className="mt-6 grid gap-4"
         noValidate
         onSubmit={async (e) => {
@@ -95,7 +95,7 @@ function ResetPasswordScreen() {
         <Field label="Confirm password" error={errors.confirm}>
           {(id, d) => <TextInput id={id} aria-describedby={d} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
         </Field>
-        <Button type="submit" size="lg" className="h-10" disabled={busy}>
+        <Button type="submit" size="lg" disabled={busy}>
           {busy && <Loader2 className="animate-spin" aria-hidden />}
           {invite ? "Activate account" : "Update password"}
         </Button>

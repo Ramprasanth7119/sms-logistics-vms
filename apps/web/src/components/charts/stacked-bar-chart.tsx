@@ -3,7 +3,6 @@
 import { BarChart3, Table2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, type TooltipContentProps, XAxis, YAxis } from "recharts";
-import { cn } from "@/lib/utils";
 
 export interface Series<K extends string> {
   key: K;
@@ -35,7 +34,7 @@ function ChartTooltip<K extends string>({ active, payload, label, series, groupe
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s, p) => s + Number(p.value ?? 0), 0);
   return (
-    <div className="min-w-44 rounded-lg border border-border bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)]">
+    <div className="min-w-44 rounded-2xl bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
       <p className="mb-1.5 font-medium text-foreground">{label}</p>
       <ul className="grid gap-1">
         {(grouped ? series : [...series].reverse()).map((s) => {
@@ -87,7 +86,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
             </li>
           ))}
         </ul>
-        <div className="inline-flex rounded-lg bg-muted p-0.5" role="group" aria-label="View">
+        <div className="vms-seg vms-seg-sm" role="group" aria-label="View">
           {(
             [
               { key: "chart", label: "Chart", icon: BarChart3 },
@@ -99,10 +98,6 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
               type="button"
               aria-pressed={view === key}
               onClick={() => setView(key)}
-              className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground",
-                view === key && "bg-card text-foreground shadow-sm",
-              )}
             >
               <Icon className="size-3.5" aria-hidden /> {label}
             </button>
@@ -119,12 +114,12 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                 <XAxis
                   dataKey="label"
                   tickLine={false}
-                  axisLine={{ stroke: "var(--chart-grid)" }}
-                  tick={{ fill: "var(--chart-axis)", fontSize: 11 }}
+                  axisLine={false}
+                  tick={{ fill: "var(--chart-axis)", fontSize: 12 }}
                   interval="equidistantPreserveStart"
                   minTickGap={8}
                 />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} width={format === plain ? 40 : 56} tickFormatter={format} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} width={format === plain ? 40 : 56} tickFormatter={format} />
                 <Tooltip
                   cursor={{ fill: "var(--muted)", opacity: 0.6 }}
                   content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} grouped={grouped} format={format} />}
@@ -138,7 +133,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                     fill={fillOf(s)}
                     stroke="var(--chart-surface)"
                     strokeWidth={2}
-                    radius={grouped || i === series.length - 1 ? [4, 4, 0, 0] : 0}
+                    radius={grouped || i === series.length - 1 ? [6, 6, 0, 0] : 0}
                     isAnimationActive={false}
                     maxBarSize={grouped ? 40 : 56}
                   />
@@ -151,7 +146,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
           </figcaption>
         </figure>
       ) : (
-        <div className="max-h-[320px] overflow-auto rounded-lg border border-border" id={tableId}>
+        <div className="max-h-[320px] overflow-auto rounded-[20px] border border-border" id={tableId}>
           <table className="w-full text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">

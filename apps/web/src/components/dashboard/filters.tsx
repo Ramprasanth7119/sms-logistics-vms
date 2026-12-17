@@ -1,7 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import type { Page } from "@vms/contracts";
 import { CalendarRange, SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -9,8 +7,7 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useDriverOptions, useVehicleOptions } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -64,21 +61,6 @@ export function useDashboardFilters() {
   return { filters, set, clear };
 }
 
-type Option = { value: string; label: string; hint?: string };
-
-function useOptions(kind: "vehicles" | "drivers", vendorId: string, enabled: boolean) {
-  const tenant = useTenantKey();
-  return useQuery({
-    queryKey: [tenant, kind, "options", "dashboard", vendorId],
-    queryFn: async (): Promise<Option[]> => {
-      const page = await api<Page<{ id: string; name?: string; registrationNumber?: string; code?: string }>>(`/${kind}`, { query: { limit: 200, ...(vendorId ? { vendorId } : {}) } });
-      return page.items.map((x) => ({ value: x.id, label: x.registrationNumber ? formatRegistration(x.registrationNumber) : (x.name ?? "—"), hint: x.code }));
-    },
-    enabled,
-    staleTime: 5 * 60_000,
-  });
-}
-
 export function FilterBar({
   filters,
   set,
@@ -86,7 +68,10 @@ export function FilterBar({
   vendorId,
   routes,
   categories,
+  leading,
 }: {
+  /** Controls placed before the period select, on the same row (the dashboard's fleet select). */
+  leading?: React.ReactNode;
   filters: DashboardFilters;
   set: (p: Patch) => void;
   clear: () => void;
@@ -96,12 +81,14 @@ export function FilterBar({
 }) {
   const [open, setOpen] = useState(false);
   // Labels for the chips: loaded once something is filtered or the drawer opens.
-  const vehicles = useOptions("vehicles", vendorId, open || !!filters.vehicleId);
-  const drivers = useOptions("drivers", vendorId, open || !!filters.driverId);
-  const nameOf = (list: Option[] | undefined, id: string) => list?.find((o) => o.value === id)?.label ?? "Selected";
+  const vehicles = useVehicleOptions({ vendorId: vendorId || null }, { selectedId: filters.vehicleId || null, enabled: open || !!filters.vehicleId });
+  const drivers = useDriverOptions({ vendorId: vendorId || null }, { selectedId: filters.driverId || null, enabled: open || !!filters.driverId });
+  const vehicleOptions = vehicles.items.map((v) => ({ value: v.id, label: formatRegistration(v.registrationNumber) }));
+  const driverOptions = drivers.items.map((d) => ({ value: d.id, label: d.name, hint: d.code }));
+  const nameOf = (list: { value: string; label: string }[], id: string) => list.find((o) => o.value === id)?.label ?? "Selected";
   const chips = [
-    filters.vehicleId && { key: "vehicle", label: `Vehicle: ${nameOf(vehicles.data, filters.vehicleId)}`, clear: { vehicleId: "" } },
-    filters.driverId && { key: "driver", label: `Driver: ${nameOf(drivers.data, filters.driverId)}`, clear: { driverId: "" } },
+    filters.vehicleId && { key: "vehicle", label: `Vehicle: ${nameOf(vehicleOptions, filters.vehicleId)}`, clear: { vehicleId: "" } },
+    filters.driverId && { key: "driver", label: `Driver: ${nameOf(driverOptions, filters.driverId)}`, clear: { driverId: "" } },
     filters.route && { key: "route", label: `Route: ${filters.route}`, clear: { route: "" } },
     filters.category && { key: "category", label: `Expenses: ${categories.find((c) => c.code === filters.category)?.name ?? filters.category}`, clear: { category: "" } },
   ].filter(Boolean) as { key: string; label: string; clear: Patch }[];
@@ -109,11 +96,12 @@ export function FilterBar({
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard filters">
+      {leading}
       <label className="relative flex items-center">
-        <CalendarRange className="pointer-events-none absolute left-3 size-4 text-muted-foreground" aria-hidden />
+        <CalendarRange className="pointer-events-none absolute left-4 size-4 text-ink-3" aria-hidden />
         <span className="sr-only">Period</span>
         <NativeSelect
-          className="h-9 w-auto pl-9 text-sm"
+          className="h-10 w-auto rounded-full pl-10 text-sm"
           value={filters.preset}
           onChange={(e) => {
             const key = e.target.value as PresetKey;
@@ -129,29 +117,28 @@ export function FilterBar({
       </label>
       {filters.preset === "custom" ? (
         <span className="flex items-center gap-1.5">
-          <TextInput aria-label="From" type="date" className="h-9 w-[9.5rem]" value={filters.from} max={filters.to} onChange={(e) => e.target.value && set({ preset: "custom", from: e.target.value, to: filters.to })} />
-          <span className="text-muted-foreground">–</span>
-          <TextInput aria-label="To" type="date" className="h-9 w-[9.5rem]" value={filters.to} min={filters.from} max={today} onChange={(e) => e.target.value && set({ preset: "custom", from: filters.from, to: e.target.value })} />
+          <TextInput aria-label="From" type="date" className="num h-10 w-[10rem] rounded-full text-sm" value={filters.from} max={filters.to} onChange={(e) => e.target.value && set({ preset: "custom", from: e.target.value, to: filters.to })} />
+          <span className="text-ink-3">–</span>
+          <TextInput aria-label="To" type="date" className="num h-10 w-[10rem] rounded-full text-sm" value={filters.to} min={filters.from} max={today} onChange={(e) => e.target.value && set({ preset: "custom", from: filters.from, to: e.target.value })} />
         </span>
       ) : (
-        <span className="text-xs text-muted-foreground tabular-nums">{periodLabel(filters.from, filters.to)}</span>
+        <span className="px-1 text-[13px] text-ink-3">{periodLabel(filters.from, filters.to)}</span>
       )}
 
-      <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
+      <Button variant="outline" className="h-10" onClick={() => setOpen(true)}>
+        <SlidersHorizontal aria-hidden /> More filters
+        {chips.length > 0 && <span className="grid size-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{chips.length}</span>}
+      </Button>
       {chips.map((c) => (
-        <span key={c.key} className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-primary/30 bg-brand-soft py-0.5 pr-1 pl-2.5 text-xs font-medium text-primary">
+        <span key={c.key} className="inline-flex h-8 max-w-[16rem] items-center gap-1 rounded-full bg-card pr-1 pl-3 text-sm">
           <span className="truncate">{c.label}</span>
-          <button type="button" className="grid size-5 place-items-center rounded-full hover:bg-primary/15" aria-label={`Remove ${c.label}`} onClick={() => set(c.clear)}>
-            <X className="size-3.5" aria-hidden />
+          <button type="button" className="grid size-6 place-items-center rounded-full text-ink-3 hover:bg-surface-inset hover:text-foreground" aria-label={`Remove ${c.label}`} onClick={() => set(c.clear)}>
+            <X className="size-4" aria-hidden />
           </button>
         </span>
       ))}
-      <Button variant="outline" size="sm" className="h-9" onClick={() => setOpen(true)}>
-        <SlidersHorizontal aria-hidden /> Filters
-        {chips.length > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">{chips.length}</span>}
-      </Button>
       {(chips.length > 0 || filters.preset !== "this_month") && (
-        <button type="button" className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline" onClick={clear}>
+        <button type="button" className="px-1 text-sm font-medium text-ink-3 hover:text-foreground hover:underline" onClick={clear}>
           Clear all
         </button>
       )}
@@ -164,10 +151,10 @@ export function FilterBar({
           </SheetHeader>
           <div className="grid content-start gap-4 overflow-y-auto px-6 py-5">
             <Field label="Vehicle">
-              {(id) => <SearchSelect id={id} value={filters.vehicleId} onChange={(v) => set({ vehicleId: v })} options={vehicles.data ?? []} loading={vehicles.isLoading} placeholder="All vehicles" clearable />}
+              {(id) => <SearchSelect id={id} value={filters.vehicleId} onChange={(v) => set({ vehicleId: v })} options={vehicleOptions} loading={vehicles.isLoading} onSearch={vehicles.setSearch} footnote={vehicles.footnote} placeholder="All vehicles" clearable />}
             </Field>
             <Field label="Driver">
-              {(id) => <SearchSelect id={id} value={filters.driverId} onChange={(v) => set({ driverId: v })} options={drivers.data ?? []} loading={drivers.isLoading} placeholder="All drivers" clearable />}
+              {(id) => <SearchSelect id={id} value={filters.driverId} onChange={(v) => set({ driverId: v })} options={driverOptions} loading={drivers.isLoading} onSearch={drivers.setSearch} footnote={drivers.footnote} placeholder="All drivers" clearable />}
             </Field>
             <Field label="Route">
               {(id) => (

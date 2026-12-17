@@ -1,11 +1,12 @@
 "use client";
 
 import type { QueryClient } from "@tanstack/react-query";
-import type { MeResponse, ProblemDetails, SyncMutationResult, SyncPullResponse, SyncPushResponse } from "@vms/contracts";
+import { type MeResponse, type ProblemDetails, SYNC_ENTITIES, type SyncEntity, type SyncMutationResult, type SyncPullResponse, type SyncPushResponse } from "@vms/contracts";
 import { todayIn } from "@vms/domain";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { api, ApiError, isNetworkError, type OfflineHandler, setOfflineHandler } from "@/lib/api/client";
+import { familiesFor } from "@/lib/api/keys";
 import { describe, toCommand } from "./commands";
 import { dbName, OfflineDb, type OutboxItem } from "./db";
 import { resolveLocal } from "./local-api";
@@ -89,7 +90,7 @@ export class SyncEngine implements OfflineHandler {
   ) {
     this.db = new OfflineDb(name);
     this.channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(name) : null;
-    if (this.channel) this.channel.onmessage = () => void this.changed(false);
+    if (this.channel) this.channel.onmessage = (e: MessageEvent<{ entities?: SyncEntity[] }>) => void this.changed(e.data?.entities ?? SYNC_ENTITIES, false);
   }
 
   // ── lifecycle ──
@@ -141,12 +142,18 @@ export class SyncEngine implements OfflineHandler {
     return snapshot;
   }
 
-  /** Local data changed (here or in another tab): refresh counts and the screens. */
-  private async changed(broadcast = true): Promise<void> {
+  /**
+   * Local data changed (here or in another tab): refresh counts and the screens that show these
+   * record types. No record changed (only the queue): counts only.
+   */
+  private async changed(entities: Iterable<SyncEntity>, broadcast = true): Promise<void> {
+    const list = [...new Set(entities)];
     this.version += 1;
-    if (broadcast) this.channel?.postMessage("changed");
+    if (broadcast) this.channel?.postMessage({ entities: list });
     await this.refreshStatus();
-    void this.queryClient?.invalidateQueries();
+    const tenant = this.me.tenant?.id;
+    if (!this.queryClient || !tenant) return;
+    for (const family of familiesFor(list)) void this.queryClient.invalidateQueries({ queryKey: [tenant, family] });
   }
 
   private async refreshStatus(): Promise<void> {
@@ -206,7 +213,7 @@ export class SyncEngine implements OfflineHandler {
       nextAttemptAt: 0,
       ...(blob ? { blobId: blob.id } : {}),
     });
-    await this.changed();
+    await this.changed([command.entity]);
     if (!behind) toast.info("Saved on this device", { description: "It will be sent to the server when the connection is back.", id: "offline-saved" });
     this.schedule(300);
     return (await this.view())[command.entity].get(command.entityId);
@@ -290,7 +297,7 @@ export class SyncEngine implements OfflineHandler {
         const item = batch.find((b) => b.mutationId === result.mutationId);
         if (item) await this.settle(item, result);
       }
-      await this.changed();
+      await this.changed([...batch.map((b) => b.entity), ...results.flatMap((r) => (r.entity ? [r.entity] : []))]);
     }
   }
 
@@ -365,7 +372,7 @@ export class SyncEngine implements OfflineHandler {
         });
         cursor = 0;
         scopeHash = res.scopeHash;
-        await this.changed();
+        await this.changed(SYNC_ENTITIES);
         continue;
       }
       await this.db.transaction("rw", this.db.records, this.db.meta, async () => {
@@ -381,7 +388,7 @@ export class SyncEngine implements OfflineHandler {
       });
       cursor = res.cursor;
       scopeHash = res.scopeHash;
-      if (res.changes.length || restarted) await this.changed();
+      if (res.changes.length || restarted) await this.changed(restarted ? SYNC_ENTITIES : res.changes.map((c) => c.entity));
       if (!res.hasMore) {
         await this.refreshStatus();
         return;
@@ -394,7 +401,7 @@ export class SyncEngine implements OfflineHandler {
   /** Send again: a new mutation id, since the server remembers the outcome of the old one. */
   async retry(seq: number): Promise<void> {
     await this.db.outbox.update(seq, { mutationId: crypto.randomUUID(), status: "pending", attempts: 0, nextAttemptAt: 0, problem: undefined, serverRecord: undefined });
-    await this.changed();
+    await this.changed([]);
     this.schedule(0);
   }
 
@@ -412,7 +419,7 @@ export class SyncEngine implements OfflineHandler {
       problem: undefined,
       serverRecord: undefined,
     });
-    await this.changed();
+    await this.changed([item.entity]);
     this.schedule(0);
   }
 
@@ -423,7 +430,7 @@ export class SyncEngine implements OfflineHandler {
       await this.db.outbox.delete(seq);
       if (item.blobId) await this.db.blobs.delete(item.blobId);
     });
-    await this.changed();
+    await this.changed([item.entity]);
   }
 }
 

@@ -21,6 +21,7 @@ import type { Document, Filter } from "mongodb";
 import { requestContext } from "../../core/context";
 import { eventsService } from "../../core/events";
 import { afterCommit, col, sys, tx } from "../../core/mongo";
+import { afterResponse } from "../../core/after-response";
 import { runJob } from "../../core/scheduler";
 import type { AlertDoc, ChannelDoc, DeliveryDoc, RuleDoc, TargetDoc } from "./types";
 
@@ -81,9 +82,8 @@ export const fingerprintOf = (type: AlertType, key: string, ruleId?: string | nu
 function kickDispatcher(): void {
   const mode = requestContext.get()?.dataMode ?? "live";
   if (mode !== "live") return;
-  afterCommit(() => {
-    void runJob("notification-dispatcher", mode);
-  });
+  // after(): on Vercel the function may be frozen once the reply is sent unless the work is registered.
+  afterCommit(() => afterResponse("notification dispatch", () => runJob("notification-dispatcher", mode)));
 }
 
 /**

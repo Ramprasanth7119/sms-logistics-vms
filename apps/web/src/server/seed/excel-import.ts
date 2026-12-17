@@ -1,12 +1,14 @@
 import argon2 from "argon2";
 import ExcelJS from "exceljs";
-import { uuidv7 } from "@vms/domain";
+import { dayOf, DEFAULT_TIME_ZONE, todayIST, uuidv7 } from "@vms/domain";
 import type { ImportRowResult, ImportSheet } from "@vms/contracts";
 import type { Document } from "mongodb";
+import { derivedFields } from "@/server/core/mongo";
 import { DEFAULT_CATEGORIES } from "@/server/modules/finance/postings";
 import { bestRate } from "@/server/modules/rates/lane-match";
 import { doc, type Row, type SeedDb } from "./db";
 import type { TableName } from "./tables";
+import { assertSafeWorkbook } from "@/server/infra/zip-guard";
 
 /**
  * The client's spreadsheets → the database. Used by the CLI for the first load and by the
@@ -154,12 +156,14 @@ const at = (d: string, hour = 8) => new Date(`${d}T${String(hour).padStart(2, "0
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const money = (n: number) => n.toFixed(2);
 /** Today in India (the sheets' reference day). */
-export const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 async function sheetRows(source: SheetSource, mustHave: string, label: string): Promise<Record<string, Cell>[]> {
   const wb = new ExcelJS.Workbook();
   if (typeof source === "string") await wb.xlsx.readFile(source);
-  else await wb.xlsx.load(source as unknown as ArrayBuffer);
+  else {
+    assertSafeWorkbook(source as Buffer);
+    await wb.xlsx.load(source as unknown as ArrayBuffer);
+  }
   const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   for (const ws of wb.worksheets) {
     let header: string[] | null = null;
@@ -183,7 +187,10 @@ async function sheetRows(source: SheetSource, mustHave: string, label: string): 
 /** Insert a document built like a SQL row, plus fields the MongoDB port adds (flags for exclusion rules). */
 async function put(db: SeedDb, table: TableName, values: Row, extra: Document = {}): Promise<Document> {
   const d = { ...doc(table, values, db.now), ...extra };
-  await db.collection(table).insertOne(d as never, db.session ? { session: db.session } : {});
+  const opts = db.session ? { session: db.session } : {};
+  await db.collection(table).insertOne(d as never, opts);
+  const derived = derivedFields(table);
+  if (derived) await db.collection(table).updateOne({ _id: d._id } as never, [{ $set: derived.set }], opts);
   return d;
 }
 
@@ -240,17 +247,29 @@ export interface ImportSheetsOptions {
  */
 class Writes {
   private inserts = new Map<string, Document[]>();
+  /** Rows inserted in this import by "table:id", so amending one is a lookup, not a scan. */
+  private pending = new Map<string, Document>();
   private updates = { early: new Map<string, Map<string, Document>>(), late: new Map<string, Map<string, Document>>() };
+  /** The version of each stored row when the import read it ("table:id"). */
+  private readVersions = new Map<string, number>();
+  /** Rows changed in VMS between the read and the write: left as they are, reported as conflicts. */
+  conflicts: { table: string; id: string }[] = [];
+
+  /** Remember the versions the import read, so a row changed meanwhile is not overwritten. */
+  read(table: string, rows: { _id: string; version?: number }[]): void {
+    for (const r of rows) if (typeof r.version === "number") this.readVersions.set(`${table}:${r._id}`, r.version);
+  }
 
   insert(table: string, d: Document): void {
     const rows = this.inserts.get(table) ?? [];
     rows.push(d);
     this.inserts.set(table, rows);
+    if (d._id !== undefined) this.pending.set(`${table}:${d._id}`, d);
   }
 
   /** Update a stored row, or amend a row inserted in this same import. */
   update(table: string, id: string, set: Document, phase: "early" | "late" = "late"): void {
-    const pending = this.inserts.get(table)?.find((d) => d._id === id);
+    const pending = this.pending.get(`${table}:${id}`);
     if (pending) {
       Object.assign(pending, set);
       return;
@@ -267,12 +286,30 @@ class Writes {
     return n;
   }
 
-  async flush(db: SeedDb): Promise<void> {
+  /**
+   * Sends everything in the caller's transaction (which may retry it, so it keeps no state between
+   * attempts). An update whose row changed since the import read it is skipped and reported.
+   * `renumber` rewrites the codes of new rows when another user took numbers meanwhile.
+   */
+  async flush(db: SeedDb, renumber: (table: string, d: Document) => Document = (_t, d) => d): Promise<void> {
     const opts = db.session ? { session: db.session } : {};
     const now = new Date();
+    this.conflicts = [];
     const runUpdates = async (phase: Map<string, Map<string, Document>>) => {
       for (const [table, byId] of phase) {
-        const ops = [...byId].map(([id, set]) => ({ updateOne: { filter: { _id: id }, update: { $set: { ...set, updatedAt: now }, $inc: { version: 1 } } } }));
+        const ids = [...byId.keys()];
+        const current = new Map(
+          (await db.collection(table).find({ _id: { $in: ids } } as never, { ...opts, projection: { version: 1 } }).toArray()).map((r) => [String(r._id), r.version as number | undefined]),
+        );
+        const ops = [];
+        for (const [id, set] of byId) {
+          const read = this.readVersions.get(`${table}:${id}`);
+          if (read !== undefined && current.get(id) !== read) {
+            this.conflicts.push({ table, id });
+            continue;
+          }
+          ops.push({ updateOne: { filter: read !== undefined ? { _id: id, version: read } : { _id: id }, update: { $set: { ...set, updatedAt: now }, $inc: { version: 1 } } } });
+        }
         if (ops.length) await db.collection(table).bulkWrite(ops as never, { ...opts, ordered: true });
       }
     };
@@ -280,9 +317,20 @@ class Writes {
     await runUpdates(this.updates.early);
     for (const table of INSERT_ORDER) {
       const rows = this.inserts.get(table);
-      if (rows?.length) await db.collection(table).insertMany(rows as never[], { ...opts, ordered: true });
+      if (rows?.length) await db.collection(table).insertMany(rows.map((d) => renumber(table, { ...d })) as never[], { ...opts, ordered: true });
     }
     await runUpdates(this.updates.late);
+    // These bulk writes go around ScopedCollection, so apply the stored (derived) fields here.
+    const tables = new Set([...this.inserts.keys(), ...this.updates.early.keys(), ...this.updates.late.keys()]);
+    for (const table of tables) {
+      const d = derivedFields(table);
+      if (!d) continue;
+      const ids = [
+        ...(this.inserts.get(table) ?? []).map((r) => r._id),
+        ...[this.updates.early, this.updates.late].flatMap((phase) => [...(phase.get(table) ?? new Map<string, Document>())].filter(([, set]) => d.inputs.some((f) => f in set)).map(([id]) => id)),
+      ];
+      if (ids.length) await db.collection(table).updateMany({ _id: { $in: ids } } as never, [{ $set: d.set }], opts);
+    }
   }
 }
 const INSERT_ORDER = ["finance_categories", "vendors", "customers", "drivers", "vehicles", "vehicle_driver_assignments", "trips", "trip_stops", "finance_entries", "driver_advances"];
@@ -370,8 +418,8 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     db.find<{ _id: string; name: string; code: string }>("vendors", { tenantId }),
     db.find<{ _id: string; name: string }>("customers", { tenantId }),
     db.find<{ _id: string; vendorId: string; name: string; phone: string }>("drivers", { tenantId, deletedAt: null }, { projection: { vendorId: 1, name: 1, phone: 1 } }),
-    db.find<{ _id: string; registrationNumber: string; vendorId: string; operationalStatus: string }>("vehicles", { tenantId, deletedAt: null }, { projection: { registrationNumber: 1, vendorId: 1, operationalStatus: 1 } }),
-    db.find<{ _id: string; vehicleId: string; driverId: string; reason?: string | null; startsAt?: Date }>("vehicle_driver_assignments", { tenantId, endsAt: null }),
+    db.find<{ _id: string; registrationNumber: string; vendorId: string; operationalStatus: string; version?: number }>("vehicles", { tenantId, deletedAt: null }, { projection: { registrationNumber: 1, vendorId: 1, operationalStatus: 1, version: 1 } }),
+    db.find<{ _id: string; vehicleId: string; driverId: string; reason?: string | null; startsAt?: Date; version?: number }>("vehicle_driver_assignments", { tenantId, endsAt: null }),
     db.find<TripState>(
       "trips",
       {
@@ -384,7 +432,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
           ...(candidateLrs.length ? [{ lrNumber: { $in: candidateLrs } }] : []),
         ],
       },
-      { projection: { status: 1, vehicleId: 1, driverId: 1, plannedDepartureAt: 1, notes: 1, incomeAmount: 1, vendorId: 1, customerId: 1, lrNumber: 1, underway: 1, importKeys: 1, importSnapshot: 1 } },
+      { projection: { status: 1, vehicleId: 1, driverId: 1, plannedDepartureAt: 1, notes: 1, incomeAmount: 1, vendorId: 1, customerId: 1, lrNumber: 1, underway: 1, importKeys: 1, importSnapshot: 1, version: 1, code: 1 } },
     ),
     db.find<{ key: string; value: number }>("tenant_counters", { tenantId }),
   ]);
@@ -395,10 +443,14 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
       ? db.find<{ sourceId: string }>("finance_entries", { tenantId, source: "trip", reversesId: null, sourceId: { $in: tripRows.map((t) => t._id) } }, { projection: { sourceId: 1 } })
       : Promise.resolve([]),
     db.find<{ importKey: string }>("driver_advances", { tenantId, deletedAt: null, importKey: { $type: "string" }, requestDate: { $gte: firstDay } }, { projection: { importKey: 1 } }),
-    db.find<{ origin: string; destination: string; customerId: string | null; effectiveFrom: string; freight: string }>("lane_rates", { tenantId, deletedAt: null }),
+    db.find<{ origin: string; destination: string; customerId: string | null; vehicleType: string | null; effectiveFrom: string; freight: string }>("lane_rates", { tenantId, deletedAt: null }),
   ]);
 
+  w.read("vehicles", vehicleRows);
+  w.read("vehicle_driver_assignments", assignmentRows);
+  w.read("trips", tripRows as unknown as { _id: string; version?: number }[]);
   const counters = new Map(counterRows.map((c) => [c.key, Number(c.value)]));
+  const countersAtRead = new Map(counters);
   const touchedCounters = new Set<string>();
   const nextCounter = (key: string) => {
     const n = (counters.get(key) ?? 0) + 1;
@@ -541,7 +593,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   const lrUsed = new Set(lrRows.map((t) => t.lrNumber));
   const fromBooking = (t: TripState) => /\[import:booking:/.test(t.notes ?? "") || (t.importKeys ?? []).some((k) => k.startsWith("booking:"));
   const fromIndent = (t: TripState) => (t.notes ?? "").startsWith("[import:indent:") || (t.importKeys ?? []).some((k) => k.startsWith("indent:"));
-  const istDay = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const istDay = (d: Date) => dayOf(d, DEFAULT_TIME_ZONE);
   /** Remember new keys on a known trip (moves trips imported before onto importKeys). */
   const addKeys = (t: TripState, keys: string[]) => {
     const next = [...new Set([...(t.importKeys ?? []), ...keys])];
@@ -607,9 +659,12 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     }
   };
 
+  /** The stop names a trip is built with (also kept on the trip for the route filter, as `stopEnds` does). */
+  const ends = (origin: string, destination: string) => ({ originName: title(origin) || "—", destinationName: title(destination) || "—" });
   const addStops = (tripId: string, vendorId: string, origin: string, destination: string, plannedAt: Date) => {
-    build("trip_stops", { id: uuidv7(), tenantId, vendorId, tripId, seq: 1, kind: "pickup", name: title(origin) || "—", plannedAt });
-    build("trip_stops", { id: uuidv7(), tenantId, vendorId, tripId, seq: 2, kind: "drop", name: title(destination) || "—", plannedAt });
+    const names = ends(origin, destination);
+    build("trip_stops", { id: uuidv7(), tenantId, vendorId, tripId, seq: 1, kind: "pickup", name: names.originName, plannedAt });
+    build("trip_stops", { id: uuidv7(), tenantId, vendorId, tripId, seq: 2, kind: "drop", name: names.destinationName, plannedAt });
   };
 
   // ── 1) Truck list: the MRF fleet and each truck's regular driver ──
@@ -890,7 +945,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
           incomeAmount: freight,
           notes,
         },
-        { underway: running, importKeys: keys, importSnapshot: snapshot, importSource: { ...source("bookings", b.__row), tripNo: text(b.tripno) || null } },
+        { underway: running, importKeys: keys, importSnapshot: snapshot, importSource: { ...source("bookings", b.__row), tripNo: text(b.tripno) || null }, ...ends(text(b.origin), text(b.destination)) },
       );
       addStops(id, v.vendorId, text(b.origin), text(b.destination), departure);
       trip = { _id: id, status, vehicleId: v._id, driverId: d?._id ?? null, plannedDepartureAt: departure, notes, incomeAmount: freight, vendorId: v.vendorId, customerId: customer, lrNumber: lr, underway: running, importKeys: keys, importSnapshot: snapshot };
@@ -1048,7 +1103,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         cargoDescription: "TYRES",
         notes,
       },
-      { underway: false, importKeys: keysOf, importSource: source("indents", r.__row) },
+      { underway: false, importKeys: keysOf, importSource: source("indents", r.__row), ...ends(origin, destination) },
     );
     addStops(id, vendor, origin, destination, at(date));
     const trip: TripState = { _id: id, status, vehicleId: v?._id ?? null, driverId: d?._id ?? null, plannedDepartureAt: at(date), notes, incomeAmount: null, vendorId: vendor, customerId: customer, lrNumber: null, underway: false, importKeys: keysOf };
@@ -1073,8 +1128,32 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
   if (opts.dryRun || w.count() === 0) return report;
 
   await db.transaction(async (tx) => {
-    await w.flush(tx);
-    for (const key of touchedCounters) await tx.setCounter(tenantId, key, counters.get(key)!);
+    // Reserve the numbers this import used. If someone created a trip or advance meanwhile, the
+    // counter moved on: the import's new codes shift past theirs instead of setting it back.
+    const shift = new Map<string, { from: number; by: number }>();
+    for (const key of touchedCounters) {
+      const from = countersAtRead.get(key) ?? 0;
+      const base = await tx.reserveCounter(tenantId, key, counters.get(key)! - from);
+      if (base !== from) shift.set(key, { from, by: base - from });
+    }
+    const renumber = (table: string, d: Document): Document => {
+      const prefix = table === "trips" ? "TRP" : table === "driver_advances" ? "ADV" : null;
+      const m = prefix && typeof d.code === "string" ? new RegExp(`^${prefix}-(\\d{4})-(\\d+)$`).exec(d.code) : null;
+      const s = m && shift.get(`${prefix === "TRP" ? "trip" : "advance"}:${m[1]}`);
+      if (!m || !s || Number(m[2]) <= s.from) return d;
+      return { ...d, code: `${prefix}-${m[1]}-${String(Number(m[2]) + s.by).padStart(6, "0")}` };
+    };
+    await w.flush(tx, renumber);
   });
+  const sheetOf: Record<string, ImportSheet> = { trips: "bookings", vehicles: "trucks", vehicle_driver_assignments: "trucks" };
+  const codeOf = new Map(tripRows.map((t) => [t._id, (t as unknown as { code?: string }).code]));
+  for (const c of w.conflicts) {
+    report.rows.push({
+      sheet: sheetOf[c.table] ?? "bookings",
+      row: 0,
+      outcome: "conflict",
+      message: `${c.table === "trips" ? `Trip ${codeOf.get(c.id) ?? c.id}` : "A truck record"} was changed in VMS while the file was being imported. Not changed; import the file again to compare.`,
+    });
+  }
   return report;
 }

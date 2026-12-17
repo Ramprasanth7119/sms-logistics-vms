@@ -1,5 +1,8 @@
 # VMS architecture
 
+> **Historical document.** This describes the original NestJS + PostgreSQL design. The product now runs as one Next.js app on MongoDB (`apps/web`; see `CLAUDE.md` and `apps/web/src/server/PORTING.md`). Kept for the reasoning behind the domain rules; do not follow its setup or infrastructure sections.
+
+
 Status: **Phases 1 (Foundation) and 2 (Fleet master data) implemented.** This document is the reference for every later phase.
 The product specification lives in the `VMS Claude Development Package` (files 00–20); where this
 document differs from the specification, the reason is recorded under [Decisions](#decisions).
@@ -233,7 +236,7 @@ Planned entities by phase are listed in the specification (file 14) and in the b
 **GPS pipeline:** provider → adapter → normalized position → validation → store → vehicle state → geofence engine → trip engine → live updates.
 
 - **Webhook** `POST /gps/providers/{generic|traccar|mockgps}/webhook`:
-  - Authenticated by the GPS account's token (`X-VMS-Token`, or `?token=`). Only its SHA-256 is stored, and the token is shown once.
+  - Authenticated by the GPS account's token (the `X-VMS-Token` header; a `?token=` in the address is refused). Only its SHA-256 is stored, and the token is shown once.
   - The tenant comes from the token, resolved by a `SECURITY DEFINER` lookup.
   - Unknown devices are reported in the response. Known positions are queued (BullMQ `telemetry`).
 - **Adapters** (`modules/tracking/adapters.ts`):

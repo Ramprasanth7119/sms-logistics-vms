@@ -120,7 +120,7 @@ export function CustomFieldsEditor({ rows, onChange, errors = {} }: { rows: Fiel
             type="button"
             disabled={full}
             onClick={() => add(s.label, s.type)}
-            className="rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-8 items-center rounded-full bg-surface-warm px-3 text-[13px] font-medium text-ink-2 transition-colors duration-[120ms] hover:bg-surface-sunken hover:text-foreground disabled:opacity-50"
           >
             + {s.label}
           </button>
@@ -142,7 +142,7 @@ export function CustomFieldsList({ fields }: { fields: TripCustomField[] }) {
     <dl className="grid grid-cols-2 gap-3 text-sm">
       {fields.map((f) => (
         <div key={f.label} className="min-w-0">
-          <dt className="truncate text-xs text-muted-foreground">{f.label}</dt>
+          <dt className="truncate text-[13px] text-ink-3">{f.label}</dt>
           <dd className="break-words tabular-nums">{f.type === "date" ? new Date(`${f.value}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : f.value}</dd>
         </div>
       ))}

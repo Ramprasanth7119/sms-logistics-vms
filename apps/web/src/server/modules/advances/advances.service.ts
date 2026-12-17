@@ -27,7 +27,7 @@ import {
   type SettlementCategory,
   type SettlementInput,
 } from "@vms/contracts";
-import { uuidv7 } from "@vms/domain";
+import { addMonths, decOut, fixed, lastDayOfMonth, sumDecimals, todayIST, uuidv7 } from "@vms/domain";
 import type { Filter } from "mongodb";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
@@ -40,6 +40,7 @@ import { assertVersion, bumpVersion, found, likeRegex } from "../../core/query";
 import { financeService } from "../finance/finance.service";
 import { postAutomatic } from "../finance/postings";
 import type { AdvanceRow, AdvanceSettingsRow, SettlementRow } from "./collections";
+import { nextTenantCounter } from "@/server/core/counters";
 
 /**
  * Driver advances: operations request → accounts pay (with the UTR) or reject → operations see the
@@ -76,9 +77,23 @@ interface BankStored {
   last4: string;
   ifsc: string;
   bankName: string | null;
+  /** When an existing account was replaced, by whom, and the account it replaced. */
+  changedAt?: Date | null;
+  changedBy?: string | null;
+  previousLast4?: string | null;
 }
 
-const todayIST = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+/** How long a replaced bank account is flagged on the pay screen. */
+const BANK_CHANGE_WARNING_MS = 7 * 86_400_000;
+
+function decryptOrNull(enc: string): string | null {
+  try {
+    return decryptSecret(enc, env().DATA_ENCRYPTION_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** ₹ amounts are stored as decimal strings with two places. */
 const money = (n: number) => n.toFixed(2);
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -87,11 +102,6 @@ const paise = (v: string | number | null | undefined) => Math.round(Number(v ?? 
 const fromPaise = (p: number) => (p / 100).toFixed(2);
 /** Recoveries that bring money back to the company (a salary deduction does not: the lower salary payment already does). */
 const POSTING_RECOVERY = new Set(["cash", "bank_transfer", "upi"]);
-
-async function nextTenantCounter(tenantId: string, key: string): Promise<number> {
-  const c = await sys("tenant_counters").findOneAndUpdate({ _id: `${tenantId}:${key}` }, { $inc: { value: 1 }, $setOnInsert: { tenantId, key } }, { upsert: true, returnDocument: "after" });
-  return Number(c!.value);
-}
 
 export class AdvancesService {
   // ── limits and settlement settings ──
@@ -162,11 +172,19 @@ export class AdvancesService {
 
   // ── list / read ──
 
-  async list(actor: AuthContext, query: AdvanceListQuery): Promise<Page<AdvanceItem>> {
+  /**
+   * `byPaidDate`: the date range matches a paid advance by the day it was paid, and any other by the
+   * day it was requested (the month-end view). Without it the range matches the request date.
+   */
+  async list(actor: AuthContext, query: AdvanceListQuery, opts: { byPaidDate?: boolean } = {}): Promise<Page<AdvanceItem>> {
     const filter: Filter<Doc> = { deletedAt: null };
     const and: Filter<Doc>[] = [];
     for (const k of ["status", "type", "driverId", "vehicleId", "vendorId", "tripId"] as const) if (query[k]) filter[k] = query[k];
-    if (query.from || query.to) filter.requestDate = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
+    if (query.from || query.to) {
+      const range = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
+      if (opts.byPaidDate) and.push({ $or: [{ status: "paid", paidOn: range }, { status: { $ne: "paid" }, requestDate: range }] });
+      else filter.requestDate = range;
+    }
     if (query.search) {
       const re = likeRegex(query.search);
       const [drivers, vehicles] = await Promise.all([
@@ -224,13 +242,13 @@ export class AdvancesService {
     const month = `${today.slice(0, 8)}01`;
     const s = await this.settings();
     const [row] = await col("driver_advances")
-      .aggregate<{ requested: { n: number; a: number }[]; paidToday: { n: number; a: number }[]; paidMonth: { n: number; a: number }[]; rejected: { n: number }[] }>([
+      .aggregate<{ requested: { n: number; a: unknown }[]; paidToday: { n: number; a: unknown }[]; paidMonth: { n: number; a: unknown }[]; rejected: { n: number }[] }>([
         { $match: { deletedAt: null, $or: [{ status: "requested" }, { requestDate: { $gte: month } }, { paidOn: { $gte: month } }] } },
         {
           $facet: {
-            requested: [{ $match: { status: "requested" } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDouble: "$amount" } } } }],
-            paidToday: [{ $match: { status: "paid", paidOn: today } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDouble: "$amount" } } } }],
-            paidMonth: [{ $match: { status: "paid", paidOn: { $gte: month } } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDouble: "$amount" } } } }],
+            requested: [{ $match: { status: "requested" } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDecimal: "$amount" } } } }],
+            paidToday: [{ $match: { status: "paid", paidOn: today } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDecimal: "$amount" } } } }],
+            paidMonth: [{ $match: { status: "paid", paidOn: { $gte: month } } }, { $group: { _id: null, n: { $sum: 1 }, a: { $sum: { $toDecimal: "$amount" } } } }],
             rejected: [{ $match: { status: "rejected", requestDate: { $gte: month } } }, { $count: "n" }],
           },
         },
@@ -239,7 +257,7 @@ export class AdvancesService {
       .find({ deletedAt: null, ...this.outstandingFilter(s) }, { projection: { amount: 1, settledAmount: 1, recoveredAmount: 1 } })
       .toArray();
     const toReview = await col("driver_advances").countDocuments({ deletedAt: null, needsReview: true });
-    const pick = (x: { n: number; a: number }[] | undefined) => ({ count: x?.[0]?.n ?? 0, amount: money(x?.[0]?.a ?? 0) });
+    const pick = (x: { n: number; a: unknown }[] | undefined) => ({ count: x?.[0]?.n ?? 0, amount: decOut(x?.[0]?.a) });
     return {
       requested: pick(row?.requested),
       paidToday: pick(row?.paidToday),
@@ -250,24 +268,19 @@ export class AdvancesService {
     };
   }
 
-  /** A driver's advances in one month (YYYY-MM), with totals per type and the last six months. */
+  /** A driver's advances paid in one month (YYYY-MM, by the day paid), with totals per type and the last six months. */
   async statement(actor: AuthContext, driverId: string, month: string): Promise<DriverAdvanceStatement> {
     const driver = found(await col("drivers").findOne({ _id: driverId, deletedAt: null }, { projection: { name: 1, phone: 1 } }), "Driver");
     const rows = await col<AdvanceRow>("driver_advances")
-      .find({ driverId, deletedAt: null, status: "paid", requestDate: { $gte: `${month}-01`, $lte: `${month}-31` } }, { sort: { requestDate: -1, _id: -1 } })
+      .find({ driverId, deletedAt: null, status: "paid", paidOn: { $gte: `${month}-01`, $lte: lastDayOfMonth(month) } }, { sort: { paidOn: -1, _id: -1 } })
       .toArray();
     const totalsByType: Partial<Record<AdvanceType, string>> = {};
-    let total = 0;
-    for (const r of rows) {
-      totalsByType[r.type as AdvanceType] = money(Number(totalsByType[r.type as AdvanceType] ?? 0) + Number(r.amount));
-      total += Number(r.amount);
-    }
-    const sixMonthsAgo = new Date(`${month}-01T00:00:00Z`);
-    sixMonthsAgo.setUTCMonth(sixMonthsAgo.getUTCMonth() - 5);
+    for (const r of rows) totalsByType[r.type as AdvanceType] = fixed(sumDecimals([totalsByType[r.type as AdvanceType], r.amount]), 2);
+    const total = fixed(sumDecimals(rows.map((r) => r.amount)), 2);
     const months = await col("driver_advances")
-      .aggregate<{ _id: string; total: number; count: number }>([
-        { $match: { driverId, deletedAt: null, status: "paid", requestDate: { $gte: sixMonthsAgo.toISOString().slice(0, 10) } } },
-        { $group: { _id: { $substrBytes: ["$requestDate", 0, 7] }, total: { $sum: { $toDouble: "$amount" } }, count: { $sum: 1 } } },
+      .aggregate<{ _id: string; total: unknown; count: number }>([
+        { $match: { driverId, deletedAt: null, status: "paid", paidOn: { $gte: `${addMonths(month, -5)}-01` } } },
+        { $group: { _id: { $substrBytes: ["$paidOn", 0, 7] }, total: { $sum: { $toDecimal: "$amount" } }, count: { $sum: 1 } } },
         { $sort: { _id: -1 } },
       ]);
     return {
@@ -275,8 +288,8 @@ export class AdvancesService {
       month,
       items: await this.toItems(actor, rows),
       totalsByType,
-      total: money(total),
-      months: months.map((m) => ({ month: m._id, total: money(m.total), count: m.count })),
+      total,
+      months: months.map((m) => ({ month: m._id, total: decOut(m.total), count: m.count })),
     };
   }
 
@@ -758,8 +771,14 @@ export class AdvancesService {
     };
     await tx(async () => {
       const d = found(await col("drivers").findOne({ _id: driverId, deletedAt: null }, { projection: { bankAccount: 1 } }), "Driver");
-      await col("drivers").updateOne({ _id: driverId }, { $set: { bankAccount: stored, updatedBy: actor.userId }, $inc: bumpVersion });
       const prev = d.bankAccount as BankStored | undefined;
+      // A different account replacing one on file is flagged to whoever pays next.
+      if (prev && (prev.last4 !== stored.last4 || prev.ifsc !== stored.ifsc || decryptOrNull(prev.accountNumberEnc) !== input.accountNumber)) {
+        Object.assign(stored, { changedAt: new Date(), changedBy: actor.userName ?? null, previousLast4: prev.last4 });
+      } else if (prev?.changedAt) {
+        Object.assign(stored, { changedAt: prev.changedAt, changedBy: prev.changedBy ?? null, previousLast4: prev.previousLast4 ?? null });
+      }
+      await col("drivers").updateOne({ _id: driverId }, { $set: { bankAccount: stored, updatedBy: actor.userId }, $inc: bumpVersion });
       await auditService.record({
         action: "driver.bank_account_changed",
         entityType: "driver",
@@ -782,7 +801,10 @@ export class AdvancesService {
         // key rotated: keep the masked form
       }
     }
-    return { accountName: b.accountName, accountNumber, ifsc: b.ifsc, bankName: b.bankName };
+    const changedAt = b.changedAt ? new Date(b.changedAt) : null;
+    const recentChange =
+      changedAt && Date.now() - changedAt.getTime() < BANK_CHANGE_WARNING_MS ? { at: changedAt.toISOString(), by: b.changedBy ?? null, previousLast4: b.previousLast4 ?? "????" } : null;
+    return { accountName: b.accountName, accountNumber, ifsc: b.ifsc, bankName: b.bankName, recentChange };
   }
 
   /** In-app message to the driver's own sign-in (their bell / account page), when they have one. */
@@ -857,21 +879,22 @@ export class AdvancesService {
       col("vehicles").find({ _id: { $in: ids("vehicleId") } }, { projection: { registrationNumber: 1 } }).toArray(),
       col("trips").find({ _id: { $in: ids("tripId") } }, { projection: { code: 1 } }).toArray(),
       col("driver_advances")
-        .aggregate<{ _id: string; total: number }>([
-          { $match: { driverId: { $in: ids("driverId") }, status: "paid", requestDate: { $gte: month }, deletedAt: null } },
-          { $group: { _id: "$driverId", total: { $sum: { $toDouble: "$amount" } } } },
+        .aggregate<{ _id: string; total: unknown }>([
+          { $match: { driverId: { $in: ids("driverId") }, status: "paid", paidOn: { $gte: month }, deletedAt: null } },
+          { $group: { _id: "$driverId", total: { $sum: { $toDecimal: "$amount" } } } },
         ]),
       this.settings(),
     ]);
     const driver = new Map(drivers.map((d) => [d._id, d]));
     const vehicle = new Map(vehicles.map((v) => [v._id, v]));
     const trip = new Map(trips.map((t) => [t._id, t]));
-    const monthTotal = new Map(monthTotals.map((m) => [m._id, m.total]));
+    const monthTotal = new Map(monthTotals.map((m) => [m._id, paise(decOut(m.total))]));
     return rows.map((r) => {
       const d = r.driverId ? driver.get(r.driverId) : undefined;
       const v = r.vehicleId ? vehicle.get(r.vehicleId) : undefined;
       const t = r.tripId ? trip.get(r.tripId) : undefined;
-      const own = r.status === "paid" && r.requestDate >= month ? Number(r.amount) : 0;
+      // Paid to this payee this month, not counting this advance itself.
+      const own = r.status === "paid" && (r.paidOn ?? "") >= month ? paise(r.amount) : 0;
       return {
         id: r._id,
         code: r.code,
@@ -894,7 +917,7 @@ export class AdvancesService {
         paidOn: r.paidOn,
         rejectReason: r.rejectReason,
         bank: this.bank(actor, d?.bankAccount as BankStored | undefined),
-        payeeMonthTotal: money(Math.max(0, (r.driverId ? (monthTotal.get(r.driverId) ?? 0) : 0) - own)),
+        payeeMonthTotal: fromPaise(Math.max(0, (r.driverId ? (monthTotal.get(r.driverId) ?? 0) : 0) - own)),
         balance: this.balance(r, settings),
         acknowledgedAt: r.acknowledgedAt?.toISOString() ?? null,
         query: r.query

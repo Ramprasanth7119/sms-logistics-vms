@@ -2,10 +2,10 @@
 
 import type { SyncEntity } from "@vms/contracts";
 import { liveQuery } from "dexie";
-import { AlertTriangle, CheckCircle2, Clock, CloudCog, CloudOff, CloudUpload, Database, Loader2, RefreshCw, Wifi, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, CloudCog, CloudUpload, Database, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SummaryStrip } from "@/components/common/kpi";
-import { EmptyState, PageHeader, Panel } from "@/components/common/page";
+import { EmptyState, PageHeader, Panel, TABLE_HEAD } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth/session";
@@ -15,10 +15,10 @@ import { getSyncEngine, useSyncStatus } from "@/lib/offline/engine";
 import { ENTITY_LABELS } from "@/lib/offline/model";
 
 const ITEM_STATUS = {
-  pending: { label: "Waiting to send", icon: CloudUpload, cls: "bg-[var(--series-1)]/12 text-[var(--series-1)]" },
-  held: { label: "Waiting on an earlier change", icon: Clock, cls: "bg-muted text-muted-foreground" },
-  conflict: { label: "Conflict", icon: AlertTriangle, cls: "bg-status-warning/15 text-status-warning" },
-  rejected: { label: "Not accepted", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+  pending: { label: "Waiting to send", icon: CloudUpload, cls: "tone-info" },
+  held: { label: "Waiting on an earlier change", icon: Clock, cls: "tone-neutral" },
+  conflict: { label: "Conflict", icon: AlertTriangle, cls: "tone-warning" },
+  rejected: { label: "Not accepted", icon: XCircle, cls: "tone-critical" },
 };
 
 /** Subscribe to an IndexedDB query; re-runs when the data changes (in any tab). */
@@ -80,20 +80,20 @@ function ConflictFields({ item }: { item: OutboxItem }) {
   const rows = Object.entries(item.payload).filter(([k, v]) => !HIDDEN_FIELDS.has(k) && show(v) !== show(serverValue(server, k)));
   if (!rows.length) return null;
   return (
-    <table className="mt-3 w-full text-xs">
-      <thead className="text-muted-foreground">
+    <table className="mt-3 w-full overflow-hidden text-[13px]">
+      <thead className={TABLE_HEAD}>
         <tr>
-          <th className="py-1 pr-3 text-left font-medium">Field</th>
-          <th className="py-1 pr-3 text-left font-medium">Your change</th>
-          <th className="py-1 text-left font-medium">On the server now</th>
+          <th className="h-9 px-3 font-medium">Field</th>
+          <th className="h-9 px-3 font-medium">Your change</th>
+          <th className="h-9 px-3 font-medium">On the server now</th>
         </tr>
       </thead>
       <tbody>
         {rows.map(([k, v]) => (
-          <tr key={k} className="border-t border-border">
-            <td className="py-1.5 pr-3 font-medium">{fieldLabel(k)}</td>
-            <td className="py-1.5 pr-3">{display(server, k, v)}</td>
-            <td className="py-1.5">{display(server, k, serverValue(server, k))}</td>
+          <tr key={k} className="border-b border-border last:border-0">
+            <td className="px-3 py-2.5 font-medium">{fieldLabel(k)}</td>
+            <td className="px-3 py-2.5">{display(server, k, v)}</td>
+            <td className="px-3 py-2.5">{display(server, k, serverValue(server, k))}</td>
           </tr>
         ))}
       </tbody>
@@ -205,14 +205,14 @@ export default function SyncCenterPage() {
       />
       <SummaryStrip
         items={[
-          { label: "Connection", value: online ? "Online" : "Offline", icon: online ? Wifi : CloudOff, tone: online ? "emerald" : "amber" },
-          { label: "Last synced", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never", icon: CheckCircle2, tone: "blue" },
-          { label: "Waiting to send", value: formatInt(status.pending), icon: CloudUpload, tone: "violet" },
-          { label: "Need your review", value: formatInt(status.attention), icon: AlertTriangle, tone: status.attention ? "red" : "slate" },
+          { label: "Connection", value: online ? "Online" : "Offline" },
+          { label: "Last synced", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never" },
+          { label: "Waiting to send", value: formatInt(status.pending) },
+          { label: "Need your review", value: formatInt(status.attention) },
         ]}
       />
       {status.error && (
-        <p className="mb-4 rounded-lg border border-status-critical/30 bg-status-critical/8 px-4 py-3 text-sm text-status-critical" role="alert">
+        <p className="tone-critical mb-4 rounded-[20px] px-4 py-3 text-sm" role="alert">
           {status.error}
         </p>
       )}
@@ -232,14 +232,14 @@ export default function SyncCenterPage() {
         </Panel>
         <Panel title="On this device" description={status.ready ? "Available without a connection." : "Downloading for offline use…"}>
           {counts?.length ? (
-            <ul className="space-y-2 text-sm">
+            <ul className="grid gap-1 text-sm">
               {counts.map(([entity, n]) => (
-                <li key={entity} className="flex items-center justify-between">
+                <li key={entity} className="flex items-center justify-between rounded-2xl px-1 py-1.5">
                   <span className="flex items-center gap-2 text-muted-foreground">
                     <Database className="size-4" aria-hidden />
                     {PLURALS[entity]}
                   </span>
-                  <span className="font-medium tabular-nums">{formatInt(n)}</span>
+                  <span className="num font-medium">{formatInt(n)}</span>
                 </li>
               ))}
             </ul>

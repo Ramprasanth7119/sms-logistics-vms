@@ -1,15 +1,14 @@
 import "server-only";
 import { DOCUMENT_TYPE_LABELS, type ReportColumn, type ReportKey, type ReportQuery, type ReportResult, REPORTS } from "@vms/contracts";
-import { addAmounts, subtractAmounts, todayIn } from "@vms/domain";
+import { addAmounts, subtractAmounts, todayIn, cmpDec, decOut, fixed } from "@vms/domain";
 import type { Permission } from "@vms/permissions";
 import type { Document } from "mongodb";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { col } from "@/server/core/mongo";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
-import { cmpDec, decOut, fixed } from "@/server/modules/finance/decimal";
 import { financeService } from "@/server/modules/finance/finance.service";
-import { idsOf, isNullFlag, lookup, num, routeEnds, zonedMidnight } from "./shared";
+import { idsOf, isNullFlag, lookup, notEndedBefore, num, routeEnds, tripEnd, zonedMidnight } from "./shared";
 import ExcelJS from "exceljs";
 import { buildFinanceReport } from "./finance-reports";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
@@ -126,7 +125,8 @@ export class ReportsService {
       to: usesPeriod ? to : null,
       columns: built.columns,
       rows,
-      totals: built.totals ?? null,
+      // Totals add up the rows fetched; past the row limit they would cover only part of the period.
+      totals: truncated ? null : (built.totals ?? null),
       links: (built.links ?? rows.map(() => null)).slice(0, MAX_ROWS),
       truncated,
       generatedAt: new Date().toISOString(),
@@ -332,7 +332,7 @@ export class ReportsService {
         const trips = new Map(
           (
             await col("trips").aggregate([
-              { $match: { vendorId: { $in: vendorIds }, status: "completed", completedAt: tsRange } },
+              { $match: { vendorId: { $in: vendorIds }, status: "completed", completedAt: tsRange, deletedAt: null } },
               { $group: { _id: "$vendorId", n: { $sum: 1 }, km: { $sum: { $toDecimal: "$actualDistanceKm" } } } },
             ])
           ).map((r) => [String(r._id), r]),
@@ -363,13 +363,14 @@ export class ReportsService {
         const vendors = await lookup("vendors", idsOf(all, "vendorId"), { name: 1 });
         const vehicles = all.filter((v) => vendors.has(String(v.vendorId)));
         const now = new Date();
-        const end = (t: Document) => (t.arrivedAt ?? t.completedAt ?? now) as Date;
+        const end = (t: Document) => tripEnd(t, now);
         // left join trips t on t.vehicle_id = v.id and t.deleted_at is null and t.started_at < toTs and coalesce(arrived, completed, now()) >= fromTs
-        const trips = (
-          await col("trips")
-            .find({ vehicleId: { $in: vehicles.map((v) => String(v._id)) }, deletedAt: null, startedAt: { $lt: c.toTs } }, { projection: { vehicleId: 1, status: 1, actualDistanceKm: 1, startedAt: 1, arrivedAt: 1, completedAt: 1 } })
-            .toArray()
-        ).filter((t) => end(t) >= c.fromTs);
+        const trips = await col("trips")
+          .find(
+            { vehicleId: { $in: vehicles.map((v) => String(v._id)) }, deletedAt: null, startedAt: { $lt: c.toTs }, ...notEndedBefore(c.fromTs) },
+            { projection: { vehicleId: 1, status: 1, actualDistanceKm: 1, startedAt: 1, arrivedAt: 1, completedAt: 1 } },
+          )
+          .toArray();
         const byVehicle = new Map<string, Document[]>();
         for (const t of trips) byVehicle.set(String(t.vehicleId), [...(byVehicle.get(String(t.vehicleId)) ?? []), t]);
         const rows = vehicles
@@ -539,7 +540,7 @@ export class ReportsService {
             { $group: { _id: "$vehicleId", litres: { $sum: { $toDecimal: "$litres" } }, cost: { $sum: { $toDecimal: "$totalCost" } } } },
           ]),
           col("trips").aggregate([
-            { $match: { vehicleId: { $in: vehicleIds }, status: "completed", completedAt: tsRange } },
+            { $match: { vehicleId: { $in: vehicleIds }, status: "completed", completedAt: tsRange, deletedAt: null } },
             { $group: { _id: "$vehicleId", km: { $sum: { $toDecimal: "$actualDistanceKm" } } } },
           ]),
         ]);

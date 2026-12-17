@@ -9,3 +9,5 @@ export * from "./finance";
 export * from "./alerts";
 export * from "./maintenance";
 export * from "./places";
+export * from "./dates";
+export * from "./decimal";

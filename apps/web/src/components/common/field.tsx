@@ -14,17 +14,17 @@ export function Field({ label, error, hint, children, className }: FieldProps) {
   const id = useId();
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-1.5", className)}>
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] content-start gap-2", className)}>
+      <label htmlFor={id} className="text-sm font-medium text-ink-2">
         {label}
       </label>
       {children(id, describedBy)}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs text-status-critical">
+        <p id={`${id}-error`} role="alert" className="text-[13px] text-status-critical">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        <p id={`${id}-hint`} className="text-[13px] text-muted-foreground">
           {hint}
         </p>
       ) : null}
@@ -33,12 +33,21 @@ export function Field({ label, error, hint, children, className }: FieldProps) {
 }
 
 const controlClass =
-  "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-destructive/15";
+  "h-11 w-full min-w-0 rounded-md border border-input bg-card px-4 text-[15px] text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 aria-invalid:border-status-critical";
 
 export const TextInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(function TextInput({ className, ...props }, ref) {
   return <input ref={ref} className={cn(controlClass, className)} {...props} />;
 });
 
 export const NativeSelect = forwardRef<HTMLSelectElement, ComponentProps<"select">>(function NativeSelect({ className, ...props }, ref) {
-  return <select ref={ref} className={cn(controlClass, "pr-8", className)} {...props} />;
+  return <select ref={ref} className={cn(controlClass, "pr-10", className)} {...props} />;
 });
+
+/** The form-level error under a form (the server's answer or a check that is not one field's). */
+export function FormError({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <p role="alert" className={cn("tone-critical rounded-md px-4 py-3 text-sm", className)}>
+      {children}
+    </p>
+  );
+}

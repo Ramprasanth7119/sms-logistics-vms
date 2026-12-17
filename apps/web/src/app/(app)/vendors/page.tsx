@@ -13,19 +13,21 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { QueryError } from "@/components/common/query-error";
 
 const ENTITY_STATUS = {
-  active: { label: "Active", icon: Handshake, cls: "bg-status-good/12 text-status-good" },
-  inactive: { label: "Inactive", icon: Handshake, cls: "bg-muted text-muted-foreground" },
+  active: { label: "Active", icon: Handshake, cls: "tone-good" },
+  inactive: { label: "Inactive", icon: Handshake, cls: "tone-neutral" },
 };
 
 export default function VendorsPage() {
   const tenant = useTenantKey();
   const can = useCan();
   const tenantScope = useSession((s) => s.me?.membership?.scopeType === "tenant");
-  const [search, setSearch] = useState("");
+  const { term, inputProps: searchProps } = useSearchTerm();
   const [adding, setAdding] = useState(false);
-  const q = useQuery({ queryKey: [tenant, "vendors", "list", search], queryFn: () => api<Page<VendorSummary>>("/vendors", { query: { search, limit: 200 } }) });
+  const q = useQuery({ queryKey: [tenant, "vendors", "list", term], queryFn: ({ signal }) => api<Page<VendorSummary>>("/vendors", { query: { search: term, limit: 200 }, signal }) });
 
   return (
     <>
@@ -42,13 +44,15 @@ export default function VendorsPage() {
         }
       />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-        <TextInput aria-label="Search vendors" placeholder="Name or code" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+        <TextInput aria-label="Search vendors" placeholder="Name or code" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
       </div>
-      {q.isLoading ? (
+      {q.isError && !q.data ? (
+        <QueryError query={q} what="Vendors" />
+      ) : q.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-32" />
+            <Skeleton key={i} className="h-32 rounded-[32px]" />
           ))}
         </div>
       ) : !q.data?.items.length ? (
@@ -58,14 +62,14 @@ export default function VendorsPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {q.data.items.map((v) => (
-            <Link key={v.id} href={`/vendors/view?id=${v.id}`} className="vms-card vms-interactive vms-shine flex flex-col gap-3 p-5">
+            <Link key={v.id} href={`/vendors/view?id=${v.id}`} className="vms-card vms-interactive flex flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-2">
-                <span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-sm font-bold text-primary">{v.code.slice(0, 3)}</span>
+                <span className="grid size-11 place-items-center rounded-full bg-surface-inset text-sm font-semibold">{v.code.slice(0, 3)}</span>
                 <StatusPill styles={ENTITY_STATUS} value={v.status} />
               </div>
               <div>
                 <p className="font-semibold">{v.name}</p>
-                <p className="text-xs text-muted-foreground">{v.code}</p>
+                <p className="text-[13px] text-ink-3">{v.code}</p>
               </div>
             </Link>
           ))}

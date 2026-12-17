@@ -4,9 +4,7 @@ import type { BoardStatus, DashboardFleet, DashboardMoney, DashboardTripBucket, 
 import {
   AlertOctagon,
   AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   CheckCircle2,
   ChevronRight,
   FileCheck2,
@@ -22,9 +20,9 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Skeleton } from "@/components/common/page";
-import { StatusPill, TRIP_STATUS } from "@/components/common/status";
+import { Segmented, StatusPill, TRIP_STATUS } from "@/components/common/status";
 import { formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
@@ -43,16 +41,12 @@ export const C = {
 
 // ── frame ──
 
-/**
- * A dashboard section. `tier` sets the visual weight: hero sections (money, fleet) sit on a lifted
- * surface; quiet ones (health, activity) recede. `scope` says what the figures cover.
- */
+/** A dashboard section: a flat white card with a Panel-style header. `scope` says what the figures cover. */
 export function DashCard({
   title,
   subtitle,
   scope,
   actions,
-  tier = "default",
   className,
   bodyClassName,
   children,
@@ -61,24 +55,23 @@ export function DashCard({
   subtitle?: React.ReactNode;
   scope?: string;
   actions?: React.ReactNode;
-  tier?: "hero" | "default" | "quiet";
   className?: string;
   bodyClassName?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("vms-card dash-card flex min-w-0 flex-col", tier === "hero" && "dash-hero", tier === "quiet" && "dash-quiet", className)} aria-label={title}>
-      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-4 pt-3.5 pb-2">
+    <section className={cn("vms-card flex min-w-0 flex-col", className)} aria-label={title}>
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-5 pb-3 sm:px-6">
         <div className="min-w-0">
-          <h2 className="flex flex-wrap items-center gap-x-2 text-[0.92rem] font-semibold">
+          <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-lg leading-snug font-semibold tracking-[-0.005em]">
             {title}
-            {scope && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{scope}</span>}
+            {scope && <span className="rounded-full bg-surface-inset px-2.5 py-0.5 text-xs font-medium tracking-normal text-ink-3">{scope}</span>}
           </h2>
-          {subtitle && <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
+          {subtitle && <div className="mt-0.5 text-sm text-ink-3">{subtitle}</div>}
         </div>
         {actions}
       </header>
-      <div className={cn("min-h-0 flex-1 px-4 pb-4", bodyClassName)}>{children}</div>
+      <div className={cn("min-h-0 flex-1 px-5 pb-5 sm:px-6 sm:pb-6", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -92,16 +85,18 @@ interface QueryLike {
 
 /** Loading skeleton or a contained error with retry, so one failing section never blanks the page. */
 export function SectionState({ q, what, height = "h-48", children }: { q: QueryLike; what: string; height?: string; children: () => React.ReactNode }) {
-  if (q.isLoading) return <Skeleton className={cn("w-full rounded-lg", height)} />;
+  if (q.isLoading) return <Skeleton className={cn("w-full rounded-2xl", height)} />;
   if (q.isError)
     return (
-      <div className={cn("grid place-items-center rounded-lg border border-dashed border-border text-center", height)} role="alert">
-        <div className="grid justify-items-center gap-2 p-4">
-          <AlertTriangle className="size-5 text-status-warning" aria-hidden />
-          <p className="text-sm font-medium">Unable to load {what}</p>
-          <p className="max-w-xs text-xs text-muted-foreground">{errorMessage(q.error)}</p>
-          <Button size="sm" variant="outline" onClick={() => void q.refetch()}>
-            <RefreshCw aria-hidden /> Retry
+      <div className={cn("grid place-items-center text-center", height)} role="alert">
+        <div className="grid justify-items-center gap-1 p-4">
+          <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-status-warning">
+            <AlertTriangle className="size-6" aria-hidden />
+          </span>
+          <p className="mt-3 text-base font-semibold">Couldn&apos;t load {what}</p>
+          <p className="max-w-xs text-sm text-ink-3">{errorMessage(q.error)}</p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={() => void q.refetch()}>
+            <RefreshCw aria-hidden /> Try again
           </Button>
         </div>
       </div>
@@ -111,23 +106,23 @@ export function SectionState({ q, what, height = "h-48", children }: { q: QueryL
 
 export function Empty({ icon: Icon, title, text, action, className }: { icon: LucideIcon; title: string; text: string; action?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("grid place-items-center rounded-lg border border-dashed border-border px-4 py-8 text-center", className)}>
-      <div className="grid justify-items-center gap-1.5">
-        <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
-          <Icon className="size-5" aria-hidden />
+    <div className={cn("grid place-items-center px-4 py-8 text-center", className)}>
+      <div className="grid justify-items-center gap-1">
+        <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
+          <Icon className="size-6" aria-hidden />
         </span>
-        <p className="text-sm font-medium">{title}</p>
-        <p className="max-w-xs text-xs text-muted-foreground">{text}</p>
-        {action && <div className="mt-1.5">{action}</div>}
+        <p className="mt-3 text-base font-semibold">{title}</p>
+        <p className="max-w-xs text-sm text-ink-3">{text}</p>
+        {action && <div className="mt-3">{action}</div>}
       </div>
     </div>
   );
 }
 
-function Segmented({ items, label }: { items: { key: string; label: string; value: number; color: string; href?: string }[]; label: string }) {
+function SegmentBar({ items, label }: { items: { key: string; label: string; value: number; color: string; href?: string }[]; label: string }) {
   const total = items.reduce((t, x) => t + x.value, 0);
   const motion = useMotionOk();
-  if (!total) return <div className="h-3 rounded-full bg-muted" aria-label={`${label}: none`} />;
+  if (!total) return <div className="vms-hatch h-3 rounded-full" role="img" aria-label={`${label}: none`} />;
   return (
     <div className="flex h-3 w-full gap-[2px] overflow-hidden rounded-full" role="img" aria-label={`${label}: ${items.filter((i) => i.value).map((i) => `${i.label} ${i.value}`).join(", ")}`}>
       {items
@@ -152,19 +147,19 @@ function LegendRows({ items, onPick }: { items: { key: string; label: string; va
         const body = (
           <>
             <span className="size-2.5 shrink-0 rounded-sm" style={{ background: i.color }} aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{i.label}</span>
-            <span className="font-semibold tabular-nums">{i.value}</span>
-            <span className="w-10 text-right text-xs text-muted-foreground tabular-nums">{total ? Math.round((i.value / total) * 100) : 0}%</span>
+            <span className="min-w-0 flex-1 truncate text-ink-2">{i.label}</span>
+            <span className="num font-medium">{i.value}</span>
+            <span className="num w-10 text-right text-xs text-ink-3">{total ? Math.round((i.value / total) * 100) : 0}%</span>
           </>
         );
         return (
           <li key={i.key}>
             {i.href && onPick ? (
-              <button type="button" onClick={() => onPick(i.href!)} className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-muted/60">
+              <button type="button" onClick={() => onPick(i.href!)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors duration-[120ms] hover:bg-surface-inset">
                 {body}
               </button>
             ) : (
-              <div className="flex items-center gap-2 px-1.5 py-1">{body}</div>
+              <div className="flex items-center gap-2 px-2 py-1.5">{body}</div>
             )}
           </li>
         );
@@ -175,15 +170,15 @@ function LegendRows({ items, onPick }: { items: { key: string; label: string; va
 
 function ChartTip({ title, rows }: { title: string; rows: { label: string; value: string; color?: string }[] }) {
   return (
-    <div className="min-w-40 rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-[var(--shadow-pop)]">
-      <p className="mb-1 font-medium">{title}</p>
+    <div className="min-w-44 rounded-2xl bg-popover px-3 py-2.5 text-xs shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
+      <p className="mb-1.5 font-medium text-foreground">{title}</p>
       {rows.map((r) => (
-        <p key={r.label} className="flex items-center justify-between gap-4">
+        <p key={r.label} className="flex items-center justify-between gap-4 py-0.5">
           <span className="flex items-center gap-1.5 text-muted-foreground">
             {r.color && <span className="size-2 rounded-full" style={{ background: r.color }} aria-hidden />}
             {r.label}
           </span>
-          <span className="font-medium tabular-nums">{r.value}</span>
+          <span className="num font-medium text-foreground">{r.value}</span>
         </p>
       ))}
     </div>
@@ -195,74 +190,57 @@ function ChartTip({ title, rows }: { title: string; rows: { label: string; value
 export interface Kpi {
   key: string;
   label: string;
-  icon: LucideIcon;
   value: number | null;
   format: (n: number) => string;
   /** % change vs the previous period (null: nothing to compare). */
   delta: number | null;
   /** Which direction is good news. */
   good: "up" | "down";
-  spark?: number[];
-  sparkColor?: string;
   href?: string;
   /** Shown instead of the value when the data needed is missing. */
   missing?: string;
   note?: string;
 }
 
-function Sparkline({ data, color }: { data: number[]; color: string }) {
-  const motion = useMotionOk();
-  if (data.length < 2 || data.every((v) => v === 0)) return null;
-  const rows = data.map((v, i) => ({ i, v }));
+/** Delta chip (DESIGN-SYSTEM.md 3.9): colour follows good or bad news, not direction. */
+function DeltaChip({ delta, good }: { delta: number; good: "up" | "down" }) {
+  const up = delta > 0;
+  const goodNews = delta === 0 ? null : (up && good === "up") || (!up && good === "down");
   return (
-    <div className="h-8 w-full" aria-hidden>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={rows} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={`spark-${color.replace(/\W/g, "")}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <Area type="monotone" dataKey="v" stroke={color} strokeWidth={1.5} fill={`url(#spark-${color.replace(/\W/g, "")})`} isAnimationActive={motion} animationDuration={700} />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
+    <span className={cn("num inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold", goodNews === null ? "tone-neutral" : goodNews ? "tone-good" : "tone-critical")}>
+      {up ? "+" : delta < 0 ? "\u2212" : ""}
+      {Math.abs(delta)}%<span className="sr-only">{up ? " up" : delta < 0 ? " down" : ""}</span>
+    </span>
   );
 }
 
 function KpiTile({ k }: { k: Kpi }) {
   const shown = useCountUp(k.value ?? 0);
-  const up = (k.delta ?? 0) > 0;
-  const goodNews = k.delta === null || k.delta === 0 ? null : (up && k.good === "up") || (!up && k.good === "down");
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{k.label}</span>
-        <k.icon className="size-4 text-muted-foreground" aria-hidden />
-      </div>
+      <span className="block truncate text-sm text-ink-3" title={k.label}>
+        {k.label}
+      </span>
       {k.value === null ? (
-        <p className="mt-1 text-sm font-medium text-muted-foreground">{k.missing ?? "No data"}</p>
+        <span className="mt-2.5 block text-[15px] text-ink-3">{k.missing ?? "No data"}</span>
       ) : (
-        <p className="mt-0.5 text-[1.45rem] leading-tight font-semibold tabular-nums">{k.format(shown)}</p>
+        <span className="mt-2.5 block truncate text-[28px] leading-none font-normal tracking-[-0.03em]">{k.format(shown)}</span>
       )}
-      <div className="mt-0.5 flex min-h-4 items-center gap-1 text-xs">
+      <span className="mt-2.5 flex min-h-[22px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
         {k.value !== null && k.delta !== null ? (
-          <span className={cn("inline-flex items-center gap-0.5 font-medium", goodNews ? "text-status-good-text" : goodNews === false ? "text-status-critical-text" : "text-muted-foreground")}>
-            {up ? <ArrowUpRight className="size-3.5" aria-hidden /> : <ArrowDownRight className="size-3.5" aria-hidden />}
-            {Math.abs(k.delta)}%<span className="sr-only">{up ? " up" : " down"}</span>
-            <span className="font-normal text-muted-foreground">vs previous</span>
-          </span>
+          <>
+            <DeltaChip delta={k.delta} good={k.good} />
+            <span>vs previous</span>
+          </>
         ) : (
-          <span className="text-muted-foreground">{k.note ?? (k.value === null ? "" : "No earlier period to compare")}</span>
+          <span className="line-clamp-2">{k.note ?? (k.value === null ? "" : "No earlier period to compare")}</span>
         )}
-      </div>
-      {k.spark && <Sparkline data={k.spark} color={k.sparkColor ?? C.revenue} />}
+      </span>
     </>
   );
-  const cls = "dash-kpi block rounded-xl border border-border bg-card px-3.5 pt-3 pb-2 text-left";
+  const cls = "block min-w-0 rounded-[20px] bg-surface-inset px-4 py-3.5 text-left";
   return k.href ? (
-    <Link href={k.href} className={cn(cls, "transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-primary")}>
+    <Link href={k.href} className={cn(cls, "transition-colors duration-[120ms] hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}>
       {body}
     </Link>
   ) : (
@@ -270,10 +248,23 @@ function KpiTile({ k }: { k: Kpi }) {
   );
 }
 
-export function KpiStrip({ items, loading }: { items: Kpi[]; loading?: boolean }) {
-  if (loading) return <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[7.5rem] rounded-xl" />)}</div>;
+/** KPI strip (DESIGN-SYSTEM.md 3.7): one white card divided into inset tiles; no sparklines, no icons. */
+export function KpiStrip({ items, loading, className }: { items: Kpi[]; loading?: boolean; className?: string }) {
+  const grid = cn("vms-card grid grid-cols-2 gap-2 p-2 sm:gap-3 sm:p-3 md:grid-cols-3 xl:grid-cols-6", "[&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1", className);
+  if (loading)
+    return (
+      <div className={grid} aria-busy="true">
+        {Array.from({ length: items.length || 6 }, (_, i) => (
+          <div key={i} className="rounded-[20px] bg-surface-inset px-4 py-3.5">
+            <Skeleton className="h-4 w-20 rounded-full" />
+            <Skeleton className="mt-3 h-7 w-24 rounded-xl" />
+            <Skeleton className="mt-3 h-[22px] w-28 rounded-full" />
+          </div>
+        ))}
+      </div>
+    );
   return (
-    <div className="mb-3 grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+    <div className={grid}>
       {items.map((k) => (
         <KpiTile key={k.key} k={k} />
       ))}
@@ -299,38 +290,30 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
   const t = m.totals;
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
-        <dl className="flex flex-wrap gap-x-6 gap-y-1">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
           {[
             { label: "Revenue", value: t.revenue, color: C.revenue },
             { label: "Expenses", value: t.expenses, color: C.expenses },
             { label: "Profit", value: t.profit, color: C.profit, extra: t.marginPct !== null ? `${t.marginPct}% margin` : null },
           ].map((s) => (
             <div key={s.label}>
-              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} aria-hidden /> {s.label}
+              <dt className="flex items-center gap-1.5 text-sm text-ink-3">
+                <span className="h-0.5 w-3.5 rounded-full" style={{ background: s.color }} aria-hidden /> {s.label}
               </dt>
-              <dd className="text-lg font-semibold tabular-nums">
-                {compactINR(s.value)} {s.extra && <span className="text-xs font-normal text-muted-foreground">{s.extra}</span>}
+              <dd className="mt-1 text-[28px] leading-none font-normal tracking-[-0.03em]">
+                {compactINR(s.value)} {s.extra && <span className="ml-1 text-[13px] tracking-normal text-ink-3">{s.extra}</span>}
               </dd>
             </div>
           ))}
         </dl>
-        <div className="inline-flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="Group by">
-          {GRAINS.map((x) => (
-            <button
-              key={x.key}
-              type="button"
-              role="radio"
-              aria-checked={g === x.key}
-              disabled={x.key === "week" ? days < 8 : x.key === "month" ? days < 32 : false}
-              onClick={() => setGrain(x.key)}
-              className={cn("rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground disabled:opacity-40", g === x.key && "bg-primary text-primary-foreground")}
-            >
-              {x.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          size="sm"
+          label="Group by"
+          value={g}
+          onChange={setGrain}
+          options={GRAINS.map((x) => ({ value: x.key, label: x.label, disabled: x.key === "week" ? days < 8 : x.key === "month" ? days < 32 : false }))}
+        />
       </div>
       {empty ? (
         <Empty icon={Receipt} title="No revenue or expenses in this period" text="Trip freight and expenses appear here once they are posted for the selected period and filters." className="h-64" />
@@ -339,18 +322,15 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <defs>
-                <linearGradient id="g-rev" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={C.revenue} stopOpacity={0.3} />
-                  <stop offset="100%" stopColor={C.revenue} stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient id="g-exp" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={C.expenses} stopOpacity={0.25} />
-                  <stop offset="100%" stopColor={C.expenses} stopOpacity={0.02} />
+                {/* The main series' soft band: a horizontal fade, not a vertical one (DESIGN-SYSTEM.md 3.14). */}
+                <linearGradient id="g-rev" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor={C.revenue} stopOpacity={0.06} />
+                  <stop offset="100%" stopColor={C.revenue} stopOpacity={0.3} />
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} minTickGap={16} />
-              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: 11 }} tickFormatter={(v: number) => compactINR(v)} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={16} />
+              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} tickFormatter={(v: number) => compactINR(v)} />
               <Tooltip
                 cursor={{ stroke: "var(--chart-axis)", strokeDasharray: "3 3" }}
                 content={({ active, payload, label }) =>
@@ -366,8 +346,8 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
                   ) : null
                 }
               />
-              <Area type="monotone" dataKey="revenue" name="Revenue" stroke={C.revenue} strokeWidth={2} fill="url(#g-rev)" isAnimationActive={motion} animationDuration={800} />
-              <Area type="monotone" dataKey="expenses" name="Expenses" stroke={C.expenses} strokeWidth={2} fill="url(#g-exp)" isAnimationActive={motion} animationDuration={800} />
+              <Area type="monotone" dataKey="revenue" name="Revenue" stroke={C.revenue} strokeWidth={2} strokeLinecap="round" fill="url(#g-rev)" isAnimationActive={motion} animationDuration={800} />
+              <Area type="monotone" dataKey="expenses" name="Expenses" stroke={C.expenses} strokeWidth={1.5} strokeLinecap="round" fill="none" isAnimationActive={motion} animationDuration={800} />
               <Line type="monotone" dataKey="profit" name="Profit" stroke={C.profit} strokeWidth={2} dot={data.length < 20 ? { r: 3, strokeWidth: 0, fill: C.profit } : false} isAnimationActive={motion} animationDuration={800} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -385,7 +365,7 @@ export const BOARD_COLOR: Record<BoardStatus, { label: string; color: string }> 
   waiting_unloading: { label: "Waiting for unloading", color: "var(--status-warning)" },
   available: { label: "Available", color: "var(--status-good)" },
   no_driver: { label: "No driver", color: "var(--status-critical)" },
-  maintenance: { label: "Maintenance", color: "var(--chart-axis)" },
+  maintenance: { label: "Maintenance", color: "var(--series-6)" },
 };
 const BOARD_ORDER: BoardStatus[] = ["in_transit", "waiting_loading", "waiting_unloading", "available", "no_driver", "maintenance"];
 
@@ -397,7 +377,7 @@ function Gauge({ pct, label }: { pct: number; label: string }) {
   return (
     <div className="relative size-36 shrink-0">
       <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
-        <circle cx="60" cy="60" r={r} fill="none" stroke="var(--muted)" strokeWidth="11" />
+        <circle cx="60" cy="60" r={r} fill="none" stroke="var(--surface-inset)" strokeWidth="11" />
         <circle
           cx="60"
           cy="60"
@@ -412,8 +392,8 @@ function Gauge({ pct, label }: { pct: number; label: string }) {
         />
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
-        <span className="text-2xl font-semibold tabular-nums">{Math.round(shown)}%</span>
-        <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
+        <span className="text-[28px] leading-none font-normal tracking-[-0.03em]">{Math.round(shown)}%</span>
+        <span className="mt-1 text-xs text-ink-3">{label}</span>
       </div>
     </div>
   );
@@ -430,25 +410,25 @@ export function FleetStatus({ o, fleet }: { o: OperationsOverview; fleet: Dashbo
       <div className="flex flex-wrap items-center gap-4">
         <Gauge pct={o.board.total ? (working / o.board.total) * 100 : 0} label="working now" />
         <div className="min-w-0 flex-1">
-          <p className="text-3xl font-semibold tabular-nums">{o.board.total}</p>
-          <p className="text-xs text-muted-foreground">vehicles · {working} on a load, {o.board.counts.available} free</p>
+          <p className="text-[40px] leading-none font-normal tracking-[-0.03em]">{o.board.total}</p>
+          <p className="mt-1.5 text-sm text-ink-3">vehicles · {working} on a load, {o.board.counts.available} free</p>
           <div className="mt-3">
-            <Segmented items={items} label="Fleet status" />
+            <SegmentBar items={items} label="Fleet status" />
           </div>
         </div>
       </div>
       <LegendRows items={items} onPick={(href) => router.push(href)} />
       {u && u.daily.length > 1 && (
-        <div className="border-t border-border pt-3">
-          <p className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="vms-tile px-4 pt-3 pb-3.5">
+          <p className="mb-2 flex items-center justify-between gap-2 text-[13px] text-ink-3">
             <span>On a trip per day (selected period)</span>
-            <span className="font-medium text-foreground tabular-nums">avg {u.avgPct ?? 0}%</span>
+            <span className="num font-medium text-foreground">avg {u.avgPct ?? 0}%</span>
           </p>
           <div className="h-14" role="img" aria-label={`Average utilization ${u.avgPct ?? 0}% per day`}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={u.daily} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
                 <Tooltip
-                  cursor={{ fill: "var(--muted)" }}
+                  cursor={{ fill: "var(--surface-sunken)" }}
                   content={({ active, payload }) =>
                     active && payload?.length ? <ChartTip title={formatWhen(`${payload[0]!.payload.date}T12:00:00Z`).split(",")[0] ?? ""} rows={[{ label: "On a trip", value: `${payload[0]!.payload.busy} (${payload[0]!.payload.pct}%)` }]} /> : null
                   }
@@ -487,23 +467,23 @@ function Scorecard({ v, max }: { v: DashboardVehiclePerformance; max: Record<str
     { label: "Fuel efficiency", value: v.kmPerLitre, fmt: (n: number) => `${n} km/L`, of: max.kmPerLitre },
   ];
   return (
-    <aside className="rounded-xl border border-border bg-muted/30 p-3.5" aria-live="polite">
-      <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Vehicle scorecard</p>
-      <p className="text-base font-semibold">{formatRegistration(v.registrationNumber)}</p>
-      <dl className="mt-2 grid gap-2">
+    <aside className="vms-tile p-[18px]" aria-live="polite">
+      <p className="text-sm text-ink-3">Vehicle scorecard</p>
+      <p className="mt-0.5 text-base font-semibold">{formatRegistration(v.registrationNumber)}</p>
+      <dl className="mt-3 grid gap-2.5">
         {rows.map((r) => (
           <div key={r.label}>
-            <div className="flex justify-between text-xs">
-              <dt className="text-muted-foreground">{r.label}</dt>
-              <dd className="font-medium tabular-nums">{r.value === null ? <span className="text-muted-foreground">—</span> : r.fmt(r.value)}</dd>
+            <div className="flex justify-between text-[13px]">
+              <dt className="text-ink-2">{r.label}</dt>
+              <dd className="num font-medium">{r.value === null ? <span className="text-ink-3">—</span> : r.fmt(r.value)}</dd>
             </div>
-            <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-muted">
-              {r.value !== null && r.of ? <div className="h-full rounded-full bg-[var(--series-1)]" style={{ width: `${Math.max(2, Math.min(100, (Math.abs(r.value) / r.of) * 100))}%` }} /> : null}
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-card">
+              {r.value !== null && r.of ? <div className="h-full rounded-full bg-series-1" style={{ width: `${Math.max(2, Math.min(100, (Math.abs(r.value) / r.of) * 100))}%` }} /> : null}
             </div>
           </div>
         ))}
       </dl>
-      <Link href={`/vehicles/view?id=${v.id}`} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <Link href={`/vehicles/view?id=${v.id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline">
         Open Vehicle 360 <ArrowRight className="size-3.5" aria-hidden />
       </Link>
     </aside>
@@ -534,36 +514,26 @@ export function VehiclePerformance({ m }: { m: DashboardMoney }) {
   const focus = m.vehicles.find((v) => v.id === selected) ?? shown[0];
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Performance by">
-          {METRICS.map((x) => {
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Segmented
+          size="sm"
+          label="Performance by"
+          className="max-w-full overflow-x-auto"
+          value={metric}
+          onChange={setMetric}
+          options={METRICS.map((x) => {
             const ok = available(x.key);
-            return (
-              <button
-                key={x.key}
-                type="button"
-                role="radio"
-                aria-checked={metric === x.key}
-                disabled={!ok}
-                title={ok ? undefined : (x.needs ?? "No data in this period")}
-                onClick={() => setMetric(x.key)}
-                className={cn(
-                  "rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent",
-                  metric === x.key && "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                )}
-              >
-                {x.label}
-              </button>
-            );
+            return { value: x.key, label: x.label, disabled: !ok, title: ok ? undefined : (x.needs ?? "No data in this period") };
           })}
-        </div>
-        <div className="ml-auto inline-flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="How many">
-          {([5, 10, 0] as const).map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={limit === n} onClick={() => setLimit(n)} className={cn("rounded-md px-2 py-0.5 text-xs font-medium text-muted-foreground", limit === n && "bg-muted text-foreground")}>
-              {n ? `Top ${n}` : "All"}
-            </button>
-          ))}
-        </div>
+        />
+        <Segmented
+          size="sm"
+          label="How many"
+          className="ml-auto"
+          value={String(limit) as "5" | "10" | "0"}
+          onChange={(n) => setLimit(Number(n) as 5 | 10 | 0)}
+          options={(["5", "10", "0"] as const).map((n) => ({ value: n, label: n === "0" ? "All" : `Top ${n}` }))}
+        />
       </div>
       {!rows.length ? (
         <Empty icon={Route} title={`No ${def.label.toLowerCase()} figures`} text={def.needs ?? "Nothing recorded for the vehicles in this period."} />
@@ -580,17 +550,17 @@ export function VehiclePerformance({ m }: { m: DashboardMoney }) {
                     onFocus={() => setSelected(v.id)}
                     onClick={() => router.push(`/vehicles/view?id=${v.id}`)}
                     aria-label={`${formatRegistration(v.registrationNumber)}: ${def.label} ${def.fmt(val)}. Open Vehicle 360`}
-                    className={cn("group grid w-full grid-cols-[1.5rem_7.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-muted/60", focus?.id === v.id && "bg-muted/60")}
+                    className={cn("group grid w-full grid-cols-[1.5rem_7.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors duration-[120ms] hover:bg-surface-inset", focus?.id === v.id && "bg-surface-inset")}
                   >
-                    <span className="text-xs text-muted-foreground tabular-nums">{i + 1}</span>
-                    <span className="truncate text-sm font-medium group-hover:text-primary">{formatRegistration(v.registrationNumber)}</span>
-                    <span className="h-3.5 overflow-hidden rounded-r-full bg-muted/40">
+                    <span className="num text-xs text-ink-3">{i + 1}</span>
+                    <span className="truncate text-sm font-medium group-hover:underline">{formatRegistration(v.registrationNumber)}</span>
+                    <span className="h-3.5 overflow-hidden rounded-r-full bg-surface-sunken">
                       <span
                         className={cn("block h-full rounded-r-full", motion && "transition-[width] duration-700 ease-out")}
                         style={{ width: `${Math.max(1.5, (Math.abs(val) / top) * 100)}%`, background: val < 0 ? "var(--status-critical)" : metric === "expenses" ? C.expenses : metric === "profit" ? C.profit : C.revenue }}
                       />
                     </span>
-                    <span className="text-right text-sm font-semibold tabular-nums">{def.fmt(val)}</span>
+                    <span className="num text-right text-sm font-medium">{def.fmt(val)}</span>
                   </button>
                 </li>
               );
@@ -610,8 +580,8 @@ const TRIP_BUCKETS: { key: DashboardTripBucket; label: string; color: string; hr
   { key: "in_transit", label: "In transit", color: "var(--series-1)", href: "/board?status=in_transit" },
   { key: "waiting_loading", label: "Waiting for loading", color: "var(--series-7)", href: "/board?status=waiting_loading" },
   { key: "waiting_unloading", label: "Waiting for unloading", color: "var(--status-warning)", href: "/board?status=waiting_unloading" },
-  { key: "needs_vehicle", label: "Needs a vehicle", color: "var(--series-5)", href: "/trips?view=upcoming" },
-  { key: "cancelled", label: "Cancelled", color: "var(--chart-axis)", href: "/trips?view=history" },
+  { key: "needs_vehicle", label: "Needs a vehicle", color: "var(--series-2)", href: "/trips?view=upcoming" },
+  { key: "cancelled", label: "Cancelled", color: "var(--series-6)", href: "/trips?view=history" },
 ];
 
 export function TripOperations({ f }: { f: DashboardFleet }) {
@@ -621,24 +591,24 @@ export function TripOperations({ f }: { f: DashboardFleet }) {
     <div className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <p>
-          <span className="text-3xl font-semibold tabular-nums">{f.trips.total}</span> <span className="text-xs text-muted-foreground">trips in the period</span>
+          <span className="text-[40px] leading-none font-normal tracking-[-0.03em]">{f.trips.total}</span> <span className="ml-1 text-sm text-ink-3">trips in the period</span>
         </p>
-        <p className="text-xs text-muted-foreground">
-          {f.trips.delayed === null ? <span title="Add expected arrival times to trips to track delays">Delays: no ETAs recorded</span> : <span className={cn(f.trips.delayed > 0 && "font-medium text-status-critical-text")}>{f.trips.delayed} delayed</span>}
+        <p className="text-[13px] text-ink-3">
+          {f.trips.delayed === null ? <span title="Add expected arrival times to trips to track delays">Delays: no ETAs recorded</span> : <span className={cn(f.trips.delayed > 0 && "font-medium text-status-critical")}>{f.trips.delayed} delayed</span>}
         </p>
       </div>
-      <Segmented items={items} label="Trips by status" />
+      <SegmentBar items={items} label="Trips by status" />
       <LegendRows items={items.filter((i) => i.value > 0)} onPick={(href) => router.push(href)} />
-      <div className="border-t border-border pt-2">
-        <p className="mb-1 text-xs font-medium text-muted-foreground">Under way now</p>
+      <div className="pt-1">
+        <p className="mb-1 text-sm text-ink-3">Under way now</p>
         {f.trips.active.length ? (
           <ul className="divide-y divide-border">
             {f.trips.active.map((t) => (
               <li key={t.id}>
-                <Link href={`/trips/view?id=${t.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1.5 hover:bg-muted/40">
+                <Link href={`/trips/view?id=${t.id}`} className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl px-2 py-2 transition-colors duration-[120ms] hover:bg-surface-inset">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{t.route}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span className="block truncate text-[13px] text-ink-3">
                       {[t.vehicle && formatRegistration(t.vehicle), t.code, t.since && timeAgo(t.since)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
@@ -648,9 +618,9 @@ export function TripOperations({ f }: { f: DashboardFleet }) {
             ))}
           </ul>
         ) : (
-          <p className="py-2 text-sm text-muted-foreground">No trips under way.</p>
+          <p className="py-2 text-sm text-ink-3">No trips under way.</p>
         )}
-        <Link href="/trips?view=active" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <Link href="/trips?view=active" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline">
           View all trips <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </div>
@@ -671,20 +641,20 @@ export function ExpenseBreakdown({ m, reportHref }: { m: DashboardMoney; reportH
   return (
     <div className="grid gap-3">
       <p>
-        <span className="text-2xl font-semibold tabular-nums">{compactINR(total)}</span> <span className="text-xs text-muted-foreground">total expenses</span>
+        <span className="text-[28px] leading-none font-normal tracking-[-0.03em]">{compactINR(total)}</span> <span className="ml-1 text-sm text-ink-3">total expenses</span>
       </p>
       <ul className="grid grid-cols-1 gap-2">
         {rows.map((e) => {
           const share = Math.round((e.amount / total) * 1000) / 10;
           const inner = (
             <>
-              <span className="flex justify-between gap-2 text-xs">
-                <span className="truncate">{e.label}</span>
-                <span className="shrink-0 tabular-nums">
-                  <span className="font-semibold">{compactINR(e.amount)}</span> <span className="text-muted-foreground">{share}%</span>
+              <span className="flex justify-between gap-2 text-[13px]">
+                <span className="truncate text-ink-2">{e.label}</span>
+                <span className="num shrink-0">
+                  <span className="font-medium">{compactINR(e.amount)}</span> <span className="text-ink-3">{share}%</span>
                 </span>
               </span>
-              <span className="mt-1 block h-2 overflow-hidden rounded-full bg-muted/60">
+              <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-surface-inset">
                 <span className={cn("block h-full rounded-full", motion && "transition-[width] duration-700 ease-out")} style={{ width: `${Math.max(1.5, (e.amount / max) * 100)}%`, background: C.expenses }} />
               </span>
             </>
@@ -692,17 +662,17 @@ export function ExpenseBreakdown({ m, reportHref }: { m: DashboardMoney; reportH
           return (
             <li key={e.key}>
               {e.categoryCode ? (
-                <Link href={reportHref(e.categoryCode)} className="block rounded-md px-1 py-0.5 hover:bg-muted/50" title={`${e.label}: ${fullINR(e.amount)} · ${share}%`}>
+                <Link href={reportHref(e.categoryCode)} className="-mx-2 block rounded-xl px-2 py-1 transition-colors duration-[120ms] hover:bg-surface-inset" title={`${e.label}: ${fullINR(e.amount)} · ${share}%`}>
                   {inner}
                 </Link>
               ) : (
-                <div className="px-1 py-0.5">{inner}</div>
+                <div className="py-1">{inner}</div>
               )}
             </li>
           );
         })}
       </ul>
-      <Link href={reportHref()} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+      <Link href={reportHref()} className="inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline">
         Expense report <ArrowRight className="size-3.5" aria-hidden />
       </Link>
     </div>
@@ -737,10 +707,10 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
           { label: "Fuel cost", value: compactINR(fuel.cost) },
           { label: "Efficiency", value: fuel.kmPerLitre !== null ? `${fuel.kmPerLitre} km/L` : "—", note: fuel.kmPerLitre === null ? "Needs KM on fills" : eff !== null ? `${eff > 0 ? "↑" : "↓"} ${Math.abs(eff)}% vs previous` : null },
         ].map((x) => (
-          <div key={x.label} className="rounded-lg bg-muted/40 px-2.5 py-2">
-            <dt className="text-[11px] text-muted-foreground">{x.label}</dt>
-            <dd className="font-semibold tabular-nums">{x.value}</dd>
-            {x.note && <dd className="text-[11px] text-muted-foreground">{x.note}</dd>}
+          <div key={x.label} className="vms-tile min-w-0 px-3.5 py-3">
+            <dt className="truncate text-[13px] text-ink-3">{x.label}</dt>
+            <dd className="mt-1 truncate text-base font-semibold">{x.value}</dd>
+            {x.note && <dd className="mt-0.5 text-xs text-ink-3">{x.note}</dd>}
           </div>
         ))}
       </dl>
@@ -748,10 +718,10 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 10 }} minTickGap={14} />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={14} />
             <YAxis hide />
             <Tooltip
-              cursor={{ fill: "var(--muted)" }}
+              cursor={{ fill: "var(--surface-sunken)" }}
               content={({ active, payload, label }) =>
                 active && payload?.length ? (
                   <ChartTip
@@ -764,19 +734,19 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
                 ) : null
               }
             />
-            <Bar dataKey="litres" fill={C.fuel} radius={[3, 3, 0, 0]} isAnimationActive={motion} animationDuration={700} />
+            <Bar dataKey="litres" fill={C.fuel} radius={[4, 4, 0, 0]} isAnimationActive={motion} animationDuration={700} />
           </BarChart>
         </ResponsiveContainer>
       </div>
       {fuel.flagged.length > 0 && (
-        <ul className="grid grid-cols-1 gap-1 border-t border-border pt-2 text-xs">
+        <ul className="vms-tile grid grid-cols-1 gap-1.5 px-3.5 py-3 text-[13px]">
           {fuel.flagged.map((x) => (
             <li key={x.id} className="flex items-center gap-1.5">
               <AlertTriangle className="size-3.5 shrink-0 text-status-warning" aria-hidden />
               <Link href={`/vehicles/view?id=${x.vehicleId}`} className="font-medium hover:underline">
                 {formatRegistration(x.registrationNumber)}
               </Link>
-              <span className="truncate text-muted-foreground">{x.reason}</span>
+              <span className="truncate text-ink-3">{x.reason}</span>
             </li>
           ))}
         </ul>
@@ -792,21 +762,21 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
   const mt = f.maintenance;
   const doc = f.documents;
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-6">
       {mt && (
         <div>
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
-            <Wrench className="size-3.5" aria-hidden /> Maintenance
+          <p className="mb-2 flex items-center gap-1.5 text-sm text-ink-3">
+            <Wrench className="size-4" aria-hidden /> Maintenance
           </p>
           {mt.plans ? (
             <>
-              <Segmented
+              <SegmentBar
                 label="Service status"
                 items={[
                   { key: "healthy", label: "Healthy", value: mt.healthy, color: "var(--status-good)" },
                   { key: "due_soon", label: "Due soon", value: mt.dueSoon, color: "var(--status-warning)" },
                   { key: "overdue", label: "Overdue", value: mt.overdue, color: "var(--status-critical)" },
-                  { key: "no_plan", label: "No plan", value: mt.noPlan, color: "var(--chart-axis)" },
+                  { key: "no_plan", label: "No plan", value: mt.noPlan, color: "var(--series-6)" },
                 ]}
               />
               <div className="mt-2">
@@ -816,29 +786,29 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
                     { key: "overdue", label: "Overdue", value: mt.overdue, color: "var(--status-critical)", href: "/maintenance" },
                     { key: "due_soon", label: "Due soon", value: mt.dueSoon, color: "var(--status-warning)", href: "/maintenance" },
                     { key: "healthy", label: "Healthy", value: mt.healthy, color: "var(--status-good)" },
-                    { key: "no_plan", label: "No service plan", value: mt.noPlan, color: "var(--chart-axis)", href: "/maintenance" },
+                    { key: "no_plan", label: "No service plan", value: mt.noPlan, color: "var(--series-6)", href: "/maintenance" },
                   ]}
                 />
               </div>
             </>
           ) : (
-            <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              No service plans yet. <Link href="/maintenance" className="font-medium text-primary hover:underline">Set service intervals</Link> to see which vehicles are due.
+            <p className="vms-tile px-3.5 py-3 text-[13px] text-ink-3">
+              No service plans yet. <Link href="/maintenance" className="font-medium text-foreground underline-offset-2 hover:underline">Set service intervals</Link> to see which vehicles are due.
             </p>
           )}
-          <p className="mt-2 flex justify-between text-xs">
-            <span className="text-muted-foreground">Maintenance cost this period</span>
-            <span className="font-semibold tabular-nums">
+          <p className="mt-3 flex justify-between gap-2 text-[13px]">
+            <span className="text-ink-3">Maintenance cost this period</span>
+            <span className="num font-medium">
               {compactINR(mt.cost)}
-              {mt.previousCost > 0 && <span className="ml-1 font-normal text-muted-foreground">({change(mt.cost, mt.previousCost)}% vs previous)</span>}
+              {mt.previousCost > 0 && <span className="ml-1 font-normal text-ink-3">({change(mt.cost, mt.previousCost)}% vs previous)</span>}
             </span>
           </p>
         </div>
       )}
       {doc && (
-        <div className={cn(mt && "border-t border-border pt-3")}>
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
-            <FileCheck2 className="size-3.5" aria-hidden /> Vehicle documents
+        <div>
+          <p className="mb-2 flex items-center gap-1.5 text-sm text-ink-3">
+            <FileCheck2 className="size-4" aria-hidden /> Vehicle documents
           </p>
           {(() => {
             const total = doc.valid + doc.expiring + doc.expired + doc.missing;
@@ -846,10 +816,10 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
             return (
               <>
                 <div className="flex items-center gap-3">
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div className={cn("h-2.5 flex-1 overflow-hidden rounded-full", okPct ? "bg-surface-inset" : "vms-hatch")}>
                     <div className="h-full rounded-full bg-status-good" style={{ width: `${okPct}%` }} />
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">{okPct}%</span>
+                  <span className="num text-sm font-medium">{okPct}%</span>
                 </div>
                 <div className="mt-2">
                   <LegendRows
@@ -858,7 +828,7 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
                       { key: "valid", label: "All valid", value: doc.valid, color: "var(--status-good)" },
                       { key: "expiring", label: "Expiring soon", value: doc.expiring, color: "var(--status-warning)", href: "/documents" },
                       { key: "expired", label: "Expired", value: doc.expired, color: "var(--status-critical)", href: "/documents" },
-                      { key: "missing", label: "Missing a required document", value: doc.missing, color: "var(--chart-axis)", href: "/documents" },
+                      { key: "missing", label: "Missing a required document", value: doc.missing, color: "var(--series-6)", href: "/documents" },
                     ]}
                   />
                 </div>
@@ -874,9 +844,9 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
 // ── attention + activity ──
 
 const SEVERITY = {
-  critical: { icon: AlertOctagon, cls: "text-status-critical-text", label: "Critical" },
-  warning: { icon: AlertTriangle, cls: "text-status-warning-text", label: "Warning" },
-  info: { icon: Info, cls: "text-primary", label: "Information" },
+  critical: { icon: AlertOctagon, cls: "text-status-critical", label: "Critical" },
+  warning: { icon: AlertTriangle, cls: "text-status-warning", label: "Warning" },
+  info: { icon: Info, cls: "text-ink-3", label: "Information" },
 };
 
 export function Attention({ o }: { o: OperationsOverview }) {
@@ -888,18 +858,18 @@ export function Attention({ o }: { o: OperationsOverview }) {
         const S = SEVERITY[a.severity];
         return (
           <li key={a.key}>
-            <Link href={a.href} className="flex items-start gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-muted/50">
+            <Link href={a.href} className="-mx-2 flex items-start gap-3 rounded-xl px-2 py-2 transition-colors duration-[120ms] hover:bg-surface-inset">
               <S.icon className={cn("mt-0.5 size-4 shrink-0", S.cls)} aria-label={S.label} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm leading-snug">{a.title}</span>
-                {a.detail && <span className="block truncate text-xs text-muted-foreground">{a.detail}</span>}
+                {a.detail && <span className="block truncate text-[13px] text-ink-3">{a.detail}</span>}
               </span>
-              <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronRight className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
             </Link>
           </li>
         );
       })}
-      {o.attention.length > items.length && <li className="px-1.5 pt-1 text-xs text-muted-foreground">+{o.attention.length - items.length} more on the board and alerts pages</li>}
+      {o.attention.length > items.length && <li className="pt-1 text-[13px] text-ink-3">+{o.attention.length - items.length} more on the board and alerts pages</li>}
     </ul>
   );
 }
@@ -914,14 +884,14 @@ export function Activity({ f }: { f: DashboardFleet }) {
         const Icon = ACTIVITY_ICON[a.kind];
         const body = (
           <>
-            <span className="relative z-[1] grid size-8 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
+            <span className="relative z-[1] grid size-8 shrink-0 place-items-center rounded-full bg-surface-inset text-ink-3">
               <Icon className="size-3.5" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm">{a.title}</span>
-              {a.detail && <span className="block truncate text-xs text-muted-foreground">{a.detail.split(" · ").map((part) => (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(part) ? formatRegistration(part) : part)).join(" · ")}</span>}
+              {a.detail && <span className="block truncate text-[13px] text-ink-3">{a.detail.split(" · ").map((part) => (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(part) ? formatRegistration(part) : part)).join(" · ")}</span>}
             </span>
-            <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={a.at}>
+            <time className="num shrink-0 text-xs text-ink-3" dateTime={a.at}>
               {formatWhen(a.at)}
             </time>
           </>
@@ -929,11 +899,11 @@ export function Activity({ f }: { f: DashboardFleet }) {
         return (
           <li key={`${a.at}-${i}`}>
             {a.href ? (
-              <Link href={a.href} className="flex items-center gap-2.5 rounded-md py-1 pr-1.5 hover:bg-muted/40">
+              <Link href={a.href} className="flex items-center gap-3 rounded-xl py-1 pr-2 transition-colors duration-[120ms] hover:bg-surface-inset">
                 {body}
               </Link>
             ) : (
-              <div className="flex items-center gap-2.5 py-1 pr-1.5">{body}</div>
+              <div className="flex items-center gap-3 py-1 pr-2">{body}</div>
             )}
           </li>
         );
@@ -949,25 +919,25 @@ export function TollPanel({ toll }: { toll: NonNullable<DashboardMoney["toll"]> 
   return (
     <div className="grid gap-3">
       <dl className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg bg-muted/40 px-2.5 py-2">
-          <dt className="text-[11px] text-muted-foreground">Total toll</dt>
-          <dd className="font-semibold tabular-nums">{compactINR(toll.total)}</dd>
+        <div className="vms-tile min-w-0 px-3.5 py-3">
+          <dt className="truncate text-[13px] text-ink-3">Total toll</dt>
+          <dd className="mt-1 text-base font-semibold">{compactINR(toll.total)}</dd>
         </div>
-        <div className="rounded-lg bg-muted/40 px-2.5 py-2">
-          <dt className="text-[11px] text-muted-foreground">Per completed trip</dt>
-          <dd className="font-semibold tabular-nums">{toll.perTrip !== null ? fullINR(toll.perTrip) : "—"}</dd>
+        <div className="vms-tile min-w-0 px-3.5 py-3">
+          <dt className="truncate text-[13px] text-ink-3">Per completed trip</dt>
+          <dd className="mt-1 text-base font-semibold">{toll.perTrip !== null ? fullINR(toll.perTrip) : "—"}</dd>
         </div>
       </dl>
       <ul className="grid grid-cols-1 gap-1.5">
         {toll.byVehicle.map((v) => (
-          <li key={v.id} className="grid grid-cols-[7rem_minmax(0,1fr)_4rem] items-center gap-2 text-xs">
+          <li key={v.id} className="grid grid-cols-[7rem_minmax(0,1fr)_4rem] items-center gap-2 text-[13px]">
             <Link href={`/vehicles/view?id=${v.id}`} className="truncate font-medium hover:underline">
               {formatRegistration(v.registrationNumber)}
             </Link>
-            <span className="h-2 overflow-hidden rounded-full bg-muted/60">
-              <span className="block h-full rounded-full bg-[var(--series-4)]" style={{ width: `${(v.amount / max) * 100}%` }} />
+            <span className="h-2 overflow-hidden rounded-full bg-surface-inset">
+              <span className="block h-full rounded-full bg-series-4" style={{ width: `${(v.amount / max) * 100}%` }} />
             </span>
-            <span className="text-right tabular-nums">{compactINR(v.amount)}</span>
+            <span className="num text-right">{compactINR(v.amount)}</span>
           </li>
         ))}
       </ul>
@@ -1003,7 +973,7 @@ export function Ranking({ m }: { m: DashboardMoney }) {
   }, [m.vehicles, mode, sort]);
   const shown = all ? rows : rows.slice(0, 10);
   const header = (k: SortKey, label: string) => (
-    <th key={k} scope="col" aria-sort={sort?.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="px-3 py-2 text-right font-medium whitespace-nowrap">
+    <th key={k} scope="col" aria-sort={sort?.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="h-10 px-3 text-right font-medium whitespace-nowrap last:rounded-r-2xl">
       <button type="button" className="hover:text-foreground" onClick={() => setSort({ key: k, dir: sort?.key === k && sort.dir === -1 ? 1 : -1 })}>
         {label}
         {sort?.key === k ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
@@ -1012,36 +982,29 @@ export function Ranking({ m }: { m: DashboardMoney }) {
   );
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-lg border border-border p-0.5" role="radiogroup" aria-label="Ranking">
-          {(
-            [
-              ["best", "Best performing"],
-              ["attention", "Needs attention"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={mode === k && !sort}
-              onClick={() => {
-                setMode(k);
-                setSort(null);
-              }}
-              className={cn("rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground", mode === k && !sort && "bg-primary text-primary-foreground")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">{mode === "best" ? "By profit in the period." : "Least used first, then lowest profit."} Click a column to sort.</p>
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* A column sort replaces both modes, so neither option shows as chosen while one is active. */}
+        <Segmented<"best" | "attention" | "sorted">
+          size="sm"
+          label="Ranking"
+          value={sort ? "sorted" : mode}
+          onChange={(k) => {
+            if (k === "sorted") return;
+            setMode(k);
+            setSort(null);
+          }}
+          options={[
+            { value: "best", label: "Best performing" },
+            { value: "attention", label: "Needs attention" },
+          ]}
+        />
+        <p className="text-[13px] text-ink-3">{mode === "best" ? "By profit in the period." : "Least used first, then lowest profit."} Click a column to sort.</p>
       </div>
-      <div className="-mx-4 overflow-x-auto">
-        <table className="w-full min-w-[44rem] text-sm">
-          <thead className="text-xs text-muted-foreground">
-            <tr className="border-y border-border bg-muted/40">
-              <th scope="col" className="px-4 py-2 text-left font-medium">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-sm">
+          <thead className="bg-surface-inset text-xs text-ink-3">
+            <tr>
+              <th scope="col" className="h-10 rounded-l-2xl px-4 text-left font-medium">
                 Vehicle
               </th>
               {COLS.map((c) => header(c.key, c.label))}
@@ -1050,23 +1013,23 @@ export function Ranking({ m }: { m: DashboardMoney }) {
           </thead>
           <tbody>
             {shown.map((v) => (
-              <tr key={v.id} className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/40" onClick={() => router.push(`/vehicles/view?id=${v.id}`)}>
-                <td className="px-4 py-2">
-                  <Link href={`/vehicles/view?id=${v.id}`} className="font-medium hover:text-primary hover:underline" onClick={(e) => e.stopPropagation()}>
+              <tr key={v.id} className="cursor-pointer [&>td]:border-b [&>td]:border-border last:[&>td]:border-0" onClick={() => router.push(`/vehicles/view?id=${v.id}`)}>
+                <td className="h-12 px-4">
+                  <Link href={`/vehicles/view?id=${v.id}`} className="font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>
                     {formatRegistration(v.registrationNumber)}
                   </Link>
                 </td>
                 {COLS.map((c) => (
-                  <td key={c.key} className={cn("px-3 py-2 text-right tabular-nums", c.key === "profit" && v.profit < 0 && "text-status-critical-text")}>
+                  <td key={c.key} className={cn("num px-3 text-right", c.key === "profit" && v.profit < 0 && "text-status-critical")}>
                     {c.fmt(v)}
                   </td>
                 ))}
-                <td className="px-3 py-2">
+                <td className="px-3">
                   <span className="ml-auto flex w-28 items-center gap-2">
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-[var(--series-1)]" style={{ width: `${v.utilizationPct ?? 0}%` }} />
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-inset">
+                      <span className="block h-full rounded-full bg-series-1" style={{ width: `${v.utilizationPct ?? 0}%` }} />
                     </span>
-                    <span className="w-9 text-right text-xs tabular-nums">{v.utilizationPct === null ? "—" : `${Math.round(v.utilizationPct)}%`}</span>
+                    <span className="num w-9 text-right text-xs">{v.utilizationPct === null ? "—" : `${Math.round(v.utilizationPct)}%`}</span>
                   </span>
                 </td>
               </tr>
@@ -1075,7 +1038,7 @@ export function Ranking({ m }: { m: DashboardMoney }) {
         </table>
       </div>
       {rows.length > 10 && (
-        <button type="button" className="mt-2 text-xs font-medium text-primary hover:underline" onClick={() => setAll(!all)}>
+        <button type="button" className="mt-3 text-sm font-medium text-foreground hover:underline" onClick={() => setAll(!all)}>
           {all ? "Show top 10" : `Show all ${rows.length} vehicles`}
         </button>
       )}

@@ -1,6 +1,6 @@
 import "server-only";
 import type { CategoryItem, EntryInput, EntryItem, Page, PnlLine, PnlResponse } from "@vms/contracts";
-import { addAmounts, allocateAmount, subtractAmounts, uuidv7 } from "@vms/domain";
+import { addAmounts, allocateAmount, subtractAmounts, uuidv7, cmpDec, decOut, fixed, fixedOrNull } from "@vms/domain";
 import type { Document, Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
@@ -9,12 +9,12 @@ import { eventsService } from "@/server/core/events";
 import { col, type Doc, sys, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, definedOnly, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
-import { cmpDec, decOut, fixed, fixedOrNull } from "./decimal";
 import { assertOpenPeriod, closedUntil, ensureCategories } from "./postings";
 
 // Port of apps/api/src/modules/finance/finance.service.ts.
 
 type EntryRow = Doc;
+type LinkFields = Pick<EntryInput, "kind" | "categoryId" | "vendorId" | "vehicleId" | "tripId" | "driverId" | "supplierId" | "customerId" | "receiptFileId">;
 const num = (s: string) => Number(s);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -98,20 +98,7 @@ export class FinanceService {
     const id = uuidv7();
     await tx(async () => {
       await assertOpenPeriod(actor.tenantId!, input.entryDate);
-      const cat = found(await col("finance_categories").findOne({ _id: input.categoryId }), "Category");
-      if (cat.kind !== input.kind) throw Errors.validation([{ path: "categoryId", message: `Choose an ${input.kind} category` }]);
-      if (cat.status !== "active") throw Errors.validation([{ path: "categoryId", message: "The category is inactive" }]);
-      const vendor = await col("vendors").findOne({ _id: input.vendorId, deletedAt: null }, { projection: { _id: 1 } });
-      if (!vendor) throw Errors.validation([{ path: "vendorId", message: "Choose a vendor you have access to" }]);
-      if (input.vehicleId) {
-        const v = await col("vehicles").findOne({ _id: input.vehicleId }, { projection: { vendorId: 1 } });
-        if (!v || v.vendorId !== input.vendorId) throw Errors.validation([{ path: "vehicleId", message: "The vehicle must belong to the vendor" }]);
-      }
-      if (input.tripId) {
-        const t = await col("trips").findOne({ _id: input.tripId }, { projection: { vendorId: 1 } });
-        if (!t || t.vendorId !== input.vendorId) throw Errors.validation([{ path: "tripId", message: "The trip must belong to the vendor" }]);
-      }
-      if (input.receiptFileId) await this.assertFile(input.receiptFileId);
+      const cat = await this.validateLinks(input, "all");
       const amount = fixed(input.amount);
       const tax = fixed(input.taxAmount ?? "0.00");
       await col("finance_entries").insertOne({
@@ -137,7 +124,7 @@ export class FinanceService {
         createdBy: actor.userId,
         updatedBy: actor.userId,
       });
-      await auditService.record({ action: "finance.entry_created", entityType: "finance_entry", entityId: id, after: { kind: input.kind, amount: input.amount, category: cat.code } });
+      await auditService.record({ action: "finance.entry_created", entityType: "finance_entry", entityId: id, after: { kind: input.kind, amount: input.amount, category: cat!.code } });
     });
     return this.get(id);
   }
@@ -147,9 +134,12 @@ export class FinanceService {
       const current = await this.lock(id);
       assertVersion(current as unknown as { version: number }, input.version);
       if (!["draft", "submitted", "rejected"].includes(current.status)) throw Errors.conflict("Only draft, submitted or rejected entries can be edited.");
+      await assertOpenPeriod(actor.tenantId!, current.entryDate);
       if (input.entryDate) await assertOpenPeriod(actor.tenantId!, input.entryDate);
       const { version: _v, submit: _s, ...fields } = input;
       const patch = definedOnly(fields) as Record<string, unknown>;
+      // An edit runs the checks a new entry runs, for each link it changes (null unlinks and is allowed).
+      await this.validateLinks({ ...current, ...patch } as unknown as LinkFields, new Set(Object.keys(patch)));
       if (typeof patch.amount === "string") patch.amount = fixed(patch.amount);
       if (typeof patch.taxAmount === "string") patch.taxAmount = fixed(patch.taxAmount);
       const amount = (patch.amount as string | undefined) ?? current.amount;
@@ -197,27 +187,49 @@ export class FinanceService {
   /** Correct a posted entry: a posted reversal with negated amounts, dated today (or the original date if still open). */
   async reverse(actor: AuthContext, id: string, input: { reason?: string | null; version: number }): Promise<EntryItem> {
     if (!input.reason?.trim()) throw Errors.validation([{ path: "reason", message: "Give a reason" }]);
-    const reversalId = uuidv7();
+    let reversalId = "";
     await tx(async () => {
       const e = await this.lock(id);
       assertVersion(e as unknown as { version: number }, input.version);
       if (e.status !== "posted") throw Errors.conflict("Only posted entries are reversed; edit or reject the others.");
       if (e.reversesId) throw Errors.conflict("A reversal cannot be reversed.");
       if (e.reversedById) throw Errors.conflict("This entry was already reversed.");
-      const settings = await tenantSettings();
-      const until = await closedUntil(actor.tenantId!);
-      const day = until && e.entryDate <= until ? settings.today : e.entryDate;
-      const neg = (v: string) => subtractAmounts("0.00", v);
-      const now = new Date();
-      await col("finance_entries").insertOne({
+      [reversalId] = await this.writeReversals(actor, [e], input.reason!);
+      await auditService.record({ action: "finance.entry_reversed", entityType: "finance_entry", entityId: id, after: { reversalId, reason: input.reason } });
+    });
+    return this.get(reversalId);
+  }
+
+  /**
+   * Reverse many posted entries at once (an import undone): one insert of the negated rows and one
+   * bulk write of the links, inside the caller's transaction. An entry already reversed meanwhile
+   * fails the whole call, so nothing is ever reversed twice. Returns the number reversed.
+   */
+  async reverseMany(actor: AuthContext, ids: string[], reason: string): Promise<number> {
+    if (!ids.length) return 0;
+    const entries = await col("finance_entries").find({ _id: { $in: ids }, deletedAt: null, status: "posted", reversesId: null, reversedById: null }).toArray();
+    if (entries.length !== new Set(ids).size) throw Errors.conflict("Some of these entries were reversed or changed meanwhile. Refresh and try again.");
+    await this.writeReversals(actor, entries, reason);
+    return entries.length;
+  }
+
+  /** The negated rows and the links to them (posted entries are history: only the link is set). */
+  private async writeReversals(actor: AuthContext, entries: EntryRow[], reason: string): Promise<string[]> {
+    const settings = await tenantSettings();
+    const until = await closedUntil(actor.tenantId!);
+    const neg = (v: string) => subtractAmounts("0.00", v);
+    const now = new Date();
+    const rows = entries.map((e) => {
+      const id = uuidv7();
+      return {
         ...e,
-        _id: reversalId,
-        id: reversalId,
-        entryDate: day,
+        _id: id,
+        id,
+        entryDate: until && e.entryDate <= until ? settings.today : e.entryDate,
         amount: neg(e.amount),
         taxAmount: neg(e.taxAmount),
         total: neg(e.total),
-        description: `Reversal: ${input.reason}`,
+        description: `Reversal: ${reason}`,
         reversesId: e._id,
         reversedById: null,
         sourceId: e.sourceId,
@@ -231,12 +243,19 @@ export class FinanceService {
         createdAt: now,
         updatedAt: now,
         version: 1,
-      });
-      // Posted entries are history (finance_entries_immutable): only the link to the reversal is set.
-      await col("finance_entries").updateOne({ _id: e._id }, { $set: { reversedById: reversalId } });
-      await auditService.record({ action: "finance.entry_reversed", entityType: "finance_entry", entityId: id, after: { reversalId, reason: input.reason } });
+      };
     });
-    return this.get(reversalId);
+    await col("finance_entries").insertMany(rows);
+    if (rows.length === 1) {
+      await col("finance_entries").updateOne({ _id: entries[0]!._id, reversedById: null }, { $set: { reversedById: rows[0]!._id } });
+    } else {
+      // The scoped insert above already checked every row is the caller's; the guard stops a double reversal.
+      const res = await sys("finance_entries").bulkWrite(
+        rows.map((r) => ({ updateOne: { filter: { _id: r.reversesId, tenantId: actor.tenantId!, reversedById: null }, update: { $set: { reversedById: r._id, updatedAt: now } } } })),
+      );
+      if ((res?.matchedCount ?? 0) !== rows.length) throw Errors.conflict("Some of these entries were reversed meanwhile. Refresh and try again.");
+    }
+    return rows.map((r) => r._id);
   }
 
   async closePeriod(actor: AuthContext, until: string | null): Promise<{ closedUntil: string | null }> {
@@ -392,9 +411,43 @@ export class FinanceService {
     return found(await col("finance_entries").findOne({ _id: id, deletedAt: null }), "Entry");
   }
 
-  private async assertFile(fileId: string): Promise<void> {
-    const f = await col("files").findOne({ _id: fileId, deletedAt: null });
-    if (!f || f.status !== "uploaded") throw Errors.validation([{ path: "receiptFileId", message: "Attach an uploaded file" }]);
+  /**
+   * The links of an entry: an active category of the entry's kind, a vendor in the caller's scope,
+   * and a vehicle, trip and driver of that vendor, a supplier and customer that exist, and an
+   * uploaded receipt of that vendor. `changed` limits the checks to the fields an edit touches.
+   */
+  private async validateLinks(e: LinkFields, changed: "all" | Set<string>) {
+    const touched = (...keys: string[]) => changed === "all" || keys.some((k) => changed.has(k));
+    const bad = (path: string, message: string) => Errors.validation([{ path, message }]);
+    let cat: Document | null = null;
+    if (touched("categoryId")) {
+      cat = found(await col("finance_categories").findOne({ _id: e.categoryId }), "Category");
+      if (cat.kind !== e.kind) throw bad("categoryId", `Choose an ${e.kind} category`);
+      if (cat.status !== "active") throw bad("categoryId", "The category is inactive");
+    }
+    if (touched("vendorId")) {
+      const vendor = await col("vendors").findOne({ _id: e.vendorId, deletedAt: null }, { projection: { _id: 1 } });
+      if (!vendor) throw bad("vendorId", "Choose a vendor you have access to");
+    }
+    const ofVendor = async (name: string, id: string | null | undefined, path: string, message: string) => {
+      if (!id) return;
+      const row = await col(name).findOne({ _id: id, deletedAt: null }, { projection: { vendorId: 1 } });
+      if (!row || row.vendorId !== e.vendorId) throw bad(path, message);
+    };
+    if (touched("vehicleId", "vendorId")) await ofVendor("vehicles", e.vehicleId, "vehicleId", "The vehicle must belong to the vendor");
+    if (touched("tripId", "vendorId")) await ofVendor("trips", e.tripId, "tripId", "The trip must belong to the vendor");
+    if (touched("driverId", "vendorId")) await ofVendor("drivers", e.driverId, "driverId", "The driver must belong to the vendor");
+    if (touched("supplierId") && e.supplierId && !(await col("suppliers").findOne({ _id: e.supplierId, deletedAt: null }, { projection: { _id: 1 } }))) {
+      throw bad("supplierId", "Choose a supplier you have access to");
+    }
+    if (touched("customerId") && e.customerId && !(await col("customers").findOne({ _id: e.customerId, deletedAt: null }, { projection: { _id: 1 } }))) {
+      throw bad("customerId", "Choose a customer you have access to");
+    }
+    if (touched("receiptFileId", "vendorId") && e.receiptFileId) {
+      const f = await col("files").findOne({ _id: e.receiptFileId, deletedAt: null });
+      if (!f || f.status !== "uploaded" || (f.vendorId != null && f.vendorId !== e.vendorId)) throw bad("receiptFileId", "Attach an uploaded file of this vendor");
+    }
+    return cat;
   }
 
   private async enrich(rows: EntryRow[]): Promise<EntryItem[]> {

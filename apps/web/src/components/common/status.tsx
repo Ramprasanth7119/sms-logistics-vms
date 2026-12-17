@@ -8,66 +8,104 @@ interface StatusStyle {
   cls: string;
 }
 
+/**
+ * Pill tones (DESIGN-SYSTEM.md 3.8). good: done, valid, paid · moving: working right now ·
+ * info: waiting on someone else, scheduled, sent · warning: needs action soon · serious: missing,
+ * maintenance needed · critical: blocked, expired, failed · neutral: draft, cancelled, inactive ·
+ * ink: the single "approved for posting" emphasis. Colours live in styles/theme.css (light and dark).
+ */
+export const TONE = {
+  good: "tone-good",
+  moving: "tone-moving",
+  info: "tone-info",
+  warning: "tone-warning",
+  serious: "tone-serious",
+  critical: "tone-critical",
+  neutral: "tone-neutral",
+  ink: "tone-ink",
+} as const;
+
 /** Vehicle display status: icon + label + tint (never colour alone). */
 export const VEHICLE_STATUS: Record<string, StatusStyle> = {
-  available: { label: "Available", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  assigned: { label: "Assigned", icon: CircleDot, cls: "bg-[var(--series-1)]/12 text-[var(--series-1)]" },
-  running: { label: "On trip", icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
-  idle: { label: "Idle", icon: PauseCircle, cls: "bg-status-warning/15 text-status-warning" },
-  maintenance: { label: "Maintenance", icon: Wrench, cls: "bg-status-serious/15 text-status-serious" },
-  offline: { label: "Offline", icon: CircleOff, cls: "bg-muted text-muted-foreground" },
-  inactive: { label: "Inactive", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  available: { label: "Available", icon: CheckCircle2, cls: TONE.good },
+  assigned: { label: "Assigned", icon: CircleDot, cls: TONE.info },
+  running: { label: "On trip", icon: Navigation, cls: TONE.moving },
+  idle: { label: "Idle", icon: PauseCircle, cls: TONE.warning },
+  maintenance: { label: "Maintenance", icon: Wrench, cls: TONE.serious },
+  offline: { label: "Offline", icon: CircleOff, cls: TONE.neutral },
+  inactive: { label: "Inactive", icon: CircleDashed, cls: TONE.neutral },
 };
 
 export const DRIVER_STATUS: Record<string, StatusStyle> = {
-  active: { label: "Active", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  on_leave: { label: "On leave", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  inactive: { label: "Inactive", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  active: { label: "Active", icon: CheckCircle2, cls: TONE.good },
+  on_leave: { label: "On leave", icon: Clock, cls: TONE.warning },
+  inactive: { label: "Inactive", icon: CircleDashed, cls: TONE.neutral },
 };
 
 export const EXPIRY_STATUS: Record<string, StatusStyle> = {
-  valid: { label: "Valid", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  expiring_soon: { label: "Expiring soon", icon: AlertTriangle, cls: "bg-status-warning/15 text-status-warning" },
-  expired: { label: "Expired", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
-  no_expiry: { label: "No expiry", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  missing: { label: "Missing", icon: AlertTriangle, cls: "bg-status-serious/15 text-status-serious" },
+  valid: { label: "Valid", icon: CheckCircle2, cls: TONE.good },
+  expiring_soon: { label: "Expiring soon", icon: AlertTriangle, cls: TONE.warning },
+  expired: { label: "Expired", icon: XCircle, cls: TONE.critical },
+  no_expiry: { label: "No expiry", icon: CircleDashed, cls: TONE.neutral },
+  missing: { label: "Missing", icon: AlertTriangle, cls: TONE.serious },
+};
+
+/** User account status. */
+export const USER_STATUS: Record<string, StatusStyle> = {
+  active: { label: "Active", icon: CheckCircle2, cls: TONE.good },
+  invited: { label: "Invited", icon: Clock, cls: TONE.warning },
+  disabled: { label: "Disabled", icon: CircleDashed, cls: TONE.neutral },
 };
 
 export const DEVICE_STATUS: Record<string, StatusStyle> = {
-  installed: { label: "Installed", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  in_stock: { label: "In stock", icon: CircleDot, cls: "bg-muted text-muted-foreground" },
-  faulty: { label: "Faulty", icon: AlertTriangle, cls: "bg-status-critical/12 text-status-critical" },
-  retired: { label: "Retired", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  installed: { label: "Installed", icon: CheckCircle2, cls: TONE.good },
+  in_stock: { label: "In stock", icon: CircleDot, cls: TONE.neutral },
+  faulty: { label: "Faulty", icon: AlertTriangle, cls: TONE.critical },
+  retired: { label: "Retired", icon: CircleDashed, cls: TONE.neutral },
 };
 
 /** Trip lifecycle status. */
 export const TRIP_STATUS: Record<string, StatusStyle> = {
-  draft: { label: "Draft", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
-  scheduled: { label: "Scheduled", icon: CalendarClock, cls: "bg-muted text-foreground" },
-  assigned: { label: "Assigned", icon: UserCheck, cls: "bg-[var(--series-7)]/12 text-[var(--series-7)]" },
-  dispatched: { label: "Dispatched", icon: Send, cls: "bg-[var(--series-7)]/15 text-[var(--series-7)]" },
-  running: { label: "In transit", icon: Navigation, cls: "bg-[var(--series-1)]/15 text-[var(--series-1)]" },
-  arrived: { label: "Arrived", icon: MapPinCheck, cls: "bg-status-good/12 text-status-good" },
-  completed: { label: "Completed", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  cancelled: { label: "Cancelled", icon: XCircle, cls: "bg-muted text-muted-foreground" },
-  aborted: { label: "Aborted", icon: OctagonX, cls: "bg-status-critical/12 text-status-critical" },
-  on_hold: { label: "On hold", icon: PauseCircle, cls: "bg-status-warning/15 text-status-warning" },
+  draft: { label: "Draft", icon: CircleDashed, cls: TONE.neutral },
+  scheduled: { label: "Scheduled", icon: CalendarClock, cls: TONE.info },
+  assigned: { label: "Assigned", icon: UserCheck, cls: TONE.info },
+  dispatched: { label: "Dispatched", icon: Send, cls: TONE.info },
+  running: { label: "In transit", icon: Navigation, cls: TONE.moving },
+  arrived: { label: "Arrived", icon: MapPinCheck, cls: TONE.good },
+  completed: { label: "Completed", icon: CheckCircle2, cls: TONE.good },
+  cancelled: { label: "Cancelled", icon: XCircle, cls: TONE.neutral },
+  aborted: { label: "Aborted", icon: OctagonX, cls: TONE.critical },
+  on_hold: { label: "On hold", icon: PauseCircle, cls: TONE.warning },
 };
 
 /** Live connectivity of a GPS device. */
 export const CONNECTIVITY_STATUS: Record<string, StatusStyle> = {
-  online: { label: "Online", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  stale: { label: "Stale", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  offline: { label: "Offline", icon: CircleOff, cls: "bg-status-critical/12 text-status-critical" },
-  never: { label: "No data yet", icon: CircleDashed, cls: "bg-muted text-muted-foreground" },
+  online: { label: "Online", icon: CheckCircle2, cls: TONE.good },
+  stale: { label: "Stale", icon: Clock, cls: TONE.warning },
+  offline: { label: "Offline", icon: CircleOff, cls: TONE.critical },
+  never: { label: "No data yet", icon: CircleDashed, cls: TONE.neutral },
 };
 
-export function StatusPill({ styles, value, label, className }: { styles: Record<string, StatusStyle>; value: string; label?: string; className?: string }) {
-  const s = styles[value] ?? { label: value, icon: CircleDot, cls: "bg-muted text-muted-foreground" };
+/** A status as a tinted pill. `marker`: the status icon (default), a small dot, or none (label only). */
+export function StatusPill({
+  styles,
+  value,
+  label,
+  className,
+  marker = "icon",
+}: {
+  styles: Record<string, StatusStyle>;
+  value: string;
+  label?: string;
+  className?: string;
+  marker?: "icon" | "dot" | "none";
+}) {
+  const s = styles[value] ?? { label: value, icon: CircleDot, cls: TONE.neutral };
   const Icon = s.icon;
   return (
-    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", s.cls, className)}>
-      <Icon className="size-3.5" aria-hidden />
+    <span className={cn("inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", s.cls, className)}>
+      {marker === "icon" && <Icon className="size-3.5" aria-hidden />}
+      {marker === "dot" && <span className="size-1.5 rounded-full bg-current" aria-hidden />}
       {label ?? s.label}
     </span>
   );
@@ -80,6 +118,10 @@ export function DocAlertBadge({ expired, expiringSoon }: { expired: number; expi
   return <StatusPill styles={EXPIRY_STATUS} value="valid" label="Docs OK" />;
 }
 
+/**
+ * Filter pills (DESIGN-SYSTEM.md 3.16): one choice from a few, with optional counts. Selected is ink,
+ * not orange, because a screen often has both navigation and filters and only one may be orange.
+ */
 export function FilterChips<T extends string>({
   options,
   value,
@@ -95,23 +137,59 @@ export function FilterChips<T extends string>({
   scrollOnPhone?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-1.5", scrollOnPhone && "max-sm:w-max max-sm:flex-nowrap")}>
+    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", scrollOnPhone && "max-sm:w-max max-sm:flex-nowrap")}>
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={cn("vms-chip", on && "vms-chip-on")}
+          >
+            {o.label}
+            {o.count !== undefined && <span className="vms-chip-count">{o.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Segmented control (DESIGN-SYSTEM.md 3.5): a small switch between views of the same data
+ * (Chart / Table, Daily / Weekly / Monthly). The selected item is a white pill on an inset track.
+ */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className,
+  size = "default",
+}: {
+  options: readonly { value: T; label: React.ReactNode; disabled?: boolean; title?: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+  size?: "default" | "sm";
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn("vms-seg", size === "sm" && "vms-seg-sm", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={value === o.value}
+          disabled={o.disabled}
+          title={o.title}
           onClick={() => onChange(o.value)}
-          className={cn(
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
-            value === o.value && "border-primary bg-primary text-primary-foreground hover:text-primary-foreground",
-          )}
         >
           {o.label}
-          {o.count !== undefined && (
-            <span className={cn("rounded-md bg-muted px-1.5 text-xs tabular-nums", value === o.value && "bg-primary-foreground/20")}>{o.count}</span>
-          )}
         </button>
       ))}
     </div>

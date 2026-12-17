@@ -32,15 +32,15 @@ export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const can = useCan();
   const finance = isFinanceRole(useSession((s) => s.me?.membership?.roleKey));
   const tabs = (finance ? FINANCE_TABS : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
-  const item = "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.68rem] font-medium";
+  const item = "mx-0.5 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium transition-colors duration-[120ms]";
   return (
-    <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+    <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
       <ul className="flex h-14">
         {tabs.map((t) => {
           const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
           return (
             <li key={t.href} className="flex flex-1">
-              <Link href={t.href} aria-current={active ? "page" : undefined} className={cn(item, active ? "text-primary" : "text-muted-foreground")}>
+              <Link href={t.href} aria-current={active ? "page" : undefined} className={cn(item, active ? "bg-brand-soft font-semibold text-brand-soft-foreground" : "text-ink-3 hover:text-foreground")}>
                 <t.icon className="size-5" aria-hidden />
                 <span className="truncate">{t.label}</span>
               </Link>
@@ -48,7 +48,7 @@ export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
           );
         })}
         <li className="flex flex-1">
-          <button type="button" onClick={onOpenMenu} className={cn(item, "text-muted-foreground")}>
+          <button type="button" onClick={onOpenMenu} className={cn(item, "text-ink-3 hover:text-foreground")}>
             <Menu className="size-5" aria-hidden />
             Menu
           </button>

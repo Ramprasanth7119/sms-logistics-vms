@@ -1,11 +1,13 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { AuditLogItem, ListAuditLogsQuery, Page } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "./mongo";
+import type { DataMode } from "./context";
 import { requestContext } from "./context";
-import { col, currentSession, database, sys } from "./mongo";
+import { env } from "./env";
+import { col, currentSession, database } from "./mongo";
 
 // Port of apps/api/src/modules/audit/audit.service.ts plus the audit_logs_chain() trigger:
 // rows are append-only and hash-chained per tenant (null tenant = platform chain).
@@ -37,25 +39,40 @@ export function redact(value: unknown, depth = 0): unknown {
   return value;
 }
 
-function digest(prev: string | null, r: Document): string {
-  return createHash("sha256")
-    .update(
-      [
-        prev ?? "",
-        r._id,
-        r.tenantId ?? "",
-        (r.occurredAt as Date).toISOString(),
-        r.actorType,
-        r.actorId ?? "",
-        r.action,
-        r.entityType,
-        r.entityId ?? "",
-        r.before == null ? "" : JSON.stringify(r.before),
-        r.after == null ? "" : JSON.stringify(r.after),
-      ].join("|"),
-      "utf8",
-    )
-    .digest("hex");
+/** Rows written with AUDIT_HMAC_KEY set carry this; older rows (no `alg`) are plain SHA-256. */
+const HMAC = "hmac-sha256";
+
+/** null when the row is keyed but there is no key to check it with. */
+function digest(prev: string | null, r: Document): string | null {
+  const keyed = r.alg === HMAC;
+  const key = env().AUDIT_HMAC_KEY;
+  if (keyed && !key) return null;
+  const fields = [
+    prev ?? "",
+    r._id,
+    r.tenantId ?? "",
+    (r.occurredAt as Date).toISOString(),
+    r.actorType,
+    r.actorId ?? "",
+    r.action,
+    r.entityType,
+    r.entityId ?? "",
+    r.before == null ? "" : JSON.stringify(r.before),
+    r.after == null ? "" : JSON.stringify(r.after),
+  ];
+  // The algorithm is part of a keyed row's hash, so it cannot be flipped back to plain SHA-256.
+  return (keyed ? createHmac("sha256", key!).update([...fields, HMAC].join("|"), "utf8") : createHash("sha256").update(fields.join("|"), "utf8")).digest("hex");
+}
+
+export interface ChainCheck {
+  /** tenant id, or "platform" */
+  chain: string;
+  rows: number;
+  /** "ok"; "broken" (a row, or the chain head, does not match); "unverifiable" (keyed rows, no key set); "incomplete" (out of time) */
+  status: "ok" | "broken" | "unverifiable" | "incomplete";
+  /** seq of the first row that does not verify */
+  brokenAt: number | null;
+  reason: string | null;
 }
 
 export const auditService = {
@@ -97,6 +114,7 @@ export const auditService = {
       userAgent: ctx?.userAgent ?? null,
       correlationId: ctx?.correlationId ?? null,
       prevHash,
+      ...(env().AUDIT_HMAC_KEY ? { alg: HMAC } : {}),
     };
     row.id = row._id;
     row.hash = digest(prevHash, row);
@@ -136,14 +154,53 @@ export const auditService = {
     };
   },
 
-  /** Seq of the first row whose hash does not verify, or null when the chain is intact (audit_verify_chain). */
-  async verifyChain(tenantId: string | null): Promise<number | null> {
-    const rows = await sys("audit_logs").find({ tenantId }, { sort: { seq: 1 } }).toArray();
+  /**
+   * Port of audit_verify_chain: walks one chain in order and checks each row's link and hash, then
+   * that the chain head (audit_chain) points at the last row, so deleting the newest rows is caught
+   * too. A plain SHA-256 row after a keyed one counts as tampering (a downgrade). Stops at `deadline`.
+   */
+  async verifyChain(tenantId: string | null, mode: DataMode = "live", deadline = Number.POSITIVE_INFINITY): Promise<ChainCheck> {
+    const db = await database(mode);
+    const chain = tenantId ?? "platform";
+    const result = (status: ChainCheck["status"], rows: number, brokenAt: number | null = null, reason: string | null = null): ChainCheck => ({ chain, rows, status, brokenAt, reason });
+    // The head first, then only the rows up to it: rows appended during the walk are left for the next check.
+    const head = await db.collection<{ _id: string; seq: number; hash: string | null }>("audit_chain").findOne({ _id: chain });
+    const headSeq = head?.seq ?? 0;
+    const cursor = db.collection("audit_logs").find({ tenantId, seq: { $lte: headSeq } }, { sort: { seq: 1 } });
     let prev: string | null = null;
-    for (const r of rows) {
-      if ((r.prevHash ?? null) !== prev || r.hash !== digest(prev, r)) return r.seq as number;
-      prev = r.hash as string;
+    let keyedSeen = false;
+    let lastSeq = 0;
+    let rows = 0;
+    try {
+      for await (const r of cursor) {
+        if (Date.now() > deadline) return result("incomplete", rows);
+        rows++;
+        const seq = r.seq as number;
+        if ((r.prevHash ?? null) !== prev) return result("broken", rows, seq, "link to the previous row does not match");
+        if (keyedSeen && r.alg !== HMAC) return result("broken", rows, seq, "unkeyed row after keyed rows");
+        keyedSeen ||= r.alg === HMAC;
+        const expected = digest(prev, r);
+        if (expected === null) return result("unverifiable", rows, null, "AUDIT_HMAC_KEY is not set");
+        if (r.hash !== expected) return result("broken", rows, seq, "hash does not match the row");
+        prev = r.hash as string;
+        lastSeq = seq;
+      }
+    } finally {
+      await cursor.close();
     }
-    return null;
+    if (headSeq !== lastSeq || (head?.hash ?? null) !== prev) return result("broken", rows, lastSeq + 1, "rows after the last one found are missing");
+    return result("ok", rows);
+  },
+
+  /** Every chain: one per tenant, plus the platform chain. */
+  async verifyAllChains(mode: DataMode = "live", deadline = Number.POSITIVE_INFINITY): Promise<ChainCheck[]> {
+    const db = await database(mode);
+    const chains = await db.collection<{ _id: string }>("audit_chain").find({}, { projection: { _id: 1 } }).toArray();
+    const out: ChainCheck[] = [];
+    for (const { _id } of chains) {
+      if (Date.now() > deadline) out.push({ chain: _id, rows: 0, status: "incomplete", brokenAt: null, reason: null });
+      else out.push(await auditService.verifyChain(_id === "platform" ? null : _id, mode, deadline));
+    }
+    return out;
   },
 };

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { ALERT_TYPE_LABELS, CHANNEL_LABELS, CHANNELS, type ChannelKey, CONDITION_METRIC_LABELS, type ConditionInput, type Page, type RuleItem, SEVERITY_LEVELS, type VehicleListItem } from "@vms/contracts";
+import { useMutation } from "@tanstack/react-query";
+import { ALERT_TYPE_LABELS, CHANNEL_LABELS, CHANNELS, type ChannelKey, CONDITION_METRIC_LABELS, type ConditionInput, type RuleItem, SEVERITY_LEVELS } from "@vms/contracts";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,11 +9,12 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
 import { useSession } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, rowKey } from "@/lib/utils";
 import { SEVERITY, useInvalidateAlerts } from "./alert-ui";
+import { SearchSelect } from "@/components/common/search-select";
 
 /** Threshold fields of the built-in alert types. */
 export const PARAM_FIELDS: Record<string, { key: string; label: string; unit?: string; kind?: "number" | "boolean" | "events" }[]> = {
@@ -97,7 +98,6 @@ const inheritOr = <T,>(v: T | null | undefined) => (v === null || v === undefine
 
 /** Create or edit a rule, an override (blank fields inherit) or a custom rule. */
 export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void }) {
-  const tenant = useTenantKey();
   const invalidate = useInvalidateAlerts();
   const vendors = useVendorOptions();
   const tenantScope = useSession((s) => s.me?.membership?.scopeType === "tenant");
@@ -114,6 +114,8 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
   const [cooldown, setCooldown] = useState(inheritOr(current?.cooldownMinutes ?? (isOverride ? null : 30)));
   const [escalate, setEscalate] = useState({ after: inheritOr(current?.escalation?.afterMinutes), roles: current?.escalation?.roles ?? ["tenant_admin"] });
   const [conditions, setConditions] = useState<ConditionInput[]>(current?.conditions ?? [{ metric: "speedKph", op: "gt", value: 60 }]);
+  // Row keys kept beside the conditions (which are sent as they are).
+  const [conditionKeys, setConditionKeys] = useState<string[]>(() => conditions.map(rowKey));
   const [forSeconds, setForSeconds] = useState(inheritOr(current?.forSeconds ?? 60));
   const [scope, setScope] = useState<{ vendorId: string; vehicleId: string }>(() => {
     if (mode.kind === "override" && mode.vehicle) return { vendorId: mode.vehicle.vendorId, vehicleId: mode.vehicle.id };
@@ -121,11 +123,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
   });
   const [error, setError] = useState<string | null>(null);
   const fixedScope = !!current || (mode.kind === "override" && !!mode.vehicle);
-  const vehicles = useQuery({
-    queryKey: [tenant, "vehicles", "list", { vendorId: scope.vendorId, picker: "alerts" }],
-    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { vendorId: scope.vendorId, limit: 200 } }),
-    enabled: !fixedScope && !!scope.vendorId,
-  });
+  const vehicles = useVehicleOptions({ vendorId: scope.vendorId }, { selectedId: scope.vehicleId || null, enabled: !fixedScope && !!scope.vendorId });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -204,19 +202,25 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
               </Field>
               <Field label="Vehicle" hint="Empty: the whole vendor">
                 {(id, d) => (
-                  <NativeSelect id={id} aria-describedby={d} value={scope.vehicleId} onChange={(e) => setScope((s) => ({ ...s, vehicleId: e.target.value }))} disabled={!scope.vendorId}>
-                    <option value="">All of the vendor&apos;s vehicles</option>
-                    {(vehicles.data?.items ?? []).map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {formatRegistration(v.registrationNumber)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <SearchSelect
+                  id={id}
+                  aria-describedby={d}
+                  value={scope.vehicleId}
+                  onChange={(vehicleId) => setScope((s) => ({ ...s, vehicleId }))}
+                  disabled={!scope.vendorId}
+                  loading={vehicles.isLoading}
+                  clearable
+                  placeholder={"All of the vendor's vehicles"}
+                  searchPlaceholder="Vehicle number, e.g. 2165"
+                  onSearch={vehicles.setSearch}
+                  footnote={vehicles.footnote}
+                  options={vehicles.items.map((x) => ({ value: x.id, label: formatRegistration(x.registrationNumber) }))}
+                />
                 )}
               </Field>
             </div>
           )}
-          {mode.kind === "override" && mode.vehicle && <p className="text-sm text-muted-foreground">For vehicle {mode.vehicle.label} only.</p>}
+          {mode.kind === "override" && mode.vehicle && <p className="text-sm text-ink-3">For vehicle {mode.vehicle.label} only.</p>}
 
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Status">
@@ -246,12 +250,12 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           </div>
 
           {fields.length > 0 && (
-            <fieldset className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
-              <legend className="px-1 text-xs font-medium text-muted-foreground">Thresholds</legend>
+            <fieldset className="grid gap-3 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-2">
+              <legend className="pt-3 text-[15px] font-semibold">Thresholds</legend>
               {fields.map((f) =>
                 f.kind === "boolean" ? (
                   <label key={f.key} className="flex items-center gap-2 text-sm sm:col-span-2">
-                    <input type="checkbox" checked={(params[f.key] ?? base?.params?.[f.key]) === true} onChange={(e) => setParams((p) => ({ ...p, [f.key]: e.target.checked }))} />
+                    <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={(params[f.key] ?? base?.params?.[f.key]) === true} onChange={(e) => setParams((p) => ({ ...p, [f.key]: e.target.checked }))} />
                     {f.label}
                   </label>
                 ) : f.kind === "events" ? (
@@ -260,7 +264,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
                       const list = (params.events ?? base?.params?.events ?? DRIVER_EVENT_OPTIONS.map((x) => x.value)) as string[];
                       return (
                         <label key={o.value} className="flex items-center gap-2">
-                          <input type="checkbox" checked={list.includes(o.value)} onChange={() => setParams((p) => ({ ...p, events: toggle(list, o.value) }))} />
+                          <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={list.includes(o.value)} onChange={() => setParams((p) => ({ ...p, events: toggle(list, o.value) }))} />
                           {o.label}
                         </label>
                       );
@@ -284,18 +288,24 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           )}
 
           {mode.kind === "custom" && (
-            <fieldset className="grid gap-2 rounded-lg border border-border p-3">
-              <legend className="px-1 text-xs font-medium text-muted-foreground">Conditions (all must hold)</legend>
+            <fieldset className="grid gap-2 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4">
+              <legend className="pt-3 text-[15px] font-semibold">Conditions (all must hold)</legend>
               {conditions.map((c, i) => (
                 <ConditionRow
-                  key={i}
+                  key={conditionKeys[i]}
                   value={c}
                   onChange={(next) => setConditions((list) => list.map((x, j) => (j === i ? next : x)))}
-                  onRemove={conditions.length > 1 ? () => setConditions((list) => list.filter((_, j) => j !== i)) : undefined}
+                  onRemove={conditions.length > 1 ? () => {
+                          setConditions((list) => list.filter((_, j) => j !== i));
+                          setConditionKeys((list) => list.filter((_, j) => j !== i));
+                        } : undefined}
                 />
               ))}
               <div className="flex flex-wrap items-end gap-3">
-                <Button type="button" size="sm" variant="outline" onClick={() => setConditions((l) => [...l, { metric: "tripActive", op: "eq", value: true }])} disabled={conditions.length >= 6}>
+                <Button type="button" size="sm" variant="outline" onClick={() => {
+                    setConditions((l) => [...l, { metric: "tripActive", op: "eq", value: true }]);
+                    setConditionKeys((l) => [...l, rowKey()]);
+                  }} disabled={conditions.length >= 6}>
                   <Plus aria-hidden /> Condition
                 </Button>
                 <Field label="For at least (seconds)" className="w-48">
@@ -306,36 +316,36 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           )}
 
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Notify on</legend>
+            <legend className="mb-1 text-[15px] font-semibold">Notify on</legend>
             {isOverride && (
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <input type="checkbox" checked={channels === null} onChange={(e) => setChannels(e.target.checked ? null : (base?.channels ?? ["in_app"]))} />
+              <label className="flex items-center gap-2 text-sm text-ink-3">
+                <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={channels === null} onChange={(e) => setChannels(e.target.checked ? null : (base?.channels ?? ["in_app"]))} />
                 Same channels as the organization ({(base?.channels ?? []).map((c) => CHANNEL_LABELS[c]).join(", ")})
               </label>
             )}
             <div className={cn("flex flex-wrap gap-x-5 gap-y-2 text-sm", channels === null && "pointer-events-none opacity-50")}>
               {CHANNELS.map((c) => (
                 <label key={c} className="flex items-center gap-2">
-                  <input type="checkbox" checked={(channels ?? base?.channels ?? []).includes(c)} onChange={() => setChannels(toggle(channels, c, base?.channels ?? []))} />
+                  <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={(channels ?? base?.channels ?? []).includes(c)} onChange={() => setChannels(toggle(channels, c, base?.channels ?? []))} />
                   {CHANNEL_LABELS[c]}
                 </label>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Telegram and WhatsApp go to the groups and numbers under Destinations; email goes to the people below and mapped mailboxes.</p>
+            <p className="text-[13px] text-ink-3">Telegram and WhatsApp go to the groups and numbers under Destinations; email goes to the people below and mapped mailboxes.</p>
           </fieldset>
 
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">People</legend>
+            <legend className="mb-1 text-[15px] font-semibold">People</legend>
             {isOverride && (
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <input type="checkbox" checked={roles === null} onChange={(e) => setRoles(e.target.checked ? null : (base?.recipients?.roles ?? []))} />
+              <label className="flex items-center gap-2 text-sm text-ink-3">
+                <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={roles === null} onChange={(e) => setRoles(e.target.checked ? null : (base?.recipients?.roles ?? []))} />
                 Same people as the organization
               </label>
             )}
             <div className={cn("grid gap-2 text-sm sm:grid-cols-2", roles === null && "pointer-events-none opacity-50")}>
               {ROLE_OPTIONS.map((r) => (
                 <label key={r.value} className="flex items-center gap-2">
-                  <input type="checkbox" checked={(roles ?? base?.recipients?.roles ?? []).includes(r.value)} onChange={() => setRoles(toggle(roles, r.value, base?.recipients?.roles ?? []))} />
+                  <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={(roles ?? base?.recipients?.roles ?? []).includes(r.value)} onChange={() => setRoles(toggle(roles, r.value, base?.recipients?.roles ?? []))} />
                   {r.label}
                 </label>
               ))}
@@ -343,15 +353,15 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           </fieldset>
 
           {!isOverride && (
-            <fieldset className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-[12rem_1fr]">
-              <legend className="px-1 text-xs font-medium text-muted-foreground">Escalation</legend>
+            <fieldset className="grid gap-3 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-[12rem_1fr]">
+              <legend className="pt-3 text-[15px] font-semibold">Escalation</legend>
               <Field label="If not acknowledged in (min)" hint="Empty: no escalation">
                 {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={escalate.after} onChange={(e) => setEscalate((x) => ({ ...x, after: e.target.value.replace(/\D/g, "") }))} />}
               </Field>
               <div className="flex flex-wrap content-end gap-x-4 gap-y-2 text-sm">
                 {ROLE_OPTIONS.slice(0, 4).map((r) => (
                   <label key={r.value} className="flex items-center gap-2">
-                    <input type="checkbox" disabled={escalate.after === ""} checked={escalate.roles.includes(r.value)} onChange={() => setEscalate((x) => ({ ...x, roles: toggle(x.roles, r.value) }))} />
+                    <input type="checkbox" className="size-4 accent-[var(--brand)]" disabled={escalate.after === ""} checked={escalate.roles.includes(r.value)} onChange={() => setEscalate((x) => ({ ...x, roles: toggle(x.roles, r.value) }))} />
                     {r.label}
                   </label>
                 ))}
@@ -424,7 +434,7 @@ function ConditionRow({ value, onChange, onRemove }: { value: ConditionInput; on
       ) : Array.isArray(value.value) ? (
         <>
           <TextInput aria-label="From" inputMode="decimal" className="w-20" value={String(value.value[0])} onChange={(e) => onChange({ ...value, value: [Number(e.target.value) || 0, (value.value as [number, number])[1]] })} />
-          <span className="text-sm text-muted-foreground">and</span>
+          <span className="text-sm text-ink-3">and</span>
           <TextInput aria-label="To" inputMode="decimal" className="w-20" value={String(value.value[1])} onChange={(e) => onChange({ ...value, value: [(value.value as [number, number])[0], Number(e.target.value) || 0] })} />
         </>
       ) : (

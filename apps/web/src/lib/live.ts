@@ -27,6 +27,9 @@ export function useLiveFleet(enabled = true) {
     let stopped = false;
     const onEvent = (_type: string, data: unknown) => {
       const message = data as LiveStreamMessage | { type: "ping" };
+      // Live only once the server has actually sent something (an event or its keep-alive ping).
+      attempt = 0;
+      setStream("live");
       if (message.type === "ping") return;
       if (message.type === "position") {
         qc.setQueryData<LiveResponse>(key, (old) => {
@@ -49,10 +52,7 @@ export function useLiveFleet(enabled = true) {
       while (!stopped) {
         try {
           setStream("connecting");
-          const opened = streamEvents("/gps/stream", onEvent, controller.signal);
-          setStream("live");
-          attempt = 0;
-          await opened;
+          await streamEvents("/gps/stream", onEvent, controller.signal);
         } catch {
           if (stopped) return;
           setStream("polling");

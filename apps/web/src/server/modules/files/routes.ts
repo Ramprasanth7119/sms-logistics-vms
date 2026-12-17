@@ -29,7 +29,7 @@ route({
   path: "/files/:id",
   access: { permissions: ["file.read"] },
   uuidParams: ["id"],
-  handler: ({ params }) => filesService.get(params.id!),
+  handler: ({ auth, params }) => filesService.get(auth!, params.id!),
 });
 
 route({
@@ -37,7 +37,7 @@ route({
   path: "/files/:id/download-url",
   access: { permissions: ["file.read"] },
   uuidParams: ["id"],
-  handler: ({ params }) => filesService.downloadUrl(params.id!),
+  handler: ({ auth, params }) => filesService.downloadUrl(auth!, params.id!),
 });
 
 /** Signed upload (the old S3 presigned PUT). The token carries key, content type, data mode and expiry. */

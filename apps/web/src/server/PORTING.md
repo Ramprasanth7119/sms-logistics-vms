@@ -27,6 +27,12 @@ names**. You can code against another module's service before it is ported; it w
 - `errors.ts`: `AppError`, `Errors.*`, identical to the old file.
 - `mongo.ts`:
   - `tx(fn)` replaces `db.tx(fn)`. It opens one MongoDB transaction; nested `tx()` calls join it. Use it wherever the old code wrote in more than one statement. `db.runInTransaction` → `tx`.
+  - **When to use `tx()` (one convention for every service):**
+    - Every write path runs inside `tx()`, including a single write that must also write audit rows, sync changes or postings (they all join the ambient transaction).
+    - A read goes inside the `tx()` only when the write in the same call depends on it: a version check, a status check ("only pending records can be edited"), a one-at-a-time rule, or a total the write stores. Read it inside, then write: a concurrent change aborts and retries the transaction instead of saving on stale data.
+    - Plain reads (lists, details, reports, dashboards) stay outside `tx()`. A transaction there adds a round trip and holds a snapshot for nothing, and long report reads can exceed the transaction time limit.
+    - Nothing outside the database happens inside `tx()` (the callback may run more than once): mail, HTTP calls and live-bus events go through `events.afterCommit()`.
+    - Sequence numbers come from `nextTenantCounter()` (`core/counters.ts`) inside the same `tx()` as the insert that uses them, so a rolled-back insert gives its number back.
   - `col(name)` replaces queries that went through `db.tx()`. It is scoped to the caller's tenant/vendor like the old RLS, so **you do not add `tenantId`/`vendorId` filters for visibility**: the policy adds them. You do still set `tenantId` (and `vendorId`) on inserted documents, exactly as the old `insert().values()` did. Writes outside the scope throw `ScopeViolation` (403).
   - `sys(name)` replaces `db.global()`, `db.txAs(...)`, `{ platform: true }` and the worker role (no scoping). Use it only where the old code bypassed RLS.
   - Methods: `find(filter, opts).toArray()`, `findOne`, `countDocuments`, `distinct`, `aggregate(pipeline)` (scope `$match` is prepended), `insertOne/insertMany/insertIgnore` (= `ON CONFLICT DO NOTHING`), `updateOne/updateMany/findOneAndUpdate` (pass `{ upsert: true }` for `ON CONFLICT DO UPDATE`), `deleteOne/deleteMany`, `bulkWrite` (sys only).

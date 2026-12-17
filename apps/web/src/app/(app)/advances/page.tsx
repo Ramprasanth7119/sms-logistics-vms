@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ADVANCE_STATUSES,
   ADVANCE_TYPE_LABELS,
@@ -12,20 +12,18 @@ import {
   type Page,
 } from "@vms/contracts";
 import {
-  CheckCircle2,
-  Clock,
   HandCoins,
   Inbox,
   Plus,
   Search,
   SlidersHorizontal,
-  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
-import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { SummaryStrip } from "@/components/common/kpi";
+import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FilterChips } from "@/components/common/status";
 import { AdvanceDetailSheet, AdvanceStatePill } from "@/components/operations/advance-detail";
 import {
@@ -44,7 +42,8 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
-import { cn } from "@/lib/utils";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
 /**
  * Driver advances (replaces the AppSheet "Advance" book). Operations raise requests; accounts work
@@ -88,7 +87,7 @@ function AdvancesScreen() {
     "advances.type",
     "",
   );
-  const [search, setSearch] = useState("");
+  const { value: search, term, inputProps: searchProps } = useSearchTerm();
   const [requesting, setRequesting] = useState(false);
   usePrefetchAdvanceForm(can("advance.request"));
   const [editingLimits, setEditingLimits] = useState(false);
@@ -105,23 +104,32 @@ function AdvancesScreen() {
     refetchInterval: 60_000,
   });
   const list = useInfiniteQuery({
-    queryKey: [tenant, "advances", "list", status, type, search],
-    queryFn: ({ pageParam }) =>
+    queryKey: [tenant, "advances", "list", status, type, term],
+    queryFn: ({ pageParam, signal }) =>
       api<Page<AdvanceItem>>("/advances", {
         query: {
           limit: 50,
           ...(status === "outstanding" ? { balance: "outstanding" } : status === "review" ? { review: "true" } : status !== "all" ? { status } : {}),
           ...(type ? { type } : {}),
-          ...(search.trim() ? { search: search.trim() } : {}),
+          ...(term ? { search: term } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
+        signal,
       }),
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    refetchInterval: 60_000,
+    // Only the first page polls: with more loaded, a refresh would download them all again (the
+    // summary keeps polling and the list offers a refresh when it changes).
+    refetchInterval: (q) => ((q.state.data?.pages.length ?? 1) <= 1 ? 60_000 : false),
+    placeholderData: keepPreviousData,
   });
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const s = summary.data;
+  // The summary as it was when the list last loaded: a change means new or changed advances.
+  const summaryNow = JSON.stringify(summary.data ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- captured on each list load only
+  const summaryAtList = useMemo(() => summaryNow, [list.dataUpdatedAt]);
+  const listBehind = (list.data?.pages.length ?? 0) > 1 && summary.isSuccess && summaryNow !== summaryAtList;
 
   const actions = (a: AdvanceItem) =>
     a.status === "requested" ? (
@@ -188,113 +196,53 @@ function AdvancesScreen() {
         }
       />
 
-      <div
-        role="tablist"
-        aria-label="Advances"
-        className="mb-4 flex gap-1 border-b border-border"
-      >
-        {(
-          [
-            ["list", "Advances"],
-            ["month", "Driver month-end"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            type="button"
-            aria-selected={tab === key}
-            onClick={() => goTab(key)}
-            className={cn(
-              "border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground",
-              tab === key && "border-primary text-foreground",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <UnderlineTabs
+        variant="pill"
+        label="Advances"
+        panelId="advances-panel"
+        tabs={[
+          { key: "list", label: "Advances" },
+          { key: "month", label: "Driver month-end" },
+        ]}
+        value={tab}
+        onChange={(key) => goTab(key)}
+      />
 
-      {tab === "month" ? (
+      <TabPanel id="advances-panel" value={tab}>
+{tab === "month" ? (
         <MonthEndTab
           driverId={statementFor}
           onOpenDriver={(id) => goTab("month", id)}
         />
       ) : (
         <>
-          <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {[
-              {
-                label: "Waiting for payment",
-                value: s ? `${s.requested.count}` : "—",
-                sub: s ? formatMoney(s.requested.amount) : "",
-                icon: Clock,
-                tone: "text-status-warning bg-status-warning/15",
-                go: "requested" as const,
-              },
-              {
-                label: "Paid today",
-                value: s ? `${s.paidToday.count}` : "—",
-                sub: s ? formatMoney(s.paidToday.amount) : "",
-                icon: CheckCircle2,
-                tone: "text-status-good bg-status-good/12",
-                go: "paid" as const,
-              },
-              {
-                label: "Paid this month",
-                value: s ? `${s.paidThisMonth.count}` : "—",
-                sub: s ? formatMoney(s.paidThisMonth.amount) : "",
-                icon: HandCoins,
-                tone: "text-primary bg-brand-soft",
-                go: "paid" as const,
-              },
-              {
-                label: "Outstanding with payees",
-                value: s ? `${s.outstanding.count}` : "—",
-                sub: s ? formatMoney(s.outstanding.amount) : "",
-                icon: Wallet,
-                tone: "text-status-warning bg-status-warning/15",
-                go: "outstanding" as const,
-              },
-            ].map((t) => (
-              <button
-                key={t.label}
-                type="button"
-                onClick={() => setStatus(t.go)}
-                className="vms-card vms-interactive flex items-center gap-3 p-3 text-left"
-              >
-                <span
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-lg",
-                    t.tone,
-                  )}
-                >
-                  <t.icon className="size-4.5" aria-hidden />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-xs text-muted-foreground">
-                    {t.label}
-                  </span>
-                  <span className="block text-lg font-semibold leading-tight tabular-nums">
-                    {t.value}{" "}
-                    {t.sub && (
-                      <span className="text-sm font-normal text-muted-foreground">
-                        · {t.sub}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
+          <SummaryStrip
+            items={[
+              { label: "Waiting for payment", count: s?.requested.count, amount: s?.requested.amount, go: "requested" as const },
+              { label: "Paid today", count: s?.paidToday.count, amount: s?.paidToday.amount, go: "paid" as const },
+              { label: "Paid this month", count: s?.paidThisMonth.count, amount: s?.paidThisMonth.amount, go: "paid" as const },
+              { label: "Outstanding with payees", count: s?.outstanding.count, amount: s?.outstanding.amount, go: "outstanding" as const },
+            ].map((t) => ({
+              label: t.label,
+              onClick: () => setStatus(t.go),
+              value: s ? (
+                <>
+                  <span className="num">{t.count}</span>
+                  <span className="num ml-2 text-base text-ink-3">{formatMoney(t.amount!)}</span>
+                </>
+              ) : (
+                "—"
+              ),
+            }))}
+          />
 
           {!!s?.toReview && status !== "review" && (
             <button
               type="button"
               onClick={() => setStatus("review")}
-              className="mb-3 flex w-full items-center gap-2 rounded-lg border border-status-warning/40 bg-status-warning/8 px-3 py-2 text-left text-sm"
+              className="vms-interactive mb-3 flex w-full items-center gap-3 rounded-[20px] border-l-4 border-status-warning bg-card px-4 py-3 text-left text-sm"
             >
-              <Inbox className="size-4 shrink-0 text-status-warning" aria-hidden />
+              <Inbox className="size-[18px] shrink-0 text-status-warning" aria-hidden />
               <span>
                 <span className="font-medium">{s.toReview} to review</span> — settlements waiting for approval or questions from drivers.
               </span>
@@ -303,20 +251,19 @@ function AdvancesScreen() {
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative sm:max-w-sm sm:flex-1">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle"
+                className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
               <TextInput
                 aria-label="Search advances"
                 placeholder="Driver, phone, vehicle, UTR, code"
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                className="rounded-full border-transparent bg-surface-warm pl-11"
+                {...searchProps}
               />
             </div>
             <NativeSelect
               aria-label="Advance type"
-              className="sm:w-48"
+              className="rounded-full sm:w-48"
               value={type}
               onChange={(e) => setType(e.target.value as AdvanceType | "")}
             >
@@ -358,6 +305,14 @@ function AdvancesScreen() {
             />
           </div>
 
+          {listBehind && (
+            <div role="status" className="mb-3 flex items-center justify-between gap-2 rounded-[20px] bg-card px-4 py-2.5 text-sm">
+              New or changed advances.
+              <Button size="sm" variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching}>
+                Refresh
+              </Button>
+            </div>
+          )}
           {list.isError ? (
             <div className="vms-card">
               <EmptyState
@@ -370,7 +325,7 @@ function AdvancesScreen() {
               />
             </div>
           ) : list.isLoading ? (
-            <Skeleton className="h-64 rounded-[var(--radius)]" />
+            <Skeleton className="h-64 rounded-[28px]" />
           ) : !items.length ? (
             <div className="vms-card">
               <EmptyState
@@ -411,7 +366,7 @@ function AdvancesScreen() {
             <>
               <ul className="grid gap-2 md:hidden">
                 {items.map((a) => (
-                  <li key={a.id} className="vms-card p-3">
+                  <li key={a.id} className="vms-card rounded-[24px] p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpened(a.id)}>
@@ -428,11 +383,11 @@ function AdvancesScreen() {
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-lg font-semibold tabular-nums">
+                        <p className="text-lg font-semibold num">
                           {formatMoney(a.amount)}
                         </p>
                         {a.balance?.tracked && Number(a.balance.outstanding) > 0 && Number(a.balance.outstanding) < Number(a.amount) && (
-                          <p className="text-xs text-status-warning tabular-nums">{formatMoney(a.balance.outstanding)} left</p>
+                          <p className="text-xs text-status-warning num">{formatMoney(a.balance.outstanding)} left</p>
                         )}
                       </div>
                     </div>
@@ -457,47 +412,47 @@ function AdvancesScreen() {
                   </li>
                 ))}
               </ul>
-              <div className="vms-card hidden overflow-hidden md:block">
+              <div className="vms-card hidden overflow-hidden p-2 md:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                    <thead className={TABLE_HEAD}>
                       <tr>
-                        <th scope="col" className="px-4 py-2 font-medium">
+                        <th scope="col" className="h-10 px-4 font-medium">
                           Date · code
                         </th>
-                        <th scope="col" className="px-3 py-2 font-medium">
+                        <th scope="col" className="h-10 px-3 font-medium">
                           Paid to
                         </th>
-                        <th scope="col" className="px-3 py-2 font-medium">
+                        <th scope="col" className="h-10 px-3 font-medium">
                           Vehicle · trip
                         </th>
-                        <th scope="col" className="px-3 py-2 font-medium">
+                        <th scope="col" className="h-10 px-3 font-medium">
                           Type
                         </th>
                         <th
                           scope="col"
-                          className="px-3 py-2 text-right font-medium"
+                          className="h-10 px-3 text-right font-medium"
                         >
                           Amount
                         </th>
-                        <th scope="col" className="px-3 py-2 font-medium">
+                        <th scope="col" className="h-10 px-3 font-medium">
                           Status
                         </th>
-                        <th scope="col" className="px-4 py-2">
+                        <th scope="col" className="h-10 px-4">
                           <span className="sr-only">Actions</span>
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {items.map((a) => (
-                        <tr key={a.id} className="align-top hover:bg-muted/40">
-                          <td className="px-4 py-2.5 whitespace-nowrap">
+                        <tr key={a.id} className="align-top">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <p>{formatDate(a.requestDate)}</p>
-                            <button type="button" className="font-mono text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => setOpened(a.id)}>
+                            <button type="button" className="text-[13px] text-ink-3 hover:text-foreground hover:underline" onClick={() => setOpened(a.id)}>
                               {a.code}
                             </button>
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3 py-3">
                             <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpened(a.id)}>
                               {payeeName(a)}
                             </button>
@@ -512,11 +467,11 @@ function AdvancesScreen() {
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-2.5 text-xs">
+                          <td className="px-3 py-3 text-xs">
                             {a.vehicle ? (
                               <Link
                                 href={`/vehicles/view?id=${a.vehicle.id}`}
-                                className="font-mono text-sm hover:underline"
+                                className="text-sm font-medium hover:underline"
                               >
                                 {a.vehicle.registrationNumber}
                               </Link>
@@ -532,10 +487,10 @@ function AdvancesScreen() {
                               </Link>
                             )}
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3 py-3">
                             {ADVANCE_TYPE_LABELS[a.type]}
                           </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">
+                          <td className="px-3 py-3 text-right num">
                             <p className="font-semibold">
                               {formatMoney(a.amount)}
                             </p>
@@ -548,7 +503,7 @@ function AdvancesScreen() {
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3 py-3">
                             <AdvanceStatePill a={a} />
                             {(a.query && !a.query.resolvedAt) || Number(a.balance?.pending ?? 0) > 0 ? (
                               <p className="mt-0.5 text-xs font-medium text-status-warning">To review</p>
@@ -577,6 +532,7 @@ function AdvancesScreen() {
           )}
         </>
       )}
+      </TabPanel>
 
       {requesting && <AdvanceRequestSheet open onOpenChange={setRequesting} />}
       {editingLimits && <AdvanceLimitsSheet open onOpenChange={setEditingLimits} />}

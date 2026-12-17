@@ -79,9 +79,9 @@ export class UsersService {
 
       const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
       const byPhone = input.phone ? ((await sys("users").findOne({ phone: input.phone })) as UserRow | null) : null;
-      if (byEmail && byPhone && byEmail._id !== byPhone._id) {
-        throw Errors.conflict("The email and phone number belong to different people.");
-      }
+      // Email and phone of two different people: the invitation goes to the email's owner, and the
+      // clash is recorded for the administrator instead of telling the caller who owns what.
+      const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -91,8 +91,11 @@ export class UsersService {
         createdUser = true;
       }
 
+      // Someone who already belongs to another organization is never shown to this one: they get
+      // an invitation to accept from their own inbox, and the list shows what this caller typed.
+      const elsewhere = !createdUser && (clash || (await sys("memberships").countDocuments({ userId: user._id, tenantId: { $ne: tenantId } }, { limit: 1 })) > 0);
       // Email users without a password must accept an invitation; phone users sign in with OTP.
-      const status = user.email && !user.passwordHash ? "invited" : "active";
+      const status = user.email && (elsewhere || !user.passwordHash) ? "invited" : "active";
       const membershipId = uuidv7();
       try {
         await col("memberships").insertOne({
@@ -103,6 +106,7 @@ export class UsersService {
           scopeType: input.scopeType,
           status,
           vendorIds: [...input.vendorIds],
+          ...(elsewhere ? { invitee: { name: input.name, email: input.email ?? null, phone: input.phone ?? null } } : {}),
           createdBy: actor.userId,
           updatedBy: actor.userId,
         });
@@ -116,8 +120,12 @@ export class UsersService {
         );
       }
 
-      const after = { userId: user._id, name: user.name, email: user.email, phone: user.phone, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, status };
+      const shown = elsewhere ? { name: input.name, email: input.email ?? null, phone: input.phone ?? null } : { name: user.name, email: user.email, phone: user.phone };
+      const after = { userId: user._id, ...shown, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, status };
       await auditService.record({ action: "membership.created", entityType: "membership", entityId: membershipId, after: { ...after, createdUser } });
+      if (clash) {
+        await auditService.record({ action: "membership.invite_conflict", entityType: "membership", entityId: membershipId, after: { email: input.email ?? null, phone: input.phone ?? null } });
+      }
       await eventsService.emit({
         type: status === "invited" ? "user.invited" : "membership.created",
         aggregateType: "membership",
@@ -130,7 +138,7 @@ export class UsersService {
     });
 
     if (outcome.status === "invited" && outcome.user.email) {
-      await authService.sendInvite(outcome.user._id, outcome.user.email, outcome.user.name, outcome.tenantName);
+      await authService.sendInvite(outcome.user._id, outcome.user.email, outcome.user.name, outcome.tenantName, outcome.membershipId);
     }
     return this.get(outcome.membershipId);
   }
@@ -207,12 +215,16 @@ export class UsersService {
     const target = await tx(async () => {
       const row = (await this.baseQuery({ _id: membershipId }))[0];
       if (!row) throw Errors.notFound("User");
+      this.assertCanInvite(row);
       if (row.status !== "invited" || !row.email) throw Errors.conflict("Only pending invitations can be resent.");
+      // The mail goes to the account's own address and greets them by their own name.
+      const user = (await sys("users").findOne({ _id: row.userId }, { projection: { email: 1, name: 1 } })) as UserRow | null;
+      if (!user?.email) throw Errors.conflict("Only pending invitations can be resent.");
       const tenant = await sys("tenants").findOne({ _id: currentAuth().tenantId! }, { projection: { name: 1 } });
       await auditService.record({ action: "membership.invite_resent", entityType: "membership", entityId: membershipId });
-      return { ...row, tenantName: (tenant?.name as string | undefined) ?? "your organization" };
+      return { ...row, email: user.email, name: user.name, tenantName: (tenant?.name as string | undefined) ?? "your organization" };
     });
-    await authService.sendInvite(target.userId, target.email!, target.name, target.tenantName);
+    await authService.sendInvite(target.userId, target.email, target.name, target.tenantName, membershipId);
   }
 
   /** A set-password link for a pending invitation (the administrator passes it on; audited). */
@@ -220,11 +232,23 @@ export class UsersService {
     const target = await tx(async () => {
       const row = (await this.baseQuery({ _id: membershipId }))[0];
       if (!row) throw Errors.notFound("User");
+      this.assertCanInvite(row);
       if (row.status !== "invited" || !row.email) throw Errors.conflict("Only pending invitations have a set-password link.");
+      // A link sets the account's password, so it is only minted for an account this organization
+      // alone holds; anyone who also belongs to another one accepts from their own inbox.
+      const elsewhere = await sys("memberships").countDocuments({ userId: row.userId, tenantId: { $ne: currentAuth().tenantId } }, { limit: 1 });
+      if (elsewhere) throw Errors.forbidden("This person also belongs to another organization. Resend the invitation; they accept it from their own email.");
       await auditService.record({ action: "membership.invite_link_created", entityType: "membership", entityId: membershipId });
       return row;
     });
-    return authService.inviteLink(target.userId);
+    return authService.inviteLink(target.userId, membershipId);
+  }
+
+  /** Inviting someone is granting their role: nobody can invite a role above their own. */
+  private assertCanInvite(row: MembershipRow): void {
+    if (!canAssignRole(currentAuth(), row.roleKey as SystemRoleKey)) {
+      throw Errors.forbidden("You cannot invite someone with more access than you.");
+    }
   }
 
   // ── internals ──
@@ -245,6 +269,7 @@ export class UsersService {
   /** memberships ⋈ users ⋈ roles, as the old baseQuery(). */
   private async baseQuery(match: Filter<Doc>, joined: Filter<Doc> = {}, limit?: number): Promise<MembershipRow[]> {
     const auth = currentAuth();
+    const masked = { $and: [{ $eq: ["$status", "invited"] }, { $eq: [{ $type: "$invitee" }, "object"] }] };
     const pipeline: Document[] = [
       { $match: { $and: [await this.visibility(), match] } },
       { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "u" } },
@@ -259,15 +284,16 @@ export class UsersService {
           _id: 0,
           membershipId: "$_id",
           userId: "$u._id",
-          name: "$u.name",
-          email: "$u.email",
-          phone: "$u.phone",
+          // An invitation to someone who belongs elsewhere shows what the inviter typed until accepted.
+          name: { $cond: [masked, "$invitee.name", "$u.name"] },
+          email: { $cond: [masked, "$invitee.email", "$u.email"] },
+          phone: { $cond: [masked, "$invitee.phone", "$u.phone"] },
           status: "$status",
           roleKey: "$r.key",
           roleName: "$r.name",
           scopeType: "$scopeType",
-          mfaEnabled: "$u.mfaEnabled",
-          lastLoginAt: "$u.lastLoginAt",
+          mfaEnabled: { $cond: [masked, false, "$u.mfaEnabled"] },
+          lastLoginAt: { $cond: [masked, null, "$u.lastLoginAt"] },
           createdAt: "$createdAt",
           version: "$version",
         },

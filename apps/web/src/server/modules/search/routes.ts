@@ -5,6 +5,7 @@ import { z } from "zod";
 import { col } from "../../core/mongo";
 import { likeRegex } from "../../core/query";
 import { route } from "../../core/router";
+import { tripsService } from "../trips/trips.service";
 
 // Port of apps/api/src/modules/search/search.controller.ts.
 
@@ -49,10 +50,11 @@ route<unknown, z.infer<typeof searchQuery>>({
             .then((rows) => rows.map((r) => ({ type: "driver" as const, id: String(r._id), title: r.name, subtitle: `${r.code} · ${r.phone}` })))
         : none,
       can("trip.read")
-        ? col("trips")
-            .find({ deletedAt: null, $or: [{ code: term }, { lrNumber: term }] }, { sort: { _id: -1 }, limit: PER_TYPE, projection: { code: 1, lrNumber: 1, status: 1 } })
+        ? (auth!.scope === "self" ? tripsService.selfFilter(auth!) : Promise.resolve({}))
+            .then((mine) => col("trips").find({ $and: [{ deletedAt: null, $or: [{ code: term }, { lrNumber: term }] }, mine] }, { sort: { _id: -1 }, limit: PER_TYPE, projection: { code: 1, lrNumber: 1, status: 1 } })
             .toArray()
-            .then((rows) => rows.map((r) => ({ type: "trip" as const, id: String(r._id), title: r.code, subtitle: [r.lrNumber && `LR ${r.lrNumber}`, String(r.status).replace(/_/g, " ")].filter(Boolean).join(" · ") })))
+            .then((rows) => rows.map((r) => ({ type: "trip" as const, id: String(r._id), title: r.code, subtitle: [r.lrNumber && `LR ${r.lrNumber}`, String(r.status).replace(/_/g, " ")].filter(Boolean).join(" · ") }))),
+            )
         : none,
       can("vendor.read")
         ? col("vendors")

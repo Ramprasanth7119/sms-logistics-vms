@@ -1,5 +1,5 @@
 import type { ClientSession, Db, Document, Filter, FindOptions, MongoClient } from "mongodb";
-import { collectionSpec } from "../core/mongo";
+import { collectionSpec, derivedFields } from "../core/mongo";
 import { type FieldSpec, TABLES, type TableName } from "./tables";
 
 // Thin layer over the native driver for the seed. The old seed relied on PostgreSQL to fill column
@@ -124,7 +124,15 @@ export class SeedDb {
   async insert(table: TableName, rows: Row | Row[]): Promise<Document[]> {
     const docs = (Array.isArray(rows) ? rows : [rows]).map((r) => doc(table, r, this.now));
     for (let i = 0; i < docs.length; i += CHUNK) await this.collection(table).insertMany((docs as SeedDoc[]).slice(i, i + CHUNK), this.opts({ ordered: true }));
+    await this.derive(table, { _id: { $in: docs.map((d) => d._id) } });
     return docs;
+  }
+
+  /** Re-apply the collection's derived fields (see CollectionSpec.derived) to the rows matching `filter`. */
+  private async derive(table: string, filter: Filter<SeedDoc>): Promise<void> {
+    const d = derivedFields(table);
+    if (!d) return;
+    await this.collection(table).updateMany(filter, [{ $set: d.set }], this.opts({}));
   }
 
   /** INSERT … ON CONFLICT DO NOTHING (on the primary key). Returns the number inserted. */
@@ -135,6 +143,7 @@ export class SeedDb {
       const ops = (docs as SeedDoc[]).slice(i, i + CHUNK).map((d) => ({ updateOne: { filter: { _id: d._id }, update: { $setOnInsert: d }, upsert: true } }));
       const res = await this.collection(table).bulkWrite(ops, this.opts({ ordered: false }));
       inserted += res.upsertedCount;
+      if (res.upsertedCount) await this.derive(table, { _id: { $in: Object.values(res.upsertedIds) } });
     }
     return inserted;
   }
@@ -160,15 +169,23 @@ export class SeedDb {
       $set[k] = convert(table, k, spec[k]!, v);
     }
     if ("updatedAt" in spec && !("updatedAt" in set)) $set.updatedAt = new Date();
+    const touched = derivedFields(table)?.inputs.some((f) => f in $set) ? await this.collection(table).distinct("_id", filter, this.opts({})) : null;
     const res = await this.collection(table).updateMany(filter, { $set }, this.opts({}));
+    if (touched?.length) await this.derive(table, { _id: { $in: touched } });
     return res.modifiedCount;
   }
 
-  /** tenant_counters upsert (INSERT … ON CONFLICT (tenant_id, key) DO UPDATE SET value). */
-  async setCounter(tenantId: string, key: string, value: number): Promise<void> {
-    const d = doc("tenant_counters", { tenantId, key, value }, this.now);
-    await this.collection("tenant_counters").updateOne({ _id: d._id }, { $set: { value }, $setOnInsert: { tenantId, key } }, this.opts({ upsert: true }));
+  /** Reserve `n` numbers of a tenant counter; returns its value before (the import's range starts after it). */
+  async reserveCounter(tenantId: string, key: string, n: number): Promise<number> {
+    const d = doc("tenant_counters", { tenantId, key, value: 0 }, this.now);
+    const before = await this.collection("tenant_counters").findOneAndUpdate(
+      { _id: d._id },
+      { $inc: { value: n }, $setOnInsert: { tenantId, key } },
+      this.opts({ upsert: true, returnDocument: "before" }),
+    );
+    return Number(before?.value ?? 0);
   }
+
 }
 
 /** Small deterministic PRNG (mulberry32) so the demo data is identical on every seed. */

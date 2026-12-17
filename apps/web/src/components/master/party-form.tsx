@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { orNull, useFormState } from "@/lib/forms";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 type Kind = "vendor" | "customer" | "supplier";
 type Party = VendorDetail | CustomerDetail | SupplierDetail;
@@ -64,6 +65,7 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
   const path = { vendor: "/vendors", customer: "/customers", supplier: "/suppliers" }[kind];
   const noun = { vendor: "vendor", customer: "customer", supplier: "supplier" }[kind];
 
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: () => {
       const addr = { line1: orNull(v.line1), city: orNull(v.city), state: orNull(v.state), postalCode: orNull(v.postalCode), country: "IN" };
@@ -96,15 +98,19 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
       if (kind === "supplier") body.types = types;
       return party
         ? api<Party>(`${path}/${party.id}`, { method: "PATCH", body: { ...body, version: party.version } })
-        : api<Party>(path, { method: "POST", body, idempotencyKey: crypto.randomUUID() });
+        : api<Party>(path, { method: "POST", body, idempotencyKey: attempt.get() });
     },
     onSuccess: (saved) => {
+      attempt.settle();
       void qc.invalidateQueries({ queryKey: [tenant, `${noun}s`] });
       toast.success(party ? `${saved.name} updated` : `${saved.name} added`);
       onOpenChange(false);
       if (!party) f.reset();
     },
-    onError: f.fail,
+    onError: (err) => {
+      attempt.settle(err);
+      f.fail(err);
+    },
   });
 
   return (
@@ -126,7 +132,7 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
             {(id) => <TextInput id={id} value={v.name} onChange={f.set("name")} autoFocus={!party} />}
           </Field>
           <Field label="Code" error={f.errors.code} hint="Short unique code, e.g. MRF">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.code} onChange={f.set("code")} className="uppercase" />}
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.code} onChange={f.set("code")} />}
           </Field>
         </FormRow>
         {kind !== "supplier" && (
@@ -136,13 +142,13 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
         )}
         {kind === "supplier" && (
           <fieldset>
-            <legend className="mb-1.5 text-sm font-medium">Supplies</legend>
+            <legend className="mb-2 text-sm font-medium">Supplies</legend>
             <div className="flex flex-wrap gap-2">
               {SUPPLIER_TYPES.map((t) => (
-                <label key={t} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm has-[:checked]:border-primary has-[:checked]:bg-brand-soft">
+                <label key={t} className="vms-chip cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground">
                   <input
                     type="checkbox"
-                    className="size-4 accent-[var(--primary)]"
+                    className="size-4 accent-[var(--brand)]"
                     checked={types.includes(t)}
                     onChange={() => setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]))}
                   />
@@ -155,10 +161,10 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
         )}
         <FormRow>
           <Field label="GSTIN" error={f.errors.gstin}>
-            {(id) => <TextInput id={id} value={v.gstin} onChange={f.set("gstin")} className="uppercase" maxLength={15} />}
+            {(id) => <TextInput id={id} value={v.gstin} onChange={f.set("gstin")} maxLength={15} />}
           </Field>
           <Field label="PAN" error={f.errors.pan}>
-            {(id) => <TextInput id={id} value={v.pan} onChange={f.set("pan")} className="uppercase" maxLength={10} />}
+            {(id) => <TextInput id={id} value={v.pan} onChange={f.set("pan")} maxLength={10} />}
           </Field>
         </FormRow>
         {kind === "customer" && (
@@ -193,7 +199,7 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
       {kind === "customer" && (
         <FormSection title="Sites (pickup and delivery locations)">
           {sites.map((s, i) => (
-            <div key={s.id ?? `new-${i}`} className="grid gap-2 rounded-lg border border-border p-3">
+            <div key={s.id ?? `new-${i}`} className="vms-tile grid gap-2 p-4">
               <div className="flex gap-2">
                 <TextInput aria-label={`Site ${i + 1} name`} placeholder="Site name" value={s.name} onChange={(e) => setSites((cur) => cur.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
                 <Button type="button" variant="ghost" size="icon" className="size-10" aria-label="Remove site" onClick={() => setSites((cur) => cur.filter((_, j) => j !== i))}>

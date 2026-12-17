@@ -41,7 +41,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [syncKey, queryClient]);
 
   useEffect(() => {
-    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    // The whole address, so a deep link (e.g. /trips/view?id=…) survives the sign-in.
+    if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
     if (status === "authenticated" && me?.mfaSetupRequired && pathname !== "/settings/security") {
       router.replace("/settings/security?setup=mfa");
     }
@@ -75,20 +76,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}
       />
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="vms-sidebar w-[280px] border-0 p-0" showCloseButton={false}>
+        <SheetContent side="left" className="vms-sidebar w-[288px] gap-0 rounded-r-[28px] border-0 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="flex h-16 items-center px-4">
+          <div className="flex h-[72px] items-center px-6">
             <BrandMark variant="sidebar" />
           </div>
           <div className="overflow-y-auto px-3 pb-6">
-            <SidebarNav onNavigate={() => setMobileOpen(false)} />
+            <SidebarNav rail="sheet" onNavigate={() => setMobileOpen(false)} />
           </div>
         </SheetContent>
       </Sheet>
       <div className="vms-workspace flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={() => setMobileOpen(true)} />
         {/* Bottom padding on phones keeps the last row clear of the tab bar. */}
-        <main id="main" className="min-w-0 flex-1 px-3 pt-4 pb-24 sm:px-5 lg:px-6 lg:pb-4">
+        <main id="main" className="min-w-0 flex-1 px-4 pt-4 pb-28 sm:px-5 sm:pt-5 lg:px-6 lg:pt-6 lg:pb-8">
           {/* Wide screens get the room: the cap only stops lines growing unreadably long. */}
           <div className="mx-auto w-full max-w-[1920px]">{children}</div>
         </main>

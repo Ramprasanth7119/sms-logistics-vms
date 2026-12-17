@@ -63,21 +63,40 @@ export function motionOf(speedKph: number | null, ignition: boolean | null): Mot
   return ignition ? "idle" : "stopped";
 }
 
+type DistancePoint = { latitude: number; longitude: number; timestamp: Date; speedKph?: number | null };
+
+/** Running distance: the total so far and the last point it was measured from. */
+export interface DrivenDistance {
+  km: number;
+  last: { latitude: number; longitude: number; timestamp: Date } | null;
+}
+
 /**
- * Distance driven along validated positions: GPS drift while standing is ignored, and gaps that
- * would need an implausible speed are skipped rather than counted.
+ * Extend a running distance with later points (in time order). Feeding points in several batches
+ * gives exactly the total of one pass over all of them, so the distance can be kept as points arrive.
  */
-export function drivenDistanceKm(points: readonly { latitude: number; longitude: number; timestamp: Date; speedKph?: number | null }[]): number {
-  let total = 0;
-  let last = points[0];
-  for (let i = 1; i < points.length; i++) {
-    const p = points[i]!;
-    const km = haversineKm({ lat: last!.latitude, lng: last!.longitude }, { lat: p.latitude, lng: p.longitude });
-    const hours = Math.max(1 / 3600, (p.timestamp.getTime() - last!.timestamp.getTime()) / 3_600_000);
+export function extendDrivenDistance(state: DrivenDistance, points: readonly DistancePoint[]): DrivenDistance {
+  let total = state.km;
+  let last = state.last;
+  for (const p of points) {
+    if (!last) {
+      last = p;
+      continue;
+    }
+    const km = haversineKm({ lat: last.latitude, lng: last.longitude }, { lat: p.latitude, lng: p.longitude });
+    const hours = Math.max(1 / 3600, (p.timestamp.getTime() - last.timestamp.getTime()) / 3_600_000);
     if (km / hours > MAX_PLAUSIBLE_SPEED_KPH && km > 1) continue; // jump: keep the last good point
     if (km < 0.02 && (p.speedKph ?? 0) < MOVING_SPEED_KPH) continue; // drift while standing
     total += km;
     last = p;
   }
-  return total;
+  return { km: total, last: last ? { latitude: last.latitude, longitude: last.longitude, timestamp: last.timestamp } : null };
+}
+
+/**
+ * Distance driven along validated positions: GPS drift while standing is ignored, and gaps that
+ * would need an implausible speed are skipped rather than counted.
+ */
+export function drivenDistanceKm(points: readonly DistancePoint[]): number {
+  return extendDrivenDistance({ km: 0, last: null }, points).km;
 }

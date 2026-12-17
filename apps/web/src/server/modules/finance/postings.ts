@@ -1,10 +1,9 @@
 import "server-only";
-import { todayIn, uuidv7 } from "@vms/domain";
+import { todayIn, uuidv7, fixed, isZero } from "@vms/domain";
 import type { Document } from "mongodb";
 import { requestContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { col, type Doc, type ScopedCollection, sys } from "@/server/core/mongo";
-import { fixed, isZero } from "./decimal";
 
 // Port of apps/api/src/modules/finance/postings.ts. Same exports, minus the tx argument
 // (the transaction is ambient: call these inside the caller's tx()).

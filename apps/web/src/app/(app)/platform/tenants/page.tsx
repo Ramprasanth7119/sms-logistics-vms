@@ -5,26 +5,34 @@ import type { CreateTenantRequest, Page, TenantItem } from "@vms/contracts";
 import { Building2, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { DataTable, EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
+import { useAttemptKey } from "@/lib/use-attempt-key";
+import { QueryError } from "@/components/common/query-error";
 
 function CreateTenantDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ name: "", slug: "", countryCode: "IN", adminName: "", adminEmail: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const attempt = useAttemptKey();
   const mutation = useMutation({
-    mutationFn: (body: CreateTenantRequest) => api<TenantItem>("/platform/tenants", { method: "POST", body, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: (body: CreateTenantRequest) => api<TenantItem>("/platform/tenants", { method: "POST", body, idempotencyKey: attempt.get() }),
     onSuccess: (t) => {
+      attempt.settle();
       void qc.invalidateQueries({ queryKey: ["platform", "tenants"] });
       toast.success(`${t.name} created — invitation sent to the admin`);
       onOpenChange(false);
       setForm({ name: "", slug: "", countryCode: "IN", adminName: "", adminEmail: "" });
     },
-    onError: (err) => setErrors(err instanceof ApiError && err.code === "validation_failed" ? err.fieldErrors() : { form: errorMessage(err) }),
+    onError: (err) => {
+      attempt.settle(err);
+      setErrors(err instanceof ApiError && err.code === "validation_failed" ? err.fieldErrors() : { form: errorMessage(err) });
+    },
   });
   const india = form.countryCode === "IN";
   return (
@@ -49,7 +57,7 @@ function CreateTenantDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             });
           }}
         >
-          {errors.form && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">{errors.form}</p>}
+          {errors.form && <FormError>{errors.form}</FormError>}
           <Field label="Organization name" error={errors.name}>
             {(id) => (
               <TextInput
@@ -108,35 +116,34 @@ export default function TenantsPage() {
         actions={<Button onClick={() => setOpen(true)}><Plus aria-hidden /> New organization</Button>}
       />
       <Panel bodyClassName="p-0">
-        {tenants.isLoading ? (
-          <div className="grid gap-2 p-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
+        {tenants.isError && !tenants.data ? (
+          <QueryError query={tenants} what="Organizations" card={false} />
+        ) : tenants.isLoading ? (
+          <div className="grid gap-2 px-5 py-5 sm:px-6">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
         ) : !tenants.data?.items.length ? (
           <EmptyState icon={Building2} title="No tenants yet" text="Create the first organization to get started." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">Organization</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Country</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Currency</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Time zone</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {tenants.data.items.map((t) => (
-                  <tr key={t.id}>
-                    <td className="px-4 py-2.5"><p className="font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{t.slug}</p></td>
-                    <td className="px-3 py-3">{t.countryCode}</td>
-                    <td className="px-3 py-3">{t.currency}</td>
-                    <td className="px-3 py-3">{t.timezone}</td>
-                    <td className="px-4 py-2.5 capitalize">{t.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            head={
+              <>
+                <th scope="col" className="h-10 px-6 font-medium">Organization</th>
+                <th scope="col" className="h-10 px-3 font-medium">Country</th>
+                <th scope="col" className="h-10 px-3 font-medium">Currency</th>
+                <th scope="col" className="h-10 px-3 font-medium">Time zone</th>
+                <th scope="col" className="h-10 px-6 font-medium">Status</th>
+              </>
+            }
+          >
+            {tenants.data.items.map((t) => (
+              <tr key={t.id}>
+                <td className="px-6 py-3"><p className="font-medium">{t.name}</p><p className="text-xs text-ink-3">{t.slug}</p></td>
+                <td className="px-3 py-3">{t.countryCode}</td>
+                <td className="px-3 py-3">{t.currency}</td>
+                <td className="px-3 py-3">{t.timezone}</td>
+                <td className="px-6 py-3"><span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold capitalize", t.status === "active" ? "tone-good" : "tone-neutral")}>{t.status}</span></td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </Panel>
       <CreateTenantDialog open={open} onOpenChange={setOpen} />

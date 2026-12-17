@@ -1,16 +1,21 @@
 // Module "exports": Excel files in the client's own sheet layouts (Today Booking, Indent sheet,
 // AppSheet Advance book), filled from the system — so Excel becomes an export, not the record.
 import "server-only";
-import { ADVANCE_TYPE_LABELS, type AdvanceType, uuid } from "@vms/contracts";
+import { ADVANCE_TYPE_LABELS, type AdvanceType, uuid, calendarDay } from "@vms/contracts";
 import ExcelJS from "exceljs";
 import { z } from "zod";
 import { decryptSecret } from "../../core/crypto";
 import { env } from "../../core/env";
 import { Errors } from "../../core/errors";
 import { col } from "../../core/mongo";
+import { HEAVY_THROTTLE } from "../../core/rate-limit";
 import { route } from "../../core/router";
+import { addDays, DEFAULT_TIME_ZONE, zonedMidnight } from "@vms/domain";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Money is added up in whole paise (integers), so long sums stay exact. */
+const paise = (v: unknown) => Math.round(Number(v ?? 0) * 100);
+
+const day = calendarDay;
 const rangeQuery = z.object({ from: day, to: day, vendorId: uuid.optional() });
 type Range = z.infer<typeof rangeQuery>;
 
@@ -35,10 +40,8 @@ function bounds(q: Range) {
     throw Errors.validation([
       { path: "to", message: "The end date is before the start date" },
     ]);
-  const start = new Date(`${q.from}T00:00:00+05:30`);
-  const end = new Date(
-    new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000,
-  );
+  const start = zonedMidnight(q.from, DEFAULT_TIME_ZONE);
+  const end = zonedMidnight(addDays(q.to, 1), DEFAULT_TIME_ZONE);
   if ((end.getTime() - start.getTime()) / 86_400_000 > MAX_DAYS)
     throw Errors.validation([
       { path: "from", message: `Export at most ${MAX_DAYS} days at a time` },
@@ -259,7 +262,9 @@ function bookingColumn(
 route<unknown, Range>({
   method: "GET",
   path: "/exports/booking",
-  access: { permissions: ["trip.read"] },
+  access: { permissions: ["report.export"] },
+  denySelf: true,
+  throttle: HEAVY_THROTTLE,
   query: rangeQuery,
   handler: async ({ query }) => {
     // Booked loads only: placed / planned loads that have not left are in the Indent sheet.
@@ -293,7 +298,8 @@ route<unknown, Range>({
         .toArray(),
       col("fuel_transactions")
         .find(
-          { tripId: { $in: ids } },
+          // rejected fills are not fuel the trip used
+          { tripId: { $in: ids }, status: { $ne: "rejected" } },
           { projection: { tripId: 1, litres: 1 } },
         )
         .toArray(),
@@ -304,7 +310,7 @@ route<unknown, Range>({
     for (const e of entries) {
       if (e.kind !== "expense") continue;
       const t = e.tripId as string;
-      expenseTotal.set(t, (expenseTotal.get(t) ?? 0) + Number(e.total));
+      expenseTotal.set(t, (expenseTotal.get(t) ?? 0) + paise(e.total));
       const column = bookingColumn(
         code.get(e.categoryId as string) ?? "",
         String(e.description ?? ""),
@@ -312,7 +318,7 @@ route<unknown, Range>({
       );
       if (!column) continue;
       const m = costs.get(t) ?? {};
-      m[column] = (m[column] ?? 0) + Number(e.total);
+      m[column] = (m[column] ?? 0) + paise(e.total);
       costs.set(t, m);
     }
     const tripAdvance = new Map<string, number>();
@@ -320,8 +326,12 @@ route<unknown, Range>({
       if (a.type === "trip")
         tripAdvance.set(
           a.tripId as string,
-          (tripAdvance.get(a.tripId as string) ?? 0) + Number(a.amount),
+          (tripAdvance.get(a.tripId as string) ?? 0) + paise(a.amount),
         );
+    // Added up in paise above (exact); the sheet shows rupees.
+    for (const [k, v] of expenseTotal) expenseTotal.set(k, v / 100);
+    for (const m of costs.values()) for (const k of Object.keys(m)) m[k] = m[k]! / 100;
+    for (const [k, v] of tripAdvance) tripAdvance.set(k, v / 100);
     const litres = new Map<string, number>();
     for (const f of fuel)
       litres.set(
@@ -430,7 +440,9 @@ route<unknown, Range>({
 route<unknown, Range>({
   method: "GET",
   path: "/exports/indent",
-  access: { permissions: ["trip.read"] },
+  access: { permissions: ["report.export"] },
+  denySelf: true,
+  throttle: HEAVY_THROTTLE,
   query: rangeQuery,
   handler: async ({ query }) => {
     const mrf = await col("customers").findOne(
@@ -486,6 +498,8 @@ route<unknown, Range>({
   method: "GET",
   path: "/exports/advances",
   access: { permissions: ["advance.read"] },
+  denySelf: true,
+  throttle: HEAVY_THROTTLE,
   query: rangeQuery,
   handler: async ({ auth, query }) => {
     bounds(query);
@@ -577,7 +591,7 @@ route<unknown, Range>({
         | undefined;
       const key = `${(a.driverId as string) ?? a.payeeName}|${String(a.requestDate).slice(0, 7)}`;
       if (a.status === "paid")
-        running.set(key, (running.get(key) ?? 0) + Number(a.amount));
+        running.set(key, (running.get(key) ?? 0) + paise(a.amount));
       let account = bank ? `XXXXXX${bank.last4}` : "";
       if (bank && fullAccount) {
         try {
@@ -602,7 +616,7 @@ route<unknown, Range>({
         status: a.status === "paid" ? "Paid" : "Request",
         amount: Number(a.amount),
         type: ADVANCE_TYPE_LABELS[a.type as AdvanceType] ?? a.type,
-        total: running.get(key) ?? 0,
+        total: (running.get(key) ?? 0) / 100,
         narration: a.narration ?? "",
         utr: a.paymentReference ?? "",
         bank: bank?.bankName ?? "",

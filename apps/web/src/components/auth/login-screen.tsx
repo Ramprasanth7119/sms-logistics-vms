@@ -9,17 +9,15 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Field, TextInput } from "@/components/common/field";
+import { PasswordInput } from "@/components/common/password-input";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
-import { isTokens, useSession } from "@/lib/auth/session";
+import { safeNext } from "@/lib/auth/safe-next";
+import { isTokens, useSession, useUnsyncedNotice } from "@/lib/auth/session";
 import { isFinanceRole } from "@/components/shell/nav";
-import { cn } from "@/lib/utils";
+import { onTabListKeyDown } from "@/components/common/tabs";
 
 type Step = { kind: "credentials" } | { kind: "mfa"; mfaToken: string } | { kind: "otp-code"; phone: string };
-
-function safeNext(next: string | null, fallback: string): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback;
-}
 
 /** Who may use the Finance portal: the finance role, or anyone who can see the books or pay advances. */
 const hasFinanceAccess = (permissions: readonly string[]) => permissions.includes("finance.read") || permissions.includes("advance.pay");
@@ -37,6 +35,7 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
   const [method, setMethod] = useState<"email" | "phone">("email");
   const [step, setStep] = useState<Step>({ kind: "credentials" });
   const [error, setError] = useState<string | null>(null);
+  const unsent = useUnsyncedNotice();
   const landingFor = (m: { membership?: { roleKey: string } | null } | null | undefined) =>
     finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
 
@@ -75,8 +74,8 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
     const canContinue = !finance || hasFinanceAccess(me.permissions);
     return (
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight">Already signed in</h2>
-        <p className="mt-1.5 text-sm text-muted-foreground">
+        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Already signed in</h1>
+        <p className="mt-1.5 text-sm text-ink-3">
           This browser is signed in as <span className="font-medium text-foreground">{me.user.email ?? me.user.name}</span>. To use a different account,
           sign out first. To keep both open, use a private window for one of them.
         </p>
@@ -96,10 +95,10 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
 
   return (
     <div>
-      <h2 className="text-2xl font-semibold tracking-tight">
+      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">
         {step.kind === "mfa" ? "Two-factor verification" : step.kind === "otp-code" ? "Enter your code" : finance ? "Finance sign in" : "Sign in"}
-      </h2>
-      <p className="mt-1.5 text-sm text-muted-foreground">
+      </h1>
+      <p className="mt-1.5 text-sm text-ink-3">
         {step.kind === "mfa"
           ? "Enter the 6-digit code from your authenticator app, or a recovery code."
           : step.kind === "otp-code"
@@ -110,15 +109,21 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
       </p>
 
       {error && (
-        <div role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-2.5 text-sm text-status-critical">
+        <div role="alert" className="tone-critical mt-6 rounded-md px-4 py-3 text-sm">
           {error}
+        </div>
+      )}
+
+      {unsent && step.kind === "credentials" && (
+        <div role="status" className="mt-6 rounded-md bg-surface-inset px-4 py-3 text-sm">
+          {unsent.name} has {unsent.count} unsynced change{unsent.count === 1 ? "" : "s"} on this device. Sign in again as {unsent.name} to send {unsent.count === 1 ? "it" : "them"}.
         </div>
       )}
 
       {step.kind === "credentials" && (
         <>
           {!finance && (
-          <div role="tablist" aria-label="Sign-in method" className="mt-6 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          <div role="tablist" aria-label="Sign-in method" onKeyDown={onTabListKeyDown} className="vms-seg mt-6 grid grid-cols-2">
             {(
               [
                 { key: "email", label: "Email", icon: KeyRound },
@@ -130,14 +135,12 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
                 role="tab"
                 type="button"
                 aria-selected={method === key}
+                tabIndex={method === key ? 0 : -1}
                 onClick={() => {
                   setMethod(key);
                   setError(null);
                 }}
-                className={cn(
-                  "inline-flex h-9 items-center justify-center gap-2 rounded-md text-sm font-medium text-muted-foreground transition-colors",
-                  method === key && "bg-card text-foreground shadow-sm",
-                )}
+                className="h-10 justify-center"
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
@@ -155,18 +158,18 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
       {step.kind === "mfa" && <MfaForm mfaToken={step.mfaToken} onDone={finish} onError={setError} onBack={() => setStep({ kind: "credentials" })} />}
       {step.kind === "otp-code" && <OtpForm phone={step.phone} onDone={finish} onError={setError} onBack={() => setStep({ kind: "credentials" })} />}
       {step.kind === "credentials" && (
-        <p className="mt-6 border-t border-border pt-4 text-center text-sm text-muted-foreground">
+        <p className="mt-6 border-t border-border pt-5 text-center text-sm text-ink-3">
           {finance ? (
             <>
               Not in finance?{" "}
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href="/login" className="font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                 Main sign-in
               </Link>
             </>
           ) : (
             <>
               Accounts team?{" "}
-              <Link href="/finance-login" className="font-medium text-primary hover:underline">
+              <Link href="/finance-login" className="font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                 Finance sign-in
               </Link>
             </>
@@ -188,19 +191,19 @@ function EmailForm({ onDone, onError }: { onDone: (r: LoginResponse) => void; on
     }
   });
   return (
-    <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
+    <form method="post" onSubmit={submit} className="mt-6 grid gap-4" noValidate>
       <Field label="Work email" error={form.formState.errors.email?.message}>
         {(id, d) => <TextInput id={id} aria-describedby={d} type="email" autoComplete="username" autoFocus aria-invalid={!!form.formState.errors.email} {...form.register("email")} />}
       </Field>
       <Field label="Password" error={form.formState.errors.password?.message}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} type="password" autoComplete="current-password" aria-invalid={!!form.formState.errors.password} {...form.register("password")} />}
+        {(id, d) => <PasswordInput id={id} aria-describedby={d} autoComplete="current-password" aria-invalid={!!form.formState.errors.password} {...form.register("password")} />}
       </Field>
       <div className="-mt-1 text-right">
-        <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+        <Link href="/forgot-password" className="text-sm font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
           Forgot password?
         </Link>
       </div>
-      <Button type="submit" size="lg" className="h-10 vms-shine" disabled={form.formState.isSubmitting}>
+      <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
         Sign in
       </Button>
@@ -220,11 +223,11 @@ function PhoneForm({ onSent, onError }: { onSent: (phone: string) => void; onErr
     }
   });
   return (
-    <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
+    <form method="post" onSubmit={submit} className="mt-6 grid gap-4" noValidate>
       <Field label="Mobile number" hint="Include the country code, e.g. +91 98765 43210." error={form.formState.errors.phone?.message}>
         {(id, d) => <TextInput id={id} aria-describedby={d} type="tel" inputMode="tel" autoComplete="tel" autoFocus {...form.register("phone", { setValueAs: (v: string) => v.replace(/[\s-]/g, "") })} />}
       </Field>
-      <Button type="submit" size="lg" className="h-10" disabled={form.formState.isSubmitting}>
+      <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
         Send code
       </Button>
@@ -248,7 +251,7 @@ function CodeForm({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <form
+    <form method="post"
       className="mt-6 grid gap-4"
       onSubmit={async (e) => {
         e.preventDefault();
@@ -270,11 +273,11 @@ function CodeForm({
             autoComplete={autoComplete}
             autoFocus
             maxLength={11}
-            className="h-12 text-center text-lg tracking-[0.35em]"
+            className="num h-12 text-center text-lg tracking-[0.35em]"
           />
         )}
       </Field>
-      <Button type="submit" size="lg" className="h-10" disabled={busy || code.trim().length < 6}>
+      <Button type="submit" size="lg" disabled={busy || code.trim().length < 6}>
         {busy && <Loader2 className="animate-spin" aria-hidden />}
         {submitLabel}
       </Button>

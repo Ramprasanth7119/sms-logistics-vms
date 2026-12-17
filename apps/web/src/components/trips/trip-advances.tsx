@@ -2,11 +2,13 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ADVANCE_TYPE_LABELS, type AdvanceItem, type AdvanceType, type Page, type TripDetail } from "@vms/contracts";
+import { sumDecimals } from "@vms/domain";
 import { Banknote, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, TextInput } from "@/components/common/field";
 import { Panel } from "@/components/common/page";
+import { QueryError } from "@/components/common/query-error";
 import { useAdvanceLimits, useInvalidateAdvances } from "@/components/operations/advance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,12 +41,14 @@ export function TripAdvances({ trip }: { trip: TripDetail }) {
     queryFn: () => api<Page<AdvanceItem>>("/advances", { query: { tripId: trip.id, limit: 50 } }),
   });
   const items = list.data?.items ?? [];
-  const total = items.filter((a) => a.status !== "rejected" && a.status !== "cancelled").reduce((n, a) => n + Number(a.amount), 0);
+  const total = sumDecimals(items.filter((a) => a.status !== "rejected" && a.status !== "cancelled").map((a) => a.amount));
   const canRequest = can("advance.request") && !!trip.driver && !["cancelled", "planned"].includes(trip.status);
   return (
     <Panel title="Advances & payments" description="Money given to the driver for this trip, at loading, on the road and at unloading.">
       {list.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : list.isError && !list.data ? (
+        <QueryError query={list} what="Advances" card={false} />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No advance on this trip yet.</p>
       ) : (
@@ -58,7 +62,7 @@ export function TripAdvances({ trip }: { trip: TripDetail }) {
               <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs", a.status === "paid" ? "bg-status-good/15 text-status-good" : "bg-muted text-muted-foreground")}>{STATUS[a.status] ?? a.status}</span>
             </li>
           ))}
-          <li className="flex justify-between px-1 pt-1 text-sm font-semibold"><span>Total given</span><span className="tabular-nums">{formatMoney(String(total))}</span></li>
+          <li className="flex justify-between px-1 pt-1 text-sm font-semibold"><span>Total given</span><span className="tabular-nums">{formatMoney(total)}</span></li>
         </ul>
       )}
       {canRequest && (

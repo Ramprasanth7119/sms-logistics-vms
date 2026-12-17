@@ -32,6 +32,7 @@ route({
   method: "GET",
   path: "/trips/places",
   access: { permissions: ["trip.read"] },
+  denySelf: true,
   handler: () => tripPlaces(),
 });
 
@@ -40,6 +41,7 @@ route({
   method: "GET",
   path: "/trips/lane-costs",
   access: { permissions: ["trip.read"] },
+  denySelf: true,
   query: laneCostsQuery,
   handler: ({ query }) => laneCosts(query),
 });

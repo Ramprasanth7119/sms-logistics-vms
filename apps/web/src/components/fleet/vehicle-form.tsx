@@ -6,10 +6,12 @@ import { normalizeRegistration, registrationError } from "@vms/domain";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api/client";
 import { useBranches, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useSession } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 const EMPTY = {
   registrationNumber: "",
@@ -70,19 +72,24 @@ export function VehicleForm({ open, onOpenChange, vehicle }: { open: boolean; on
   const f = useFormState(vehicle ? fromVehicle(vehicle) : EMPTY);
   const v = f.values;
 
+  const attempt = useAttemptKey();
   const mutation = useMutation({
     mutationFn: (body: VehicleInput) =>
       vehicle
         ? api<VehicleDetail>(`/vehicles/${vehicle.id}`, { method: "PATCH", body: { ...body, version: vehicle.version } })
-        : api<VehicleDetail>("/vehicles", { method: "POST", body, idempotencyKey: crypto.randomUUID() }),
+        : api<VehicleDetail>("/vehicles", { method: "POST", body, idempotencyKey: attempt.get() }),
     onSuccess: (saved) => {
+      attempt.settle();
       void qc.invalidateQueries({ queryKey: [tenant, "vehicles"] });
       qc.setQueryData([tenant, "vehicle", saved.id], saved);
       toast.success(vehicle ? "Vehicle updated" : `Vehicle ${saved.registrationNumber} added`);
       onOpenChange(false);
       if (!vehicle) f.reset();
     },
-    onError: f.fail,
+    onError: (err) => {
+      attempt.settle(err);
+      f.fail(err);
+    },
   });
 
   const regHint = v.registrationNumber ? registrationError(normalizeRegistration(v.registrationNumber), country) : null;
@@ -130,7 +137,7 @@ export function VehicleForm({ open, onOpenChange, vehicle }: { open: boolean; on
       <FormSection title="Identity">
         <FormRow>
           <Field label="Registration number" error={f.errors.registrationNumber ?? (regHint && v.registrationNumber.length > 5 ? regHint : undefined)} hint="e.g. MH 12 AB 1234">
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.registrationNumber} onChange={f.set("registrationNumber")} className="uppercase" autoFocus={!vehicle} />}
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.registrationNumber} onChange={f.set("registrationNumber")} className="" autoFocus={!vehicle} />}
           </Field>
           <Field label="Vehicle type" error={f.errors.vehicleType}>
             {(id) => (
@@ -209,10 +216,10 @@ export function VehicleForm({ open, onOpenChange, vehicle }: { open: boolean; on
         </FormRow>
         <FormRow>
           <Field label="Chassis number" error={f.errors.chassisNumber}>
-            {(id) => <TextInput id={id} value={v.chassisNumber} onChange={f.set("chassisNumber")} className="uppercase" />}
+            {(id) => <TextInput id={id} value={v.chassisNumber} onChange={f.set("chassisNumber")} className="" />}
           </Field>
           <Field label="Engine number" error={f.errors.engineNumber}>
-            {(id) => <TextInput id={id} value={v.engineNumber} onChange={f.set("engineNumber")} className="uppercase" />}
+            {(id) => <TextInput id={id} value={v.engineNumber} onChange={f.set("engineNumber")} className="" />}
           </Field>
         </FormRow>
         <Field label="Odometer (km)" error={f.errors.odometerKm}>
@@ -262,13 +269,7 @@ export function VehicleForm({ open, onOpenChange, vehicle }: { open: boolean; on
 
       <Field label="Notes" error={f.errors.notes}>
         {(id) => (
-          <textarea
-            id={id}
-            value={v.notes}
-            onChange={f.set("notes")}
-            rows={3}
-            className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20"
-          />
+          <Textarea id={id} value={v.notes} onChange={f.set("notes")} rows={3} />
         )}
       </Field>
     </SheetForm>

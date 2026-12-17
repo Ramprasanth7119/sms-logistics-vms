@@ -1,4 +1,5 @@
 import { formatRegistration } from "@vms/domain";
+import { tenantTimeZone } from "@/lib/dates";
 
 export { formatRegistration };
 
@@ -22,7 +23,8 @@ export function formatDate(day: string | null | undefined): string {
   return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-export function formatDateTime(iso: string | null | undefined, timeZone?: string): string {
+/** An instant shown in the company's time zone (not the laptop's) unless another zone is given. */
+export function formatDateTime(iso: string | null | undefined, timeZone: string = tenantTimeZone()): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone });
 }

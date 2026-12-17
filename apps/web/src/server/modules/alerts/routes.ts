@@ -121,7 +121,9 @@ route({
   access: "authenticated",
   handler: ({ auth, request }) => {
     const a = auth!;
-    const visible = (vendorId: string | null) => a.scope === "tenant" || vendorId === null || a.vendorIds.includes(vendorId);
+    // Alert changes go only to holders of alert.read; everyone keeps their own notifications.
+    const canSeeAlerts = a.permissions.has("alert.read");
+    const visible = (vendorId: string | null) => canSeeAlerts && (a.scope === "tenant" || vendorId === null || a.vendorIds.includes(vendorId));
     return liveBus.sse({
       tenantId: a.tenantId!,
       signal: request.signal,
@@ -207,7 +209,7 @@ route({
       return Array.isArray(v) ? v[0] : v;
     };
     const challenge = notificationsService.verifyWhatsApp(one("hub.mode"), one("hub.verify_token"), one("hub.challenge"));
-    return new Response(challenge, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    return new Response(challenge, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
   },
 });
 

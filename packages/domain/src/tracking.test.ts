@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alongPath, bearingDeg, destination, estimateArrival, haversineKm, isValidCoordinate, pathLengthKm, pointInPolygon } from "./geo";
-import { assessPosition, drivenDistanceKm, motionOf, type NormalizedPosition } from "./telemetry";
+import { assessPosition, drivenDistanceKm, extendDrivenDistance, motionOf, type NormalizedPosition } from "./telemetry";
 import {
   allowedTripActions,
   canSwapVehicle,
@@ -80,6 +80,10 @@ describe("trip income", () => {
   it("calculates fixed, per-km and per-tonne rates", () => {
     expect(tripIncome("fixed", "18500", null, null)).toBe("18500.00");
     expect(tripIncome("per_km", "42.5", "152.4", null)).toBe("6477.00");
+    // Exact half-up rounding: in floating point 1.005 × 1 is 1.00499…, which the old code rounded to 1.00
+    expect(tripIncome("per_tonne", "1.005", null, "1")).toBe("1.01");
+    expect(tripIncome("per_tonne", "1.005", "1", null)).toBe(null);
+    expect(tripIncome("per_km", "38.335", "100", null)).toBe("3833.50");
     expect(tripIncome("per_tonne", "1200", null, "18.25")).toBe("21900.00");
     expect(tripIncome("per_km", "40", null, null)).toBeNull();
     expect(tripIncome(null, null, "10", null)).toBeNull();
@@ -172,5 +176,10 @@ describe("telemetry validation", () => {
       { latitude: 19.0, longitude: 72.82, timestamp: t(4), speedKph: 40 }, // ~1.05 km
     ];
     expect(drivenDistanceKm(points)).toBeCloseTo(2.1, 1);
+    // Kept in batches (as telemetry arrives), the running total is exactly the one-pass total.
+    for (let cut = 0; cut <= points.length; cut++) {
+      const first = extendDrivenDistance({ km: 0, last: null }, points.slice(0, cut));
+      expect(extendDrivenDistance(first, points.slice(cut)).km).toBe(drivenDistanceKm(points));
+    }
   });
 });

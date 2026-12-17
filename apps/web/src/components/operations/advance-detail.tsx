@@ -15,7 +15,7 @@ import { CheckCircle2, CircleDashed, Clock, Eye, Loader2, MessageCircleQuestion,
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow } from "@/components/common/sheet-form";
 import { StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { ADVANCE_STATUS, payeeName, useInvalidateAdvances } from "./advance-ui";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 /**
  * One advance in full: how much was paid, settled, returned and is still outstanding, every
@@ -37,16 +38,16 @@ import { ADVANCE_STATUS, payeeName, useInvalidateAdvances } from "./advance-ui";
  */
 
 export const BALANCE_STATE = {
-  open: { label: "Outstanding", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  partly_settled: { label: "Part settled", icon: CircleDashed, cls: "bg-[color-mix(in_oklab,var(--series-1)_14%,transparent)] text-[var(--series-1)]" },
-  settled: { label: "Settled", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  untracked: { label: "No settlement needed", icon: CheckCircle2, cls: "bg-muted text-muted-foreground" },
+  open: { label: "Outstanding", icon: Clock, cls: "tone-warning" },
+  partly_settled: { label: "Part settled", icon: CircleDashed, cls: "tone-moving" },
+  settled: { label: "Settled", icon: CheckCircle2, cls: "tone-good" },
+  untracked: { label: "No settlement needed", icon: CheckCircle2, cls: "tone-neutral" },
 };
 
 const SETTLEMENT_STATUS = {
-  submitted: { label: "Waiting for accounts", icon: Clock, cls: "bg-status-warning/15 text-status-warning" },
-  approved: { label: "Approved", icon: CheckCircle2, cls: "bg-status-good/12 text-status-good" },
-  rejected: { label: "Not accepted", icon: XCircle, cls: "bg-status-critical/12 text-status-critical" },
+  submitted: { label: "Waiting for accounts", icon: Clock, cls: "tone-warning" },
+  approved: { label: "Approved", icon: CheckCircle2, cls: "tone-good" },
+  rejected: { label: "Not accepted", icon: XCircle, cls: "tone-critical" },
 };
 
 /** Status after payment: the balance state; before it, the request status. */
@@ -75,9 +76,9 @@ export function BalanceFigures({ a, className }: { a: AdvanceItem; className?: s
   return (
     <dl className={cn("grid gap-2", cells.length > 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1", className)}>
       {cells.map(([k, v, cls]) => (
-        <div key={k} className="rounded-lg bg-muted/60 px-3 py-2">
+        <div key={k} className="rounded-2xl bg-surface-inset px-4 py-3">
           <dt className="text-xs text-muted-foreground">{k}</dt>
-          <dd className={cn("text-base font-semibold tabular-nums", cls)}>{formatMoney(v)}</dd>
+          <dd className={cn("text-base font-semibold num", cls)}>{formatMoney(v)}</dd>
         </div>
       ))}
     </dl>
@@ -86,7 +87,7 @@ export function BalanceFigures({ a, className }: { a: AdvanceItem; className?: s
 
 function Facts({ a }: { a: AdvanceItem }) {
   const rows: [string, React.ReactNode][] = [
-    ["Reference", <span key="c" className="font-mono">{a.code}</span>],
+    ["Reference", <span key="c">{a.code}</span>],
     ["Type", ADVANCE_TYPE_LABELS[a.type]],
     ["Date", formatDate(a.requestDate)],
     ["Vehicle", a.vehicle?.registrationNumber ?? "—"],
@@ -123,7 +124,7 @@ function SettlementList({
 }) {
   if (!items.length) return <p className="text-sm text-muted-foreground">Nothing settled yet.</p>;
   return (
-    <ul className="divide-y divide-border rounded-lg border border-border">
+    <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
       {items.map((x) => (
         <li key={x.id} className="grid gap-1 px-3 py-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -135,7 +136,7 @@ function SettlementList({
               {x.note && <p className="text-xs text-muted-foreground">{x.note}</p>}
               {x.rejectReason && <p className="text-xs text-status-critical">{x.rejectReason}</p>}
             </div>
-            <p className={cn("shrink-0 font-semibold tabular-nums", x.status === "rejected" && "text-muted-foreground line-through")}>{formatMoney(x.amount)}</p>
+            <p className={cn("shrink-0 font-semibold num", x.status === "rejected" && "text-muted-foreground line-through")}>{formatMoney(x.amount)}</p>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <StatusPill styles={SETTLEMENT_STATUS} value={x.status} />
@@ -199,6 +200,7 @@ export function SettlementDialog({
 }) {
   const left = Math.max(0, Number(advance.balance?.outstanding ?? 0) - Number(advance.balance?.pending ?? 0));
   const f = useFormState({ amount: kind === "recovery" ? String(left || "") : "", category: "diesel", mode: "cash", reference: "", date: localToday(), note: "" });
+  const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: () =>
       api<AdvanceDetail>(path, {
@@ -211,13 +213,18 @@ export function SettlementDialog({
           date: f.values.date,
           note: f.values.note.trim() || undefined,
         },
+        idempotencyKey: attempt.get(),
       }),
     onSuccess: (d) => {
+      attempt.settle();
       toast.success(kind === "recovery" ? `${formatMoney(f.values.amount)} recorded as returned` : `${formatMoney(f.values.amount)} settlement saved`);
       onSaved(d);
       onClose();
     },
-    onError: f.fail,
+    onError: (err) => {
+      attempt.settle(err);
+      f.fail(err);
+    },
   });
   const amount = Number(f.values.amount);
   const tooMuch = !!f.values.amount && amount > left;
@@ -241,9 +248,9 @@ export function SettlementDialog({
           }}
         >
           {f.formError && (
-            <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-status-critical">
+            <FormError>
               {f.formError}
-            </p>
+            </FormError>
           )}
           <FormRow>
             <Field label="Amount (₹)" error={f.errors.amount ?? (tooMuch ? `At most ${formatMoney(String(left))}` : undefined)}>
@@ -389,7 +396,7 @@ export function AdvanceDetailBody({
       <BalanceFigures a={a} />
       {a.status === "paid" && !a.balance?.tracked && <p className="text-xs text-muted-foreground">This advance needs no settlement (its type is not settled, or it was paid before settlement tracking started).</p>}
       {Number(a.balance?.pending ?? 0) > 0 && (
-        <p className="rounded-lg bg-status-warning/10 px-3 py-2 text-sm">{formatMoney(a.balance!.pending)} submitted, waiting for accounts to approve.</p>
+        <p className="tone-warning rounded-2xl px-4 py-3 text-sm">{formatMoney(a.balance!.pending)} submitted, waiting for accounts to approve.</p>
       )}
 
       <div className={cn("flex flex-wrap gap-2", readOnly && "hidden")}>
@@ -417,7 +424,7 @@ export function AdvanceDetailBody({
       </div>
 
       {a.query && (
-        <div className={cn("grid gap-1 rounded-lg border px-3 py-2.5 text-sm", openQuery ? "border-status-warning/40 bg-status-warning/8" : "border-border")}>
+        <div className={cn("grid gap-1 rounded-2xl bg-surface-inset px-4 py-3 text-sm", openQuery && "border-l-4 border-status-warning")}>
           <p className="font-medium">{mode === "own" ? "Your query" : "Query from the driver"}</p>
           <p>{a.query.text}</p>
           <p className="text-xs text-muted-foreground">{formatDateTime(a.query.raisedAt)}</p>
@@ -507,15 +514,15 @@ export function AdvanceDetailSheet({ advanceId, onClose, onPay }: { advanceId: s
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-        <SheetHeader className="border-b border-border px-6 py-4">
+        <SheetHeader className="border-b border-border pb-4">
           <SheetTitle>{a ? `${formatMoney(a.amount)} to ${payeeName(a)}` : "Advance"}</SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2">
             {a && (
               <>
-                <span className="font-mono">{a.code}</span>
+                <span>{a.code}</span>
                 <AdvanceStatePill a={a} />
                 {a.driver && (
-                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                     <Eye className="size-3.5" aria-hidden /> Driver&apos;s view
                   </Link>
                 )}

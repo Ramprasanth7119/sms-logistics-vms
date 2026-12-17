@@ -130,7 +130,8 @@ function checkTrip(t: { stops?: TripStopInput[]; plannedDepartureAt?: string | n
       if (s.kind !== "waypoint") ctx.addIssue({ code: "custom", message: "Stops between pickup and drop are waypoints", path: ["stops", i + 1, "kind"] });
     });
   }
-  if (t.plannedDepartureAt && t.expectedArrivalAt && t.expectedArrivalAt <= t.plannedDepartureAt) {
+  // Compared as instants: "…+05:30" and "…Z" strings do not sort in time order.
+  if (t.plannedDepartureAt && t.expectedArrivalAt && Date.parse(t.expectedArrivalAt) <= Date.parse(t.plannedDepartureAt)) {
     ctx.addIssue({ code: "custom", message: "Arrival must be after departure", path: ["expectedArrivalAt"] });
   }
   if (t.rateType && !t.rateAmount) ctx.addIssue({ code: "custom", message: "Enter the rate", path: ["rateAmount"] });

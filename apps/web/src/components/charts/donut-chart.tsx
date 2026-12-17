@@ -73,7 +73,7 @@ export function DonutChart({
                   if (!active || !item) return null;
                   const v = Number(item.value ?? 0);
                   return (
-                    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-[var(--shadow-pop)]">
+                    <div className="rounded-2xl bg-popover px-3 py-2 text-xs shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-muted-foreground">
                         {format(v)} · {total ? Math.round((v / total) * 100) : 0}%
@@ -95,7 +95,7 @@ export function DonutChart({
           {slices.map((s) => (
             <li
               key={s.key}
-              className="flex min-w-0 items-center gap-2 rounded-lg bg-muted/50 px-3 py-1.5 text-sm"
+              className="flex min-w-0 items-center gap-2 rounded-xl bg-surface-inset px-3 py-1.5 text-sm"
             >
               <span
                 className="size-2.5 rounded-[3px]"

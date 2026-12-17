@@ -1,9 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
-export const PASSWORD = process.env.SEED_PASSWORD ?? "Vms@Demo2026!";
+// These suites sign in to the old demo accounts (…@demo.smslogistics.in); give their password in
+// SEED_PASSWORD. No password is kept in the code.
+export const PASSWORD = process.env.SEED_PASSWORD ?? "";
 export const SHOTS = "test-results/screens";
 
 export async function signIn(page: Page, email: string, password = PASSWORD): Promise<void> {
+  if (!password) throw new Error("Set SEED_PASSWORD to the demo accounts' password");
   await page.goto("/login/");
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);

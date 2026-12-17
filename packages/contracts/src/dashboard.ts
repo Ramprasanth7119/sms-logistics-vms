@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuid } from "./common";
+import { calendarDay, uuid } from "./common";
 
 /**
  * Fleet intelligence dashboard. Every figure is aggregated on the server from posted finance
@@ -7,7 +7,7 @@ import { uuid } from "./common";
  * comes back null (the screen says what is needed) — never an estimate.
  */
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-10-08");
+const day = calendarDay;
 
 export const dashboardQuery = z.object({
   from: day,
@@ -98,4 +98,81 @@ export interface DashboardFleet {
   /** Null without document access. */
   documents: { valid: number; expiring: number; expired: number; missing: number } | null;
   activity: { at: string; kind: "trip" | "advance" | "fuel" | "expense"; title: string; detail: string | null; href: string | null }[];
+}
+
+// ── Fleet overview (the home dashboard) ──────────────────────────────────────────────────────
+
+export const dashboardOverviewQuery = z.object({ vendorId: uuid.optional() });
+export type DashboardOverviewQuery = z.infer<typeof dashboardOverviewQuery>;
+
+export interface DashboardOverviewLiveTruck {
+  vehicleId: string;
+  registrationNumber: string;
+  /** Make and model, when recorded. */
+  model: string | null;
+  driver: { id: string; name: string } | null;
+  trip: { id: string; code: string; status: string; origin: string | null; destination: string | null; startedAt: string | null; reachedAt: string | null };
+  /** The trip's stops, for the route drawing; null when the stops have no coordinates. */
+  route: { from: { lat: number; lng: number }; to: { lat: number; lng: number } } | null;
+  /** Last GPS position; null without a tracker. `live` is true when it arrived in the last 10 minutes. */
+  position: { lat: number; lng: number; at: string; speedKph: number | null; moving: boolean; live: boolean } | null;
+  /** Estimated km by road from the last position to the destination (running trips with GPS). */
+  kmLeft: number | null;
+  /** Time spent moving today (India time), from the GPS track; null without positions today. */
+  drivingMinutesToday: number | null;
+  payload: { tonnes: number; capacityTonnes: number } | null;
+  /** km per litre between consecutive full-tank fills, oldest first (at most 8); empty without fills. */
+  mileage: number[];
+  /** Average of `mileage`; null without two full-tank fills. */
+  kmPerLitre: number | null;
+  /** Diesel filled this month (litres); null without fuel access. */
+  litresThisMonth: number | null;
+  /** Papers and service: days left of each, as a share of its validity. Null without document access. */
+  papers: { key: string; label: string; daysLeft: number | null; pct: number | null }[] | null;
+}
+
+export interface DashboardOverview {
+  generatedAt: string;
+  today: string;
+  /** Completed trips per month, oldest first: six complete months, then the current one (partial). */
+  months: { month: string; trips: number; km: number | null }[];
+  thisMonth: { month: string; trips: number; km: number | null; elapsedDays: number; daysInMonth: number };
+  /** Average month-on-month change of the complete months shown; null with fewer than two. */
+  averageChangePct: number | null;
+  /** This month's completed trips by lane, busiest first (top 3). */
+  lanes: { route: string; origin: string; destination: string; trips: number; sharePct: number }[];
+  board: {
+    counts: Record<"waiting_loading" | "in_transit" | "waiting_unloading" | "available" | "no_driver" | "maintenance", number>;
+    total: number;
+    /** The trucks that need watching, most urgent first (at most 5). */
+    rows: {
+      vehicleId: string;
+      registrationNumber: string;
+      status: "waiting_loading" | "in_transit" | "waiting_unloading" | "available" | "no_driver" | "maintenance";
+      place: string | null;
+      since: string | null;
+      trip: { id: string; code: string; origin: string | null; destination: string | null; tonnes: number | null; capacityTonnes: number | null } | null;
+      /** The oldest advance requested for this truck's driver and not paid yet. */
+      advance: { id: string; code: string; amount: string; driverName: string | null } | null;
+    }[];
+  };
+  /** Trucks on a trip (running first), for the live tracking card. */
+  live: DashboardOverviewLiveTruck[];
+  /** Null without finance access. Revenue = posted income entries. */
+  finance: {
+    month: string;
+    monthToDate: string;
+    /** The same days of the previous month (1st to today's date). */
+    previousSameDays: string;
+    previousMonth: string;
+    previousMonthTotal: string;
+    /** Month to date scaled to the whole month at the pace so far. */
+    projected: string;
+    changePct: number | null;
+    /** Running income total per day: this month from the 1st to today, last month for all its days. */
+    pace: { current: string[]; previous: string[] };
+    /** Posted expenses from the 1st to today: the four biggest categories and the rest as one line. */
+    spent: { total: string; kept: string; categories: { label: string; amount: string }[] };
+    advances: { paidThisMonth: string; paidCount: number; requestedCount: number; requestedAmount: string } | null;
+  } | null;
 }

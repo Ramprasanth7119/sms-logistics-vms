@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuid } from "./common";
+import { calendarDay, uuid } from "./common";
 
 /**
  * Excel import wizard: inspect a workbook (sheets, columns, sample rows, suggested mapping) →
@@ -178,11 +178,16 @@ export const importRunRequest = importInspectRequest.extend({
   vendorId: uuid.optional(),
   /** Rate card: the customer and the date the rates apply from when the sheet does not say. */
   customerId: uuid.optional(),
-  effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  effectiveFrom: calendarDay.optional(),
   /** Create the vehicles, drivers, customers and vendors the file names but VMS does not have (listed in the preview). */
   allowNew: z.boolean().optional(),
   /** Apply the changes the file makes to records imported before (listed as "changed" in the preview). */
   applyChanges: z.boolean().optional(),
+  /**
+   * Continue a fuel or expenses import saved in parts (`status: "running"`). The same file is sent
+   * again; the rows, mapping and options are the ones the import started with.
+   */
+  runId: uuid.optional(),
 });
 export type ImportRunRequest = z.infer<typeof importRunRequest>;
 
@@ -207,8 +212,15 @@ export interface ImportRunResult {
   sheetName: string;
   fileName: string;
   mode: "validate" | "commit";
-  /** preview (validate) · success · partial (some rows failed) · failed (nothing saved). */
-  status: "preview" | "success" | "partial" | "failed";
+  /**
+   * preview (validate) · success · partial (some rows failed) · failed (nothing saved) · running (a
+   * fuel or expenses import saved in parts: send the file again with `runId` to continue).
+   */
+  status: "preview" | "success" | "partial" | "failed" | "running";
+  /** Rows saved so far of a fuel or expenses import (commit). */
+  progress: { done: number; total: number } | null;
+  /** An import of this same file and sheet that stopped part-way (resume it, or undo it under Import history). */
+  unfinished: { runId: string; at: string; done: number; total: number } | null;
   counts: {
     total: number;
     valid: number;
@@ -242,7 +254,7 @@ export interface ImportRunListItem {
   dataset: string;
   fileName: string;
   sheetName: string | null;
-  status: "success" | "partial" | "failed" | "reversed";
+  status: "success" | "partial" | "failed" | "reversed" | "running";
   counts: Partial<ImportRunResult["counts"]> & { created?: number; updated?: number; unchanged?: number; skipped?: number };
   importedBy: string | null;
   importedAt: string;

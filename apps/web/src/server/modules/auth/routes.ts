@@ -210,8 +210,8 @@ route({
   throttle: VERY_STRICT,
   status: 202,
   body: forgotPasswordRequest,
-  handler: async ({ body }): Promise<{ status: "sent" }> => {
-    await authService.forgotPassword(body.email);
+  handler: async ({ body, ip }): Promise<{ status: "sent" }> => {
+    await authService.forgotPassword(body.email, ip);
     return { status: "sent" };
   },
 });
@@ -273,7 +273,7 @@ route({
   status: 204,
   body: totpDisableRequest,
   handler: async ({ auth, body }): Promise<void> => {
-    await authService.disableTotp(auth!, body.password);
+    await authService.disableTotp(auth!, body.password, body.code);
   },
 });
 

@@ -13,6 +13,7 @@ import { api } from "@/lib/api/client";
 import { useBranches, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
+import { QueryError } from "@/components/common/query-error";
 
 function BranchForm({ branch, onClose }: { branch?: BranchItem; onClose: () => void }) {
   const qc = useQueryClient();
@@ -43,7 +44,7 @@ function BranchForm({ branch, onClose }: { branch?: BranchItem; onClose: () => v
     <SheetForm open onOpenChange={(o) => !o && onClose()} title={branch ? `Edit ${branch.name}` : "Add branch"} busy={save.isPending} error={f.formError} onSubmit={() => save.mutate()}>
       <FormRow>
         <Field label="Name" error={f.errors.name}>{(id) => <TextInput id={id} value={v.name} onChange={f.set("name")} autoFocus />}</Field>
-        <Field label="Code" error={f.errors.code}>{(id) => <TextInput id={id} value={v.code} onChange={f.set("code")} className="uppercase" />}</Field>
+        <Field label="Code" error={f.errors.code}>{(id) => <TextInput id={id} value={v.code} onChange={f.set("code")} />}</Field>
       </FormRow>
       <FormRow>
         <Field label="City">{(id) => <TextInput id={id} value={v.city} onChange={f.set("city")} />}</Field>
@@ -51,7 +52,7 @@ function BranchForm({ branch, onClose }: { branch?: BranchItem; onClose: () => v
       </FormRow>
       <FormRow>
         <Field label="GSTIN (state registration)" error={f.errors.gstin} hint="Printed on invoices raised from this branch">
-          {(id, d) => <TextInput id={id} aria-describedby={d} value={v.gstin} onChange={f.set("gstin")} className="uppercase" maxLength={15} />}
+          {(id, d) => <TextInput id={id} aria-describedby={d} value={v.gstin} onChange={f.set("gstin")} maxLength={15} />}
         </Field>
         <Field label="Phone" error={f.errors.phone}>{(id) => <TextInput id={id} type="tel" value={v.phone} onChange={f.set("phone")} placeholder="+91" />}</Field>
       </FormRow>
@@ -71,8 +72,10 @@ export default function BranchesPage() {
         description="Your operating locations. Vehicles and drivers have a home branch; GST invoices carry the branch GSTIN."
         actions={manage && <Button onClick={() => setEditing("new")}><Plus aria-hidden /> Add branch</Button>}
       />
-      {branches.isLoading ? (
-        <Skeleton className="h-40" />
+      {branches.isError && !branches.data ? (
+        <QueryError query={branches} what="Branches" />
+      ) : branches.isLoading ? (
+        <Skeleton className="h-40 rounded-[32px]" />
       ) : !branches.data?.length ? (
         <div className="vms-card"><EmptyState icon={Building} title="No branches" text="Add your depots and offices." /></div>
       ) : (
@@ -80,12 +83,12 @@ export default function BranchesPage() {
           {branches.data.map((b) => (
             <button key={b.id} type="button" disabled={!manage} onClick={() => setEditing(b)} className="vms-card vms-interactive p-5 text-left disabled:cursor-default">
               <div className="flex items-center justify-between">
-                <p className="font-semibold">{b.name}</p>
-                <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{b.code}</span>
+                <p className="text-[15px] font-semibold">{b.name}</p>
+                <span className="num inline-flex h-[22px] items-center rounded-full bg-surface-inset px-2.5 text-xs font-semibold text-ink-2">{b.code}</span>
               </div>
-              <p className="text-xs text-muted-foreground">{[b.address.city, b.address.state].filter(Boolean).join(", ") || "—"}{b.status === "inactive" ? " · inactive" : ""}</p>
+              <p className="mt-1 text-sm text-ink-3">{[b.address.city, b.address.state].filter(Boolean).join(", ") || "—"}{b.status === "inactive" ? " · inactive" : ""}</p>
               <p className="mt-3 text-sm">
-                <span className="font-semibold tabular-nums">{b.counts.vehicles}</span> vehicles · <span className="font-semibold tabular-nums">{b.counts.drivers}</span> drivers
+                <span className="num font-semibold">{b.counts.vehicles}</span> vehicles · <span className="num font-semibold">{b.counts.drivers}</span> drivers
               </p>
             </button>
           ))}

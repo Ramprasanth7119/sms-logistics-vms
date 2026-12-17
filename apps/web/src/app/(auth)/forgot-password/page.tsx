@@ -19,11 +19,11 @@ export default function ForgotPasswordPage() {
   if (sentTo) {
     return (
       <div>
-        <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-primary">
+        <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
           <MailCheck className="size-6" aria-hidden />
         </span>
-        <h2 className="mt-5 text-2xl font-semibold tracking-tight">Check your email</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h1 className="mt-5 text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Check your email</h1>
+        <p className="mt-2 text-sm text-ink-3">
           If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, we have sent a link to reset the password.
           The link is valid for 30 minutes.
         </p>
@@ -36,10 +36,10 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
-      <h2 className="text-2xl font-semibold tracking-tight">Reset your password</h2>
-      <p className="mt-1.5 text-sm text-muted-foreground">Enter your work email and we will send you a reset link.</p>
+      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Reset your password</h1>
+      <p className="mt-1.5 text-sm text-ink-3">Enter your work email and we will send you a reset link.</p>
       {error && (
-        <div role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-2.5 text-sm text-status-critical">
+        <div role="alert" className="tone-critical mt-6 rounded-md px-4 py-3 text-sm">
           {error}
         </div>
       )}
@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
         <Field label="Work email" error={form.formState.errors.email?.message}>
           {(id, d) => <TextInput id={id} aria-describedby={d} type="email" autoComplete="email" autoFocus {...form.register("email")} />}
         </Field>
-        <Button type="submit" size="lg" className="h-10" disabled={form.formState.isSubmitting}>
+        <Button type="submit" size="lg" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Loader2 className="animate-spin" aria-hidden />}
           Send reset link
         </Button>

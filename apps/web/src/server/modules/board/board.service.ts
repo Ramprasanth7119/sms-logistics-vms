@@ -11,7 +11,7 @@ import {
   type OperationsOverview,
   type TripDetail,
 } from "@vms/contracts";
-import { allowedTripActions, type TripStatus } from "@vms/domain";
+import { allowedTripActions, decOut, DEFAULT_TIME_ZONE, fixed, monthIn, sumDecimals, todayIST, type TripStatus, zonedMidnight } from "@vms/domain";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
 import { Errors } from "../../core/errors";
@@ -66,7 +66,7 @@ interface TripDoc extends Doc {
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const toNumber = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
-const monthStart = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 8) + "01";
+const monthStart = () => `${monthIn(DEFAULT_TIME_ZONE)}-01`;
 
 /** Where the vehicle is in the day; the trip wins over the driver check (a loaded truck has its driver on the trip). */
 export function boardStatus(vehicle: { operationalStatus: string }, trip: { status: TripStatus; heldFromStatus: TripStatus | null } | null, hasDriver: boolean): BoardStatus {
@@ -90,14 +90,16 @@ export class BoardService {
 
   /** `vehicleIds` (internal): just these vehicles, whatever their lifecycle (Vehicle 360). */
   async board(query: BoardQuery & { vehicleIds?: string[] }): Promise<BoardResponse> {
-    const vehicles = await col<VehicleDoc>("vehicles")
+    const found = await col<VehicleDoc>("vehicles")
       .find(
         query.vehicleIds
           ? { deletedAt: null, _id: { $in: query.vehicleIds } }
           : { deletedAt: null, lifecycleStatus: "active", ...(query.vendorId ? { vendorId: query.vendorId } : {}) },
-        { sort: { registrationNumber: 1 }, limit: MAX_VEHICLES },
+        { sort: { registrationNumber: 1 }, limit: MAX_VEHICLES + 1 },
       )
       .toArray();
+    const truncated = found.length > MAX_VEHICLES;
+    const vehicles = truncated ? found.slice(0, MAX_VEHICLES) : found;
     const vehicleIds = vehicles.map((v) => v._id);
     const [vendors, assignments, trips] = await Promise.all([
       col("vendors").find({}, { projection: { name: 1 } }).toArray(),
@@ -125,9 +127,10 @@ export class BoardService {
       col("customers").find({ _id: { $in: [...new Set(currentTrips.map((t) => t.customerId).filter((c): c is string => !!c))] } }, { projection: { name: 1 } }).toArray(),
       // this month's advances per driver: paid, and requested but not paid yet (rejected / cancelled left out)
       col("driver_advances")
-        .aggregate<{ _id: { driverId: string; status: string }; total: number; n: number }>([
-          { $match: { driverId: { $in: driverIds }, status: { $in: ["paid", "requested"] }, requestDate: { $gte: monthStart() }, deletedAt: null } },
-          { $group: { _id: { driverId: "$driverId", status: "$status" }, total: { $sum: { $toDouble: "$amount" } }, n: { $sum: 1 } } },
+        .aggregate<{ _id: { driverId: string; status: string }; total: unknown; n: number }>([
+          // Paid this month (by the day it was paid), or requested this month and not paid yet.
+          { $match: { driverId: { $in: driverIds }, $or: [{ status: "paid", paidOn: { $gte: monthStart() } }, { status: "requested", requestDate: { $gte: monthStart() } }], deletedAt: null } },
+          { $group: { _id: { driverId: "$driverId", status: "$status" }, total: { $sum: { $toDecimal: "$amount" } }, n: { $sum: 1 } } },
         ]),
     ]);
     const vendorName = new Map(vendors.map((v) => [v._id, v.name as string]));
@@ -137,8 +140,8 @@ export class BoardService {
     const advancesByDriver = new Map<string, { paid: number; paidCount: number; pending: number; pendingCount: number }>();
     for (const a of advances) {
       const cur = advancesByDriver.get(a._id.driverId) ?? { paid: 0, paidCount: 0, pending: 0, pendingCount: 0 };
-      if (a._id.status === "paid") Object.assign(cur, { paid: a.total, paidCount: a.n });
-      else Object.assign(cur, { pending: a.total, pendingCount: a.n });
+      if (a._id.status === "paid") Object.assign(cur, { paid: Number(decOut(a.total)), paidCount: a.n });
+      else Object.assign(cur, { pending: Number(decOut(a.total)), pendingCount: a.n });
       advancesByDriver.set(a._id.driverId, cur);
     }
     const stopsByTrip = new Map<string, { seq: number; name: string; latitude: number | null; longitude: number | null }[]>();
@@ -206,7 +209,7 @@ export class BoardService {
     for (const r of rows) counts[r.status]++;
     const total = rows.length;
     if (query.status) rows = rows.filter((r) => r.status === query.status);
-    return { rows, counts, total, generatedAt: new Date().toISOString() };
+    return { rows, counts, total, ...(truncated ? { truncated } : {}), generatedAt: new Date().toISOString() };
   }
 
   /**
@@ -214,8 +217,8 @@ export class BoardService {
    * list of things that need someone (each with the page that resolves it).
    */
   async overview(actor: AuthContext, vendorId?: string): Promise<OperationsOverview> {
-    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-    const dayStart = new Date(`${today}T00:00:00+05:30`);
+    const today = todayIST();
+    const dayStart = zonedMidnight(today, DEFAULT_TIME_ZONE);
     const now = Date.now();
     const hours = (iso: string | null) => (iso ? (now - Date.parse(iso)) / 3_600_000 : 0);
     const scope = vendorId ? { vendorId } : {};
@@ -224,7 +227,7 @@ export class BoardService {
     const [board, moves, pendingLoads, advanceRows, placeholderLicences, freightCheck] = await Promise.all([
       this.board({ vendorId }),
       col("trips")
-        .aggregate<{ _id: null; loaded: number; started: number; reached: number; completed: number; freight: number }>([
+        .aggregate<{ _id: null; loaded: number; started: number; reached: number; completed: number; freight: unknown }>([
           { $match: { deletedAt: null, ...scope, $or: [{ dispatchedAt: { $gte: dayStart } }, { startedAt: { $gte: dayStart } }, { arrivedAt: { $gte: dayStart } }, { completedAt: { $gte: dayStart } }] } },
           {
             $group: {
@@ -233,7 +236,7 @@ export class BoardService {
               started: { $sum: { $cond: [{ $gte: ["$startedAt", dayStart] }, 1, 0] } },
               reached: { $sum: { $cond: [{ $gte: ["$arrivedAt", dayStart] }, 1, 0] } },
               completed: { $sum: { $cond: [{ $and: [{ $gte: ["$completedAt", dayStart] }, { $eq: ["$status", "completed"] }] }, 1, 0] } },
-              freight: { $sum: { $cond: [{ $and: [{ $gte: ["$completedAt", dayStart] }, { $eq: ["$status", "completed"] }] }, { $toDouble: { $ifNull: ["$incomeAmount", "0"] } }, 0] } },
+              freight: { $sum: { $cond: [{ $and: [{ $gte: ["$completedAt", dayStart] }, { $eq: ["$status", "completed"] }] }, { $toDecimal: { $ifNull: ["$incomeAmount", "0"] } }, 0] } },
             },
           },
         ]),
@@ -251,7 +254,7 @@ export class BoardService {
     const m = moves[0];
     const requested = advanceRows.filter((a) => a.status === "requested");
     const paidToday = advanceRows.filter((a) => a.status === "paid");
-    const sum = (rows: typeof advanceRows) => rows.reduce((t, a) => t + Number(a.amount), 0).toFixed(2);
+    const sum = (rows: typeof advanceRows) => fixed(sumDecimals(rows.map((a) => a.amount as string)), 2);
 
     const attention: AttentionItem[] = [];
     const add = (item: AttentionItem) => item.count > 0 && attention.push(item);
@@ -275,7 +278,7 @@ export class BoardService {
     return {
       vendorId: vendorId ?? null,
       board: { counts: board.counts, total: board.total },
-      today: { date: today, loaded: m?.loaded ?? 0, started: m?.started ?? 0, reached: m?.reached ?? 0, completed: m?.completed ?? 0, freight: (m?.freight ?? 0).toFixed(2) },
+      today: { date: today, loaded: m?.loaded ?? 0, started: m?.started ?? 0, reached: m?.reached ?? 0, completed: m?.completed ?? 0, freight: decOut(m?.freight) },
       pendingLoads,
       advances: canAdvances ? { toPay: requested.length, toPayAmount: sum(requested), paidToday: paidToday.length, paidTodayAmount: sum(paidToday) } : null,
       attention,
@@ -313,6 +316,12 @@ export class BoardService {
 
   /** Load a free vehicle: a trip from origin to destination with the vehicle's current driver (the default). */
   async load(actor: AuthContext, input: BoardLoadRequest): Promise<TripDetail> {
+    // Check, create and start in one transaction: a start refused by a rule (licence expired)
+    // leaves no trip behind, and two loads of one truck cannot both succeed.
+    return tx(() => this.loadTx(actor, input));
+  }
+
+  private async loadTx(actor: AuthContext, input: BoardLoadRequest): Promise<TripDetail> {
     const vehicle = found(await col<VehicleDoc>("vehicles").findOne({ _id: input.vehicleId, deletedAt: null }), "Vehicle");
     const busy = await col("trips").findOne({ vehicleId: input.vehicleId, deletedAt: null, status: { $in: ["assigned", "dispatched", "running", "arrived"] } }, { projection: { code: 1 } });
     if (busy) throw Errors.conflict(`${vehicle.registrationNumber} already has trip ${busy.code as string}. Finish or cancel it first.`);
@@ -320,7 +329,7 @@ export class BoardService {
     // No freight given: the agreed rate for the lane (rate card), as in the client's freight framework.
     const freight =
       input.freightAmount ??
-      (await ratesService.lookup({ origin: input.origin, destination: input.destination, customerId: input.customerId, on: (input.loadingDate ?? new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)) }).then((r) => (r ? Number(r.freight) : undefined)));
+      (await ratesService.lookup({ origin: input.origin, destination: input.destination, customerId: input.customerId, on: (input.loadingDate ?? todayIST()) }).then((r) => (r ? Number(r.freight) : undefined)));
     const trip = await tripsService.create(actor, {
       vendorId: vehicle.vendorId,
       customerId: input.customerId ?? null,
@@ -331,8 +340,9 @@ export class BoardService {
         { kind: "drop", name: input.destination, ...placeRef(input.destinationRef) },
       ],
       customFields: input.customFields,
-      rateType: freight ? "fixed" : null,
-      rateAmount: freight ? freight.toFixed(2) : null,
+      // A rate of 0 is a real rate; only "no rate found" leaves the trip without one.
+      rateType: freight !== undefined ? "fixed" : null,
+      rateAmount: freight !== undefined ? fixed(String(freight), 2) : null,
       vehicleId: input.vehicleId,
       driverId: input.driverId ?? null,
     });

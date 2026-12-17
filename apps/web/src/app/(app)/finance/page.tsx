@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type EntryItem, type FinanceSummary, type Page, type PnlResponse } from "@vms/contracts";
-import { Lock, Percent, Plus, Receipt, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Lock, Plus, TrendingDown, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -11,7 +11,7 @@ import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
-import { FilterChips, StatusPill } from "@/components/common/status";
+import { FilterChips, StatusPill, Segmented } from "@/components/common/status";
 import { compactMoney, ENTRY_STATUS, EntryDialog, localDay, PERIODS, type PeriodKey, periodRange, ReasonDialog, SignedMoney, useInvalidateFinance } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +20,9 @@ import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { addDays, addMonths, lastDayOfMonth } from "@vms/domain";
+import { QueryError } from "@/components/common/query-error";
+import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
 type Tab = "pnl" | "entries";
 const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(1)}%`);
@@ -38,12 +41,12 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
     <>
       <SummaryStrip
         items={[
-          { label: "Revenue", value: formatMoney(t.revenue), icon: TrendingUp, tone: "emerald" },
-          { label: "Expenses", value: formatMoney(String(totalExpenses)), icon: TrendingDown, tone: "violet" },
-          { label: "Profit", value: <SignedMoney value={t.profit} />, icon: Wallet, tone: "blue" },
-          { label: "Margin", value: pct(t.marginPct), icon: Percent, tone: "cyan" },
-          { label: "Cost per km", value: t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`, icon: Receipt, tone: "amber" },
-          { label: "Trips", value: t.trips, icon: Receipt, tone: "slate" },
+          { label: "Revenue", value: formatMoney(t.revenue) },
+          { label: "Expenses", value: formatMoney(String(totalExpenses)) },
+          { label: "Profit", value: <SignedMoney value={t.profit} /> },
+          { label: "Margin", value: pct(t.marginPct) },
+          { label: "Cost per km", value: t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}` },
+          { label: "Trips", value: t.trips },
         ]}
       />
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -71,12 +74,12 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
                 <li key={b.code}>
                   <div className="flex justify-between gap-3">
                     <span>{b.name}</span>
-                    <span className="tabular-nums text-muted-foreground">
+                    <span className="num text-ink-3">
                       {formatMoney(String(b.value))} · {totalExpenses ? Math.round((b.value / totalExpenses) * 100) : 0}%
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-muted">
-                    <div className="h-1.5 rounded-full bg-[var(--series-2)]" style={{ width: `${Math.max(1, (b.value / max) * 100)}%` }} />
+                  <div className="vms-hatch mt-1.5 h-2 rounded-full">
+                    <div className="h-2 rounded-full bg-brand" style={{ width: `${Math.max(1, (b.value / max) * 100)}%` }} />
                   </div>
                 </li>
               ))}
@@ -91,7 +94,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
         title={groupBy === "vendor" ? "Profit by vendor" : "Profit by vehicle"}
         description={groupBy === "vehicle" ? "Shared costs: vendor-level expenses (insurance, permits) split by distance driven." : "Best profit first."}
         actions={
-          <FilterChips
+          <Segmented
             label="Group by"
             value={groupBy}
             onChange={onGroupBy}
@@ -105,22 +108,22 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
       >
         <div className="max-h-[560px] overflow-auto">
           <table className="w-full text-sm" data-testid="pnl-table">
-            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+            <thead className="sticky top-0 z-[1] bg-surface-inset text-left text-xs text-ink-3">
               <tr>
-                <th className="px-4 py-2 font-medium">{groupBy === "vendor" ? "Vendor" : "Vehicle"}</th>
+                <th className="h-10 px-6 font-medium">{groupBy === "vendor" ? "Vendor" : "Vehicle"}</th>
                 <th className="py-2 pr-3 text-right font-medium">Revenue</th>
                 <th className="py-2 pr-3 text-right font-medium">Expenses</th>
                 {groupBy === "vehicle" && <th className="py-2 pr-3 text-right font-medium">Shared</th>}
                 <th className="py-2 pr-3 text-right font-medium">Profit</th>
                 <th className="py-2 pr-3 text-right font-medium">Margin</th>
                 <th className="py-2 pr-3 text-right font-medium">₹/km</th>
-                <th className="py-2 pr-5 text-right font-medium">Trips</th>
+                <th className="py-2 pr-6 text-right font-medium">Trips</th>
               </tr>
             </thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.id} className="border-t border-border">
-                  <td className="px-4 py-2">
+                  <td className="px-6 py-2.5">
                     {groupBy === "vehicle" ? (
                       <Link href={`/vehicles/view?id=${r.id}&tab=finance`} className="font-medium hover:underline">
                         {formatRegistration(r.name)}
@@ -128,17 +131,17 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
                     ) : (
                       <span className="font-medium">{r.name}</span>
                     )}
-                    {r.vendorName && <span className="block text-xs text-muted-foreground">{r.vendorName}</span>}
+                    {r.vendorName && <span className="block text-xs text-ink-3">{r.vendorName}</span>}
                   </td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{formatMoney(r.revenue)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{formatMoney(r.expenses)}</td>
-                  {groupBy === "vehicle" && <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">{formatMoney(r.allocated)}</td>}
-                  <td className="py-2 pr-3 text-right font-medium">
+                  <td className="num py-2 pr-3 text-right">{formatMoney(r.revenue)}</td>
+                  <td className="num py-2 pr-3 text-right">{formatMoney(r.expenses)}</td>
+                  {groupBy === "vehicle" && <td className="num py-2 pr-3 text-right text-ink-3">{formatMoney(r.allocated)}</td>}
+                  <td className="num py-2 pr-3 text-right font-medium">
                     <SignedMoney value={r.profit} />
                   </td>
-                  <td className={cn("py-2 pr-3 text-right tabular-nums", (r.marginPct ?? 0) < 0 && "text-status-critical")}>{pct(r.marginPct)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{r.costPerKm === null ? "—" : r.costPerKm.toFixed(2)}</td>
-                  <td className="py-2 pr-5 text-right tabular-nums">{r.trips}</td>
+                  <td className={cn("num py-2 pr-3 text-right", (r.marginPct ?? 0) < 0 && "text-status-critical")}>{pct(r.marginPct)}</td>
+                  <td className="num py-2 pr-3 text-right">{r.costPerKm === null ? "—" : r.costPerKm.toFixed(2)}</td>
+                  <td className="num py-2 pr-6 text-right">{r.trips}</td>
                 </tr>
               ))}
             </tbody>
@@ -199,7 +202,9 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
       }
       bodyClassName="p-0"
     >
-      {list.isLoading ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Entries" card={false} />
+      ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
       ) : !list.data?.items.length ? (
         <EmptyState icon={Wallet} title="Nothing here" text={status === "submitted" ? "No entries wait for approval." : "No entries match."} />
@@ -208,16 +213,16 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
           {list.data.items.map((e) => {
             const sign = e.kind === "expense" ? "−" : "+";
             return (
-              <li key={e.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="min-w-0 text-sm">
                   <p className="font-medium">
-                    <span className={cn("tabular-nums", e.kind === "income" ? "text-status-good" : "text-foreground")}>
+                    <span className={cn("num", e.kind === "income" ? "text-status-good" : "text-foreground")}>
                       {sign} {formatMoney(e.total.replace("-", ""))}
                     </span>
                     {Number(e.total) < 0 && <span className="ml-1 text-xs font-normal text-status-critical">(reversal)</span>} · {e.category.name}
                     {e.vehicle && ` · ${formatRegistration(e.vehicle.registrationNumber)}`}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-ink-3">
                     {formatDate(e.entryDate)} · {e.vendor.name}
                     {e.trip && ` · ${e.trip.code}`}
                     {e.reference && ` · ${e.reference}`}
@@ -225,7 +230,7 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
                     {e.source !== "manual" && ` · automatic (${e.source})`}
                   </p>
                   {e.rejectReason && <p className="mt-1 text-xs text-status-critical">Rejected: {e.rejectReason}</p>}
-                  {e.reversedById && <p className="mt-1 text-xs text-muted-foreground">Reversed</p>}
+                  {e.reversedById && <p className="mt-1 text-xs text-ink-3">Reversed</p>}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <StatusPill styles={ENTRY_STATUS} value={e.status} />
@@ -284,8 +289,8 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
 
 function PeriodDialog({ closedUntil, onClose }: { closedUntil: string | null; onClose: () => void }) {
   const invalidate = useInvalidateFinance();
-  const [yesterday] = useState(() => localDay(new Date(Date.now() - 86_400_000)));
-  const [until, setUntil] = useState(() => closedUntil ?? localDay(new Date(new Date().getFullYear(), new Date().getMonth(), 0)));
+  const [yesterday] = useState(() => addDays(localDay(), -1));
+  const [until, setUntil] = useState(() => closedUntil ?? lastDayOfMonth(addMonths(localDay().slice(0, 7), -1)));
   const m = useMutation({
     mutationFn: (value: string | null) => api<{ closedUntil: string | null }>("/finance/period", { method: "POST", body: { until: value } }),
     onSuccess: (r) => {
@@ -379,23 +384,19 @@ function FinanceScreen() {
           </>
         }
       />
-      <div role="tablist" aria-label="Finance sections" className="mb-4 flex gap-1 border-b border-border">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            type="button"
-            aria-selected={tab === t.key}
-            onClick={() => router.replace(`/finance?tab=${t.key}`)}
-            className={cn("inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground", tab === t.key && "border-primary text-foreground")}
-          >
-            {t.label}
-            {!!t.count && <span className="rounded-full bg-status-warning/15 px-1.5 text-xs text-status-warning tabular-nums">{t.count}</span>}
-          </button>
-        ))}
-      </div>
-      {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : <Skeleton className="h-[420px] rounded-[var(--radius)]" />)}
-      {tab === "entries" && <Entries vendorId={vendorId} range={range} />}
+      <UnderlineTabs
+        variant="pill"
+        scroll
+        label="Finance sections"
+        panelId="finance-panel"
+        tabs={tabs.map((t) => ({ key: t.key, label: t.label, extra: !!t.count && <span className="vms-chip-count">{t.count}</span> }))}
+        value={tab}
+        onChange={(key) => router.replace(`/finance?tab=${key}`)}
+      />
+      <TabPanel id="finance-panel" value={tab}>
+        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "entries" && <Entries vendorId={vendorId} range={range} />}
+      </TabPanel>
       {adding && <EntryDialog onClose={() => setAdding(false)} />}
       {closing && <PeriodDialog closedUntil={summary.data?.closedUntil ?? null} onClose={() => setClosing(false)} />}
     </>

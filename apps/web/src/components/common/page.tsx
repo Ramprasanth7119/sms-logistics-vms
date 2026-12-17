@@ -1,18 +1,36 @@
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
+/**
+ * Page title row. List and form pages use the dense title (28px, no eyebrow); `eyebrow` is for
+ * overview screens only, and names scope ("Tuesday 14 December · 36 trucks"), never decoration.
+ */
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+  actions,
+  className,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  eyebrow?: React.ReactNode;
+  actions?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className={cn("mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+        {eyebrow && <p className="mb-2 text-[15px] text-ink-3">{eyebrow}</p>}
+        <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{title}</h1>
+        {description && <p className="mt-1 text-sm text-ink-3">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{actions}</div>}
     </div>
   );
 }
 
+/** A white card with an optional header (title, description, actions). No rule under the header. */
 export function Panel({
   title,
   description,
@@ -21,77 +39,63 @@ export function Panel({
   className,
   bodyClassName,
 }: {
-  title?: string;
-  description?: string;
+  title?: React.ReactNode;
+  description?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
+  const header = !!(title || actions);
   return (
     // A flex column: side by side in a stretched grid row, panels share one height.
     <section className={cn("vms-card flex min-w-0 flex-col", className)}>
-      {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
+      {header && (
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-5 pb-3 sm:px-6">
           <div className="min-w-0">
-            {title && <h2 className="text-[0.95rem] font-semibold">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+            {title && <h2 className="text-lg leading-snug font-semibold tracking-[-0.005em]">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-ink-3">{description}</p>}
           </div>
           {actions}
         </header>
       )}
-      <div className={cn("min-h-0 flex-1 p-4", bodyClassName)}>{children}</div>
+      {/* Padding lives in .vms-panel-body (components layer), so a bodyClassName such as "p-0" clears it at every width. */}
+      <div className={cn("vms-panel-body min-h-0 flex-1", !header && "vms-panel-body-top", bodyClassName)}>{children}</div>
     </section>
   );
 }
 
+/** Nothing to show yet: a neutral icon disc, a title in the trade's words, one sentence, one action. */
 export function EmptyState({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
-      <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-primary">
+      <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
         <Icon className="size-6" aria-hidden />
       </span>
-      <p className="mt-4 font-medium">{title}</p>
-      <p className="mt-1 max-w-sm text-sm text-muted-foreground">{text}</p>
+      <p className="mt-4 text-base font-semibold">{title}</p>
+      <p className="mt-1 max-w-sm text-sm text-ink-3">{text}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 
-/** A headline number with its label; optional icon and supporting line. */
-export function StatTile({
-  label,
-  value,
-  sub,
-  icon: Icon,
-  tone = "brand",
-}: {
-  label: string;
-  value: React.ReactNode;
-  sub?: React.ReactNode;
-  icon: LucideIcon;
-  tone?: "brand" | "good" | "warning" | "critical";
-}) {
-  const toneClass = {
-    brand: "bg-brand-soft text-primary",
-    good: "bg-status-good/12 text-status-good",
-    warning: "bg-status-warning/15 text-status-warning",
-    critical: "bg-status-critical/12 text-status-critical",
-  }[tone];
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse rounded-md bg-surface-sunken motion-reduce:animate-none", className)} />;
+}
+
+/** The standard list table: scrolls sideways on small screens, a quiet header band, row rules. */
+export function DataTable({ head, children, className }: { head: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <div className="vms-card vms-interactive vms-shine flex items-start gap-4 p-5">
-      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl", toneClass)}>
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="mt-1 text-[1.65rem] font-semibold leading-none tracking-tight tabular-nums">{value}</p>
-        {sub && <p className="mt-2 text-xs text-muted-foreground">{sub}</p>}
-      </div>
+    <div className="overflow-x-auto">
+      <table className={cn("w-full text-sm", className)}>
+        <thead className="bg-surface-inset text-left text-xs text-ink-3">
+          <tr>{head}</tr>
+        </thead>
+        <tbody className="divide-y divide-border">{children}</tbody>
+      </table>
     </div>
   );
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-muted", className)} />;
-}
+/** Header band classes for hand-built tables, so every table reads as one family. */
+export const TABLE_HEAD = "bg-surface-inset text-left text-xs text-ink-3";

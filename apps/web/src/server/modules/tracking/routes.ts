@@ -13,6 +13,8 @@ import {
   trackQuery,
 } from "@vms/contracts";
 import type { z } from "zod";
+import { Errors } from "../../core/errors";
+import { enforce } from "../../core/rate-limit";
 import { route } from "../../core/router";
 import { trackingDemoService } from "./demo";
 import { geofencesService } from "./geofences.service";
@@ -24,15 +26,26 @@ import { telemetryIngest } from "./telemetry.service";
 
 // ── GPS ──
 
-/** Provider webhook: authenticated by the account token (header or ?token=), not by a user session. */
+/**
+ * Provider webhook: authenticated by the account token in the X-VMS-Token header, not by a user
+ * session. A token in the address would be written to every proxy and access log, so it is refused.
+ */
 route({
   method: "POST",
   path: "/gps/providers/:provider/webhook",
   access: "public",
   skipThrottle: true,
   status: 202,
-  handler: ({ params, header, query, body }) =>
-    telemetryIngest.receive(params.provider!, header("x-vms-token") ?? (query as { token?: string }).token, body),
+  handler: async ({ params, header, query, body }) => {
+    if ((query as { token?: unknown }).token !== undefined) {
+      throw Errors.validation([{ path: "token", message: "Send the token in the X-VMS-Token header, not in the address" }]);
+    }
+    const token = header("x-vms-token")?.trim();
+    // Repeated headers arrive joined by commas; a token never contains one.
+    if (token?.includes(",")) throw Errors.validation([{ path: "X-VMS-Token", message: "Send one X-VMS-Token header" }]);
+    if (token) await enforce([{ bucket: "webhook", key: token, limit: 120, windowMs: 60_000 }]);
+    return telemetryIngest.receive(params.provider!, token, body);
+  },
 });
 
 route({

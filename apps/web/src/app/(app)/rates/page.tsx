@@ -1,16 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FreightCheck, FreightCheckItem, LaneRate, Page } from "@vms/contracts";
-import { ArrowRight, BadgeIndianRupee, FileUp, Pencil, Plus, Scale, Search, Trash2 } from "lucide-react";
+import { ArrowRight, BadgeIndianRupee, FileUp, Loader2, Pencil, Plus, Scale, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
-import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
-import { FilterChips } from "@/components/common/status";
+import { FilterChips, Segmented } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -20,6 +20,8 @@ import { localToday } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
 /**
  * Lane rate card (the client's "FG Freight" sheet) and the freight check: every trip this month
@@ -27,10 +29,10 @@ import { cn } from "@/lib/utils";
  */
 
 const ISSUE = {
-  below_rate: { label: "Below rate", cls: "bg-status-critical/12 text-status-critical" },
-  above_rate: { label: "Above rate", cls: "bg-status-warning/15 text-status-warning" },
-  no_freight: { label: "No freight", cls: "bg-status-warning/15 text-status-warning" },
-  no_rate: { label: "No rate for lane", cls: "bg-muted text-muted-foreground" },
+  below_rate: { label: "Below rate", cls: "tone-critical" },
+  above_rate: { label: "Above rate", cls: "tone-warning" },
+  no_freight: { label: "No freight", cls: "tone-warning" },
+  no_rate: { label: "No rate for lane", cls: "tone-neutral" },
 };
 
 export default function RatesPage() {
@@ -59,26 +61,19 @@ function RatesScreen() {
           )
         }
       />
-      <div role="tablist" aria-label="Rate card" className="mb-4 flex gap-1 border-b border-border">
-        {(
-          [
-            ["rates", "Rates", BadgeIndianRupee],
-            ["check", "Freight check", Scale],
-          ] as const
-        ).map(([key, label, Icon]) => (
-          <button
-            key={key}
-            role="tab"
-            type="button"
-            aria-selected={tab === key}
-            onClick={() => router.replace(key === "rates" ? "/rates" : "/rates?tab=check")}
-            className={cn("inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground", tab === key && "border-primary text-foreground")}
-          >
-            <Icon className="size-4" aria-hidden /> {label}
-          </button>
-        ))}
-      </div>
-      {tab === "rates" ? <RatesTab /> : <CheckTab />}
+      <UnderlineTabs variant="pill"
+        label="Rate card"
+        panelId="rates-panel"
+        tabs={[
+          { key: "rates", label: "Rates", icon: BadgeIndianRupee },
+          { key: "check", label: "Freight check", icon: Scale },
+        ]}
+        value={tab}
+        onChange={(key) => router.replace(key === "rates" ? "/rates" : "/rates?tab=check")}
+      />
+      <TabPanel id="rates-panel" value={tab}>
+        {tab === "rates" ? <RatesTab /> : <CheckTab />}
+      </TabPanel>
     </>
   );
 }
@@ -87,13 +82,16 @@ function RatesTab() {
   const tenant = useTenantKey();
   const can = useCan();
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  const { value: search, term, inputProps: searchProps } = useSearchTerm();
   const [current, setCurrent] = useState(true);
   const [editing, setEditing] = useState<LaneRate | "new" | null>(null);
   const [deleting, setDeleting] = useState<LaneRate | null>(null);
-  const q = useQuery({
-    queryKey: [tenant, "rates", "list", search, current],
-    queryFn: () => api<LaneRate[]>("/rates", { query: { ...(search.trim() ? { search: search.trim() } : {}), ...(current ? { on: localToday() } : {}) } }),
+  const q = useInfiniteQuery({
+    queryKey: [tenant, "rates", "list", term, current],
+    queryFn: ({ pageParam, signal }) =>
+      api<Page<LaneRate>>("/rates", { query: { ...(term ? { search: term } : {}), ...(current ? { on: localToday() } : {}), limit: 200, cursor: pageParam }, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const remove = useMutation({
     mutationFn: (id: string) => api(`/rates/${id}`, { method: "DELETE" }),
@@ -104,16 +102,16 @@ function RatesTab() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const items = q.data ?? [];
+  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
 
   return (
     <>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-          <TextInput aria-label="Search lanes" placeholder="Place or cluster" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <TextInput aria-label="Search lanes" placeholder="Place or cluster" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
-        <FilterChips
+        <Segmented
           label="Which rates"
           value={current ? "current" : "all"}
           onChange={(v) => setCurrent(v === "current")}
@@ -133,7 +131,7 @@ function RatesTab() {
           <EmptyState icon={BadgeIndianRupee} title="Rates could not load" text={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>Try again</Button>} />
         </div>
       ) : q.isLoading ? (
-        <Skeleton className="h-48 rounded-[var(--radius)]" />
+        <Skeleton className="h-48 rounded-[32px]" />
       ) : !items.length ? (
         <div className="vms-card">
           <EmptyState
@@ -153,14 +151,14 @@ function RatesTab() {
         <>
           <ul className="grid gap-2 md:hidden">
             {items.map((r) => (
-              <li key={r.id} className="vms-card p-3">
+              <li key={r.id} className="vms-card p-5">
                 <p className="flex items-center gap-1.5 font-medium">
-                  {r.origin} <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden /> {r.destination}
+                  {r.origin} <ArrowRight className="size-3.5 text-ink-3" aria-hidden /> {r.destination}
                 </p>
-                <p className="text-xs text-muted-foreground">{[r.customer?.name ?? "Any customer", r.vehicleType, `from ${formatDate(r.effectiveFrom)}`].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs text-ink-3">{[r.customer?.name ?? "Any customer", r.vehicleType, `from ${formatDate(r.effectiveFrom)}`].filter(Boolean).join(" · ")}</p>
                 <p className="mt-2 text-sm">
-                  <span className="font-semibold">{formatMoney(r.freight)}</span>
-                  <span className="text-muted-foreground"> · loading {formatMoney(r.loading)} · unloading {formatMoney(r.unloading)} · net {formatMoney(r.netFreight)}</span>
+                  <span className="num font-semibold">{formatMoney(r.freight)}</span>
+                  <span className="text-ink-3"> · loading {formatMoney(r.loading)} · unloading {formatMoney(r.unloading)} · net {formatMoney(r.netFreight)}</span>
                 </p>
                 {can("rate.manage") && (
                   <div className="mt-2 flex gap-2">
@@ -178,43 +176,43 @@ function RatesTab() {
           <div className="vms-card hidden overflow-hidden md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                <thead className={TABLE_HEAD}>
                   <tr>
-                    <th scope="col" className="px-4 py-2 font-medium">Lane</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Customer · vehicle</th>
-                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">From</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Freight</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Loading</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Unloading</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Net</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Market</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Trip adv.</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Days</th>
-                    <th scope="col" className="px-4 py-2">
+                    <th scope="col" className="h-10 px-5 font-medium">Lane</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Customer · vehicle</th>
+                    <th scope="col" className="h-10 px-3 font-medium whitespace-nowrap">From</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Freight</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Loading</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Unloading</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Net</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Market</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Trip adv.</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Days</th>
+                    <th scope="col" className="h-10 px-5">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {items.map((r) => (
-                    <tr key={r.id} className="hover:bg-muted/40">
-                      <td className="px-4 py-2.5 font-medium">
+                    <tr key={r.id}>
+                      <td className="px-5 py-2.5 font-medium">
                         {r.origin} → {r.destination}
-                        {r.cluster && <span className="block text-xs font-normal text-muted-foreground">{r.cluster}</span>}
+                        {r.cluster && <span className="block text-xs font-normal text-ink-3">{r.cluster}</span>}
                       </td>
                       <td className="px-3 py-2.5 text-xs">
                         {r.customer?.name ?? "Any customer"}
-                        {r.vehicleType && <span className="block text-muted-foreground">{r.vehicleType}</span>}
+                        {r.vehicleType && <span className="block text-ink-3">{r.vehicleType}</span>}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{formatDate(r.effectiveFrom)}</td>
-                      <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatMoney(r.freight)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.loading)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.unloading)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.netFreight)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.marketFreight)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(r.tripAdvance)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{r.transitDays ?? "—"}</td>
-                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <td className="num px-3 py-2.5 text-right font-semibold">{formatMoney(r.freight)}</td>
+                      <td className="num px-3 py-2.5 text-right">{formatMoney(r.loading)}</td>
+                      <td className="num px-3 py-2.5 text-right">{formatMoney(r.unloading)}</td>
+                      <td className="num px-3 py-2.5 text-right">{formatMoney(r.netFreight)}</td>
+                      <td className="num px-3 py-2.5 text-right">{formatMoney(r.marketFreight)}</td>
+                      <td className="num px-3 py-2.5 text-right">{formatMoney(r.tripAdvance)}</td>
+                      <td className="num px-3 py-2.5 text-right">{r.transitDays ?? "—"}</td>
+                      <td className="px-5 py-2 text-right whitespace-nowrap">
                         {can("rate.manage") && (
                           <>
                             <Button size="icon" variant="ghost" className="size-8" aria-label={`Edit ${r.origin} to ${r.destination}`} onClick={() => setEditing(r)}>
@@ -232,6 +230,14 @@ function RatesTab() {
               </table>
             </div>
           </div>
+          {q.hasNextPage && (
+            <div className="p-2 text-center">
+              <Button variant="ghost" size="sm" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+                {q.isFetchingNextPage && <Loader2 className="animate-spin" aria-hidden />}
+                Load more
+              </Button>
+            </div>
+          )}
         </>
       )}
       {editing && <RateForm rate={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
@@ -379,7 +385,7 @@ function CheckTab() {
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <TextInput aria-label="Month" type="month" className="sm:w-48" value={month} max={localToday().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {q.data && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-ink-3">
             {q.data.checked} trips · <span className="text-status-good">{q.data.matched} match the rate card</span> · {q.data.items.length} to look at
           </p>
         )}
@@ -400,7 +406,7 @@ function CheckTab() {
         />
       </div>
       {q.isLoading ? (
-        <Skeleton className="h-48 rounded-[var(--radius)]" />
+        <Skeleton className="h-48 rounded-[32px]" />
       ) : !items.length ? (
         <div className="vms-card">
           <EmptyState
@@ -413,38 +419,38 @@ function CheckTab() {
         <div className="vms-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+              <thead className={TABLE_HEAD}>
                 <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">Trip</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Lane</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Freight</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Rate card</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Difference</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Issue</th>
+                  <th scope="col" className="h-10 px-5 font-medium">Trip</th>
+                  <th scope="col" className="h-10 px-3 font-medium">Lane</th>
+                  <th scope="col" className="h-10 px-3 text-right font-medium">Freight</th>
+                  <th scope="col" className="h-10 px-3 text-right font-medium">Rate card</th>
+                  <th scope="col" className="h-10 px-3 text-right font-medium">Difference</th>
+                  <th scope="col" className="h-10 px-5 font-medium">Issue</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {items.map((i) => (
-                  <tr key={i.tripId} className="hover:bg-muted/40">
-                    <td className="px-4 py-2.5 whitespace-nowrap">
+                  <tr key={i.tripId}>
+                    <td className="px-5 py-2.5 whitespace-nowrap">
                       <Link href={`/trips/view?id=${i.tripId}`} className="font-medium hover:underline">
                         {i.lrNumber ? `LR ${i.lrNumber}` : i.code}
                       </Link>
-                      <span className="block text-xs text-muted-foreground">
+                      <span className="block text-xs text-ink-3">
                         {formatDate(i.date)} · {i.vehicle ?? "—"}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
                       {i.origin} → {i.destination}
-                      {i.customerName && <span className="block text-xs text-muted-foreground">{i.customerName}</span>}
+                      {i.customerName && <span className="block text-xs text-ink-3">{i.customerName}</span>}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(i.freight)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{formatMoney(i.rate)}</td>
-                    <td className={cn("px-3 py-2.5 text-right font-medium tabular-nums", Number(i.difference) < 0 && "text-status-critical", Number(i.difference) > 0 && "text-status-warning")}>
+                    <td className="num px-3 py-2.5 text-right">{formatMoney(i.freight)}</td>
+                    <td className="num px-3 py-2.5 text-right">{formatMoney(i.rate)}</td>
+                    <td className={cn("num px-3 py-2.5 text-right font-medium", Number(i.difference) < 0 && "text-status-critical", Number(i.difference) > 0 && "text-status-warning")}>
                       {i.difference ? `${Number(i.difference) > 0 ? "+" : ""}${formatMoney(i.difference)}` : "—"}
                     </td>
-                    <td className="px-4 py-2.5">
-                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
+                    <td className="px-5 py-2.5">
+                      <span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
                     </td>
                   </tr>
                 ))}

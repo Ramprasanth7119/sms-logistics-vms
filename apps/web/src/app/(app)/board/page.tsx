@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type CSSProperties, Fragment, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
-import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet, type AdvancePreset } from "@/components/operations/advance-ui";
@@ -31,8 +31,9 @@ import { timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api/client";
+import { keys } from "@/lib/api/keys";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
-import { useCan } from "@/lib/auth/session";
+import { useCan, useSession } from "@/lib/auth/session";
 import { formatInt, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
@@ -45,10 +46,10 @@ const BOARD_DOT: Record<BoardStatus, string> = {
   in_transit: "var(--series-1)",
   waiting_unloading: "var(--status-warning)",
   no_driver: "var(--status-critical)",
-  maintenance: "var(--chart-axis)",
+  maintenance: "var(--ink-4)",
 };
 
-/** Section heading over each status group: status dot, tinted label and a count chip (theme.css .board-group). */
+/** Section heading over each status group: status dot, label and count (theme.css .board-group). */
 function GroupHeading({ status, count }: { status: BoardStatus; count: number }) {
   return (
     <span className="board-group" style={{ "--dot": BOARD_DOT[status] } as CSSProperties}>
@@ -81,7 +82,11 @@ function BoardScreen() {
   const can = useCan();
   const vendors = useVendorOptions();
   const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
+  const userId = useSession((st) => st.me?.user.id ?? "none");
+  // Per organization and person: another account on this browser keeps its own choice.
+  const [savedFleet, setFleet] = usePersistentState<string>(`${tenant}:${userId}:board.fleet`, "default");
+  // A saved fleet that no longer exists (or is not visible to this person) falls back to the default.
+  const fleet = savedFleet !== "default" && vendors.data && !vendors.data.some((v) => v.id === savedFleet) ? "default" : savedFleet;
   const [savedStatus, saveStatus] = usePersistentState<BoardStatus | "all">("board.status", "all");
   // A link such as /board?status=no_driver (from the dashboard) wins over the remembered filter.
   const urlStatus = params.get("status") as BoardStatus | null;
@@ -94,7 +99,7 @@ function BoardScreen() {
   const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
 
   const q = useQuery({
-    queryKey: [tenant, "board", vendorId],
+    queryKey: keys.board(tenant, vendorId || null),
     queryFn: () => api<BoardResponse>("/board", { query: vendorId ? { vendorId } : {} }),
     enabled: fleet !== "default" || !vendors.isLoading,
     refetchInterval: 60_000,
@@ -171,7 +176,7 @@ function BoardScreen() {
       <div className={cn("flex items-center justify-end gap-1.5", compact && "w-full")}>
         {primary}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-8" aria-label={`More for ${r.registrationNumber}`} />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${r.registrationNumber}`} />}>
             <MoreHorizontal aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
@@ -232,11 +237,11 @@ function BoardScreen() {
     <>
       <PageHeader
         title="Daily board"
-        description={q.data ? `${fleetName} · ${q.data.total} vehicles · updated ${timeAgo(q.data.generatedAt)}` : "Every truck and where it is in the day."}
+        description={q.data ? `${fleetName} · ${q.data.truncated ? `showing the first ${q.data.total.toLocaleString("en-IN")}` : q.data.total} vehicles · updated ${timeAgo(q.data.generatedAt)}` : "Every truck and where it is in the day."}
         actions={
           <>
             {can("advance.request") && (
-              <Button variant="outline" onClick={() => setDialog({ kind: "advance", preset: {} })}>
+              <Button onClick={() => setDialog({ kind: "advance", preset: {} })}>
                 <HandCoins aria-hidden /> Request advance
               </Button>
             )}
@@ -245,7 +250,7 @@ function BoardScreen() {
                 <FileUp aria-hidden /> Import Excel
               </Button>
             )}
-            <Button variant="ghost" size="icon" aria-label="Refresh" title="Refresh" onClick={() => void q.refetch()} disabled={q.isFetching}>
+            <Button variant="secondary" size="icon" aria-label="Refresh" title="Refresh" onClick={() => void q.refetch()} disabled={q.isFetching}>
               <RefreshCw className={cn(q.isFetching && "animate-spin")} aria-hidden />
             </Button>
           </>
@@ -254,11 +259,11 @@ function BoardScreen() {
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-          <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="rounded-full border-transparent bg-surface-warm pl-11" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {(vendors.data?.length ?? 0) > 1 && (
-          <NativeSelect aria-label="Fleet" className="sm:w-56" value={fleet === "default" ? (mrfId ?? "") : fleet} onChange={(e) => setFleet(e.target.value)}>
+          <NativeSelect aria-label="Fleet" className="rounded-full sm:w-56" value={fleet === "default" ? (mrfId ?? "") : fleet} onChange={(e) => setFleet(e.target.value)}>
             <option value="">All fleets</option>
             {vendors.data?.map((v) => (
               <option key={v.id} value={v.id}>
@@ -285,7 +290,7 @@ function BoardScreen() {
       ) : q.isLoading || !q.data ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-16 rounded-[var(--radius)]" />
+            <Skeleton key={i} className="h-16 rounded-[24px]" />
           ))}
         </div>
       ) : !rows.list.length ? (
@@ -320,17 +325,17 @@ function BoardScreen() {
             {rows.list.map((r, i) => (
               <Fragment key={r.vehicleId}>
               {heading(i) && (
-                <li className="px-1 pt-2 first:pt-0">
+                <li className="px-2 pt-3 first:pt-0">
                   <GroupHeading status={r.status} count={rows.counts[r.status]} />
                 </li>
               )}
-              <li className="vms-card p-3">
+              <li className="vms-card rounded-[24px] p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono text-[0.95rem] font-semibold tracking-wide">
+                    <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-base font-semibold">
                       {r.registrationNumber}
                     </Link>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-[13px] text-ink-3">
                       {r.vendorName}
                       {r.ownership === "market_hire" && " · market hire"}
                     </p>
@@ -340,7 +345,7 @@ function BoardScreen() {
                 {r.trip && (
                   <p className="mt-2 text-sm font-medium">
                     {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
-                    <span className="block text-xs font-normal text-muted-foreground">
+                    <span className="block text-[13px] font-normal text-ink-3">
                       {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                     </span>
                   </p>
@@ -353,10 +358,10 @@ function BoardScreen() {
                 {r.trip?.journey && (
                   <div className="mt-1.5 grid gap-0.5">
                     <JourneyLine journey={r.trip.journey} />
-                    <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-muted-foreground" />
+                    <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-ink-3" />
                   </div>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
                   {r.driver ? (
                     <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 text-foreground">
                       <Phone className="size-3.5" aria-hidden /> {r.driver.name}
@@ -369,7 +374,7 @@ function BoardScreen() {
                       <MapPin className="size-3.5" aria-hidden /> {r.location} · {timeAgo(r.locationAt)}
                     </span>
                   )}
-                  {r.odometerKm !== null && <span>{formatInt(r.odometerKm)} km</span>}
+                  {r.odometerKm !== null && <span className="num">{formatInt(r.odometerKm)} km</span>}
                   {(Number(r.advancesThisMonth) > 0 || Number(r.advancesPending ?? 0) > 0) && (
                     <span className="inline-flex items-center gap-1.5">
                       Advances <AdvancesMonth row={r} align="start" />
@@ -383,18 +388,18 @@ function BoardScreen() {
           </ul>
 
           {/* Tablets and desktops: dense table */}
-          <div className="vms-card hidden overflow-hidden md:block">
+          <div className="vms-card hidden overflow-hidden p-2 md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+                <thead className={TABLE_HEAD}>
                   <tr>
-                    <th scope="col" className="px-4 py-2 font-medium">Vehicle</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Driver</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Load / trip</th>
-                    <th scope="col" className="px-3 py-2 font-medium whitespace-nowrap">Status · trip progress</th>
-                    <th scope="col" className="hidden px-3 py-2 font-medium whitespace-nowrap min-[1440px]:table-cell">Place · KM</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Advances (month)</th>
-                    <th scope="col" className="px-4 py-2">
+                    <th scope="col" className="h-10 px-4 font-medium">Vehicle</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Driver</th>
+                    <th scope="col" className="h-10 px-3 font-medium">Load / trip</th>
+                    <th scope="col" className="h-10 px-3 font-medium whitespace-nowrap">Status · trip progress</th>
+                    <th scope="col" className="hidden h-10 px-3 font-medium whitespace-nowrap min-[1440px]:table-cell">Place · KM</th>
+                    <th scope="col" className="h-10 px-3 text-right font-medium">Advances (month)</th>
+                    <th scope="col" className="h-10 px-4">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
@@ -403,29 +408,29 @@ function BoardScreen() {
                   {rows.list.map((r, i) => (
                     <Fragment key={r.vehicleId}>
                     {heading(i) && (
-                      <tr className="bg-muted/50">
-                        <th colSpan={7} scope="rowgroup" className="px-4 py-1.5 text-left">
+                      <tr className="hover:bg-transparent!">
+                        <th colSpan={7} scope="rowgroup" className="h-10 px-4 pt-3 text-left">
                           <GroupHeading status={r.status} count={rows.counts[r.status]} />
                         </th>
                       </tr>
                     )}
-                    <tr className="align-top hover:bg-muted/40">
-                      <td className="px-4 py-2.5">
-                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="font-mono font-semibold tracking-wide hover:underline">
+                    <tr className="align-top">
+                      <td className="px-4 py-3">
+                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[15px] font-semibold hover:underline">
                           {r.registrationNumber}
                         </Link>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[13px] text-ink-3">
                           {r.vendorName}
                           {r.ownership === "market_hire" && " · market"}
                         </p>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-3">
                         {r.driver ? (
                           <>
                             <p className="max-w-40 truncate font-medium" title={r.driver.name}>
                               {r.driver.name}
                             </p>
-                            <a href={`tel:${r.driver.phone}`} className="text-xs text-muted-foreground hover:text-foreground">
+                            <a href={`tel:${r.driver.phone}`} className="num text-[13px] text-ink-3 hover:text-foreground">
                               {formatPhone(r.driver.phone)}
                             </a>
                           </>
@@ -433,13 +438,13 @@ function BoardScreen() {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className="max-w-56 px-3 py-2.5">
+                      <td className="max-w-56 px-3 py-3">
                         {r.trip ? (
                           <>
                             <p className="font-medium">
                               {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
                             </p>
-                            <p className="truncate text-xs text-muted-foreground" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
+                            <p className="truncate text-[13px] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
                               {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                             </p>
                             {r.trip.journey && (
@@ -454,35 +459,35 @@ function BoardScreen() {
                         )}
                         {/* under 1440 px the place and KM sit here instead of their own column */}
                         {(r.location || r.odometerKm !== null) && (
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground min-[1440px]:hidden" title={r.location ?? undefined}>
+                          <p className="mt-0.5 truncate text-[13px] text-ink-3 min-[1440px]:hidden" title={r.location ?? undefined}>
                             <MapPin className="mr-0.5 inline size-3" aria-hidden />
                             {[r.location && `${r.location} · ${timeAgo(r.locationAt)}`, r.odometerKm !== null && `${formatInt(r.odometerKm)} km`].filter(Boolean).join(" · ")}
                           </p>
                         )}
                       </td>
-                      <td className="px-3 py-2.5">{onTrip(r) ? <TripProgress row={r} /> : <StatusPill styles={BOARD_STATUS} value={r.status} />}</td>
-                      <td className="hidden px-3 py-2.5 text-xs min-[1440px]:table-cell">
+                      <td className="px-3 py-3">{onTrip(r) ? <TripProgress row={r} /> : <StatusPill styles={BOARD_STATUS} value={r.status} />}</td>
+                      <td className="hidden px-3 py-3 text-[13px] min-[1440px]:table-cell">
                         {r.location ? (
                           <>
                             <p className="text-sm">{r.location}</p>
-                            <p className="text-muted-foreground">
+                            <p className="text-ink-3">
                               <Clock className="mr-1 inline size-3" aria-hidden />
                               {timeAgo(r.locationAt)}
                             </p>
                           </>
                         ) : can("trip.update") ? (
-                          <button type="button" className="whitespace-nowrap text-primary hover:underline" onClick={() => setDialog({ kind: "position", row: r })}>
+                          <button type="button" className="whitespace-nowrap text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => setDialog({ kind: "position", row: r })}>
                             Add place
                           </button>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
-                        {r.odometerKm !== null && <p className="text-muted-foreground">{formatInt(r.odometerKm)} km</p>}
+                        {r.odometerKm !== null && <p className="num text-ink-3">{formatInt(r.odometerKm)} km</p>}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="px-3 py-3 text-right">
                         <AdvancesMonth row={r} />
                       </td>
-                      <td className="px-4 py-2">{actions(r)}</td>
+                      <td className="px-4 py-2.5">{actions(r)}</td>
                     </tr>
                     </Fragment>
                   ))}

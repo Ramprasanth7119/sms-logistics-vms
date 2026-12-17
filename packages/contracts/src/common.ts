@@ -32,6 +32,12 @@ export const mfaCode = z
 
 export const isoDateTime = z.iso.datetime({ offset: true });
 
+/** A real calendar day (2026-02-30 is refused), as YYYY-MM-DD. */
+export const calendarDay = z.iso.date({ error: "Use a date like 2026-10-08" });
+
+/** A month as YYYY-MM, 01 to 12. */
+export const calendarMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a month like 2026-10");
+
 export const cursorPageQuery = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -77,6 +83,7 @@ export const ERROR_CODES = [
   "session_revoked",
   "forbidden",
   "not_found",
+  "method_not_allowed",
   "conflict",
   "version_conflict",
   "idempotency_conflict",

@@ -57,7 +57,7 @@ export function GlobalSearch() {
 
   const results = useQuery({
     queryKey: [tenant, "search", debounced],
-    queryFn: () => api<Result[]>("/search", { query: { q: debounced } }),
+    queryFn: ({ signal }) => api<Result[]>("/search", { query: { q: debounced }, signal }),
     enabled: debounced.length >= 2,
     staleTime: 30_000,
   });
@@ -86,7 +86,7 @@ export function GlobalSearch() {
     <>
     <button
       type="button"
-      className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted md:hidden"
+      className="grid size-10 place-items-center rounded-full bg-surface-warm text-foreground hover:bg-card lg:hidden"
       aria-label="Search"
       onClick={() => {
         setPhoneOpen(true);
@@ -96,16 +96,16 @@ export function GlobalSearch() {
     >
       <Search className="size-5" aria-hidden />
     </button>
-    <div className={cn("w-full max-w-md", phoneOpen ? "fixed inset-x-0 top-0 z-50 max-w-none border-b border-border bg-background p-3 shadow-lg" : "relative hidden md:block")}>
+    <div className={cn("w-full max-w-md", phoneOpen ? "fixed inset-x-0 top-0 z-50 max-w-none border-b border-border bg-background p-3" : "relative hidden lg:block")}>
       <div className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+      <Search className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-ink-3" aria-hidden />
       <input
         ref={inputRef}
         role="combobox"
         aria-expanded={open && debounced.length >= 2}
         aria-controls="global-search-results"
         aria-label="Search pages, vehicles, drivers, trips, vendors and customers"
-        placeholder="Search vehicles, drivers, trips, LR…"
+        placeholder="Search vehicles, trips, drivers"
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -134,32 +134,32 @@ export function GlobalSearch() {
             inputRef.current?.blur();
           }
         }}
-        className="h-10 w-full rounded-xl border border-border bg-card pr-14 pl-9 text-sm outline-none focus:border-primary focus:ring-3 focus:ring-primary/15"
+        className="h-12 w-full rounded-full bg-surface-warm pr-16 pl-13 text-[15px] outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       />
       {phoneOpen ? (
-        <button type="button" aria-label="Close search" className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground" onMouseDown={(e) => e.preventDefault()} onClick={() => setPhoneOpen(false)}>
+        <button type="button" aria-label="Close search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:bg-surface-inset" onMouseDown={(e) => e.preventDefault()} onClick={() => setPhoneOpen(false)}>
           <X className="size-4" aria-hidden />
         </button>
       ) : (
-        <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border border-border bg-muted px-1.5 text-[0.65rem] text-muted-foreground">Ctrl K</kbd>
+        <span aria-hidden className="pointer-events-none absolute top-1/2 right-5 -translate-y-1/2 text-xs text-ink-3">Ctrl K</span>
       )}
       </div>
       {open && debounced.length >= 2 && (
-        <div id="global-search-results" role="listbox" className={cn("z-50 w-full overflow-hidden rounded-xl border border-border bg-popover shadow-[var(--shadow-pop)]", phoneOpen ? "mt-2" : "absolute top-12")}>
+        <div id="global-search-results" role="listbox" className={cn("z-40 w-full overflow-hidden rounded-[24px] bg-popover p-2 shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]", phoneOpen ? "mt-2" : "absolute top-14")}>
           {results.isLoading && !items.length ? (
-            <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+            <p className="flex items-center gap-2 px-3 py-3 text-sm text-ink-3">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Searching…
             </p>
           ) : items.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">No matches for “{debounced}”.</p>
+            <p className="px-3 py-3 text-sm text-ink-3">No vehicle, trip or driver matches “{debounced}”.</p>
           ) : (
-            <ul className="max-h-96 overflow-y-auto py-1">
+            <ul className="max-h-96 overflow-y-auto">
               {items.map((r, i) => {
                 const M = META[r.type];
                 const showHeader = i === 0 || items[i - 1]!.type !== r.type;
                 return (
                   <li key={`${r.type}-${r.id}`}>
-                    {showHeader && <p className="px-4 pt-2 pb-1 text-[0.68rem] font-semibold uppercase tracking-wide text-muted-foreground">{M.label}</p>}
+                    {showHeader && <p className="px-3 pt-2 pb-1 text-xs text-ink-3">{M.label}</p>}
                     <button
                       type="button"
                       role="option"
@@ -167,9 +167,9 @@ export function GlobalSearch() {
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => go(r)}
                       onMouseEnter={() => setActive(i)}
-                      className={cn("flex w-full items-center gap-3 px-4 py-2 text-left text-sm", i === active && "bg-muted")}
+                      className={cn("flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-1.5 text-left text-sm", i === active && "bg-surface-inset")}
                     >
-                      <M.icon className="size-4 text-muted-foreground" aria-hidden />
+                      <M.icon className="size-4 text-ink-3" aria-hidden />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{r.type === "vehicle" ? formatRegistration(r.title) : r.title}</span>
                         {r.subtitle && <span className="block truncate text-xs text-muted-foreground">{r.subtitle}</span>}

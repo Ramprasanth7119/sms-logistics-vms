@@ -1,17 +1,17 @@
 import "server-only";
 import type { BillInput, BillItem, FinanceSummary, InvoiceDetail, InvoiceInput, InvoiceItem, Page, PaymentInput, PaymentItem } from "@vms/contracts";
-import { addAmounts, ageBucket, gstinState, invoiceNumber, invoiceTotals, lineTotals, paymentStatus, subtractAmounts, taxTypeFor, uuidv7 } from "@vms/domain";
+import { addAmounts, ageBucket, gstinState, invoiceNumber, invoiceTotals, lineTotals, paymentStatus, subtractAmounts, taxTypeFor, uuidv7, cmpDec, decOut, fixed, isPositive } from "@vms/domain";
 import type { Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, currentSession, database, type Doc, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { col, type Doc, isUniqueViolation, sys, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, found } from "@/server/core/query";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
-import { cmpDec, decOut, fixed, isPositive } from "./decimal";
 import { beforeCursor } from "./finance.service";
 import { assertOpenPeriod, closedUntil, postAutomatic } from "./postings";
+import { nextTenantCounter } from "@/server/core/counters";
 
 // Port of apps/api/src/modules/finance/billing.service.ts.
 
@@ -20,18 +20,6 @@ type BillRow = Doc;
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const cmp = cmpDec;
 const asVersioned = (r: Doc) => r as unknown as { version: number };
-
-/**
- * next_tenant_counter(key): per-tenant counter (tenant_counters), incremented atomically in the
- * ambient transaction. Raw collection so collection defaults cannot clash with $inc on upsert.
- */
-async function nextTenantCounter(tenantId: string, key: string): Promise<number> {
-  const session = currentSession();
-  const row = await (await database())
-    .collection<{ _id: string; tenantId: string; key: string; value: number }>("tenant_counters")
-    .findOneAndUpdate({ _id: `${tenantId}:${key}` }, { $inc: { value: 1 }, $setOnInsert: { tenantId, key } }, { upsert: true, returnDocument: "after", ...(session ? { session } : {}) });
-  return row!.value;
-}
 
 /** Customer invoices (GST), supplier bills and payments; receivables, payables and GST summary. */
 export class BillingService {
@@ -144,6 +132,7 @@ export class BillingService {
         lines.push({ tripId: l.tripId ?? null, description: l.description, hsnSac: l.hsnSac ?? "9965", quantity: l.quantity, unit: l.unit ?? "nos", rate: l.rate, discount: l.discount ?? "0.00", gstRate: l.gstRate });
       }
       if (!lines.length) throw Errors.validation([{ path: "lines", message: "Add at least one trip or line" }]);
+      await this.claimTrips(id, customer._id as string, lines.map((l) => l.tripId).filter((t): t is string => !!t));
       const branch = await this.sellerBranch(input.branchId ?? null);
       const placeOfSupply = input.placeOfSupply ?? gstinState(customer.gstin);
       const taxType = taxTypeFor((branch?.gstin as string | null | undefined) ?? null, placeOfSupply);
@@ -202,6 +191,8 @@ export class BillingService {
       if (inv.status === "cancelled") throw Errors.conflict("The invoice is already cancelled.");
       if (isPositive(inv.paid)) throw Errors.conflict("Payments were received against this invoice. Issue a credit note instead (not yet available).");
       await col("invoices").updateOne({ _id: id }, { $set: { status: "cancelled", cancelledAt: new Date(), cancelReason: input.reason!, updatedBy: actor.userId }, $inc: bumpVersion });
+      // A cancelled invoice frees its trips for a new one.
+      await col("trips").updateMany({ invoiceId: id }, { $set: { invoiceId: null } });
       await auditService.record({ action: "invoice.cancelled", entityType: "invoice", entityId: id, after: { reason: input.reason } });
     });
     return this.getInvoice(id);
@@ -209,17 +200,34 @@ export class BillingService {
 
   /** Completed trips of a customer with income, not yet on a (non-cancelled) invoice. */
   async unbilledTrips(customerId: string): Promise<{ id: string; code: string; completedAt: string | null; incomeAmount: string | null; lrNumber: string | null }[]> {
-    const candidates = await col("trips")
+    const LIMIT = 500;
+    // Trips on a live invoice carry its id (cleared when it is cancelled), so `invoiceId: null` skips
+    // them in the query; a missing field also matches, so trips from before that field still come
+    // through and are checked against the invoice lines, one batch at a time, until LIMIT are found.
+    const cursor = await col("trips")
       .find(
-        { customerId, status: "completed", deletedAt: null, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } },
-        { sort: { completedAt: 1 }, projection: { _id: 1, code: 1, completedAt: 1, incomeAmount: 1, lrNumber: 1 } },
+        { customerId, status: "completed", deletedAt: null, invoiceId: null, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } },
+        { sort: { completedAt: 1, _id: 1 }, projection: { _id: 1, code: 1, completedAt: 1, incomeAmount: 1, lrNumber: 1 }, batchSize: LIMIT },
       )
-      .toArray();
-    const billed = await this.billedTrips(candidates.map((t) => t._id));
-    return candidates
-      .filter((t) => !billed.has(t._id))
-      .slice(0, 500)
-      .map((r) => ({ id: r._id, code: r.code, completedAt: (r.completedAt as Date | null)?.toISOString() ?? null, incomeAmount: r.incomeAmount ?? null, lrNumber: r.lrNumber ?? null }));
+      .cursor();
+    const out: Doc[] = [];
+    try {
+      let batch: Doc[] = [];
+      const flush = async () => {
+        const billed = await this.billedTrips(batch.map((t) => t._id));
+        for (const t of batch) if (!billed.has(t._id) && out.length < LIMIT) out.push(t);
+        batch = [];
+      };
+      for await (const t of cursor) {
+        batch.push(t);
+        if (batch.length === LIMIT) await flush();
+        if (out.length >= LIMIT) break;
+      }
+      if (batch.length && out.length < LIMIT) await flush();
+    } finally {
+      await cursor.close();
+    }
+    return out.map((r) => ({ id: r._id, code: r.code, completedAt: (r.completedAt as Date | null)?.toISOString() ?? null, incomeAmount: r.incomeAmount ?? null, lrNumber: r.lrNumber ?? null }));
   }
 
   // ── bills ──
@@ -527,6 +535,32 @@ export class BillingService {
   }
 
   // ── internals ──
+
+  /**
+   * Marks each trip as on this invoice, in the invoice's transaction. The write only matches a
+   * completed trip of this customer that is on no invoice, so of two invoices saved at once for
+   * one trip exactly one succeeds (the other's transaction conflicts and fails).
+   */
+  private async claimTrips(invoiceId: string, customerId: string, tripIds: string[]): Promise<void> {
+    const seen = new Set<string>();
+    for (const tripId of tripIds) {
+      if (seen.has(tripId)) throw Errors.validation([{ path: "lines", message: "A trip appears twice on this invoice" }]);
+      seen.add(tripId);
+    }
+    const billed = await this.billedTrips([...seen]);
+    for (const tripId of seen) {
+      const res = billed.has(tripId)
+        ? { matchedCount: 0 }
+        : await col("trips").updateOne({ _id: tripId, deletedAt: null, status: "completed", customerId, invoiceId: null }, { $set: { invoiceId } });
+      if (res.matchedCount) continue;
+      const trip = await col("trips").findOne({ _id: tripId }, { projection: { code: 1, status: 1, customerId: 1, invoiceId: 1, deletedAt: 1 } });
+      if (!trip || trip.deletedAt) throw Errors.validation([{ path: "lines", message: "A trip on this invoice was not found" }]);
+      if (trip.status !== "completed") throw Errors.validation([{ path: "lines", message: `${trip.code} is not completed` }]);
+      if (trip.customerId !== customerId) throw Errors.validation([{ path: "lines", message: `${trip.code} is for another customer` }]);
+      const other = trip.invoiceId ? await col("invoices").findOne({ _id: trip.invoiceId }, { projection: { number: 1 } }) : null;
+      throw Errors.conflict(`${trip.code} is already on ${other?.number ? `invoice ${other.number}` : "another invoice"}.`);
+    }
+  }
 
   /** Trips already on a non-cancelled invoice (the old NOT EXISTS (invoice_lines join invoices) check). */
   private async billedTrips(tripIds: string[]): Promise<Set<string>> {

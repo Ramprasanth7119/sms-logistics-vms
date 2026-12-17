@@ -1,15 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DriverListItem, Page, TripActionName, TripDetail, VehicleListItem } from "@vms/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { TripActionName, TripDetail } from "@vms/contracts";
 import { Clock, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, TextInput } from "@/components/common/field";
+import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -44,8 +45,8 @@ export function DelayBadge({ minutes, className }: { minutes: number; className?
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
-        serious ? "bg-status-critical/12 text-status-critical" : "bg-status-warning/15 text-status-warning",
+        "inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold",
+        serious ? "tone-critical" : "tone-warning",
         className,
       )}
     >
@@ -55,10 +56,37 @@ export function DelayBadge({ minutes, className }: { minutes: number; className?
   );
 }
 
-export function ProgressBar({ value, className }: { value: number | null; className?: string }) {
+/**
+ * Route covered as a segmented capsule (DESIGN-SYSTEM.md 3.14): `segments` equal capsules, the filled
+ * ones in `fill` (brand orange by default), the rest hatched. The exact figure is in aria-valuenow;
+ * callers print it as text beside the bar, because the segments are approximate.
+ */
+export function ProgressBar({
+  value,
+  className,
+  segments = 10,
+  fill = "bg-brand",
+  label = "Route covered",
+}: {
+  value: number | null;
+  className?: string;
+  segments?: number;
+  fill?: string;
+  label?: string;
+}) {
+  const filled = value === null ? 0 : Math.round((Math.min(100, Math.max(0, value)) / 100) * segments);
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} role="progressbar" aria-valuenow={value ?? undefined} aria-valuemin={0} aria-valuemax={100}>
-      {value !== null && <div className="h-full rounded-full bg-[var(--series-1)] transition-[width] duration-700" style={{ width: `${Math.max(2, value)}%` }} />}
+    <div
+      className={cn("flex h-2.5 w-full gap-[3px]", className)}
+      role="progressbar"
+      aria-valuenow={value ?? undefined}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={value === null ? `${label}: no GPS` : `${label}: ${value}%`}
+    >
+      {Array.from({ length: segments }, (_, i) => (
+        <span key={i} className={cn("min-w-0 flex-1 rounded-full", i < filled ? fill : "vms-hatch")} aria-hidden />
+      ))}
     </div>
   );
 }
@@ -205,22 +233,15 @@ export function OdometerDialog({ trip, action, onClose }: { trip: TripDetail; ac
 
 /** Choose the vehicle (and driver) for a trip, or the replacement in a vehicle swap. */
 export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode: "assign" | "swap"; onClose: () => void }) {
-  const tenant = useTenantKey();
   const invalidate = useInvalidateTrips();
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
   const [reason, setReason] = useState("");
   const [maintenance, setMaintenance] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const vehicles = useQuery({
-    queryKey: [tenant, "vehicles", "list", { vendorId: trip.vendor.id, lifecycle: "active", picker: true }],
-    queryFn: () => api<Page<VehicleListItem>>("/vehicles", { query: { vendorId: trip.vendor.id, lifecycle: "active", limit: 200 } }),
-  });
-  const drivers = useQuery({
-    queryKey: [tenant, "drivers", "list", { vendorId: trip.vendor.id, status: "active", picker: true }],
-    queryFn: () => api<Page<DriverListItem>>("/drivers", { query: { vendorId: trip.vendor.id, status: "active", limit: 200 } }),
-  });
-  const options = (vehicles.data?.items ?? []).filter((v) => v.id !== trip.vehicle?.id && v.operationalStatus !== "maintenance" && (mode === "assign" || v.operationalStatus !== "on_trip"));
+  const vehicles = useVehicleOptions({ vendorId: trip.vendor.id, lifecycle: "active" });
+  const drivers = useDriverOptions({ vendorId: trip.vendor.id, status: "active" }, { selectedId: driverId || null });
+  const options = vehicles.items.filter((v) => v.id !== trip.vehicle?.id && v.operationalStatus !== "maintenance" && (mode === "assign" || v.operationalStatus !== "on_trip"));
   const chosen = options.find((v) => v.id === vehicleId);
   const m = useMutation({
     mutationFn: () =>
@@ -249,21 +270,29 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!vehicleId) return setError("Choose a vehicle.");
             setError(null);
             m.mutate();
           }}
         >
           <Field label={mode === "assign" ? "Vehicle" : "Replacement vehicle"}>
             {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
-                <option value="">Choose…</option>
-                {options.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {formatRegistration(v.registrationNumber)} · {v.driver?.name ?? "no driver"}
-                    {v.operationalStatus === "on_trip" ? " · on a trip" : ""}
-                  </option>
-                ))}
-              </NativeSelect>
+              <SearchSelect
+                id={id}
+                aria-describedby={d}
+                value={vehicleId}
+                onChange={setVehicleId}
+                loading={vehicles.isLoading}
+                placeholder="Choose…"
+                searchPlaceholder="Vehicle number, e.g. 2165"
+                onSearch={vehicles.setSearch}
+                footnote={vehicles.footnote}
+                options={options.map((v) => ({
+                  value: v.id,
+                  label: formatRegistration(v.registrationNumber),
+                  hint: [v.driver?.name ?? "no driver", v.operationalStatus === "on_trip" ? "on a trip" : null].filter(Boolean).join(" · "),
+                }))}
+              />
             )}
           </Field>
           <Field
@@ -271,14 +300,19 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
             hint={chosen?.driver ? `Default: ${chosen.driver.name}` : mode === "swap" ? `Default: keep ${trip.driver?.name ?? "the current driver"}` : "Required: the vehicle has no driver"}
           >
             {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={driverId} onChange={(e) => setDriverId(e.target.value)}>
-                <option value="">{mode === "swap" ? "Keep the current driver" : "Vehicle's driver"}</option>
-                {drivers.data?.items.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.code}){d.vehicle ? ` · ${formatRegistration(d.vehicle.registrationNumber)}` : ""}
-                  </option>
-                ))}
-              </NativeSelect>
+              <SearchSelect
+                id={id}
+                aria-describedby={d}
+                value={driverId}
+                onChange={setDriverId}
+                loading={drivers.isLoading}
+                clearable
+                placeholder={mode === "swap" ? "Keep the current driver" : "Vehicle's driver"}
+                searchPlaceholder="Name, ID or phone"
+                onSearch={drivers.setSearch}
+                footnote={drivers.footnote}
+                options={drivers.items.map((dr) => ({ value: dr.id, label: `${dr.name} (${dr.code})`, hint: dr.vehicle ? formatRegistration(dr.vehicle.registrationNumber) : undefined }))}
+              />
             )}
           </Field>
           {mode === "swap" && (
@@ -289,7 +323,7 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
                 )}
               </Field>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={maintenance} onChange={(e) => setMaintenance(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+                <input type="checkbox" checked={maintenance} onChange={(e) => setMaintenance(e.target.checked)} className="size-4 accent-[var(--brand)]" />
                 Send the replaced vehicle to maintenance
               </label>
             </>

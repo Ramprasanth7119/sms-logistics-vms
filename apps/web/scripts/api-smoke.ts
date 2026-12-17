@@ -379,29 +379,37 @@ async function main() {
   check("the same lane and date cannot be added twice", dupRate.status === 409, `status ${dupRate.status}`);
 
   // A rate that disagrees with a real booking this month → the freight check flags it.
-  const octTrips = (await call("GET", "/trips?view=history&limit=40")).data.items.filter((t: any) => t.incomeAmount && t.status === "completed");
+  // Trips from the October sheets only: this run's own trips are dated today.
+  const octTrips = (await call("GET", "/trips?view=history&limit=100")).data.items.filter((t: any) => t.incomeAmount && t.status === "completed" && String(t.plannedDepartureAt ?? "").startsWith("2026-10"));
   const target = octTrips[0];
   const newRate = await call("POST", "/rates", { customerId: null, origin: target.origin.name, destination: target.destination.name, effectiveFrom: "2026-10-01", freight: Number(target.incomeAmount) + 1000, loading: 1000, unloading: 1500 });
   check("add a lane rate", newRate.status === 201, `status ${newRate.status} ${JSON.stringify(newRate.data).slice(0, 120)}`);
   const fc = await timed("GET /rates/check", () => call("GET", "/rates/check?month=2026-10"));
   const flagged = fc.data.items.find((i: any) => i.tripId === target.id);
   check("freight check flags the trip below its rate", fc.status === 200 && flagged?.issue === "below_rate" && Number(flagged.difference) === -1000, JSON.stringify(flagged ?? fc.data).slice(0, 160));
+  // The dashboard warns about this month's differences (the sheets' trips are October's; this run's are today's).
+  const thisMonth = (await import("@vms/domain")).todayIn("Asia/Kolkata").slice(0, 7);
+  const fcNow = await call("GET", `/rates/check?month=${thisMonth}`);
+  const differences = fcNow.data.items.filter((i: any) => i.issue !== "no_rate").length;
   const dash2 = await call("GET", "/dashboard/operations");
-  check("dashboard warns about rate-card differences", dash2.data.attention.some((a: any) => a.key === "freight"), dash2.data.attention.map((a: any) => a.key).join(","));
+  const warning = dash2.data.attention.find((a: any) => a.key === "freight");
+  check("dashboard warns about this month's rate-card differences", differences ? warning?.count === differences : !warning, `${thisMonth}: ${differences} differences, warning ${JSON.stringify(warning?.count ?? null)}`);
 
   // Loading a free truck with no freight takes the rate card's.
   const board2 = (await call("GET", "/board")).data.rows.find((r: any) => r.status === "available" && r.driver && r.vehicleId !== free.vehicleId);
   const load2 = await call("POST", "/board/load", { vehicleId: board2.vehicleId, customerId: mrfCustomer.id, origin: "MRF TCR", destination: "KRISHNAGIRI ISO" });
   check("a load without freight takes the rate card's freight", load2.status === 201 && load2.data.rateAmount === "26500.00", `status ${load2.status} rate ${load2.data.rateAmount}`);
   const rateList = await call("GET", "/rates?on=2026-10-08");
-  check("rates in force list", rateList.status === 200 && rateList.data.length === 3, `${rateList.data.length} rates`);
+  check("rates in force list", rateList.status === 200 && rateList.data.items?.length === 3 && rateList.data.nextCursor === null, `${rateList.data.items?.length} rates`);
 
   // ── driver month-end ──
-  const me = await timed("GET /drivers/month-end", () => call("GET", "/drivers/month-end?month=2026-10"));
+  // The advance above was requested and paid today: it belongs to the month it was paid.
+  const paidMonth = String(paid.data.paidOn).slice(0, 7);
+  const me = await timed("GET /drivers/month-end", () => call("GET", `/drivers/month-end?month=${paidMonth}`));
   const meRow = me.data.rows?.find((r: any) => r.driver.id === driverId);
   check("month-end: one row per active driver, totals add up", me.status === 200 && me.data.rows.length > 0 && Math.abs(me.data.rows.reduce((t: number, r: any) => t + Number(r.advanceTotal), 0) - Number(me.data.totals.advanceTotal)) < 0.01, `${me.data.rows?.length} drivers · ₹${me.data.totals?.advanceTotal}`);
   check("month-end: the paid unloading advance is in the driver's row", Number(meRow?.advances?.unloading) === 1800 && meRow?.bankOnFile === true, JSON.stringify(meRow?.advances));
-  const st = await call("GET", `/drivers/${driverId}/statement?month=2026-10`);
+  const st = await call("GET", `/drivers/${driverId}/statement?month=${paidMonth}`);
   check("driver statement: trips, advances and history", st.status === 200 && st.data.trips.length >= 1 && st.data.advances.some((a: any) => a.code === req.data.code) && st.data.history.length >= 1, `trips ${st.data.trips?.length} advances ${st.data.advances?.length}`);
   const url = new URL("http://localhost/api/v1/drivers/month-end/export?month=2026-10");
   const xl = await dispatch(new Request(url, { headers: { authorization: `Bearer ${token}` } }), ["drivers", "month-end", "export"]);
@@ -630,11 +638,14 @@ async function main() {
       extra.getCell(C.tripNo).value = 998;
       extra.commit();
       const revised = Buffer.from(await src.xlsx.writeBuffer()).toString("base64");
+      // This run makes more imports in a minute than the per-user limit (10) allows a person: start a fresh count.
+      await (await mongoClient()).db(process.env.MONGODB_DB).collection("rate_limits").deleteMany({});
       const rIns = await call("POST", "/imports/inspect", { fileName: "Today Booking (revised).xlsx", contentBase64: revised });
       const rs = rIns.data.sheets[0];
       const rReq = { fileName: "Today Booking (revised).xlsx", contentBase64: revised, sheetName: rs.name, dataset: "bookings", mapping: rs.suggestion.mapping };
-      const outcomeOf = (res: any, row: number) => res.data.rows.find((x: any) => x.row === row);
+      const outcomeOf = (res: any, row: number) => res.data?.rows?.find((x: any) => x.row === row);
       const v1 = await call("POST", "/imports/run", { ...rReq, mode: "validate" });
+      if (!Array.isArray(v1.data?.rows)) console.log("revised booking validate answered", v1.status, JSON.stringify(v1.data).slice(0, 400));
       check("revised booking: a changed freight on a trip under way is 'changed'", outcomeOf(v1, running)?.outcome === "changed", JSON.stringify(outcomeOf(v1, running)));
       check("revised booking: a freight already posted to finance is a conflict, not applied", outcomeOf(v1, completed)?.outcome === "conflict" && /already posted/.test(outcomeOf(v1, completed).message), JSON.stringify(outcomeOf(v1, completed)));
       check("revised booking: a renumbered row is recognised by its LR (no duplicate trip)", outcomeOf(v1, plain)?.outcome === "unchanged", JSON.stringify(outcomeOf(v1, plain)));

@@ -1,12 +1,12 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Readable } from "node:stream";
 import { MAX_UPLOAD_BYTES } from "@vms/contracts";
 import { GridFSBucket, type ObjectId } from "mongodb";
 import { type DataMode, requestContext } from "../core/context";
 import { env } from "../core/env";
 import { AppError, Errors } from "../core/errors";
-import { database } from "../core/mongo";
+import { database, sys } from "../core/mongo";
 
 // Port of apps/api/src/infra/storage/storage.service.ts. S3 is replaced by MongoDB GridFS
 // (bucket "files", in the database of the request's data mode). Presigned S3 URLs become
@@ -30,6 +30,8 @@ interface UrlClaims {
   t?: string;
   /** download file name (get) */
   n?: string;
+  /** SHA-256 recorded when the upload was verified (get): the served bytes must still match */
+  h?: string;
   /** data mode = database the object lives in */
   m: DataMode;
   /** expiry, epoch seconds */
@@ -87,9 +89,19 @@ export class StorageService {
     return `${BLOB_PATH}${token}`;
   }
 
-  async presignDownload(key: string, fileName: string): Promise<string> {
-    const token = sign({ o: "get", k: key, n: fileName, m: currentMode(), e: Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS });
+  async presignDownload(key: string, fileName: string, sha256: string | null = null): Promise<string> {
+    const token = sign({ o: "get", k: key, n: fileName, ...(sha256 ? { h: sha256 } : {}), m: currentMode(), e: Math.floor(Date.now() / 1000) + DOWNLOAD_URL_TTL_SECONDS });
     return `${BLOB_PATH}${token}`;
+  }
+
+  /** SHA-256 (hex) of the stored object, or null if it does not exist. */
+  async sha256(key: string): Promise<string | null> {
+    const bucket = await this.gridfs();
+    const file = (await bucket.find({ filename: key }).sort({ uploadDate: -1, _id: -1 }).limit(1).toArray())[0];
+    if (!file) return null;
+    const hash = createHash("sha256");
+    for await (const chunk of bucket.openDownloadStream(file._id)) hash.update(chunk as Buffer);
+    return hash.digest("hex");
   }
 
   /** Size and content type of a stored object, or null if it does not exist. */
@@ -126,6 +138,10 @@ export class StorageService {
     const declared = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     // The S3 signature covered the Content-Type: any other type is refused the same way.
     if (declared !== claims.t) throw Errors.forbidden("The upload does not match the signed content type.");
+    // Only a pending upload accepts bytes: once the file was checked and accepted, its content
+    // cannot be replaced through a still-valid upload link.
+    const row = await sys("files").findOne({ storageKey: claims.k }, { projection: { status: 1 } });
+    if (row?.status !== "pending") throw Errors.conflict("This upload is already finished. Start a new upload.");
     const length = Number(request.headers.get("content-length") ?? "0");
     if (length > MAX_UPLOAD_BYTES) throw tooLarge();
 
@@ -155,8 +171,18 @@ export class StorageService {
     const file = (await bucket.find({ filename: claims.k }).sort({ uploadDate: -1, _id: -1 }).limit(1).toArray())[0];
     if (!file) throw Errors.notFound("File");
     const safeName = (claims.n ?? "file").replace(/["\\\r\n]/g, "_");
-    const stream = bucket.openDownloadStream(file._id);
-    return new Response(Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>, {
+    let body: ReadableStream<Uint8Array>;
+    if (claims.h) {
+      // Files are at most a few MB: read, check against the hash taken at verification, then serve.
+      const chunks: Buffer[] = [];
+      for await (const chunk of bucket.openDownloadStream(file._id)) chunks.push(chunk as Buffer);
+      const bytes = Buffer.concat(chunks);
+      if (createHash("sha256").update(bytes).digest("hex") !== claims.h) throw Errors.conflict("The stored file no longer matches the file that was checked. Upload it again.");
+      body = new Blob([bytes]).stream();
+    } else {
+      body = Readable.toWeb(bucket.openDownloadStream(file._id)) as unknown as ReadableStream<Uint8Array>;
+    }
+    return new Response(body, {
       status: 200,
       headers: {
         "content-type": (file.metadata?.contentType as string | undefined) ?? "application/octet-stream",

@@ -12,6 +12,7 @@ import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatPhone } from "@/lib/format";
+import { QueryError } from "@/components/common/query-error";
 
 export default function SuppliersPage() {
   const tenant = useTenantKey();
@@ -39,7 +40,9 @@ export default function SuppliersPage() {
       <div className="mb-3">
         <FilterChips label="Supplier type" value={type} onChange={setType} options={[{ value: "all", label: "All" }, ...SUPPLIER_TYPES.map((t) => ({ value: t, label: SUPPLIER_LABELS[t]! }))]} />
       </div>
-      {q.isLoading ? (
+      {q.isError && !q.data ? (
+        <QueryError query={q} what="Suppliers" />
+      ) : q.isLoading ? (
         <Skeleton className="h-40" />
       ) : !q.data?.items.length ? (
         <div className="vms-card">
@@ -55,7 +58,7 @@ export default function SuppliersPage() {
               </p>
               <div className="mt-3 flex flex-wrap gap-1">
                 {s.types.map((t) => (
-                  <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  <span key={t} className="tone-neutral inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">
                     {SUPPLIER_LABELS[t]}
                   </span>
                 ))}

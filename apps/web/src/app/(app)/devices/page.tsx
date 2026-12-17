@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
-import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { DataTable, EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
 import { DEVICE_STATUS, FilterChips, StatusPill } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,9 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatRegistration } from "@/lib/format";
 import { orNull, useFormState } from "@/lib/forms";
-import { cn } from "@/lib/utils";
+import { useSearchTerm } from "@/lib/use-debounced";
+import { QueryError } from "@/components/common/query-error";
+import { UnderlineTabs } from "@/components/common/tabs";
 
 function DeviceForm({ open, onOpenChange, kind }: { open: boolean; onOpenChange: (o: boolean) => void; kind: "gps" | "fuel_sensor" }) {
   const qc = useQueryClient();
@@ -66,7 +68,7 @@ function DeviceForm({ open, onOpenChange, kind }: { open: boolean; onOpenChange:
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.provider} onChange={f.set("provider")} />}
         </Field>
         <Field label={kind === "gps" ? "IMEI / device ID" : "Serial number"} error={f.errors.identifier ?? imeiWarning}>
-          {(id) => <TextInput id={id} value={v.identifier} onChange={f.set("identifier")} className="font-mono" autoFocus />}
+          {(id) => <TextInput id={id} value={v.identifier} onChange={f.set("identifier")} className="num" autoFocus />}
         </Field>
       </FormRow>
       <Field label="Model" error={f.errors.model}>
@@ -109,11 +111,11 @@ export default function DevicesPage() {
   const qc = useQueryClient();
   const [kind, setKind] = useState<"gps" | "fuel_sensor">("gps");
   const [status, setStatus] = useState("all");
-  const [search, setSearch] = useState("");
+  const { term, inputProps: searchProps } = useSearchTerm();
   const [adding, setAdding] = useState(false);
   const q = useQuery({
-    queryKey: [tenant, "devices", "list", kind, status, search],
-    queryFn: () => api<Page<DeviceItem>>("/devices", { query: { kind, status: status === "all" ? undefined : status, search, limit: 200 } }),
+    queryKey: [tenant, "devices", "list", kind, status, term],
+    queryFn: ({ signal }) => api<Page<DeviceItem>>("/devices", { query: { kind, status: status === "all" ? undefined : status, search: term, limit: 200 }, signal }),
     placeholderData: keepPreviousData,
   });
   const update = useMutation({
@@ -135,29 +137,20 @@ export default function DevicesPage() {
           )
         }
       />
-      <div role="tablist" aria-label="Device type" className="mb-4 flex gap-1 border-b border-border">
-        {(
-          [
-            { key: "gps", label: "GPS trackers", icon: Radio },
-            { key: "fuel_sensor", label: "Fuel sensors", icon: Fuel },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            type="button"
-            aria-selected={kind === t.key}
-            onClick={() => setKind(t.key)}
-            className={cn("inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground", kind === t.key && "border-primary text-foreground")}
-          >
-            <t.icon className="size-4" aria-hidden /> {t.label}
-          </button>
-        ))}
-      </div>
+      <UnderlineTabs
+        label="Device type"
+        panelId="devices-panel"
+        tabs={[
+          { key: "gps", label: "GPS trackers", icon: Radio },
+          { key: "fuel_sensor", label: "Fuel sensors", icon: Fuel },
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-          <TextInput aria-label="Search devices" placeholder="IMEI, serial, model or SIM" className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <TextInput aria-label="Search devices" placeholder="IMEI, serial, model or SIM" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
         <FilterChips
           label="Status"
@@ -172,65 +165,64 @@ export default function DevicesPage() {
           ]}
         />
       </div>
-      <div className="vms-card overflow-hidden">
-        {q.isLoading ? (
+      <div className="vms-card overflow-hidden" role="tabpanel" id="devices-panel" aria-labelledby={`devices-panel-tab-${kind}`}>
+        {q.isError && !q.data ? (
+          <QueryError query={q} what="Devices" card={false} />
+        ) : q.isLoading ? (
           <Skeleton className="m-4 h-40" />
         ) : !q.data?.items.length ? (
           <EmptyState icon={Cpu} title="No devices" text="Register GPS trackers and fuel sensors, then install them from the vehicle page." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">{kind === "gps" ? "IMEI / ID" : "Serial"}</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Provider / model</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">{kind === "gps" ? "SIM" : "Tank"}</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Vehicle</th>
-                  <th scope="col" className="px-4 py-2"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {q.data.items.map((d) => (
-                  <tr key={d.id} className="hover:bg-muted/40">
-                    <td className="px-4 py-2 font-mono">{d.identifier}</td>
-                    <td className="px-3 py-2.5">
-                      {d.provider}
-                      {d.model ? <span className="text-muted-foreground"> · {d.model}</span> : null}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{kind === "gps" ? [d.simProvider, d.simNumber].filter(Boolean).join(" · ") || "—" : d.tankCapacityLitres ? `${Number(d.tankCapacityLitres)} L` : "—"}</td>
-                    <td className="px-3 py-2.5">
-                      <StatusPill styles={DEVICE_STATUS} value={d.status} />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {d.vehicle ? (
-                        <Link href={`/vehicles/view?id=${d.vehicle.id}`} className="text-primary hover:underline">
-                          {formatRegistration(d.vehicle.registrationNumber)}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                      {d.vehicle && <span className="block text-xs text-muted-foreground">since {formatDate(d.vehicle.since)}</span>}
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      {can("device.manage") && d.status !== "installed" && (
-                        <NativeSelect
-                          aria-label={`Change status of ${d.identifier}`}
-                          className="h-8 w-32 text-xs"
-                          value={d.status}
-                          onChange={(e) => update.mutate({ d, next: e.target.value as "in_stock" | "faulty" | "retired" })}
-                        >
-                          <option value="in_stock">In stock</option>
-                          <option value="faulty">Faulty</option>
-                          <option value="retired">Retired</option>
-                        </NativeSelect>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable className="min-w-[760px]"
+            head={
+              <>
+                <th scope="col" className="h-10 px-4 font-medium">{kind === "gps" ? "IMEI / ID" : "Serial"}</th>
+                <th scope="col" className="h-10 px-3 font-medium">Provider / model</th>
+                <th scope="col" className="h-10 px-3 font-medium">{kind === "gps" ? "SIM" : "Tank"}</th>
+                <th scope="col" className="h-10 px-3 font-medium">Status</th>
+                <th scope="col" className="h-10 px-3 font-medium">Vehicle</th>
+                <th scope="col" className="h-10 px-4"><span className="sr-only">Actions</span></th>
+              </>
+            }
+          >
+            {q.data.items.map((d) => (
+              <tr key={d.id} className="hover:bg-[var(--row-hover)]">
+                <td className="num px-4 py-3 font-medium">{d.identifier}</td>
+                <td className="px-3 py-3">
+                  {d.provider}
+                  {d.model ? <span className="text-muted-foreground"> · {d.model}</span> : null}
+                </td>
+                <td className="px-3 py-3 text-muted-foreground">{kind === "gps" ? [d.simProvider, d.simNumber].filter(Boolean).join(" · ") || "—" : d.tankCapacityLitres ? `${Number(d.tankCapacityLitres)} L` : "—"}</td>
+                <td className="px-3 py-3">
+                  <StatusPill styles={DEVICE_STATUS} value={d.status} />
+                </td>
+                <td className="px-3 py-3">
+                  {d.vehicle ? (
+                    <Link href={`/vehicles/view?id=${d.vehicle.id}`} className="text-primary hover:underline">
+                      {formatRegistration(d.vehicle.registrationNumber)}
+                    </Link>
+                  ) : (
+                    "—"
+                  )}
+                  {d.vehicle && <span className="block text-[13px] text-ink-3">since {formatDate(d.vehicle.since)}</span>}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  {can("device.manage") && d.status !== "installed" && (
+                    <NativeSelect
+                      aria-label={`Change status of ${d.identifier}`}
+                      className="h-9 w-36 text-[13px]"
+                      value={d.status}
+                      onChange={(e) => update.mutate({ d, next: e.target.value as "in_stock" | "faulty" | "retired" })}
+                    >
+                      <option value="in_stock">In stock</option>
+                      <option value="faulty">Faulty</option>
+                      <option value="retired">Retired</option>
+                    </NativeSelect>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </div>
       {adding && <DeviceForm open={adding} onOpenChange={setAdding} kind={kind} />}

@@ -2,6 +2,10 @@ import "server-only";
 import type { TripPlace } from "@vms/contracts";
 import { placeList, type StopCount } from "@vms/domain";
 import { col } from "../../core/mongo";
+import { scopeKey, TtlCache } from "../auth/cache";
+
+/** Kept 60 s per scope: every create-trip dialog asks (through lane costs), and places change rarely. */
+const placesCache = new TtlCache<TripPlace[]>("trip-places", 60_000, 2_000);
 
 /**
  * Places for the trip form, taken from what the office already uses: the pickup and drop names on
@@ -9,6 +13,15 @@ import { col } from "../../core/mongo";
  * Plant codes come from the bookings' "Plant / billing: MRF AKM" note. Nothing is invented.
  */
 export async function tripPlaces(): Promise<TripPlace[]> {
+  const key = scopeKey();
+  const hit = placesCache.get(key);
+  if (hit) return hit;
+  const places = await loadPlaces();
+  placesCache.set(key, places);
+  return places;
+}
+
+async function loadPlaces(): Promise<TripPlace[]> {
   const [stops, billed, sites, fences, rates] = await Promise.all([
     col("trip_stops").aggregate<{ _id: { name: string; kind: string }; n: number }>([
       { $match: { kind: { $in: ["pickup", "drop"] } } },
