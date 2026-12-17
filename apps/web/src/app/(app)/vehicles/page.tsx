@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { VehicleForm } from "@/components/fleet/vehicle-form";
 import { Button } from "@/components/ui/button";
@@ -320,11 +321,14 @@ function VehiclesScreen() {
       <PageHeader
         title="Fleet"
         actions={
-          can("vehicle.create") && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add vehicle
-            </Button>
-          )
+          <>
+            <ExportExcelButton path="/vehicles/export" name="vehicles" permission="vehicle.read" query={filterQuery} />
+            {can("vehicle.create") && (
+              <Button onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> Add vehicle
+              </Button>
+            )}
+          </>
         }
       />
 
