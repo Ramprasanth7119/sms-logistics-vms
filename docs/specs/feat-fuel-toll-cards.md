@@ -55,3 +55,4 @@ Decisions: toll lines go to finance entries as submitted expenses (finance posts
 - Browser check not run (no live database).
 
 ## Checkpoints
+Checkpoint: PASS 4d62d45 2026-12-17 self-review (subagent) 0 must-fix fixed
