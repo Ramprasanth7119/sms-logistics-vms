@@ -47,6 +47,7 @@ import { postAutomatic } from "@/server/modules/finance/postings";
 import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { myDriverIds } from "@/server/modules/auth/self-scope";
 import { tripProgress } from "./trip-progress";
+import { billingView, type StoredBilling } from "./trip-billing";
 import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
 import { nextTenantCounter } from "@/server/core/counters";
 import { buildJourney, stopPoint } from "./route-estimate";
@@ -102,6 +103,8 @@ export interface TripRow {
   deletedAt: Date | null;
   /** Derived: the trip occupies its vehicle and driver (backs the one-active-trip unique indexes). */
   underway: boolean;
+  /** Payment status (see trip-billing.ts); null until finance sets it. */
+  billing?: StoredBilling | null;
 }
 
 interface StopRow {
@@ -943,6 +946,7 @@ export class TripsService {
       { $group: { _id: "$tripId", n: { $sum: 1 } } },
     ]);
     const now = new Date();
+    const today = (await tenantSettings()).today;
     return rows.map((t) => {
       const stops = stopRows.filter((s) => s.tripId === t._id).map((s) => ({ ...s, city: cityOf(s.customerSiteId) }));
       const origin = stops[0];
@@ -1011,6 +1015,7 @@ export class TripsService {
         currency: t.currency,
         swapped: (segCounts.find((s) => s._id === t._id)?.n ?? 0) > 1,
         openAlerts: alertCounts.find((a) => a._id === t._id)?.n ?? 0,
+        billing: billingView(t.billing, today),
         version: t.version,
       };
     });
