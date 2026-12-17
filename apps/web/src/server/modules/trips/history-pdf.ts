@@ -100,20 +100,20 @@ async function tripHistoryPdf(actor: AuthContext, q: TripHistoryPdfQuery) {
 
 // ── layout ──────────────────────────────────────────────────────────────────────────────────────
 
-const A4: [number, number] = [595.28, 841.89];
-const M = 36; // page margin
-const HEADER_H = 78;
-const FOOTER_H = 26;
+export const A4: [number, number] = [595.28, 841.89];
+export const M = 36; // page margin
+export const HEADER_H = 78;
+export const FOOTER_H = 26;
 const PER_PAGE = 5;
 const GAP = 8; // between trips
-const PAD = 9; // inside a trip
+export const PAD = 9; // inside a trip
 const COLS = 3;
 
-const INK = rgb(0.09, 0.09, 0.11);
-const MUTED = rgb(0.42, 0.43, 0.47);
-const LINE = rgb(0.84, 0.85, 0.87);
-const BRAND = rgb(0.114, 0.306, 0.847); // #1d4ed8, the default theme's primary
-const BRAND_SOFT = rgb(0.93, 0.95, 1);
+export const INK = rgb(0.09, 0.09, 0.11);
+export const MUTED = rgb(0.42, 0.43, 0.47);
+export const LINE = rgb(0.84, 0.85, 0.87);
+export const BRAND = rgb(0.114, 0.306, 0.847); // #1d4ed8, the default theme's primary
+export const BRAND_SOFT = rgb(0.93, 0.95, 1);
 
 const STATUS_TONE: Record<string, [number, number, number]> = {
   completed: [0.02, 0.47, 0.34],
@@ -123,14 +123,14 @@ const STATUS_TONE: Record<string, [number, number, number]> = {
   on_hold: [0.7, 0.42, 0.02],
 };
 
-interface Meta {
+export interface Meta {
   org: string;
   period: string;
   timezone: string;
   generatedAt: Date;
 }
 
-interface Fonts {
+export interface Fonts {
   regular: PDFFont;
   bold: PDFFont;
 }
@@ -140,12 +140,12 @@ function dateLabel(d: string): string {
 }
 
 /** The standard PDF fonts cover Latin-1 only: map the few symbols the app uses, drop anything else. */
-function plain(s: string, font: PDFFont): string {
+export function plain(s: string, font: PDFFont): string {
   const ok = new Set(font.getCharacterSet());
   return [...s.replace(/→/g, "->").replace(/₹/g, "Rs ").replace(/[\r\n\t]+/g, " ")].map((c) => (ok.has(c.codePointAt(0)!) ? c : "?")).join("");
 }
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -175,7 +175,7 @@ interface Cell {
 }
 
 /** A trip laid out before drawing, so its height is known: the title block, the facts grid and any notes. */
-interface Laid {
+export interface Laid {
   trip: TripDetail;
   title: string;
   lr: string | null;
@@ -189,7 +189,7 @@ interface Laid {
 const SIZE = { title: 10.5, body: 8.5, label: 6.5, route: 9.5, notes: 8 };
 const LH = { body: 10.5, route: 12, notes: 10 };
 
-function layTrip(t: TripDetail, f: Fonts, meta: Meta, width: number): Laid {
+export function layTrip(t: TripDetail, f: Fonts, meta: Meta, width: number): Laid {
   const when = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString("en-IN", { timeZone: meta.timezone, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : null;
   const onDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: meta.timezone, day: "2-digit", month: "short", year: "numeric" });
@@ -233,8 +233,8 @@ function layTrip(t: TripDetail, f: Fonts, meta: Meta, width: number): Laid {
 
 const rowH = (r: Cell[]) => 9 + Math.max(...r.map((c) => c.lines.length)) * LH.body;
 /** Height of the fixed part of a trip (everything but the notes). */
-const headH = (l: Laid) => PAD + 14 + l.route.length * LH.route + 4 + l.rows.reduce((s, r) => s + rowH(r) + 3, 0);
-const notesH = (n: number) => (n ? 3 + n * LH.notes : 0);
+export const headH = (l: Laid) => PAD + 14 + l.route.length * LH.route + 4 + l.rows.reduce((s, r) => s + rowH(r) + 3, 0);
+export const notesH = (n: number) => (n ? 3 + n * LH.notes : 0);
 
 export async function renderTripHistory(trips: TripDetail[], meta: Meta): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -289,7 +289,7 @@ export async function renderTripHistory(trips: TripDetail[], meta: Meta): Promis
   return doc.save();
 }
 
-function drawHeader(p: PDFPage, f: Fonts, meta: Meta, generated: string, count: number) {
+export function drawHeader(p: PDFPage, f: Fonts, meta: Meta, generated: string, count: number, opts: { title?: string; facts?: [string, string][] } = {}) {
   const yTop = A4[1] - M;
   // brand: the route mark in a square, then the name
   p.drawRectangle({ x: M, y: yTop - 26, width: 26, height: 26, color: BRAND });
@@ -301,14 +301,14 @@ function drawHeader(p: PDFPage, f: Fonts, meta: Meta, generated: string, count: 
   p.drawText("FLEET MANAGEMENT SYSTEM", { x: M + 34, y: yTop - 22.5, size: 6.5, font: f.regular, color: MUTED });
 
   const right = A4[0] - M;
-  const title = "Trip History Report";
+  const title = opts.title ?? "Trip History Report";
   p.drawText(title, { x: right - f.bold.widthOfTextAtSize(title, 15), y: yTop - 13, size: 15, font: f.bold, color: INK });
   const org = plain(meta.org, f.regular);
   p.drawText(org, { x: right - f.regular.widthOfTextAtSize(org, 8.5), y: yTop - 24, size: 8.5, font: f.regular, color: MUTED });
   p.drawLine({ start: { x: M, y: yTop - 33 }, end: { x: right, y: yTop - 33 }, thickness: 1.5, color: BRAND });
 
   // the facts that make a printed copy self-explanatory
-  const facts: [string, string][] = [
+  const facts: [string, string][] = opts.facts ?? [
     ["Organization", meta.org],
     ["Period", meta.period],
     ["Trips", String(count)],
@@ -325,7 +325,7 @@ function drawHeader(p: PDFPage, f: Fonts, meta: Meta, generated: string, count: 
   });
 }
 
-function drawTrip(p: PDFPage, f: Fonts, l: Laid, yTop: number, width: number, h: number, first: boolean, notes: string[]) {
+export function drawTrip(p: PDFPage, f: Fonts, l: Laid, yTop: number, width: number, h: number, first: boolean, notes: string[]) {
   const tone = STATUS_TONE[l.trip.status] ?? [0.114, 0.306, 0.847];
   const toneRgb = rgb(...tone);
   p.drawRectangle({ x: M, y: yTop - h, width, height: h, borderColor: LINE, borderWidth: 0.75 });
@@ -374,11 +374,11 @@ function drawTrip(p: PDFPage, f: Fonts, l: Laid, yTop: number, width: number, h:
   }
 }
 
-function drawFooter(p: PDFPage, f: Fonts, meta: Meta, generated: string, n: number, total: number) {
+export function drawFooter(p: PDFPage, f: Fonts, meta: Meta, generated: string, n: number, total: number, title = "Trip History Report") {
   const y = M + 8;
   const right = A4[0] - M;
   p.drawLine({ start: { x: M, y: M + FOOTER_H - 8 }, end: { x: right, y: M + FOOTER_H - 8 }, thickness: 0.5, color: LINE });
-  const left = plain(`${meta.org} · Trip History Report · Generated ${generated}`, f.regular);
+  const left = plain(`${meta.org} · ${title} · Generated ${generated}`, f.regular);
   p.drawText(left, { x: M, y, size: 7, font: f.regular, color: MUTED });
   const pn = `Page ${n} of ${total}`;
   p.drawText(pn, { x: right - f.bold.widthOfTextAtSize(pn, 7.5), y, size: 7.5, font: f.bold, color: INK });

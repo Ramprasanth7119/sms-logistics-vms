@@ -123,6 +123,8 @@ interface StopRow {
   arrivedAt: Date | null;
   departedAt: Date | null;
   arrivalSource: string | null;
+  unloadStartedAt?: Date | null;
+  unloadFinishedAt?: Date | null;
 }
 
 interface SegmentRow {
@@ -809,10 +811,36 @@ export class TripsService {
     return this.get(actor, id);
   }
 
-  async stopActionTx(trip: TripRow, stopId: string, action: "arrive" | "depart", at: Date, source: "user" | "gps", details: Record<string, unknown> = {}): Promise<void> {
+  async stopActionTx(trip: TripRow, stopId: string, action: "arrive" | "depart" | "unload_start" | "unload_end", at: Date, source: "user" | "gps", details: Record<string, unknown> = {}): Promise<void> {
     return tx(async () => {
-      if (trip.status !== "running") throw Errors.conflict("Stops are recorded while the trip is running.");
+      const unloading = action === "unload_start" || action === "unload_end";
+      // Unloading is recorded once the truck is at the destination: still "running" until someone marks it arrived.
+      if (unloading ? trip.status !== "running" && trip.status !== "arrived" : trip.status !== "running") {
+        throw Errors.conflict(unloading ? "Unloading is recorded while the trip is running or has arrived." : "Stops are recorded while the trip is running.");
+      }
       const stop = found((await col("trip_stops").findOne({ _id: stopId, tripId: trip._id })) as unknown as StopRow | null, "Stop");
+      if (unloading) {
+        if (stop.kind !== "drop") throw Errors.conflict("Unloading is recorded on the drop stop.");
+        if (!stop.arrivedAt) throw Errors.conflict("The truck has not reached the destination yet.");
+        if (at < stop.arrivedAt) throw Errors.validation([{ path: "at", message: "Unloading cannot be before the truck reached the destination." }]);
+        if (action === "unload_start") {
+          if (stop.unloadStartedAt) return;
+          await col("trip_stops").updateOne({ _id: stop._id }, { $set: { unloadStartedAt: at } });
+        } else {
+          if (stop.unloadFinishedAt) return;
+          if (!stop.unloadStartedAt) throw Errors.conflict("Record when unloading started first.");
+          if (at < stop.unloadStartedAt) throw Errors.validation([{ path: "at", message: "Unloading cannot finish before it started." }]);
+          await col("trip_stops").updateOne({ _id: stop._id }, { $set: { unloadFinishedAt: at } });
+        }
+        await this.timeline(trip, action === "unload_start" ? "unloading_started" : "unloading_finished", at, { stopId: stop._id, stop: stop.name, kind: stop.kind, ...details }, source);
+        await auditService.record({
+          action: action === "unload_start" ? "trip.unloading_started" : "trip.unloading_finished",
+          entityType: "trip",
+          entityId: trip._id,
+          after: { stopId: stop._id, stop: stop.name, at: at.toISOString() },
+        });
+        return;
+      }
       if (action === "arrive") {
         if (stop.arrivedAt) return;
         await col("trip_stops").updateOne({ _id: stop._id }, { $set: { arrivedAt: at, arrivalSource: source === "gps" ? "gps" : "manual" } });
@@ -923,8 +951,8 @@ export class TripsService {
     const vehicleRows = await col("vehicles").find({ _id: { $in: pick((r) => r.vehicleId) } }, { projection: { registrationNumber: 1 } }).toArray();
     const driverRows = await col("drivers").find({ _id: { $in: pick((r) => r.driverId) } }, { projection: { name: 1, phone: 1 } }).toArray();
     const stopRows = (await col("trip_stops")
-      .find({ tripId: { $in: ids } }, { sort: { seq: 1 }, projection: { tripId: 1, seq: 1, kind: 1, name: 1, latitude: 1, longitude: 1, customerSiteId: 1 } })
-      .toArray()) as unknown as Pick<StopRow, "_id" | "tripId" | "seq" | "kind" | "name" | "latitude" | "longitude" | "customerSiteId">[];
+      .find({ tripId: { $in: ids } }, { sort: { seq: 1 }, projection: { tripId: 1, seq: 1, kind: 1, name: 1, latitude: 1, longitude: 1, customerSiteId: 1, unloadStartedAt: 1, unloadFinishedAt: 1 } })
+      .toArray()) as unknown as Pick<StopRow, "_id" | "tripId" | "seq" | "kind" | "name" | "latitude" | "longitude" | "customerSiteId" | "unloadStartedAt" | "unloadFinishedAt">[];
     // left join customer_sites for the city (address ->> 'city')
     const siteIds = [...new Set(stopRows.map((s) => s.customerSiteId).filter((x): x is string => !!x))];
     const siteRows = siteIds.length ? await col("customer_sites").find({ _id: { $in: siteIds } }, { projection: { address: 1 } }).toArray() : [];
@@ -998,6 +1026,8 @@ export class TripsService {
         expectedArrivalAt: t.expectedArrivalAt?.toISOString() ?? null,
         startedAt: t.startedAt?.toISOString() ?? null,
         arrivedAt: t.arrivedAt?.toISOString() ?? null,
+        unloadStartedAt: destination?.kind === "drop" ? (destination.unloadStartedAt?.toISOString() ?? null) : null,
+        unloadFinishedAt: destination?.kind === "drop" ? (destination.unloadFinishedAt?.toISOString() ?? null) : null,
         completedAt: t.completedAt?.toISOString() ?? null,
         progressPct: progress.progressPct,
         etaAt: progress.etaAt?.toISOString() ?? null,
@@ -1094,6 +1124,8 @@ function stopItem(s: StopRow) {
     arrivedAt: s.arrivedAt?.toISOString() ?? null,
     departedAt: s.departedAt?.toISOString() ?? null,
     arrivalSource: s.arrivalSource as "manual" | "gps" | null,
+    unloadStartedAt: s.unloadStartedAt?.toISOString() ?? null,
+    unloadFinishedAt: s.unloadFinishedAt?.toISOString() ?? null,
   };
 }
 

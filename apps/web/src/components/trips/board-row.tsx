@@ -6,6 +6,7 @@ import Link from "next/link";
 import { StatusPill, TONE, TRIP_STATUS } from "@/components/common/status";
 import { AutoCallNote } from "@/components/trips/journey";
 import { LrCell } from "@/components/trips/lr-cell";
+import { reachedLine } from "@/components/trips/destination";
 import { formatWhen, ProgressBar } from "@/components/trips/trip-ui";
 import { formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -155,6 +156,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             .filter(Boolean)
             .join(" · ") || "—"}
         </p>
+        {reachedLine(t) && <p className="mt-0.5 truncate text-xs font-medium text-status-good">{reachedLine(t)}</p>}
       </div>
 
       {/* Departure */}

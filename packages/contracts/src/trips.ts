@@ -186,7 +186,7 @@ export const swapVehicleRequest = z.object({
 });
 export type SwapVehicleRequest = z.infer<typeof swapVehicleRequest>;
 
-export const stopActionRequest = z.object({ action: z.enum(["arrive", "depart"]), at: isoDateTime.optional() });
+export const stopActionRequest = z.object({ action: z.enum(["arrive", "depart", "unload_start", "unload_end"]), at: isoDateTime.optional() });
 export type StopActionRequest = z.infer<typeof stopActionRequest>;
 
 export const tripListQuery = cursorPageQuery.extend({
@@ -243,6 +243,9 @@ export const tripListItem = z.object({
   expectedArrivalAt: isoDateTime.nullable(),
   startedAt: isoDateTime.nullable(),
   arrivedAt: isoDateTime.nullable(),
+  /** Unloading times of the destination (drop) stop. */
+  unloadStartedAt: isoDateTime.nullable().optional(),
+  unloadFinishedAt: isoDateTime.nullable().optional(),
   completedAt: isoDateTime.nullable(),
   /** Running trips with GPS: share of the route covered, estimated arrival, kilometres to go. */
   progressPct: z.number().nullable(),
@@ -278,6 +281,9 @@ export const tripStopItem = z.object({
   arrivedAt: isoDateTime.nullable(),
   departedAt: isoDateTime.nullable(),
   arrivalSource: z.enum(["manual", "gps"]).nullable(),
+  /** Unloading at a drop stop; absent on trips cached before these fields existed. */
+  unloadStartedAt: isoDateTime.nullable().optional(),
+  unloadFinishedAt: isoDateTime.nullable().optional(),
 });
 export type TripStopItem = z.infer<typeof tripStopItem>;
 

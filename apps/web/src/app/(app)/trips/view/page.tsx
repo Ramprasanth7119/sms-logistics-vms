@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type TripEventItem, type VehicleLive } from "@vms/contracts";
-import { allowedTripActions, type TripStatus } from "@vms/domain";
+import { RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type VehicleLive } from "@vms/contracts";
+import { allowedTripActions, buildTripTimeline, type TripStatus } from "@vms/domain";
 import { ArrowLeft, CircleCheck, Circle, MapPin, Pencil, Printer, Radio, Repeat2, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -14,6 +14,7 @@ import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripAdvances } from "@/components/trips/trip-advances";
+import { DestinationPanel, ReportButtons } from "@/components/trips/destination";
 import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -24,25 +25,6 @@ import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
-
-const EVENT_LABELS: Record<string, (e: TripEventItem) => string> = {
-  created: () => "Trip created",
-  updated: () => "Details changed",
-  schedule: () => "Scheduled",
-  assign: (e) => `Vehicle ${e.payload.registrationNumber ? formatRegistration(String(e.payload.registrationNumber)) : ""} assigned${e.payload.driverName ? ` · ${e.payload.driverName}` : ""}`,
-  unassign: () => "Vehicle unassigned",
-  dispatch: () => "Dispatched",
-  start: () => "Left the pickup",
-  arrive: (e) => `Arrived${e.payload.stop ? ` at ${e.payload.stop}` : ""}`,
-  complete: () => "Completed",
-  cancel: () => "Cancelled",
-  abort: () => "Aborted",
-  hold: () => "Put on hold",
-  resume: () => "Resumed",
-  vehicle_swapped: (e) => `Vehicle swapped to ${e.payload.toRegistrationNumber ? formatRegistration(String(e.payload.toRegistrationNumber)) : "another vehicle"}`,
-  stop_arrived: (e) => `Reached ${e.payload.stop ?? "a stop"}`,
-  stop_departed: (e) => `Left ${e.payload.stop ?? "a stop"}`,
-};
 
 type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | null;
 
@@ -80,6 +62,7 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
           <Pencil aria-hidden /> Edit
         </Button>
       )}
+      <ReportButtons trip={trip} />
       <Button size="sm" variant="secondary" onClick={() => window.print()}>
         <Printer aria-hidden /> Print
       </Button>
@@ -225,7 +208,7 @@ function Detail({ id }: { id: string }) {
                         {s.name} <span className="font-normal text-muted-foreground">· {i === 0 ? "pickup" : s.kind === "drop" ? "drop" : "waypoint"}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {[s.address, s.plannedAt && `planned ${formatWhen(s.plannedAt)}`, s.arrivedAt && `arrived ${formatWhen(s.arrivedAt)}${s.arrivalSource === "gps" ? " (GPS)" : ""}`, s.departedAt && `left ${formatWhen(s.departedAt)}`]
+                        {[s.address, s.plannedAt && `planned ${formatWhen(s.plannedAt)}`, s.arrivedAt && `arrived ${formatWhen(s.arrivedAt)}${s.arrivalSource === "gps" ? " (GPS)" : ""}`, s.kind === "drop" && s.unloadStartedAt && `unloading ${formatWhen(s.unloadStartedAt)}${s.unloadFinishedAt ? ` to ${formatWhen(s.unloadFinishedAt)}` : " (in progress)"}`, s.departedAt && `left ${formatWhen(s.departedAt)}`]
                           .filter(Boolean)
                           .join(" · ") || "—"}
                       </p>
@@ -236,22 +219,27 @@ function Detail({ id }: { id: string }) {
             </ol>
           </Panel>
 
-          <Panel title="History" description="Every change to the trip, oldest first.">
+          <Panel title="Stages" description="Each step of the trip: the status it reached, when, and who did it. Oldest first.">
             <ol className="grid gap-3">
-              {t.events.map((e) => (
+              {buildTripTimeline(t.events).map((e) => (
                 <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-sm">
                   <span className="num text-[13px] text-ink-3">{formatWhen(e.at)}</span>
                   <span>
-                    {(EVENT_LABELS[e.type] ?? (() => e.type))(e)}
-                    {typeof e.payload.reason === "string" && <span className="text-muted-foreground"> · {e.payload.reason}</span>}
+                    {e.status && (
+                      <>
+                        <StatusPill styles={TRIP_STATUS} value={e.status} />{" "}
+                      </>
+                    )}
+                    {e.label}
+                    {e.reason && <span className="text-muted-foreground"> · {e.reason}</span>}
                     <span className="text-xs text-muted-foreground">
                       {" "}
-                      · {e.source === "gps" ? (
+                      · {e.by === "GPS" ? (
                         <>
                           <Radio className="inline size-3" aria-hidden /> GPS
                         </>
                       ) : (
-                        (e.actorName ?? "system")
+                        e.by
                       )}
                     </span>
                   </span>
@@ -333,6 +321,8 @@ function Detail({ id }: { id: string }) {
               </div>
             </Panel>
           )}
+
+          <DestinationPanel trip={t} />
 
           {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
 
