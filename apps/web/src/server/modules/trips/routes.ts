@@ -8,6 +8,7 @@ import {
   type TripActionName,
   trackQuery,
   tripActionRequest,
+  tripBillingUpdate,
   tripInput,
   tripListQuery,
   tripUpdate,
@@ -15,6 +16,7 @@ import {
 import { route } from "@/server/core/router";
 import { laneCosts } from "./lane-costs";
 import { tripPlaces } from "./places";
+import { tripBillingService } from "./trip-billing";
 import { tripsService } from "./trips.service";
 
 // Port of apps/api/src/modules/trips/trips.controller.ts.
@@ -153,4 +155,15 @@ route({
   status: 200,
   body: stopActionRequest,
   handler: ({ auth, params, body }) => tripsService.stopAction(auth!, params.id!, params.stopId!, body),
+});
+
+/** Finance sets a trip's payment status: Unbilled (with a reason), Billed (bill date, invoice no., credit days) or Paid. */
+route({
+  method: "PUT",
+  path: "/trips/:id/billing",
+  access: { permissions: ["invoice.manage"] },
+  uuidParams: ["id"],
+  status: 200,
+  body: tripBillingUpdate,
+  handler: ({ auth, params, body }) => tripBillingService.update(auth!, params.id!, body),
 });

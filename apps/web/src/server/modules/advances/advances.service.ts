@@ -27,7 +27,7 @@ import {
   type SettlementCategory,
   type SettlementInput,
 } from "@vms/contracts";
-import { addMonths, decOut, fixed, lastDayOfMonth, sumDecimals, todayIST, uuidv7 } from "@vms/domain";
+import { addMonths, decOut, fixed, lastDayOfMonth, sumDecimals, summarizeTripAdvances, todayIST, type TripAdvanceSummary, uuidv7 } from "@vms/domain";
 import type { Filter } from "mongodb";
 import { auditService } from "../../core/audit";
 import type { AuthContext } from "../../core/context";
@@ -599,6 +599,38 @@ export class AdvancesService {
       );
     });
     return this.detail(actor, advanceId);
+  }
+
+  /**
+   * Finance settles a trip's advances in one step: every settlement still waiting for approval on
+   * the trip's paid advances is approved through decideSettlement (same checks, notifications and
+   * audit rows as one by one). What is still with the driver afterwards stays open: the balance is
+   * reported, never written off or recovered here. Returns the trip's totals after the step.
+   */
+  async settleTrip(actor: AuthContext, tripId: string): Promise<{ approved: number; summary: TripAdvanceSummary }> {
+    if (!actor.permissions.has("advance.pay" as never)) throw Errors.forbidden();
+    let approved = 0;
+    await tx(async () => {
+      found(await col("trips").findOne({ _id: tripId, deletedAt: null }, { projection: { _id: 1 } }), "Trip");
+      const advances = await col<AdvanceRow>("driver_advances").find({ tripId, status: "paid", deletedAt: null }, { sort: { requestedAt: 1 } }).toArray();
+      const waiting = await col<SettlementRow>("advance_settlements")
+        .find({ advanceId: { $in: advances.map((a) => a._id) }, status: "submitted" }, { sort: { submittedAt: 1 } })
+        .toArray();
+      if (!waiting.length) throw Errors.conflict("Nothing is waiting for approval on this trip.");
+      for (const x of waiting) {
+        await this.decideSettlement(actor, x._id, true, { version: x.version });
+        approved++;
+      }
+      await auditService.record({
+        action: "advance.trip_settled",
+        entityType: "trip",
+        entityId: tripId,
+        after: { approved, advances: advances.map((a) => a.code) },
+      });
+    });
+    const after = await col<AdvanceRow>("driver_advances").find({ tripId, deletedAt: null }).toArray();
+    const settings = await this.settings();
+    return { approved, summary: summarizeTripAdvances(after.map((a) => ({ status: a.status, amount: a.amount, balance: this.balance(a, settings) }))) };
   }
 
   /** A cash, bank or UPI return lowers the driver expense the payment posted (same trip and vehicle). */

@@ -12,6 +12,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { beforeCursor } from "./finance.service";
 import { assertOpenPeriod, closedUntil, postAutomatic } from "./postings";
 import { nextTenantCounter } from "@/server/core/counters";
+import { tripBillingService } from "@/server/modules/trips/trip-billing";
 
 // Port of apps/api/src/modules/finance/billing.service.ts.
 
@@ -177,6 +178,7 @@ export class BillingService {
       const n = await nextTenantCounter(actor.tenantId!, `invoice:${fy}`);
       const number = invoiceNumber(inv.invoiceDate, n);
       await col("invoices").updateOne({ _id: id }, { $set: { status: "issued", number, issuedAt: new Date(), updatedBy: actor.userId }, $inc: bumpVersion });
+      await tripBillingService.invoiceIssued(id, { number, invoiceDate: inv.invoiceDate, dueDate: inv.dueDate });
       await auditService.record({ action: "invoice.issued", entityType: "invoice", entityId: id, after: { number, total: inv.total } });
       await eventsService.emit({ type: "invoice.issued", aggregateType: "invoice", aggregateId: id, payload: { invoiceId: id, number, total: inv.total, customerId: inv.customerId } });
     });
@@ -192,6 +194,7 @@ export class BillingService {
       if (isPositive(inv.paid)) throw Errors.conflict("Payments were received against this invoice. Issue a credit note instead (not yet available).");
       await col("invoices").updateOne({ _id: id }, { $set: { status: "cancelled", cancelledAt: new Date(), cancelReason: input.reason!, updatedBy: actor.userId }, $inc: bumpVersion });
       // A cancelled invoice frees its trips for a new one.
+      await tripBillingService.invoiceCancelled(id);
       await col("trips").updateMany({ invoiceId: id }, { $set: { invoiceId: null } });
       await auditService.record({ action: "invoice.cancelled", entityType: "invoice", entityId: id, after: { reason: input.reason } });
     });
@@ -413,6 +416,7 @@ export class BillingService {
           const paid = addAmounts(inv.paid, a.amount);
           if (cmp(paid, inv.total) > 0) throw Errors.validation([{ path: `allocations.${i}`, message: `More than the balance of ${inv.number}` }]);
           await col("invoices").updateOne({ _id: inv._id }, { $set: { paid, status: paymentStatus(inv.total, paid) === "paid" ? "paid" : "partially_paid" }, $inc: bumpVersion });
+          if (paymentStatus(inv.total, paid) === "paid") await tripBillingService.invoicePaid(inv._id as string, input.paymentDate);
         } else {
           if (!a.billId || a.invoiceId) throw Errors.validation([{ path: `allocations.${i}`, message: "Apply payments to bills" }]);
           const b = await this.lockBill(a.billId);

@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type AdvanceItem,
   BOARD_STATUS_LABELS,
+  INDENT_TYPE_LABELS,
+  INDENT_TYPES,
   LANE_CHARGE_LABELS,
   type LaneCosts,
   type BoardResponse,
@@ -20,7 +22,7 @@ import { AlertTriangle, ArrowDownUp, CheckCircle2, ChevronDown, IndianRupee, Loa
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Field, FormError, TextInput } from "@/components/common/field";
+import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -110,7 +112,7 @@ export function CreateTripDialog({
   const [advanceAmount, setAdvanceAmount] = useState<{ lane: string; value: string } | null>(null);
   const can = useCan();
   const canAdvance = can("advance.request");
-  const f = useFormState({ loadingDate: localToday(), customerId: "", lrNumber: "", freightAmount: "", start: "" });
+  const f = useFormState({ loadingDate: localToday(), customerId: "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   // One key per attempt: a double click or a retry after a lost response cannot create two trips.
   const attempt = useRef<string>("");
@@ -242,7 +244,7 @@ export function CreateTripDialog({
     setAdvanceAmount(null);
     setGiveAdvance(true);
     setAdvanceResult(null);
-    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "" });
+    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
     attempt.current = "";
   };
 
@@ -323,10 +325,12 @@ export function CreateTripDialog({
       freightAmount: freight ? Number(freight) : usualFreight?.source === "trips" ? Number(usualFreight.amount) : undefined,
       start: f.values.start === "yes",
       customFields: custom.fields.length ? custom.fields : undefined,
+      indentType: f.values.indentType === "additional" ? "additional" : undefined,
+      thirdParty: f.values.account === "3pl" ? true : undefined,
     } });
   };
 
-  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.lrNumber, f.values.freightAmount, f.values.start].filter(Boolean).length + extra.length;
+  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.lrNumber, f.values.freightAmount, f.values.start, f.values.indentType === "additional", f.values.account === "3pl"].filter(Boolean).length + extra.length;
   const serverError = (k: string, ...alt: string[]) => errors[k] ?? alt.map((a) => errors[a]).find(Boolean);
 
   return (
@@ -557,6 +561,25 @@ export function CreateTripDialog({
                             onChange={f.set("freightAmount")}
                             placeholder={rate.data ? String(Number(rate.data.freight)) : usualFreight ? String(Number(usualFreight.amount)) : undefined}
                           />
+                        )}
+                      </Field>
+                      <Field label="Indent type" error={serverError("indentType")}>
+                        {(id, d) => (
+                          <NativeSelect id={id} aria-describedby={d} value={f.values.indentType} onChange={f.set("indentType")}>
+                            {INDENT_TYPES.map((x) => (
+                              <option key={x} value={x}>
+                                {INDENT_TYPE_LABELS[x]}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        )}
+                      </Field>
+                      <Field label="Account" error={serverError("thirdParty")}>
+                        {(id, d) => (
+                          <NativeSelect id={id} aria-describedby={d} value={f.values.account} onChange={f.set("account")}>
+                            <option value="own">Own load</option>
+                            <option value="3pl">3PL (external client)</option>
+                          </NativeSelect>
                         )}
                       </Field>
                       <label className="flex items-start gap-2 self-end pb-2 text-sm">

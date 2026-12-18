@@ -264,3 +264,13 @@ route({
   query: driverMonthQuery,
   handler: ({ auth, params, query }) => driverMonthStatement(auth!, params.id!, query.month ?? thisMonth()),
 });
+
+/** Finance settles the trip's advances in one step (approves every settlement waiting on the trip). */
+route({
+  method: "POST",
+  path: "/trips/:id/settle-advances",
+  access: { permissions: ["advance.pay"] },
+  uuidParams: ["id"],
+  status: 200,
+  handler: ({ auth, params }) => advancesService.settleTrip(auth!, params.id!),
+});

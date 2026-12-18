@@ -1,6 +1,6 @@
 import "server-only";
 import { DOCUMENT_TYPE_LABELS, FUEL_EVENT_LABELS } from "@vms/contracts";
-import { BUILT_IN_RULES, maintenanceStatus, numParam, reminderStage, type Severity, todayIn, tripDelayMinutes, type TripStatus } from "@vms/domain";
+import { BUILT_IN_RULES, maintenanceStatus, numParam, paymentDaysLeft, reminderCutoff, reminderStage, type Severity, todayIn, tripDelayMinutes, type TripStatus } from "@vms/domain";
 import type { AnyBulkWriteOperation } from "mongodb";
 import { reminderDays } from "@/server/modules/maintenance/compliance.service";
 import { currentOdometers } from "@/server/modules/maintenance/maintenance.service";
@@ -338,6 +338,34 @@ async function finance(tenantId: string): Promise<void> {
       title: `Invoice ${i.number} overdue by ${late} days`,
       message: `${customer.name} owes ₹${Number(balance).toLocaleString("en-IN")} on invoice ${i.number}, due ${dueDate}.`,
       data: { invoiceId: id, balance, overdueDays: late },
+    });
+  }
+  await tripPaymentsDue(tenantId, today, rule);
+}
+
+/**
+ * Billed trips with 3 days or fewer left before their due date (overdue ones too): one in-app
+ * notification per trip per day (the key carries the date; `once` makes a repeat scan a no-op).
+ */
+async function tripPaymentsDue(tenantId: string, today: string, rule: Awaited<ReturnType<typeof alertEngine.rule>>): Promise<void> {
+  const due = await col("trips")
+    .find({ "billing.status": "billed", "billing.dueDate": { $lte: reminderCutoff(today) }, deletedAt: null }, { projection: { code: 1, vendorId: 1, customerId: 1, billing: 1 } })
+    .toArray();
+  for (const t of due) {
+    const b = t.billing as { dueDate: string; invoiceNumber: string | null };
+    const left = paymentDaysLeft(b.dueDate, today);
+    await alertEngine.raise(tenantId, {
+      type: "finance_event",
+      key: `trip-due:${t._id}:${today}`,
+      once: true,
+      rule,
+      vendorId: (t.vendorId as string | null) ?? null,
+      tripId: t._id as string,
+      at: new Date(),
+      severity: left < 0 ? "warning" : undefined,
+      title: left < 0 ? `Trip ${t.code} payment overdue by ${-left} days` : left === 0 ? `Trip ${t.code} payment due today` : `Trip ${t.code} payment due in ${left} days`,
+      message: `${b.invoiceNumber ? `Invoice ${b.invoiceNumber}` : "Bill"} for trip ${t.code} is due ${b.dueDate}. Mark the trip Paid once the money arrives.`,
+      data: { tripId: t._id, dueDate: b.dueDate, daysLeft: left },
     });
   }
 }
