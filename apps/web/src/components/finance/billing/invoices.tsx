@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { INVOICE_STATUS, localDay, ReasonDialog, useInvalidateFinance } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
@@ -191,7 +192,9 @@ export function Invoices() {
     <Panel
       title="Invoices"
       actions={
-        <FilterChips
+        <span className="flex flex-wrap items-center gap-2">
+          <ExportExcelButton path="/finance/invoices/export" name="invoices" permission="finance.read" size="sm" query={{ status: status === "all" ? undefined : status }} />
+          <FilterChips
           label="Status"
           value={status}
           onChange={setStatus}
@@ -202,7 +205,8 @@ export function Invoices() {
             { value: "cancelled", label: "Cancelled" },
             { value: "all", label: "All" },
           ]}
-        />
+          />
+        </span>
       }
       bodyClassName="p-0"
     >

@@ -9,6 +9,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips } from "@/components/common/status";
 import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
@@ -109,14 +110,16 @@ function TripsScreen() {
         }
         actions={
           <>
+            {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
+            <ExportExcelButton path="/trips/export" name="trips" permission="trip.read" query={query} />
             <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
               Sheet view
             </Link>
-          {can("trip.create") && (
-            <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
-              <Plus aria-hidden /> Create trip
-            </Button>
-          )}
+            {can("trip.create") && (
+              <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
+                <Plus aria-hidden /> Create trip
+              </Button>
+            )}
           </>
         }
       />
