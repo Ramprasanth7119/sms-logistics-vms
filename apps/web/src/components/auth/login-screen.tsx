@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
 import { safeNext } from "@/lib/auth/safe-next";
 import { isTokens, useSession, useUnsyncedNotice } from "@/lib/auth/session";
-import { isFinanceRole } from "@/components/shell/nav";
+import { CLIENT_HOME, isClientRole, isFinanceRole } from "@/components/shell/nav";
 import { onTabListKeyDown } from "@/components/common/tabs";
 
 type Step = { kind: "credentials" } | { kind: "mfa"; mfaToken: string } | { kind: "otp-code"; phone: string };
@@ -37,7 +37,7 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
   const [error, setError] = useState<string | null>(null);
   const unsent = useUnsyncedNotice();
   const landingFor = (m: { membership?: { roleKey: string } | null } | null | undefined) =>
-    finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
+    isClientRole(m?.membership?.roleKey) ? CLIENT_HOME : finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
 
   // One browser holds one session, shared by both sign-in pages. If the open session belongs to the
   // other portal, say whose it is instead of silently going in as that user.

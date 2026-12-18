@@ -15,6 +15,8 @@ export const userListItem = z.object({
   role: z.object({ key: z.string(), name: z.string() }),
   scopeType: z.enum(SCOPE_TYPES),
   vendors: z.array(z.object({ id: uuid, name: z.string() })),
+  /** Client logins only: the customers this login was given (its children are added automatically). */
+  customers: z.array(z.object({ id: uuid, name: z.string() })).default([]),
   mfaEnabled: z.boolean(),
   lastLoginAt: isoDateTime.nullable(),
   createdAt: isoDateTime,
@@ -37,13 +39,19 @@ export const createUserRequest = z
     roleKey: z.enum(SYSTEM_ROLE_KEYS),
     scopeType: z.enum(SCOPE_TYPES),
     vendorIds: z.array(uuid).max(100).default([]),
+    /** Customer scope (client logins) only. */
+    customerIds: z.array(uuid).max(50).default([]),
   })
   .refine((v) => v.email || v.phone, { message: "Provide an email or a phone number", path: ["email"] })
-  .refine((v) => v.scopeType === "tenant" || v.vendorIds.length > 0, {
+  .refine((v) => v.scopeType === "customer" ? v.customerIds.length > 0 : v.customerIds.length === 0, {
+    message: "Client logins need at least one customer; other roles have none",
+    path: ["customerIds"],
+  })
+  .refine((v) => v.scopeType === "tenant" || v.scopeType === "customer" || v.vendorIds.length > 0, {
     message: "Select at least one vendor",
     path: ["vendorIds"],
   })
-  .refine((v) => v.scopeType !== "tenant" || v.vendorIds.length === 0, {
+  .refine((v) => (v.scopeType !== "tenant" && v.scopeType !== "customer") || v.vendorIds.length === 0, {
     message: "Vendors can only be set for vendor-scoped access",
     path: ["vendorIds"],
   })
@@ -58,6 +66,7 @@ export const updateMembershipRequest = z
     roleKey: z.enum(SYSTEM_ROLE_KEYS).optional(),
     scopeType: z.enum(SCOPE_TYPES).optional(),
     vendorIds: z.array(uuid).max(100).optional(),
+    customerIds: z.array(uuid).max(50).optional(),
     status: z.enum(["active", "disabled"]).optional(),
     /** Optimistic concurrency: the version the client last saw. */
     version: z.number().int().min(1),

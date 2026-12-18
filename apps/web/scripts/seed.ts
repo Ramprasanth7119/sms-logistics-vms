@@ -54,6 +54,14 @@ async function main() {
       reset: args.includes("--reset"),
     });
     console.log(JSON.stringify(report, null, 2));
+  } else if (cmd === "client-customers") {
+    // Dev only: MRF, Apollo, Apollo DC (under Apollo) and Milk for the tenant slug given with --tenant.
+    if (process.env.NODE_ENV === "production") throw new Error("Not for production: create the customers in the app instead");
+    const { sys } = await import("@/server/core/mongo");
+    const { ensureClientCustomers } = await import("@/server/seed/client-fixtures");
+    const tenant = await sys("tenants").findOne({ slug: flag("tenant") ?? "sms-logistics" });
+    if (!tenant) throw new Error("Tenant not found");
+    console.log(JSON.stringify(await ensureClientCustomers(tenant._id as string), null, 2));
   } else {
     throw new Error("Usage: seed.ts import [--trucks f --booking f --indent f]");
   }

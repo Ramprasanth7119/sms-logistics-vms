@@ -95,6 +95,7 @@ defineCollection("tenants", {
 defineCollection("memberships", {
   policy: {
     kind: "custom",
+    customerRead: (auth) => ({ userId: auth.userId }),
     read: (auth) => {
       if (!auth || auth.system) return auth?.system && auth.tenantId ? { tenantId: auth.tenantId } : NOTHING;
       const own: Filter<Document> = { userId: auth.userId };
@@ -107,7 +108,7 @@ defineCollection("memberships", {
     check: (auth, doc) => !!auth?.tenantId && doc.tenantId === auth.tenantId,
   },
   timestamps: true,
-  defaults: () => ({ status: "active", createdBy: null, updatedBy: null, version: 1, vendorIds: [] }),
+  defaults: () => ({ status: "active", createdBy: null, updatedBy: null, version: 1, vendorIds: [], customerIds: [] }),
   indexes: [
     { key: { tenantId: 1, userId: 1 }, name: "memberships_tenant_user_uq", unique: true },
     { key: { userId: 1 }, name: "memberships_user_idx" },

@@ -59,8 +59,10 @@ export class CustomersService {
   async create(actor: AuthContext, input: CustomerInput): Promise<CustomerDetail> {
     const id = uuidv7();
     await tx(async () => {
+      await this.assertParent(id, input.parentCustomerId ?? null);
       try {
         await col("customers").insertOne({
+          parentCustomerId: input.parentCustomerId ?? null,
           id,
           tenantId: actor.tenantId!,
           code: input.code,
@@ -93,6 +95,7 @@ export class CustomersService {
     await tx(async () => {
       const current = found(await col<CustomerRow>("customers").findOne({ _id: id, deletedAt: null }), "Customer");
       assertVersion(current, version);
+      if (fields.parentCustomerId !== undefined) await this.assertParent(id, fields.parentCustomerId);
       const patch = definedOnly(fields);
       try {
         await col("customers").updateOne({ _id: id }, { $set: { ...patch, updatedBy: actor.userId }, $inc: bumpVersion });
@@ -110,6 +113,20 @@ export class CustomersService {
       await eventsService.emit({ type: "customer.updated", aggregateType: "customer", aggregateId: id, payload: { customerId: id } });
     });
     return this.get(id);
+  }
+
+  /** A parent must be another live customer of this tenant and must not be one of this customer's own descendants. */
+  private async assertParent(id: string, parentId: string | null): Promise<void> {
+    if (!parentId) return;
+    const bad = () => Errors.validation([{ path: "parentCustomerId", message: "Choose a different parent customer" }]);
+    if (parentId === id) throw bad();
+    let cursor: string | null = parentId;
+    for (let depth = 0; cursor && depth < 5; depth++) {
+      const row: CustomerRow | null = await col<CustomerRow>("customers").findOne({ _id: cursor, deletedAt: null });
+      if (!row) throw bad();
+      if (row.parentCustomerId === id) throw bad();
+      cursor = (row.parentCustomerId as string | null | undefined) ?? null;
+    }
   }
 
   /** Upsert the submitted sites and soft-delete those no longer listed. */
@@ -171,6 +188,7 @@ export class CustomersService {
       paymentTermsDays: c.paymentTermsDays,
       notes: c.notes,
       status: c.status as CustomerDetail["status"],
+      parentCustomerId: (c.parentCustomerId as string | null | undefined) ?? null,
       sites: sites.map((s) => ({
         id: s.id,
         name: s.name,

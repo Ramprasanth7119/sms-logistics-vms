@@ -44,6 +44,7 @@ export const authGuard: AuthGuard = async (bearer, route) => {
     roleKey: null,
     scope: null,
     vendorIds: [],
+    customerIds: [],
     permissions: new Set<Permission>(user.isPlatformAdmin ? AccessService.platformPermissions() : []),
   };
 
@@ -59,10 +60,17 @@ export const authGuard: AuthGuard = async (bearer, route) => {
       roleKey: membership.roleKey,
       scope: membership.scope,
       vendorIds: membership.vendorIds,
+      customerIds: membership.customerIds,
       permissions: new Set<Permission>([...auth.permissions, ...membership.permissions]),
     };
   }
   requestContext.setAuth(auth);
+
+  // A client login (customer scope) reaches only routes that name a permission it holds, plus its own
+  // account routes. Anything merely "authenticated" (search, overview, sync, notifications) is refused.
+  if (auth.scope === "customer" && route.access === "authenticated" && !route.path.startsWith("/auth/")) {
+    throw Errors.forbidden();
+  }
 
   // Two-factor applies to every session of a user who has it, not only to new sign-ins.
   // (allowWithoutMfa is for setting two-factor up; it does not let such a session change the password.)

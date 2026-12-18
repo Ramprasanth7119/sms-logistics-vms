@@ -18,3 +18,4 @@ export * from "./reports";
 export * from "./operations";
 export * from "./dashboard";
 export * from "./data-import";
+export * from "./client-portal";

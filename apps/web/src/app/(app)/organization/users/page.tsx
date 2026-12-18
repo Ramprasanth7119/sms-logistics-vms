@@ -19,23 +19,27 @@ import { useSearchTerm } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
 import { StatusPill, USER_STATUS } from "@/components/common/status";
 
-const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected vendors", self: "Own records (driver)" };
+const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected vendors", self: "Own records (driver)", customer: "Selected customers (client login)" };
+const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : u.scopeType === "customer" ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
 
 function useRolesAndVendors() {
   const tenant = useTenantKey();
   const roles = useQuery({ queryKey: [tenant, "roles"], queryFn: () => api<RoleItem[]>("/roles") });
-  const vendors = useQuery({ queryKey: [tenant, "vendors", "all"], queryFn: () => api<Page<VendorSummary>>("/vendors", { query: { limit: 200 } }) });
-  return { roles: roles.data ?? [], vendors: vendors.data?.items ?? [] };
+  const can = useCan();
+  const vendors = useQuery({ queryKey: [tenant, "vendors", "all"], enabled: can("vendor.read"), queryFn: () => api<Page<VendorSummary>>("/vendors", { query: { limit: 200 } }) });
+  const customers = useQuery({ queryKey: [tenant, "customers", "all"], enabled: can("customer.read"), queryFn: () => api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } }) });
+  return { roles: roles.data ?? [], vendors: vendors.data?.items ?? [], customers: customers.data?.items ?? [] };
 }
 
 interface AccessFormValue {
   roleKey: string;
   scopeType: ScopeType;
   vendorIds: string[];
+  customerIds: string[];
 }
 
 function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onChange: (v: AccessFormValue) => void; errors: Record<string, string> }) {
-  const { roles, vendors } = useRolesAndVendors();
+  const { roles, vendors, customers } = useRolesAndVendors();
   const actorScope = useSession((s) => s.me?.membership?.scopeType);
   const assignable = roles.filter((r) => r.assignable);
   const role = roles.find((r) => r.key === value.roleKey);
@@ -52,7 +56,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
             onChange={(e) => {
               const next = roles.find((r) => r.key === e.target.value);
               const scope = (next?.allowedScopes ?? []).filter((s) => actorScope === "tenant" || s !== "tenant")[0] ?? "tenant";
-              onChange({ roleKey: e.target.value, scopeType: scope, vendorIds: scope === "tenant" ? [] : value.vendorIds });
+              onChange({ roleKey: e.target.value, scopeType: scope, vendorIds: scope === "tenant" || scope === "customer" ? [] : value.vendorIds, customerIds: scope === "customer" ? value.customerIds : [] });
             }}
           >
             <option value="" disabled>
@@ -74,7 +78,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
               value={value.scopeType}
               onChange={(e) => {
                 const scopeType = e.target.value as ScopeType;
-                onChange({ ...value, scopeType, vendorIds: scopeType === "tenant" ? [] : value.vendorIds });
+                onChange({ ...value, scopeType, vendorIds: scopeType === "tenant" || scopeType === "customer" ? [] : value.vendorIds, customerIds: scopeType === "customer" ? value.customerIds : [] });
               }}
             >
               {scopes.map((s) => (
@@ -86,7 +90,36 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </Field>
       )}
-      {value.scopeType !== "tenant" && (
+      {value.scopeType === "customer" && (
+        <fieldset className="grid gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Customers</legend>
+          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
+            {customers.map((c) => {
+              const checked = value.customerIds.includes(c.id);
+              return (
+                <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
+                  <input
+                    type="checkbox"
+                    name="customer"
+                    className="size-4 accent-primary"
+                    checked={checked}
+                    onChange={() => onChange({ ...value, customerIds: checked ? value.customerIds.filter((x) => x !== c.id) : [...value.customerIds, c.id] })}
+                  />
+                  <span className="flex-1">{c.name}</span>
+                  <span className="text-xs text-ink-3">{c.code}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-ink-3">A sub-customer (such as Apollo DC under Apollo) is seen automatically by its parent&apos;s login.</p>
+          {errors.customerIds && (
+            <p role="alert" className="text-xs text-status-critical">
+              {errors.customerIds}
+            </p>
+          )}
+        </fieldset>
+      )}
+      {value.scopeType !== "tenant" && value.scopeType !== "customer" && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's vendor" : "Vendors"}</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
@@ -129,13 +162,13 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [] });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [] });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const reset = () => {
     setName("");
     setEmail("");
     setPhone("");
-    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [] });
+    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [] });
     setErrors({});
   };
   const attempt = useAttemptKey();
@@ -180,6 +213,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               roleKey: access.roleKey as CreateUserRequest["roleKey"],
               scopeType: access.scopeType,
               vendorIds: access.vendorIds,
+              customerIds: access.customerIds,
             });
           }}
         >
@@ -218,7 +252,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id) });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id), customerIds: user.customers.map((c) => c.id) });
   const [status, setStatus] = useState<"active" | "disabled" | "invited">(user.status);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const mutation = useMutation({
@@ -226,12 +260,13 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
       const changedAccess =
         access.roleKey !== user.role.key ||
         access.scopeType !== user.scopeType ||
-        access.vendorIds.slice().sort().join() !== user.vendors.map((v) => v.id).sort().join();
+        access.vendorIds.slice().sort().join() !== user.vendors.map((v) => v.id).sort().join() ||
+        access.customerIds.slice().sort().join() !== user.customers.map((c) => c.id).sort().join();
       return api<UserListItem>(`/users/${user.membershipId}`, {
         method: "PATCH",
         body: {
           version: user.version,
-          ...(changedAccess ? { roleKey: access.roleKey, scopeType: access.scopeType, vendorIds: access.vendorIds } : {}),
+          ...(changedAccess ? { roleKey: access.roleKey, scopeType: access.scopeType, vendorIds: access.vendorIds, customerIds: access.customerIds } : {}),
           ...(status !== user.status && status !== "invited" ? { status } : {}),
         },
       });
@@ -422,7 +457,7 @@ export default function UsersPage() {
                       </td>
                       <td className="px-3 py-3">{u.role.name}</td>
                       <td className="px-3 py-3 text-ink-3">
-                        {u.scopeType === "tenant" ? "Whole organization" : u.vendors.map((v) => v.name).join(", ")}
+                        {accessText(u)}
                       </td>
                       <td className="px-3 py-3"><StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" /></td>
                       <td className="px-3 py-3 text-ink-3">
@@ -447,7 +482,7 @@ export default function UsersPage() {
                     <p className="font-medium">{u.name}</p>
                     <p className="truncate text-xs text-ink-3">{u.email ?? u.phone}</p>
                     <p className="mt-1.5 text-xs text-ink-3">
-                      {u.role.name} · {u.scopeType === "tenant" ? "Whole organization" : u.vendors.map((v) => v.name).join(", ")}
+                      {u.role.name} · {accessText(u)}
                     </p>
                     <div className="mt-2"><StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" /></div>
                   </div>

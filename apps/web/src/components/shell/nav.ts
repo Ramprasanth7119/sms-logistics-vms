@@ -173,8 +173,14 @@ export const FINANCE_NAV: NavSection[] = [
   },
 ];
 
+/** A customer's own login: it sees one page, its trips. It has no other menu, search or alerts. */
+export const CLIENT_ROLE = "client_viewer";
+export const isClientRole = (roleKey: string | null | undefined) => roleKey === CLIENT_ROLE;
+export const CLIENT_HOME = "/my-trips";
+export const CLIENT_NAV: NavSection[] = [{ title: "My account", items: [{ label: "My trips", href: CLIENT_HOME, icon: Route, permission: "client_trip.read" }] }];
+
 export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null): NavSection[] {
-  return (isFinanceRole(roleKey) ? FINANCE_NAV : NAV).map((section) => ({
+  return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;

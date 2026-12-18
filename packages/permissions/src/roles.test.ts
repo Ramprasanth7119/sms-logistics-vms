@@ -42,6 +42,14 @@ describe("system roles", () => {
     expect(withAudit.sort()).toEqual(["finance_manager", "tenant_admin"]);
   });
 
+  it("keeps client logins to the customer scope and the one client permission", () => {
+    expect(SYSTEM_ROLES.client_viewer.allowedScopes).toEqual(["customer"]);
+    expect(SYSTEM_ROLES.client_viewer.permissions).toEqual(["client_trip.read"]);
+    expect(SYSTEM_ROLES.department_admin.allowedScopes).toEqual(["tenant"]);
+    const others = SYSTEM_ROLE_KEYS.filter((k) => k !== "client_viewer" && k !== "tenant_admin");
+    for (const k of others) expect(SYSTEM_ROLES[k].permissions).not.toContain("client_trip.read");
+  });
+
   it("keeps finance posting away from vendor and driver roles", () => {
     for (const key of ["vendor_admin", "vendor_operator", "driver", "viewer"] as const) {
       expect(SYSTEM_ROLES[key].permissions).not.toContain("finance.post");

@@ -22,6 +22,7 @@ function actor(roleKey: keyof typeof SYSTEM_ROLES, scope: AuthContext["scope"], 
     roleKey,
     scope,
     vendorIds,
+    customerIds: [],
     permissions: new Set<Permission>(SYSTEM_ROLES[roleKey].permissions),
   };
 }
@@ -61,5 +62,22 @@ describe("grant policy", () => {
     expect(statusOf(() => assertCanGrant(vendorAdmin, "vendor_operator", "vendor", ["v2"]))).toBe(403);
     expect(statusOf(() => assertCanGrant(vendorAdmin, "vendor_operator", "vendor", ["v1", "v2"]))).toBe(403);
     expect(statusOf(() => assertCanGrant(vendorAdmin, "viewer", "tenant", []))).toBe(403);
+  });
+});
+
+describe("department and client roles", () => {
+  it("the Department login can assign the client role and nothing else", () => {
+    const dept = actor("department_admin", "tenant");
+    expect(canAssignRole(dept, "client_viewer")).toBe(true);
+    for (const k of Object.keys(SYSTEM_ROLES).filter((k) => k !== "client_viewer") as (keyof typeof SYSTEM_ROLES)[]) {
+      expect(canAssignRole(dept, k), k).toBe(false);
+    }
+  });
+
+  it("only the tenant admin among the older roles can assign the client role", () => {
+    expect(canAssignRole(actor("tenant_admin", "tenant"), "client_viewer")).toBe(true);
+    for (const k of ["operations_manager", "fleet_manager", "finance_manager", "vendor_admin", "vendor_operator", "driver", "viewer"] as const) {
+      expect(canAssignRole(actor(k, "tenant"), "client_viewer"), k).toBe(false);
+    }
   });
 });

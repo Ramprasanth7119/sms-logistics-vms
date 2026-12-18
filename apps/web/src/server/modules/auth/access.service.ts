@@ -17,6 +17,8 @@ export interface MembershipAccess {
   roleName: string;
   scope: ScopeType;
   vendorIds: string[];
+  /** Customer scope: the membership's customers plus their children (sub-logins such as Apollo DC under Apollo). */
+  customerIds: string[];
   permissions: Permission[];
   /** The membership's version when this was loaded: every role, status or vendor change raises it. */
   version: number;
@@ -86,6 +88,20 @@ export class AccessService {
     return [...PLATFORM_PERMISSIONS];
   }
 
+  /** The customers themselves plus every descendant (parentCustomerId), at most 3 levels, never other tenants'. */
+  private async expandCustomers(tenantId: string, ids: string[]): Promise<string[]> {
+    const all = new Set(ids);
+    let frontier = [...all];
+    for (let depth = 0; depth < 3 && frontier.length; depth++) {
+      const kids = await sys("customers")
+        .find({ tenantId, parentCustomerId: { $in: frontier }, deletedAt: null }, { projection: { _id: 1 } })
+        .toArray();
+      frontier = kids.map((k) => k._id as string).filter((id) => !all.has(id));
+      for (const id of frontier) all.add(id);
+    }
+    return [...all].sort();
+  }
+
   private async loadMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
     // Memberships of the user are visible before a tenant is chosen (user_id = app.user_id).
     const m = await sys("memberships").findOne({ _id: membershipId, userId });
@@ -101,6 +117,8 @@ export class AccessService {
     const links = await sys("membership_vendors").find({ membershipId }, { projection: { vendorId: 1 } }).toArray();
     const vendorIds = links.map((l) => l.vendorId as string).sort();
 
+    const customerIds = m.scopeType === "customer" ? await this.expandCustomers(m.tenantId as string, (m.customerIds as string[] | undefined) ?? []) : [];
+
     return {
       membershipId: m._id,
       userId: m.userId as string,
@@ -113,6 +131,7 @@ export class AccessService {
       roleName: role.name as string,
       scope: m.scopeType as ScopeType,
       vendorIds,
+      customerIds,
       permissions: perms.map((p) => p.permissionKey as string).filter(isPermission),
       version: (m.version as number | undefined) ?? 1,
     };
