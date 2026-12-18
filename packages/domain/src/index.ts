@@ -12,3 +12,4 @@ export * from "./places";
 export * from "./dates";
 export * from "./decimal";
 export * from "./cards";
+export * from "./trip-billing";

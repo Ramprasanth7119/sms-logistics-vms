@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type TripEventItem, type VehicleLive } from "@vms/contracts";
+import { INDENT_TYPE_LABELS, RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type TripEventItem, type VehicleLive } from "@vms/contracts";
 import { allowedTripActions, type TripStatus } from "@vms/domain";
 import { ArrowLeft, CircleCheck, Circle, MapPin, Pencil, Printer, Radio, Repeat2, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -12,8 +12,10 @@ import { CONNECTIVITY_STATUS, StatusPill, TRIP_STATUS } from "@/components/commo
 import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
+import { LrCopyPanel } from "@/components/trips/lr-copy-panel";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripAdvances } from "@/components/trips/trip-advances";
+import { TripFinance } from "@/components/trips/trip-finance";
 import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -187,7 +189,8 @@ function Detail({ id }: { id: string }) {
               {t.branch && ` · ${t.branch.name}`}
             </p>
             <p className="mt-1 text-[13px] text-ink-3">
-              LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"}
+              LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
+              {t.thirdParty && " · 3PL (external client)"}
             </p>
           </div>
           <Actions trip={t} open={setDialog} />
@@ -299,6 +302,8 @@ function Detail({ id }: { id: string }) {
             )}
           </Panel>
 
+          <LrCopyPanel tripId={t.id} />
+
           {t.status === "running" && t.journey && (
             <Panel title="Journey">
               <div className="grid gap-3 text-sm">
@@ -335,6 +340,8 @@ function Detail({ id }: { id: string }) {
           )}
 
           {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
+
+          <TripFinance trip={t} />
 
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">

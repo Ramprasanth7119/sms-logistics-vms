@@ -1,11 +1,12 @@
 "use client";
 
 import type { TripListItem } from "@vms/contracts";
-import { AlertTriangle, ArrowRight, MapPin, Phone, Timer, Truck, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, FileCheck2, MapPin, Phone, Timer, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { StatusPill, TONE, TRIP_STATUS } from "@/components/common/status";
 import { AutoCallNote } from "@/components/trips/journey";
 import { LrCell } from "@/components/trips/lr-cell";
+import { PaymentPill } from "@/components/trips/trip-finance";
 import { formatWhen, ProgressBar } from "@/components/trips/trip-ui";
 import { formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -120,7 +121,16 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
           {t.vendor.name}
           {t.swapped && " · swapped"}
         </p>
-        <LrCell trip={t} />
+        <div className="flex flex-wrap items-center gap-x-2">
+          <LrCell trip={t} />
+          {t.hasLrCopy && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-status-good" title="LR copy uploaded">
+              <FileCheck2 className="size-3.5" aria-hidden /> LR copy
+            </span>
+          )}
+          {t.indentType === "additional" && <span className="text-xs font-medium text-ink-3">Additional</span>}
+          {t.thirdParty && <span className="text-xs font-medium text-ink-3">3PL</span>}
+        </div>
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
             <AlertTriangle className="size-3.5" aria-hidden />
@@ -193,6 +203,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               {" "}
               · {formatMoney(t.incomeAmount)}
             </span>
+            {t.status === "completed" && <PaymentPill billing={t.billing} className="mt-1 flex w-fit" />}
           </p>
         ) : (
           <>

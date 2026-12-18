@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { calendarDay, calendarMonth, cursorPageQuery, uuid } from "./common";
-import { tripCustomFields, type TripJourney } from "./trips";
+import { INDENT_TYPES, tripCustomFields, type TripJourney } from "./trips";
 
 /**
  * Daily operations for a dedicated fleet (the MRF board): one row per vehicle with its current
@@ -143,6 +143,8 @@ export const boardLoadRequest = z.object({
   originRef: placeRef.optional(),
   destinationRef: placeRef.optional(),
   customFields: tripCustomFields.optional(),
+  indentType: z.enum(INDENT_TYPES).optional(),
+  thirdParty: z.boolean().optional(),
 }).refine((r) => r.origin.toUpperCase().replace(/[^A-Z0-9]/g, "") !== r.destination.toUpperCase().replace(/[^A-Z0-9]/g, ""), {
   message: "Source and destination are the same place",
   path: ["destination"],

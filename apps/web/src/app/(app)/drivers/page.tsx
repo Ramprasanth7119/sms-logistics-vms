@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { DRIVER_STATUS, EXPIRY_STATUS, StatusPill } from "@/components/common/status";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { DriverForm } from "@/components/fleet/driver-form";
@@ -230,11 +231,14 @@ function DriversScreen() {
         title="Drivers"
         description={st ? `${st.total} drivers registered` : "Drivers across your vendors"}
         actions={
-          can("driver.create") && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add driver
-            </Button>
-          )
+          <>
+            <ExportExcelButton path="/drivers/export" name="drivers" permission="driver.read" query={filters} />
+            {can("driver.create") && (
+              <Button onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> Add driver
+              </Button>
+            )}
+          </>
         }
       />
       <SummaryStrip

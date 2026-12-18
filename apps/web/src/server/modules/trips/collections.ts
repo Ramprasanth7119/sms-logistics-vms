@@ -33,7 +33,7 @@ const TRIP_DERIVED = {
 defineCollection("trips", {
   policy: { kind: "tenantVendor" },
   timestamps: true,
-  defaults: () => ({ currency: "INR", version: 1, deletedAt: null, underway: false, invoiceId: null, createdBy: null, updatedBy: null }),
+  defaults: () => ({ currency: "INR", version: 1, deletedAt: null, underway: false, invoiceId: null, billing: null, createdBy: null, updatedBy: null }),
   sync: { entity: "trip", vendorMode: "vendorId", wide: false },
   derived: TRIP_DERIVED,
   // Trips recorded before the stop names were kept on the trip: first and last stop, once.
@@ -84,6 +84,8 @@ defineCollection("trips", {
     { key: { tenantId: 1, driverId: 1 }, name: "trips_driver_active_uq", unique: true, partialFilterExpression: underwayDriver },
     { key: { tenantId: 1, status: 1, plannedDepartureAt: 1 }, name: "trips_status_idx" },
     { key: { tenantId: 1, invoiceId: 1 }, name: "trips_invoice_idx", partialFilterExpression: { invoiceId: { $type: "string" } } },
+    // The daily "payment due in 3 days" reminder reads billed trips by due date.
+    { key: { tenantId: 1, "billing.dueDate": 1 }, name: "trips_billing_due_idx", partialFilterExpression: { "billing.status": "billed" } },
     { key: { tenantId: 1, vehicleId: 1, plannedDepartureAt: 1 }, name: "trips_vehicle_idx" },
     { key: { tenantId: 1, driverId: 1, plannedDepartureAt: 1 }, name: "trips_driver_idx" },
     { key: { tenantId: 1, customerId: 1, plannedDepartureAt: 1 }, name: "trips_customer_idx" },
