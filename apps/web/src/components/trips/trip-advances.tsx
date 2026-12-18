@@ -54,7 +54,7 @@ export function TripAdvances({ trip }: { trip: TripDetail }) {
       ) : (
         <ul className="grid gap-2">
           {items.map((a) => (
-            <li key={a.id} className="flex items-start justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
+            <li key={a.id} className="flex min-w-0 items-start justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="font-medium">{ADVANCE_TYPE_LABELS[a.type]} · {formatMoney(a.amount)}</p>
                 <p className="truncate text-xs text-muted-foreground">{a.narration ?? a.code} · {a.requestDate}</p>

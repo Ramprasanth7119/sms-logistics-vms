@@ -223,6 +223,9 @@ function Detail({ id }: { id: string }) {
           </Panel>
 
           <Panel title="Stages" description="Each step of the trip: the status it reached, when, and who did it. Oldest first.">
+            {buildTripTimeline(t.events).length === 0 && (
+              <p className="text-sm text-muted-foreground">No stage history yet. Stages are recorded from the next status change; trips imported from Excel start with none.</p>
+            )}
             <ol className="grid gap-3">
               {buildTripTimeline(t.events).map((e) => (
                 <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-sm">

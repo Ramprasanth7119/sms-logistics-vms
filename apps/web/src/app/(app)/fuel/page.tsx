@@ -367,6 +367,7 @@ function FuelScreen() {
       />
       <UnderlineTabs
         variant="pill"
+        scroll
         label="Fuel sections"
         panelId="fuel-panel"
         tabs={tabs.map((t) => ({ key: t.key, label: t.label, extra: !!t.count && <span className="tone-critical num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">{t.count}</span> }))}
