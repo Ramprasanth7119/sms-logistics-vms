@@ -24,6 +24,7 @@ import { Suspense, useMemo, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips } from "@/components/common/status";
 import { AdvanceDetailSheet, AdvanceStatePill } from "@/components/operations/advance-detail";
 import {
@@ -103,15 +104,18 @@ function AdvancesScreen() {
     queryFn: () => api<AdvanceSummary>("/advances/summary"),
     refetchInterval: 60_000,
   });
+  const filterQuery: Record<string, string> = {
+    ...(status === "outstanding" ? { balance: "outstanding" } : status === "review" ? { review: "true" } : status !== "all" ? { status } : {}),
+    ...(type ? { type } : {}),
+    ...(term ? { search: term } : {}),
+  };
   const list = useInfiniteQuery({
     queryKey: [tenant, "advances", "list", status, type, term],
     queryFn: ({ pageParam, signal }) =>
       api<Page<AdvanceItem>>("/advances", {
         query: {
           limit: 50,
-          ...(status === "outstanding" ? { balance: "outstanding" } : status === "review" ? { review: "true" } : status !== "all" ? { status } : {}),
-          ...(type ? { type } : {}),
-          ...(term ? { search: term } : {}),
+          ...filterQuery,
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         signal,
@@ -182,6 +186,7 @@ function AdvancesScreen() {
         }
         actions={
           <>
+            <ExportExcelButton path="/advances/export" name="advances" permission="advance.read" query={filterQuery} />
             {can("tenant.settings.update") && (
               <Button variant="outline" onClick={() => setEditingLimits(true)}>
                 <SlidersHorizontal aria-hidden /> Limits

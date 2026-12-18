@@ -3,6 +3,7 @@
 import "server-only";
 import { ADVANCE_TYPE_LABELS, type AdvanceType, uuid, calendarDay } from "@vms/contracts";
 import ExcelJS from "exceljs";
+import "./lists";
 import { z } from "zod";
 import { decryptSecret } from "../../core/crypto";
 import { env } from "../../core/env";
