@@ -1,5 +1,5 @@
 import "server-only";
-import type { CreateUploadRequest, CreateUploadResponse, DownloadUrlResponse, FileItem } from "@vms/contracts";
+import type { CreateUploadRequest, CreateUploadResponse, DownloadUrlResponse, FileItem, OwnerFileItem, OwnerFilesQuery } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
 import type { Document } from "mongodb";
 import { auditService } from "../../core/audit";
@@ -13,7 +13,7 @@ import { myDriverIds, myVehicleIds } from "../auth/self-scope";
 // Port of apps/api/src/modules/files/files.service.ts (S3 presigned URLs → GridFS + HMAC-signed URLs).
 
 /** Owner types whose entities exist in this phase. Others are enabled as their modules ship. */
-const SUPPORTED_OWNERS = new Set(["tenant", "vendor", "user", "vehicle", "driver"]);
+const SUPPORTED_OWNERS = new Set(["tenant", "vendor", "user", "vehicle", "driver", "trip"]);
 
 /**
  * Direct uploads: the API issues a short-lived signed PUT URL, the client uploads,
@@ -42,6 +42,7 @@ export class FilesService {
         sizeBytes: input.sizeBytes,
         status: "pending",
         createdBy: actor.userId,
+        createdByName: actor.userName,
         updatedBy: actor.userId,
       });
     });
@@ -78,6 +79,10 @@ export class FilesService {
         entityId: fileId,
         after: { ownerType: row.ownerType, ownerId: row.ownerId, fileName: row.fileName, sizeBytes: row.sizeBytes },
       });
+      // The LR copy is proof on the trip: its own audit row, found from the trip.
+      if (matches && row.ownerType === "trip") {
+        await auditService.record({ action: "trip.lr_copy_uploaded", entityType: "trip", entityId: String(row.ownerId), after: { fileId, fileName: row.fileName, sizeBytes: row.sizeBytes } });
+      }
       if (matches) {
         await eventsService.emit({
           type: "file.uploaded",
@@ -92,6 +97,22 @@ export class FilesService {
     if (!updated) return toItem(await this.find(actor, fileId));
     if (!matches) throw Errors.unsupportedMediaType("The uploaded file does not match the declared size or type.");
     return toItem(updated);
+  }
+
+  /** Uploaded files of one trip, newest first. Nothing is ever replaced: an older LR copy stays as history. */
+  async listForOwner(actor: AuthContext, q: OwnerFilesQuery): Promise<OwnerFileItem[]> {
+    if (actor.scope === "self") throw Errors.notFound("Owner");
+    const trip = await col("trips").findOne({ _id: q.ownerId, deletedAt: null }, { projection: { _id: 1 } });
+    if (!trip) throw Errors.notFound("Owner");
+    const rows = await col("files").find({ ownerType: q.ownerType, ownerId: q.ownerId, status: "uploaded", deletedAt: null }, { sort: { createdAt: -1, _id: -1 } }).toArray();
+    return rows.map((r, i) => ({ ...toItem(r), uploadedById: (r.createdBy as string | null) ?? null, uploadedByName: (r.createdByName as string | null | undefined) ?? null, current: i === 0 }));
+  }
+
+  /** Which of these owners have at least one uploaded file (the trips list marks the LR copy). */
+  async ownersWithFiles(ownerType: "trip", ownerIds: string[]): Promise<Set<string>> {
+    if (!ownerIds.length) return new Set();
+    const ids = await col("files").distinct("ownerId", { ownerType, ownerId: { $in: ownerIds }, status: "uploaded", deletedAt: null });
+    return new Set(ids.map(String));
   }
 
   async get(actor: AuthContext, fileId: string): Promise<FileItem> {
@@ -148,6 +169,13 @@ export class FilesService {
         const d = await col("drivers").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
         if (!d) throw Errors.notFound("Owner");
         return d.vendorId;
+      }
+      case "trip": {
+        // The LR copy is proof for the trip: only someone who may edit trips attaches it, to a trip they can see.
+        if (actor.scope === "self" || !actor.permissions.has("trip.update")) throw Errors.forbidden("You cannot attach files to trips.");
+        const t = await col("trips").findOne({ _id: ownerId, deletedAt: null }, { projection: { vendorId: 1 } });
+        if (!t) throw Errors.notFound("Owner");
+        return t.vendorId;
       }
       case "vendor": {
         if (actor.scope === "self") throw Errors.notFound("Owner");

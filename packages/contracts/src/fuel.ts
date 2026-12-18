@@ -87,6 +87,7 @@ export const fuelTransactionItem = z.object({
   fullTank: z.boolean(),
   paymentMode: z.enum(PAYMENT_MODES),
   billNumber: z.string().nullable(),
+  cardNumber: z.string().nullable().optional(),
   source: z.enum(FUEL_SOURCES),
   receipt: z.object({ id: uuid, fileName: z.string() }).nullable(),
   status: z.enum(FUEL_STATUSES),

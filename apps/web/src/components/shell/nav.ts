@@ -34,6 +34,7 @@ import {
   BadgeIndianRupee,
   Download,
   PieChart,
+  CreditCard,
 } from "lucide-react";
 
 export interface NavItem {
@@ -117,6 +118,7 @@ export const NAV: NavSection[] = [
     secondary: true,
     items: [
       { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read" },
+      { label: "Fuel & FASTag cards", href: "/cards", icon: CreditCard, permission: "fuel.read" },
       { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
       { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
       { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },

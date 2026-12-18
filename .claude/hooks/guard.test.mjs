@@ -4,10 +4,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const GUARD = new URL('./guard.mjs', import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows the pathname is "/E:/...", which node resolves to "E:\E:\...".
+const GUARD = fileURLToPath(new URL('./guard.mjs', import.meta.url));
 let repo;
 const sh = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
 

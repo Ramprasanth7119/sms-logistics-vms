@@ -3,6 +3,7 @@
 import "server-only";
 import { ADVANCE_TYPE_LABELS, type AdvanceType, uuid, calendarDay } from "@vms/contracts";
 import ExcelJS from "exceljs";
+import "./lists";
 import { z } from "zod";
 import { decryptSecret } from "../../core/crypto";
 import { env } from "../../core/env";
@@ -205,6 +206,7 @@ const BOOKING_COLUMNS = [
   "Invoice No.",
   "Invoice Amount",
   "Invoice Date",
+  "3PL (External Client)",
 ] as const;
 const MONEY_COLUMNS = new Set([
   "Trip Advance",
@@ -225,6 +227,8 @@ const MONEY_COLUMNS = new Set([
   "Balance Amount",
   "Margin",
 ]);
+/** The sheet's TYPE value; trips made before the field existed are ACTUAL. */
+const indentLabel = (v: unknown) => (v === "additional" ? "ADDITIONAL" : "ACTUAL");
 const STATUS_LABEL: Record<string, string> = {
   scheduled: "Planned",
   assigned: "Placed",
@@ -428,6 +432,8 @@ route<unknown, Range>({
         Margin: margin,
         "Margin %": freight && margin !== null ? margin / freight : null,
         Status: STATUS_LABEL[t.status as string] ?? String(t.status),
+        "Indent Type": indentLabel(t.indentType),
+        "3PL (External Client)": t.thirdParty === true ? "YES" : "",
       });
     }
     header(ws);
@@ -462,6 +468,7 @@ route<unknown, Range>({
       "DRIVER NAME",
       "MOBILE NUMBER",
       "STATUS",
+      "3PL",
     ].map((h) => ({ header: h, key: h, width: h.length + 6 }));
     ws.getColumn("INDENT DATE").numFmt = "dd-mm-yyyy";
     for (const t of trips) {
@@ -472,13 +479,14 @@ route<unknown, Range>({
         "INDENT DATE": new Date(
           `${ymd(t.plannedDepartureAt as Date)}T00:00:00Z`,
         ),
-        TYPE: "ACTUAL",
+        TYPE: indentLabel(t.indentType),
         ORIGIN: lane?.origin ?? "",
         DESTINATION: lane?.destination ?? "",
         "VEHICLE NO": v?.registrationNumber ?? "",
         "DRIVER NAME": (d?.name as string) ?? "",
         "MOBILE NUMBER": d ? String(d.phone).replace(/^\+91/, "") : "",
         STATUS: v ? "PLACED" : "PENDING",
+        "3PL": t.thirdParty === true ? "YES" : "",
       });
       // Same colours as their sheet: placed green, pending amber.
       row.getCell("STATUS").fill = {

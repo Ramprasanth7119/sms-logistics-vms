@@ -31,6 +31,9 @@ export interface TxRow extends Doc {
   fullTank: boolean;
   paymentMode: string;
   billNumber: string | null;
+  /** The fleet card the fill was paid with (entered from a bunk statement). */
+  cardId?: string | null;
+  cardNumber?: string | null;
   /** manual | bill | sensor */
   source: string;
   receiptFileId: string | null;
@@ -211,8 +214,8 @@ export class FuelService {
     return this.enrich(await col<TxRow>("fuel_transactions").find(all(filters)).toArray());
   }
 
-  /** `importBatchId`: the Excel import that created the fill, so undoing the import withdraws it. */
-  async create(actor: AuthContext, input: FuelTransactionInput, origin: { importBatchId?: string } = {}): Promise<FuelTransactionItem> {
+  /** `importBatchId`: the Excel import that created the fill, so undoing the import withdraws it. `card`: the fleet card of a statement line. */
+  async create(actor: AuthContext, input: FuelTransactionInput, origin: { importBatchId?: string; card?: { id: string | null; number: string } } = {}): Promise<FuelTransactionItem> {
     const id = input.id ?? uuidv7();
     await tx(async () => {
       const vehicle = found(await col("vehicles").findOne({ _id: input.vehicleId, deletedAt: null }), "Vehicle");
@@ -270,6 +273,7 @@ export class FuelService {
         longitude: input.longitude ?? null,
         notes: input.notes ?? null,
         ...(origin.importBatchId ? { importBatchId: origin.importBatchId } : {}),
+        ...(origin.card ? { cardId: origin.card.id, cardNumber: origin.card.number } : {}),
         createdBy: actor.userId,
         updatedBy: actor.userId,
       };
@@ -653,6 +657,7 @@ export class FuelService {
         fullTank: r.fullTank,
         paymentMode: r.paymentMode as FuelTransactionItem["paymentMode"],
         billNumber: r.billNumber,
+        cardNumber: r.cardNumber ?? null,
         source: r.source as FuelTransactionItem["source"],
         receipt: file ? { id: String(file._id), fileName: String(file.fileName) } : null,
         status: r.status as FuelTransactionItem["status"],

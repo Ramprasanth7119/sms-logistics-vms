@@ -1103,7 +1103,8 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         cargoDescription: "TYRES",
         notes,
       },
-      { underway: false, importKeys: keysOf, importSource: source("indents", r.__row), ...ends(origin, destination) },
+      // The sheet's TYPE column (ACTUAL / ADDITIONAL) is kept on the trip, not only in the notes.
+      { underway: false, indentType: /^additional$/i.test(text(r.type).trim()) ? "additional" : "actual", importKeys: keysOf, importSource: source("indents", r.__row), ...ends(origin, destination) },
     );
     addStops(id, vendor, origin, destination, at(date));
     const trip: TripState = { _id: id, status, vehicleId: v?._id ?? null, driverId: d?._id ?? null, plannedDepartureAt: at(date), notes, incomeAmount: null, vendorId: vendor, customerId: customer, lrNumber: null, underway: false, importKeys: keysOf };

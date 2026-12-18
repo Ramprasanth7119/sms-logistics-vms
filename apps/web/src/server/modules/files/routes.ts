@@ -1,5 +1,5 @@
 import "server-only";
-import { type CreateUploadRequest, createUploadRequest } from "@vms/contracts";
+import { type CreateUploadRequest, createUploadRequest, type OwnerFilesQuery, ownerFilesQuery } from "@vms/contracts";
 import { route } from "../../core/router";
 import { storageService } from "../../infra/storage";
 import { filesService } from "./files.service";
@@ -22,6 +22,14 @@ route({
   uuidParams: ["id"],
   status: 200,
   handler: ({ auth, params }) => filesService.complete(auth!, params.id!),
+});
+
+route<unknown, OwnerFilesQuery>({
+  method: "GET",
+  path: "/files",
+  access: { permissions: ["file.read"] },
+  query: ownerFilesQuery,
+  handler: ({ auth, query }) => filesService.listForOwner(auth!, query),
 });
 
 route({

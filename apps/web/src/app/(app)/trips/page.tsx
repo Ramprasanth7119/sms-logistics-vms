@@ -1,19 +1,21 @@
 "use client";
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import type { Page, TripListItem, TripStats } from "@vms/contracts";
+import { INDENT_TYPE_LABELS, INDENT_TYPES, type Page, type TripListItem, type TripStats } from "@vms/contracts";
 import { Loader2, Plus, Route, Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips } from "@/components/common/status";
 import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
@@ -33,6 +35,8 @@ function TripsScreen() {
   const [search, setSearch] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [delayed, setDelayed] = useState(false);
+  const [account, setAccount] = useState<"" | "3pl" | "own">("");
+  const [indentType, setIndentType] = useState("");
   const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
   const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? "quick" : false));
@@ -51,6 +55,8 @@ function TripsScreen() {
     search: q,
     vendorId,
     delayed: delayed ? "true" : undefined,
+    thirdParty: account === "3pl" ? "true" : account === "own" ? "false" : undefined,
+    indentType: indentType || undefined,
   };
   const list = useInfiniteQuery({
     queryKey: [tenant, "trips", "list", query],
@@ -107,11 +113,18 @@ function TripsScreen() {
             : "Departures and arrivals"
         }
         actions={
-          can("trip.create") && (
-            <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
-              <Plus aria-hidden /> Create trip
-            </Button>
-          )
+          <>
+            {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
+            <ExportExcelButton path="/trips/export" name="trips" permission="trip.read" query={query} />
+            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              Sheet view
+            </Link>
+            {can("trip.create") && (
+              <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
+                <Plus aria-hidden /> Create trip
+              </Button>
+            )}
+          </>
         }
       />
       <SummaryStrip
@@ -218,6 +231,19 @@ function TripsScreen() {
               ))}
             </NativeSelect>
           )}
+          <NativeSelect aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value as typeof account)} className="w-40 rounded-full">
+            <option value="">All accounts</option>
+            <option value="own">Own loads</option>
+            <option value="3pl">3PL (external)</option>
+          </NativeSelect>
+          <NativeSelect aria-label="Indent type" value={indentType} onChange={(e) => setIndentType(e.target.value)} className="w-40 rounded-full">
+            <option value="">All indents</option>
+            {INDENT_TYPES.map((x) => (
+              <option key={x} value={x}>
+                {INDENT_TYPE_LABELS[x]}
+              </option>
+            ))}
+          </NativeSelect>
           {view === "history" && <TripHistoryExport search={q} vendorId={vendorId} />}
         </div>
       </div>
