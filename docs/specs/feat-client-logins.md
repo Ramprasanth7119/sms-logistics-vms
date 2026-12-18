@@ -57,3 +57,4 @@ An MRF, Apollo, Apollo DC or Milk login lands on "My trips" and sees only its ow
 4. The customers index `tenantId + parentCustomerId` is created automatically (partial, new field only); no data migration.
 
 ## Checkpoints
+Checkpoint: PASS 9e04d7d 2026-12-18 self-review (subagent) 1 must-fix fixed (scoped writes not denied for customer scope)
