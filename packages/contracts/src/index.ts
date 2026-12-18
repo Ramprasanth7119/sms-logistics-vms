@@ -9,6 +9,7 @@ export * from "./master-data";
 export * from "./fleet";
 export * from "./sync";
 export * from "./trips";
+export * from "./trip-billing";
 export * from "./tracking";
 export * from "./fuel";
 export * from "./finance";

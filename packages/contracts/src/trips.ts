@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, uuid } from "./common";
 import { optionalText, versioned } from "./fleet";
 import { decimalString } from "./master-data";
+import { tripBilling } from "./trip-billing";
 
 export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
 export type TripStatusValue = (typeof TRIP_STATUSES)[number];
@@ -259,6 +260,8 @@ export const tripListItem = z.object({
   swapped: z.boolean(),
   /** Alerts on this trip not yet resolved. */
   openAlerts: z.number().int(),
+  /** Payment status (Unbilled / Billed / Paid); absent from older offline copies. */
+  billing: tripBilling.optional(),
   version: z.number().int(),
 });
 export type TripListItem = z.infer<typeof tripListItem>;
