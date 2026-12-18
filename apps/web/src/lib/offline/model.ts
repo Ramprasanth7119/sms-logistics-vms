@@ -244,6 +244,9 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
       id: m.entityId,
       code: "New (offline)",
       lrNumber: (p.lrNumber as string | null) ?? null,
+      hasLrCopy: false,
+      indentType: p.indentType === "additional" ? "additional" : "actual",
+      thirdParty: p.thirdParty === true,
       status: p.draft || !p.plannedDepartureAt ? "draft" : "scheduled",
       heldFromStatus: null,
       vendor: { id: String(p.vendorId), name: vendor?.name ?? "—" },
@@ -311,7 +314,7 @@ function applyTrip(s: Snapshot, m: OutboxItem): void {
   if (!t) return;
   const at = (p.at as string | undefined) ?? m.occurredAt;
   if (m.command === "trip.update") {
-    for (const k of ["lrNumber", "ewayBillNumber", "notes", "cargoDescription", "cargoWeightTonnes", "packages", "expectedArrivalAt", "plannedDepartureAt", "customFields"] as const) {
+    for (const k of ["lrNumber", "ewayBillNumber", "notes", "cargoDescription", "cargoWeightTonnes", "packages", "expectedArrivalAt", "plannedDepartureAt", "customFields", "indentType", "thirdParty"] as const) {
       if (k in p) (t as unknown as Record<string, unknown>)[k] = p[k] ?? null;
     }
     return;

@@ -340,6 +340,8 @@ export class BoardService {
         { kind: "drop", name: input.destination, ...placeRef(input.destinationRef) },
       ],
       customFields: input.customFields,
+      indentType: input.indentType,
+      thirdParty: input.thirdParty,
       // A rate of 0 is a real rate; only "no rate found" leaves the trip without one.
       rateType: freight !== undefined ? "fixed" : null,
       rateAmount: freight !== undefined ? fixed(String(freight), 2) : null,

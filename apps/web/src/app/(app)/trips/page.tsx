@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import type { Page, TripListItem, TripStats } from "@vms/contracts";
+import { INDENT_TYPE_LABELS, INDENT_TYPES, type Page, type TripListItem, type TripStats } from "@vms/contracts";
 import { Loader2, Plus, Route, Search } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +33,8 @@ function TripsScreen() {
   const [search, setSearch] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [delayed, setDelayed] = useState(false);
+  const [account, setAccount] = useState<"" | "3pl" | "own">("");
+  const [indentType, setIndentType] = useState("");
   const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
   const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? "quick" : false));
@@ -51,6 +53,8 @@ function TripsScreen() {
     search: q,
     vendorId,
     delayed: delayed ? "true" : undefined,
+    thirdParty: account === "3pl" ? "true" : account === "own" ? "false" : undefined,
+    indentType: indentType || undefined,
   };
   const list = useInfiniteQuery({
     queryKey: [tenant, "trips", "list", query],
@@ -218,6 +222,19 @@ function TripsScreen() {
               ))}
             </NativeSelect>
           )}
+          <NativeSelect aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value as typeof account)} className="w-40 rounded-full">
+            <option value="">All accounts</option>
+            <option value="own">Own loads</option>
+            <option value="3pl">3PL (external)</option>
+          </NativeSelect>
+          <NativeSelect aria-label="Indent type" value={indentType} onChange={(e) => setIndentType(e.target.value)} className="w-40 rounded-full">
+            <option value="">All indents</option>
+            {INDENT_TYPES.map((x) => (
+              <option key={x} value={x}>
+                {INDENT_TYPE_LABELS[x]}
+              </option>
+            ))}
+          </NativeSelect>
           {view === "history" && <TripHistoryExport search={q} vendorId={vendorId} />}
         </div>
       </div>

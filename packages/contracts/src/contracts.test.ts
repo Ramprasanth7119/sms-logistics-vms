@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUploadRequest, createUserRequest, email, loginRequest, phoneE164, updateMembershipRequest } from "./index";
+import { createUploadRequest, createUserRequest, email, loginRequest, ownerFilesQuery, phoneE164, REPORT_KEYS, tripInput, tripListQuery, updateMembershipRequest } from "./index";
 
 const VENDOR_1 = "01a117c0-076d-750a-9d3e-ae22245577d3";
 const VENDOR_2 = "01a117c0-076d-750a-9d3e-ae22245577d4";
@@ -50,5 +50,25 @@ describe("createUploadRequest", () => {
     expect(createUploadRequest.safeParse({ ...ok, fileName: "rc\u0000.pdf" }).success).toBe(false);
     expect(createUploadRequest.safeParse({ ...ok, contentType: "text/html" }).success).toBe(false);
     expect(createUploadRequest.safeParse({ ...ok, sizeBytes: 21 * 1024 * 1024 }).success).toBe(false);
+  });
+});
+
+describe("LR copy, indent type and 3PL contracts", () => {
+  const stops = [{ kind: "pickup", name: "Chennai" }, { kind: "drop", name: "Salem" }];
+  it("accepts a trip file owner and nothing else for the owner list", () => {
+    expect(createUploadRequest.safeParse({ ownerType: "trip", ownerId: VENDOR_1, fileName: "lr.jpg", contentType: "image/jpeg", sizeBytes: 10 }).success).toBe(true);
+    expect(ownerFilesQuery.safeParse({ ownerType: "trip", ownerId: VENDOR_1 }).success).toBe(true);
+    expect(ownerFilesQuery.safeParse({ ownerType: "vendor", ownerId: VENDOR_1 }).success).toBe(false);
+  });
+  it("takes actual or additional and a 3PL flag on a trip, and filters on them", () => {
+    const base = { vendorId: VENDOR_1, stops };
+    expect(tripInput.safeParse({ ...base, indentType: "additional", thirdParty: true }).success).toBe(true);
+    expect(tripInput.safeParse(base).success).toBe(true);
+    expect(tripInput.safeParse({ ...base, indentType: "extra" }).success).toBe(false);
+    expect(tripListQuery.safeParse({ thirdParty: "true", indentType: "actual" }).success).toBe(true);
+    expect(tripListQuery.safeParse({ thirdParty: "maybe" }).success).toBe(false);
+  });
+  it("lists the two counts reports", () => {
+    expect(REPORT_KEYS).toEqual(expect.arrayContaining(["indent_counts_weekly", "indent_counts_monthly"]));
   });
 });

@@ -1,6 +1,7 @@
 import "server-only";
 import type {
   AssignTripRequest,
+  IndentType,
   Page,
   StopActionRequest,
   SwapVehicleRequest,
@@ -46,6 +47,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { postAutomatic } from "@/server/modules/finance/postings";
 import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { myDriverIds } from "@/server/modules/auth/self-scope";
+import { filesService } from "@/server/modules/files/files.service";
 import { tripProgress } from "./trip-progress";
 import { billingView, type StoredBilling } from "./trip-billing";
 import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
@@ -95,6 +97,10 @@ export interface TripRow {
   notes: string | null;
   /** Extra name/value details entered on the trip form (bounded, typed; see tripCustomField). */
   customFields?: TripCustomField[];
+  /** Absent on trips made before the field existed: those are Actual. */
+  indentType?: IndentType;
+  /** 3PL (external client) load. Absent = false. */
+  thirdParty?: boolean;
   createdBy: string | null;
   updatedBy: string | null;
   createdAt: Date;
@@ -188,7 +194,7 @@ const EVENT_NAMES: Record<TripAction, string> = {
 
 const NEEDS_REASON: TripAction[] = ["cancel", "abort", "hold"];
 /** Fields that can still change once the trip is under way. */
-const LATE_EDITABLE = new Set(["lrNumber", "ewayBillNumber", "expectedArrivalAt", "cargoDescription", "cargoWeightTonnes", "packages", "rateType", "rateAmount", "notes", "customFields", "version"]);
+const LATE_EDITABLE = new Set(["lrNumber", "ewayBillNumber", "expectedArrivalAt", "cargoDescription", "cargoWeightTonnes", "packages", "rateType", "rateAmount", "notes", "customFields", "indentType", "thirdParty", "version"]);
 
 const CLOSED = CLOSED_TRIP_STATUSES as readonly string[];
 const UNDERWAY_STATUSES = ["dispatched", "running", "arrived"];
@@ -227,6 +233,8 @@ export class TripsService {
       }
       if (query.driverId) filters.push({ driverId: query.driverId });
       if (query.customerId) filters.push({ customerId: query.customerId });
+      if (query.thirdParty) filters.push(query.thirdParty === "true" ? { thirdParty: true } : { thirdParty: { $ne: true } });
+      if (query.indentType) filters.push(query.indentType === "additional" ? { indentType: "additional" } : { indentType: { $ne: "additional" } });
       if (query.search) {
         const re = likeRegex(query.search);
         filters.push({ $or: [{ code: re }, { lrNumber: re }] });
@@ -466,6 +474,8 @@ export class TripsService {
           currency: settings.currency,
           notes: input.notes ?? null,
           customFields: input.customFields ?? [],
+          indentType: input.indentType ?? "actual",
+          thirdParty: input.thirdParty ?? false,
           createdBy: actor.system ? null : actor.userId,
           updatedBy: actor.system ? null : actor.userId,
           version: 1,
@@ -945,6 +955,7 @@ export class TripsService {
       { $match: { tripId: { $in: ids }, status: { $ne: "resolved" } } },
       { $group: { _id: "$tripId", n: { $sum: 1 } } },
     ]);
+    const withLrCopy = await filesService.ownersWithFiles("trip", ids);
     const now = new Date();
     const today = (await tenantSettings()).today;
     return rows.map((t) => {
@@ -989,6 +1000,9 @@ export class TripsService {
         id: t._id,
         code: t.code,
         lrNumber: t.lrNumber,
+        hasLrCopy: withLrCopy.has(t._id),
+        indentType: t.indentType === "additional" ? "additional" : "actual",
+        thirdParty: t.thirdParty === true,
         status: t.status as TripListItem["status"],
         heldFromStatus: t.heldFromStatus as TripListItem["heldFromStatus"],
         vendor: { id: t.vendorId, name: (vendorRows.find((v) => v._id === t.vendorId)?.name as string | undefined) ?? "—" },

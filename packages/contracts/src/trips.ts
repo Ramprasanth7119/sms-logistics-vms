@@ -28,6 +28,11 @@ export const STOP_KINDS = ["pickup", "waypoint", "drop"] as const;
 export const RATE_TYPES = ["fixed", "per_km", "per_tonne"] as const;
 export const RATE_TYPE_LABELS: Record<(typeof RATE_TYPES)[number], string> = { fixed: "Fixed amount", per_km: "Per km", per_tonne: "Per tonne" };
 
+/** Indent type of a trip: a planned (actual) load, or an extra one on top of the plan. Old trips count as actual. */
+export const INDENT_TYPES = ["actual", "additional"] as const;
+export type IndentType = (typeof INDENT_TYPES)[number];
+export const INDENT_TYPE_LABELS: Record<IndentType, string> = { actual: "Actual", additional: "Additional" };
+
 /** Board views: what dispatchers look at. */
 export const TRIP_VIEWS = ["active", "upcoming", "history", "all"] as const;
 
@@ -121,6 +126,9 @@ const tripFields = {
   rateAmount: decimalString(2).nullable().optional(),
   notes: optionalText(2000),
   customFields: tripCustomFields.optional(),
+  indentType: z.enum(INDENT_TYPES).optional(),
+  /** A 3PL load: the trip is for an external client's account (marked by whoever creates the trip). */
+  thirdParty: z.boolean().optional(),
 };
 
 function checkTrip(t: { stops?: TripStopInput[]; plannedDepartureAt?: string | null; expectedArrivalAt?: string | null; rateType?: string | null; rateAmount?: string | null }, ctx: z.RefinementCtx) {
@@ -201,6 +209,9 @@ export const tripListQuery = cursorPageQuery.extend({
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
   delayed: z.enum(["true", "false"]).optional(),
+  /** "true": only 3PL (external client) trips; "false": only the company's own. */
+  thirdParty: z.enum(["true", "false"]).optional(),
+  indentType: z.enum(INDENT_TYPES).optional(),
 });
 export type TripListQuery = z.infer<typeof tripListQuery>;
 
@@ -231,6 +242,10 @@ export const tripListItem = z.object({
   id: uuid,
   code: z.string(),
   lrNumber: z.string().nullable(),
+  /** A photo or PDF of the LR copy is on file (the history is on the trip page). */
+  hasLrCopy: z.boolean(),
+  indentType: z.enum(INDENT_TYPES),
+  thirdParty: z.boolean(),
   status: z.enum(TRIP_STATUSES),
   heldFromStatus: z.enum(TRIP_STATUSES).nullable(),
   vendor: ref,
