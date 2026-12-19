@@ -53,7 +53,7 @@ beforeAll(async () => {
   await put("customers", { id: uuidv7(), tenantId: world.tenantB, code: "CB", name: "Tenant B Customer" });
 
   await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-1", status: "running", driverId: world.drivers.a, vehicleId: veh1.id, customerId: customer.id, incomeAmount: "12000.50" });
-  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-2", status: "scheduled", driverId: world.drivers.b });
+  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-2", status: "scheduled", driverId: world.drivers.b, indentType: "additional", thirdParty: true });
   await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v2, code: "TR-EX-3", status: "running", driverId: world.drivers.v2 });
 
   await put("invoices", { id: uuidv7(), tenantId: t, customerId: customer.id, number: "INV-1", invoiceDate: "2026-12-01", dueDate: "2026-12-31", taxType: "intra", status: "issued", taxable: "1000.10", total: "1180.12", paid: "0.00" });
@@ -104,6 +104,9 @@ describe("list exports", () => {
     const income = all.col("Income");
     expect(all.rows.find((r) => r[0] === "TR-EX-1")![income]).toBe(12000.5);
     expect(all.ws.getColumn(income + 1).numFmt).toBe('"₹"#,##0.00');
+    const cells = (code: string) => ["Indent type", "3PL", "LR copy"].map((h) => all.rows.find((r) => r[0] === code)![all.col(h)]);
+    expect(cells("TR-EX-1")).toEqual(["Actual", "No", "No"]);
+    expect(cells("TR-EX-2")).toEqual(["Additional", "Yes", "No"]);
 
     const running = await sheet(as.adminA, "/trips/export?view=all&status=running");
     expect(running.rows.map((r) => r[0]).sort()).toEqual(["TR-EX-1", "TR-EX-3"]);
