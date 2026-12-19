@@ -109,7 +109,7 @@ function ExportDialog({ action, search, customerId, onClose }: { action: Action;
       <DialogContent
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
           "sm:max-h-[min(92dvh,46rem)] sm:max-w-xl",
         )}
       >

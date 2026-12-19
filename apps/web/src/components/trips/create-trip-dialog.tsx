@@ -338,7 +338,7 @@ export function CreateTripDialog({
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
           // phones: the whole screen; larger screens: a centred form
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
           "sm:max-h-[min(92dvh,52rem)] sm:max-w-2xl",
         )}
         initialFocus={() => (presetVehicle ? fromRef.current : vehicleButton.current?.querySelector("button")) ?? true}
