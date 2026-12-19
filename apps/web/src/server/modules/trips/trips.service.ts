@@ -1136,7 +1136,8 @@ function deskDetail(detail: TripDetail): TripDetail {
 
 /** A Trip Desk may not send a rate or a 3PL mark, nor put a trip on a client it does not have. Nothing sent is echoed back. */
 function assertDeskInput(actor: AuthContext, input: { rateType?: string | null; rateAmount?: string | null; thirdParty?: boolean; customerId?: string | null }, creating: boolean): void {
-  if (input.rateType != null || input.rateAmount != null) throw Errors.validation([{ path: "rateAmount", message: "Rates are not available to this login" }]);
+  // null counts too: on an edit it would wipe the stored rate.
+  if (input.rateType !== undefined || input.rateAmount !== undefined) throw Errors.validation([{ path: "rateAmount", message: "Rates are not available to this login" }]);
   if (input.thirdParty === true) throw Errors.validation([{ path: "thirdParty", message: "3PL trips are not available to this login" }]);
   if (creating || input.customerId !== undefined) {
     if (!input.customerId || !actor.customerIds.includes(input.customerId)) throw Errors.validation([{ path: "customerId", message: "Choose one of your clients" }]);

@@ -655,6 +655,20 @@ describe("the Operations Head creates only desk logins", () => {
 });
 
 describe("validates input and tenant", () => {
+  it("does not let the desk wipe a stored rate by sending it empty", async () => {
+    const db = await world.db();
+    const id = t.MRF1!.id as never;
+    await db.collection("trips").updateOne({ _id: id }, { $set: { rateType: "fixed", rateAmount: RATE, incomeAmount: RATE } });
+    const before = await db.collection("trips").findOne({ _id: id });
+    expect(before!.rateAmount).toBe(RATE);
+    for (const wipe of [{ rateType: null }, { rateAmount: null }, { rateType: null, rateAmount: null }]) {
+      const r = await who.deskmrf!.call("PATCH", `/trips/${t.MRF1!.id}`, { version: before!.version, ...wipe });
+      expect(r.status).toBe(422);
+    }
+    const after = await db.collection("trips").findOne({ _id: id });
+    expect(after).toEqual(before);
+  });
+
   it("refuses a rate from the desk without echoing it", async () => {
     const r = await who.deskmrf!.call<ProblemV>("POST", "/trips", { plannedDepartureAt: planned, stops, customerId: c.MRF, rateType: "fixed", rateAmount: "777777.77" });
     expect(r.status).toBe(422);
