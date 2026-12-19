@@ -264,7 +264,9 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
           <DialogTitle>{mode === "assign" ? `Assign a vehicle to ${trip.code}` : `Swap the vehicle on ${trip.code}`}</DialogTitle>
           <DialogDescription>
             {mode === "assign"
-              ? `Vehicles of ${trip.vendor.name}. The driver defaults to the vehicle's driver.`
+              ? desk
+                ? "Free trucks that have a driver. Busy trucks, and trucks without a driver, cannot be chosen."
+                : `Vehicles of ${trip.vendor.name}. The driver defaults to the vehicle's driver.`
               : "The current vehicle's part of the trip ends now; the replacement continues. The history keeps both."}
           </DialogDescription>
         </DialogHeader>
@@ -278,7 +280,7 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
           }}
         >
           {desk ? (
-            <Field label="Vehicle" hint="The driver is the vehicle's usual driver.">
+            <Field label="Vehicle" hint="The truck's usual driver goes with it. If a truck has no driver, ask the Operations Head.">
               {(id, d) => (
                 <SearchSelect
                   id={id}
@@ -292,7 +294,7 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
                     value: v.id,
                     label: formatRegistration(v.registrationNumber),
                     hint: [v.busy ? "Busy" : "Free", v.defaultDriverName ?? "no driver"].join(" · "),
-                    disabled: v.busy,
+                    disabled: v.busy || !v.defaultDriverId,
                   }))}
                 />
               )}

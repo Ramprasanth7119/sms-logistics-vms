@@ -94,8 +94,10 @@ export function TripSheet() {
   const vendorId = draft.vehicleId ? vehicleOwner || fallbackVendor : fallbackVendor;
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
-  const draftNow = useMemo(() => ({ ...draft, vendorId, customerId: draft.customerId || client }), [draft, vendorId, client]);
-  const newLabels = { ...labels, customer: labels.customer || (client === EXTERNAL ? "3PL (external)" : (clients.find((c) => c.id === client)?.label ?? "")) };
+  // The client of a new row starts as the one filtered on, or as the only client a desk has.
+  const newClient = client || (desk && clients.length === 1 ? clients[0]!.id : "");
+  const draftNow = useMemo(() => ({ ...draft, vendorId, customerId: draft.customerId || newClient }), [draft, vendorId, newClient]);
+  const newLabels = { ...labels, customer: labels.customer || (newClient === EXTERNAL ? "3PL (external)" : (clients.find((c) => c.id === newClient)?.label ?? "")) };
   const missing = draftIssues(draftNow, desk);
 
   // ── cell saving ──
@@ -174,7 +176,7 @@ export function TripSheet() {
   const pendingCreate = useRef<{ body: string; key: string } | null>(null);
   const create = useCallback(
     async (d: NewRowDraft) => {
-      if (creating || draftIssues(d).length) return;
+      if (creating || draftIssues(d, desk).length) return;
       setCreating(true);
       try {
         const body = draftToInput(d, tz);
@@ -193,7 +195,7 @@ export function TripSheet() {
         setCreating(false);
       }
     },
-    [creating, refresh, tz],
+    [creating, desk, refresh, tz],
   );
 
   // ── keyboard and focus ──
@@ -271,7 +273,7 @@ export function TripSheet() {
     // Enter in the new row adds the trip as soon as it has what it needs.
     if (exit === "Enter" && pos.row < off) {
       const next = patchDraft(draftNow, SHEET_COLUMNS[pos.col]!.key, value ?? "");
-      if (value !== undefined && !draftIssues(next).length && !creating) {
+      if (value !== undefined && !draftIssues(next, desk).length && !creating) {
         setDraft(next);
         void create(next);
         return;
@@ -548,7 +550,7 @@ function PickerEditor({ kind, vendorId, selectedId, enabled, currentLabel, onDon
   const options = useMemo(
     () =>
       kind === "vehicle" && desk
-        ? (deskVehicles.data ?? []).map((v) => ({ value: v.id, label: v.registrationNumber, hint: [v.busy ? "Busy" : "Free", v.defaultDriverName].filter(Boolean).join(" · "), disabled: v.busy }))
+        ? (deskVehicles.data ?? []).map((v) => ({ value: v.id, label: v.registrationNumber, hint: [v.busy ? "Busy" : "Free", v.defaultDriverName ?? "no driver"].join(" · "), disabled: v.busy || !v.defaultDriverId }))
         : kind === "vehicle"
         ? vehicles.items.map((v) => ({ value: v.id, label: v.registrationNumber, hint: v.driver?.name }))
         : kind === "driver"

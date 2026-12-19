@@ -99,7 +99,7 @@ export const NAV: NavSection[] = [
     title: "Analytics",
     items: [
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
-      { label: "Fleet & financial analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
+      { label: "Fleet & financial analytics", href: "/analytics", icon: LineChart, permission: "finance.read" },
     ],
   },
   {
@@ -170,7 +170,7 @@ export const FINANCE_NAV: NavSection[] = [
     title: "Insights",
     items: [
       { label: "Reports & downloads", href: "/finance-reports", icon: Download, permission: ["finance.read", "advance.read"] },
-      { label: "Analytics", href: "/analytics", icon: LineChart, permission: "report.read" },
+      { label: "Analytics", href: "/analytics", icon: LineChart, permission: "finance.read" },
       { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
