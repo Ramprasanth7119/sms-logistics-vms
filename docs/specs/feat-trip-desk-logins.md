@@ -126,6 +126,12 @@ Roles and permissions are Karthick's to decide. All seven were answered on 2026-
 See section 9.
 
 ## Checkpoints
+Checkpoint: PASS c5e33ca 2026-12-19 independent review of the branch, then a frontend review of the last commit, 1 must-fix fixed
+- Must fix, fixed: a desk could wipe a trip's rate by sending it empty. Any rate field from a desk is now refused, with a test.
+- Browser check as the MRF desk at 1440 and 390 px: add in the sheet, assign, start, arrive, complete. The four screen problems it found are fixed in c5e33ca.
+- Judgement, kept: the menu test checks permissions with "every" where the menu uses "some"; each item has one permission, so the result is the same.
+- Judgement, kept: the Analytics link checks `finance.read` only. The page also needs `report.read`, and every system role with the first has the second.
+- Judgement, kept: a desk's client is filled in on the new sheet row once the client list has loaded.
 
 ## Questions for the lead
 
