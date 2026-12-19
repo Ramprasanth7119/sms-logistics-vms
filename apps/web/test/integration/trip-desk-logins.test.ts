@@ -400,7 +400,7 @@ describe("refuses a truck busy on a hidden trip", () => {
     expect(back.status).toBe(200);
     t.MRF2 = back.data;
     // The timeline names the owner the trip has now, not the one it had before.
-    expect(await db.collection("trip_events").findOne({ tripId: mine.id as never, type: "assign" })).toMatchObject({ vendorId: world.v1 });
+    expect(await (await world.db()).collection("trip_events").findOne({ tripId: mine.id as never, type: "assign" })).toMatchObject({ vendorId: world.v1 });
   });
 
   it("serves two desks fairly: the second one to take the same truck gets 409", async () => {
