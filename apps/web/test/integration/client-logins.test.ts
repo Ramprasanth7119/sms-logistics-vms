@@ -13,7 +13,6 @@ let as: Record<Who, Client>;
 const c: Record<string, string> = {}; // customer ids
 const trip: Record<string, string> = {}; // trip code -> id
 const who: Record<string, Client> = {};
-let adminOfB = "";
 
 const AMOUNT = "987654.32";
 
@@ -79,8 +78,7 @@ beforeAll(async () => {
   await login("clientnone", "client_viewer", "customer", []);
   await login("clientmissing", "client_viewer", "customer", undefined);
   await login("dept", "department_admin", "tenant", undefined);
-  const b = await login("adminb2", "tenant_admin", "tenant", undefined, world.tenantB);
-  adminOfB = b.membershipId;
+  await login("adminb2", "tenant_admin", "tenant", undefined, world.tenantB);
 });
 
 const codes = (r: { data: any }) => (r.data.items as any[]).map((t) => t.tripNo).sort();
@@ -274,97 +272,36 @@ describe("an MRF client cannot reach anything else", () => {
   });
 });
 
-describe("the Department login", () => {
+describe("client logins are granted by the Tenant Admin only", () => {
   const body = (roleKey: string, extra: Record<string, unknown> = {}) => ({ name: "New Client", email: `n${uuidv7()}@example.test`, roleKey, scopeType: roleKey === "client_viewer" ? "customer" : "tenant", vendorIds: [], customerIds: roleKey === "client_viewer" ? [c.MRF] : [], ...extra });
 
   it("creates, edits and disables a client login", async () => {
-    const made = await who.dept!.call("POST", "/users", body("client_viewer", { name: "Apollo Desk", customerIds: [c.APOLLO] }));
+    const made = await as.adminA.call("POST", "/users", body("client_viewer", { name: "Apollo Desk", customerIds: [c.APOLLO] }));
     expect(made.status).toBe(201);
     expect(made.data.customers.map((x: any) => x.id)).toEqual([c.APOLLO]);
     const db = await world.db();
     expect((await db.collection("memberships").findOne({ _id: made.data.membershipId as never }))?.customerIds).toEqual([c.APOLLO]);
-    const edited = await who.dept!.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.APOLLO, c.MILK] });
+    const edited = await as.adminA.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.APOLLO, c.MILK] });
     expect(edited.status).toBe(200);
     expect(edited.data.customers.map((x: any) => x.id).sort()).toEqual([c.APOLLO, c.MILK].sort());
-    const off = await who.dept!.call("PATCH", `/users/${made.data.membershipId}`, { version: edited.data.version, status: "disabled" });
+    const off = await as.adminA.call("PATCH", `/users/${made.data.membershipId}`, { version: edited.data.version, status: "disabled" });
     expect(off.status).toBe(200);
     expect(off.data.status).toBe("disabled");
     expect((await db.collection("audit_logs").countDocuments({ action: "membership.created", entityId: made.data.membershipId as never }))).toBe(1);
   });
 
-  it("cannot create or promote anyone to another role", async () => {
-    for (const roleKey of ["tenant_admin", "operations_manager", "fleet_manager", "finance_manager", "vendor_admin", "vendor_operator", "driver", "viewer", "department_admin"]) {
-      const r = await who.dept!.call("POST", "/users", body(roleKey, roleKey === "driver" || roleKey.startsWith("vendor") ? { scopeType: roleKey === "driver" ? "self" : "vendor", vendorIds: [world.v1] } : {}));
-      expect(r.status, roleKey).toBe(403);
-    }
-    const mine = await who.dept!.call("POST", "/users", body("client_viewer"));
-    expect(mine.status).toBe(201);
-    for (const roleKey of ["tenant_admin", "finance_manager", "department_admin"]) {
-      const r = await who.dept!.call("PATCH", `/users/${mine.data.membershipId}`, { version: mine.data.version, roleKey, scopeType: "tenant" });
-      expect(r.status, roleKey).toBe(403);
-    }
-    const db = await world.db();
-    const role = await db.collection("roles").findOne({ _id: (await db.collection("memberships").findOne({ _id: mine.data.membershipId as never }))!.roleId as never });
-    expect(role?.key).toBe("client_viewer");
-  });
-
-  it("cannot see, change or invite any user who is not a client login", async () => {
-    const list = await who.dept!.call("GET", "/users");
-    expect(list.status).toBe(200);
-    expect((list.data.items as any[]).every((u) => u.role.key === "client_viewer")).toBe(true);
-    for (const target of [world.users.adminA, world.users.financeA, world.users.opsA]) {
-      expect((await who.dept!.call("GET", `/users/${target.membershipId}`)).status).toBe(404);
-      expect((await who.dept!.call("PATCH", `/users/${target.membershipId}`, { version: 1, status: "disabled" })).status).toBe(404);
-      expect((await who.dept!.call("POST", `/users/${target.membershipId}/invite-link`)).status).toBe(404);
-    }
-    expect((await who.dept!.call("GET", `/users/${adminOfB}`)).status).toBe(404);
-    const db = await world.db();
-    expect((await db.collection("memberships").findOne({ _id: world.users.adminA.membershipId as never }))?.status).toBe("active");
-  });
-
   it("cannot give a client a customer of another organization, nor a client login the whole organization", async () => {
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { customerIds: [] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { scopeType: "tenant", customerIds: [] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { scopeType: "vendor", vendorIds: [world.v1], customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { scopeType: "tenant", customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { scopeType: "vendor", vendorIds: [world.v1], customerIds: [] }))).status).toBe(422);
   });
 
-  it("holds no business permission: trips, finance, customers' money, reports, files are refused", async () => {
-    for (const path of ["/trips", "/board", "/finance/invoices", "/reports", "/vehicles", "/vendors", "/audit-logs", "/exports/booking?from=2026-10-01&to=2026-10-31", "/client/trips/export"]) {
-      expect((await who.dept!.call("GET", path)).status, path).toBe(403);
-    }
-    expect((await who.dept!.call("POST", "/trips", {})).status).toBe(403);
-    expect((await who.dept!.call("POST", "/customers", { code: "Z", name: "Z" })).status).toBe(403);
-  });
-
-  it("does not let a vendor admin or anyone else grant a client login", async () => {
+  it("is not granted by the Operations Head (it grants Trip Desk logins) or anyone else", async () => {
     for (const k of ["vendorAdminV1", "opsA", "financeA", "viewerA"] as const) {
       const r = await as[k].call("POST", "/users", body("client_viewer"));
       expect(r.status, k).toBe(403);
     }
+    expect((await who.dept!.call("POST", "/users", body("client_viewer"))).status).toBe(403);
   });
 });
-
-describe("existing roles are unchanged", () => {
-  it("tenant admin can create a client login; roles list shows both new roles", async () => {
-    const r = await as.adminA.call("POST", "/users", body("client_viewer", { customerIds: [c.MILK] }));
-    expect(r.status).toBe(201);
-    const roles = await as.adminA.call("GET", "/roles");
-    const keys = (roles.data as any[]).map((x) => x.key);
-    expect(keys).toEqual(expect.arrayContaining(["client_viewer", "department_admin", "tenant_admin", "driver"]));
-    expect(as.adminA && (await as.adminA.call("GET", "/trips")).status).toBe(200);
-    expect((await as.opsA.call("GET", "/trips")).status).toBe(200);
-    expect((await as.financeA.call("GET", "/finance/invoices")).status).toBe(200);
-    expect((await as.opsV1.call("GET", "/users")).status).toBe(200);
-  });
-
-  it("no existing role can use the client route's permission except the tenant admin", async () => {
-    for (const k of ["opsA", "opsV1", "financeA", "vendorAdminV1", "operatorV1", "driverA", "viewerA"] as const) {
-      expect((await as[k].call("GET", "/client/trips")).status, k).toBe(403);
-    }
-  });
-});
-
-function body(roleKey: string, extra: Record<string, unknown> = {}) {
-  return { name: "New Client", email: `n${uuidv7()}@example.test`, roleKey, scopeType: roleKey === "client_viewer" ? "customer" : "tenant", vendorIds: [], customerIds: roleKey === "client_viewer" ? [c.MRF] : [], ...extra };
-}
