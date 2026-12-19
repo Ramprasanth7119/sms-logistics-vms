@@ -175,7 +175,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
     <div
       role="radiogroup"
       aria-label="Vehicle status"
-      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
+      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 sm:flex-wrap sm:rounded-[22px] text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
     >
       {FILTERS.map((f) => (
         <button
@@ -185,7 +185,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
           aria-checked={filter === f.key}
           onClick={() => setFilter(f.key)}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
             filter === f.key && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground",
           )}
         >

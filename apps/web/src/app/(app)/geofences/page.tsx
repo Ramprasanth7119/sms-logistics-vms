@@ -315,8 +315,8 @@ export default function GeofencesPage() {
                         {g.shape === "circle" ? <Circle className="size-4" aria-hidden /> : <Hexagon className="size-4" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{g.name}</span>
-                        <span className="block truncate text-[13px] text-ink-3">
+                        <span className="block break-words text-sm font-semibold">{g.name}</span>
+                        <span className="block break-words text-[13px] text-ink-3">
                           {GEOFENCE_KIND_LABELS[g.kind]} · {g.vendor?.name ?? "All truck owners"}
                           {g.status === "inactive" && " · inactive"}
                         </span>
