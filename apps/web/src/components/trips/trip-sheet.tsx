@@ -14,7 +14,7 @@ import { EmptyState, Skeleton } from "@/components/common/page";
 import { SearchSelect } from "@/components/common/search-select";
 import { StatusPill, TRIP_STATUS } from "@/components/common/status";
 import { api, errorMessage } from "@/lib/api/client";
-import { useClientOptions, useDriverOptions, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
+import { useClientOptions, useDeskVehicles, useDriverOptions, useIsDesk, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { localToday, tenantTimeZone } from "@/lib/dates";
@@ -60,7 +60,8 @@ export function TripSheet() {
   const qc = useQueryClient();
   const can = useCan();
   const tz = tenantTimeZone();
-  const perms = { update: can("trip.update"), assign: can("trip.assign"), customerRead: can("customer.read") };
+  const desk = useIsDesk();
+  const perms = { update: can("trip.update"), assign: can("trip.assign"), customerRead: can("customer.read") || desk, desk };
   const canCreate = can("trip.create");
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
   const [search, setSearch] = useState("");
@@ -95,7 +96,7 @@ export function TripSheet() {
   const [creating, setCreating] = useState(false);
   const draftNow = useMemo(() => ({ ...draft, vendorId, customerId: draft.customerId || client }), [draft, vendorId, client]);
   const newLabels = { ...labels, customer: labels.customer || (client === EXTERNAL ? "3PL (external)" : (clients.find((c) => c.id === client)?.label ?? "")) };
-  const missing = draftIssues(draftNow);
+  const missing = draftIssues(draftNow, desk);
 
   // ── cell saving ──
   const [states, dispatch] = useReducer(cellReducer, {});
@@ -481,18 +482,22 @@ function PickerEditor({ kind, vendorId, selectedId, enabled, currentLabel, onDon
   useEffect(() => wrap.current?.querySelector("button")?.focus(), []);
   const filter = { vendorId: vendorId || undefined };
   const vehicleFilter = { lifecycle: "active" as const, vendorId: kind === "vehicle" && vendorId ? vendorId : undefined };
-  const vehicles = useVehicleOptions(vehicleFilter, { selectedId, enabled: kind === "vehicle" });
-  const drivers = useDriverOptions({ ...filter, status: "active" }, { selectedId, enabled: kind === "driver" });
+  const desk = useIsDesk();
+  const deskVehicles = useDeskVehicles(null, desk && kind === "vehicle");
+  const vehicles = useVehicleOptions(vehicleFilter, { selectedId, enabled: kind === "vehicle" && !desk });
+  const drivers = useDriverOptions({ ...filter, status: "active" }, { selectedId, enabled: kind === "driver" && !desk });
   const customers = useClientOptions(kind === "customer" && enabled);
   const source = kind === "vehicle" ? vehicles : kind === "driver" ? drivers : null;
   const options = useMemo(
     () =>
-      kind === "vehicle"
+      kind === "vehicle" && desk
+        ? (deskVehicles.data ?? []).map((v) => ({ value: v.id, label: v.registrationNumber, hint: [v.busy ? "Busy" : "Free", v.defaultDriverName].filter(Boolean).join(" · "), disabled: v.busy }))
+        : kind === "vehicle"
         ? vehicles.items.map((v) => ({ value: v.id, label: v.registrationNumber, hint: v.driver?.name }))
         : kind === "driver"
           ? drivers.items.map((d) => ({ value: d.id, label: d.name, hint: d.phone ?? undefined }))
-          : [...(customers.data ?? []).map((c) => ({ value: c.id, label: c.label })), { value: EXTERNAL, label: "3PL (external)" }, ...(selectedId !== EXTERNAL && selectedId && currentLabel && !(customers.data ?? []).some((c) => c.id === selectedId) ? [{ value: selectedId, label: currentLabel }] : [])],
-    [kind, vehicles.items, drivers.items, customers.data, selectedId, currentLabel],
+          : [...(customers.data ?? []).map((c) => ({ value: c.id, label: c.label })), ...(desk ? [] : [{ value: EXTERNAL, label: "3PL (external)" }]), ...(selectedId !== EXTERNAL && selectedId && currentLabel && !(customers.data ?? []).some((c) => c.id === selectedId) ? [{ value: selectedId, label: currentLabel }] : [])],
+    [kind, desk, deskVehicles.data, vehicles.items, drivers.items, customers.data, selectedId, currentLabel],
   );
   return (
     <div

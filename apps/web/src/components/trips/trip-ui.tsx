@@ -10,7 +10,7 @@ import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
+import { useDeskVehicles, useDriverOptions, useIsDesk, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -239,8 +239,10 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
   const [reason, setReason] = useState("");
   const [maintenance, setMaintenance] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const vehicles = useVehicleOptions({ vendorId: trip.vendor.id, lifecycle: "active" });
-  const drivers = useDriverOptions({ vendorId: trip.vendor.id, status: "active" }, { selectedId: driverId || null });
+  const desk = useIsDesk();
+  const deskVehicles = useDeskVehicles(trip.id, desk);
+  const vehicles = useVehicleOptions({ vendorId: trip.vendor.id, lifecycle: "active" }, { enabled: !desk });
+  const drivers = useDriverOptions({ vendorId: trip.vendor.id, status: "active" }, { selectedId: driverId || null, enabled: !desk });
   const options = vehicles.items.filter((v) => v.id !== trip.vehicle?.id && v.operationalStatus !== "maintenance" && (mode === "assign" || v.operationalStatus !== "on_trip"));
   const chosen = options.find((v) => v.id === vehicleId);
   const m = useMutation({
@@ -275,6 +277,27 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
             m.mutate();
           }}
         >
+          {desk ? (
+            <Field label="Vehicle" hint="The driver is the vehicle's usual driver.">
+              {(id, d) => (
+                <SearchSelect
+                  id={id}
+                  aria-describedby={d}
+                  value={vehicleId}
+                  onChange={setVehicleId}
+                  loading={deskVehicles.isLoading}
+                  placeholder="Choose…"
+                  searchPlaceholder="Vehicle number"
+                  options={(deskVehicles.data ?? []).map((v) => ({
+                    value: v.id,
+                    label: formatRegistration(v.registrationNumber),
+                    hint: [v.busy ? "Busy" : "Free", v.defaultDriverName ?? "no driver"].join(" · "),
+                    disabled: v.busy,
+                  }))}
+                />
+              )}
+            </Field>
+          ) : (
           <Field label={mode === "assign" ? "Vehicle" : "Replacement vehicle"}>
             {(id, d) => (
               <SearchSelect
@@ -295,7 +318,8 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
               />
             )}
           </Field>
-          <Field
+          )}
+          {!desk && <Field
             label="Driver"
             hint={chosen?.driver ? `Default: ${chosen.driver.name}` : mode === "swap" ? `Default: keep ${trip.driver?.name ?? "the current driver"}` : "Required: the vehicle has no driver"}
           >
@@ -314,7 +338,7 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
                 options={drivers.items.map((dr) => ({ value: dr.id, label: `${dr.name} (${dr.code})`, hint: dr.vehicle ? formatRegistration(dr.vehicle.registrationNumber) : undefined }))}
               />
             )}
-          </Field>
+          </Field>}
           {mode === "swap" && (
             <>
               <Field label="Reason">

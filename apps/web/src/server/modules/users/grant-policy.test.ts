@@ -66,17 +66,18 @@ describe("grant policy", () => {
 });
 
 describe("department and client roles", () => {
-  it("the Department login can assign the client role and nothing else", () => {
+  it("the Operations Head can assign the Trip Desk role and nothing else", () => {
     const dept = actor("department_admin", "tenant");
-    expect(canAssignRole(dept, "client_viewer")).toBe(true);
-    for (const k of Object.keys(SYSTEM_ROLES).filter((k) => k !== "client_viewer") as (keyof typeof SYSTEM_ROLES)[]) {
+    expect(canAssignRole(dept, "trip_desk")).toBe(true);
+    for (const k of Object.keys(SYSTEM_ROLES).filter((k) => k !== "trip_desk") as (keyof typeof SYSTEM_ROLES)[]) {
       expect(canAssignRole(dept, k), k).toBe(false);
     }
   });
 
-  it("only the tenant admin among the older roles can assign the client role", () => {
+  it("only the tenant admin among the older roles can assign the client and Trip Desk roles", () => {
+    expect(canAssignRole(actor("tenant_admin", "tenant"), "trip_desk")).toBe(true);
     expect(canAssignRole(actor("tenant_admin", "tenant"), "client_viewer")).toBe(true);
-    for (const k of ["operations_manager", "fleet_manager", "finance_manager", "vendor_admin", "vendor_operator", "driver", "viewer"] as const) {
+    for (const k of ["operations_manager", "fleet_manager", "finance_manager", "vendor_admin", "vendor_operator", "driver", "viewer", "department_admin"] as const) {
       expect(canAssignRole(actor(k, "tenant"), "client_viewer"), k).toBe(false);
     }
   });

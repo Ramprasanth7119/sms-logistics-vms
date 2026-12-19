@@ -20,7 +20,7 @@ import { TripForm } from "@/components/trips/trip-form";
 import { TripPayments } from "@/components/trips/trip-payments";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useIsDesk, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,8 @@ function TripsScreen() {
   const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
   const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? "quick" : false));
-  usePrefetchCreateTrip(can("trip.create") && can("trip.assign"));
+  const desk = useIsDesk();
+  usePrefetchCreateTrip(can("trip.create") && can("trip.assign") && !desk);
   const board = useTripBoard(can("vehicle.read"));
   const q = useDebounced(search.trim());
 
@@ -120,12 +121,12 @@ function TripsScreen() {
         actions={
           <>
             {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
-            {!payments && <ExportExcelButton path="/trips/export" name="trips" permission="trip.read" query={query} />}
+            {!payments && <ExportExcelButton path={desk ? "/desk/trips/export" : "/trips/export"} name="trips" permission="trip.read" query={query} />}
             <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
               Sheet view
             </Link>
             {can("trip.create") && (
-              <Button size="lg" onClick={() => setAdding(can("trip.assign") ? "quick" : "full")}>
+              <Button size="lg" onClick={() => setAdding(can("trip.assign") && !desk ? "quick" : "full")}>
                 <Plus aria-hidden /> Create trip
               </Button>
             )}

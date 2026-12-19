@@ -1,7 +1,7 @@
 "use client";
 
 import { NativeSelect } from "@/components/common/field";
-import { useClientOptions, useExternalOptions } from "@/lib/api/queries";
+import { useClientOptions, useExternalOptions, useIsDesk } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { EXTERNAL } from "@/lib/sheet/client-choice";
 
@@ -16,16 +16,19 @@ export function ClientChoiceSelect({
   ...props
 }: Common & { value: string; onChange: (choice: string) => void; emptyLabel?: string; current?: { id: string; name: string } | null }) {
   const clients = useClientOptions().data ?? [];
+  // A Trip Desk: only its own clients, no 3PL; with a single client the dropdown is fixed on it.
+  const desk = useIsDesk();
+  const only = desk && clients.length === 1 ? clients[0]! : null;
   return (
-    <NativeSelect aria-label={props.id ? undefined : "Client"} {...props} value={value} onChange={(e) => onChange(e.target.value)}>
-      {emptyLabel && <option value="">{emptyLabel}</option>}
+    <NativeSelect aria-label={props.id ? undefined : "Client"} {...props} disabled={props.disabled || !!only} value={only ? only.id : value} onChange={(e) => onChange(e.target.value)}>
+      {emptyLabel && !only && <option value="">{emptyLabel}</option>}
       {clients.map((c) => (
         <option key={c.id} value={c.id}>
           {c.label}
         </option>
       ))}
       {current && !clients.some((c) => c.id === current.id) && <option value={current.id}>{current.name}</option>}
-      <option value={EXTERNAL}>3PL (external)</option>
+      {!desk && <option value={EXTERNAL}>3PL (external)</option>}
     </NativeSelect>
   );
 }

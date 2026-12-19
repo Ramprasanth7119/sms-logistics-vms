@@ -12,7 +12,7 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useClientOptions, useIsDesk, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
 import { CustomFieldsEditor, checkFields, draftsFrom, type FieldDraft } from "./custom-fields";
@@ -57,6 +57,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   const invalidate = useInvalidateTrips();
   const myVendors = useSession((s) => s.me?.membership?.vendorIds ?? []);
   const vendors = useVendorOptions();
+  const desk = useIsDesk();
+  const deskClients = useClientOptions(desk).data ?? [];
   const planning = !trip || ["draft", "scheduled", "assigned"].includes(trip.status);
 
   const f = useFormState({
@@ -116,22 +118,21 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         geofenceId: s.place.startsWith("fence:") ? s.place.slice(6) : null,
       }));
       const body = {
-        vendorId: v.vendorId,
-        customerId: orNull(v.customerId),
+        ...(desk ? {} : { vendorId: v.vendorId }),
+        customerId: orNull(v.customerId) ?? (desk && deskClients.length === 1 ? deskClients[0]!.id : null),
         plannedDepartureAt: fromLocalInput(v.plannedDepartureAt),
         expectedArrivalAt: fromLocalInput(v.expectedArrivalAt),
         cargoDescription: orNull(v.cargoDescription),
         cargoWeightTonnes: orNull(v.cargoWeightTonnes),
         packages: v.packages ? Number(v.packages) : null,
-        rateType: orNull(v.rateType),
-        rateAmount: orNull(v.rateAmount),
+        ...(desk ? {} : { rateType: orNull(v.rateType), rateAmount: orNull(v.rateAmount) }),
         estimatedDistanceKm: orNull(v.estimatedDistanceKm),
         lrNumber: orNull(v.lrNumber),
         ewayBillNumber: orNull(v.ewayBillNumber),
         notes: orNull(v.notes),
         customFields,
         indentType: v.indentType === "additional" ? "additional" : "actual",
-        thirdParty: v.account === "3pl",
+        ...(desk ? {} : { thirdParty: v.account === "3pl" }),
         ...(planning ? { stops: stopBody } : {}),
       };
       if (trip) {
@@ -144,12 +145,11 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               cargoDescription: body.cargoDescription,
               cargoWeightTonnes: body.cargoWeightTonnes,
               packages: body.packages,
-              rateType: body.rateType,
-              rateAmount: body.rateAmount,
+              ...(desk ? {} : { rateType: body.rateType, rateAmount: body.rateAmount }),
               notes: body.notes,
               customFields: body.customFields,
               indentType: body.indentType,
-              thirdParty: body.thirdParty,
+              ...(desk ? {} : { thirdParty: body.thirdParty }),
             };
         return api<TripDetail>(`/trips/${trip.id}`, { method: "PATCH", body: { ...editable, version: trip.version } });
       }
@@ -210,7 +210,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
     >
       <FormSection title="Customer">
         <FormRow>
-          <Field label="Truck owner" error={f.errors.vendorId}>
+          {!desk && <Field label="Truck owner" error={f.errors.vendorId}>
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.vendorId} onChange={f.set("vendorId")} required disabled={!planning || !!trip?.vehicle}>
                 <option value="">Choose…</option>
@@ -221,7 +221,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
                 ))}
               </NativeSelect>
             )}
-          </Field>
+          </Field>}
           <Field label="Client" hint="Optional" error={f.errors.customerId ?? f.errors.thirdParty}>
             {(id, d) => (
               <ClientChoiceSelect
@@ -347,7 +347,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         </FormRow>
       </FormSection>
 
-      <FormSection title="Cargo and rate">
+      <FormSection title={desk ? "Cargo" : "Cargo and rate"}>
         <Field label="Cargo" error={f.errors.cargoDescription}>
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.cargoDescription} onChange={f.set("cargoDescription")} placeholder="Truck tyres, 120 units" />}
         </Field>
@@ -359,7 +359,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={v.packages} onChange={f.set("packages")} />}
           </Field>
         </FormRow>
-        <FormRow>
+        {!desk && <FormRow>
           <Field label="Rate" error={f.errors.rateType}>
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.rateType} onChange={f.set("rateType")}>
@@ -375,7 +375,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           <Field label="Amount (₹)" error={f.errors.rateAmount}>
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={v.rateAmount} onChange={f.set("rateAmount")} disabled={!v.rateType} />}
           </Field>
-        </FormRow>
+        </FormRow>}
         <Field label="Estimated distance (km)" hint="Calculated from the stops when empty" error={f.errors.estimatedDistanceKm}>
           {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={v.estimatedDistanceKm} onChange={f.set("estimatedDistanceKm")} disabled={!planning} />}
         </Field>

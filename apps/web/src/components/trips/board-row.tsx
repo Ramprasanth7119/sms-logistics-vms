@@ -130,7 +130,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             </span>
           )}
           {t.indentType === "additional" && <span className="text-xs font-medium text-ink-3">Additional</span>}
-          {t.thirdParty && <span className="text-xs font-medium text-ink-3">3PL</span>}
+          {t.thirdParty === true && <span className="text-xs font-medium text-ink-3">3PL</span>}
         </div>
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
@@ -201,10 +201,12 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             {t.actualDistanceKm
               ? `${Number(t.actualDistanceKm).toFixed(0)} km`
               : "—"}
-            <span className="text-muted-foreground">
-              {" "}
-              · {formatMoney(t.incomeAmount)}
-            </span>
+            {t.incomeAmount !== null && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {formatMoney(t.incomeAmount)}
+              </span>
+            )}
             {t.status === "completed" && <PaymentPill billing={t.billing} className="mt-1 flex w-fit" />}
           </p>
         ) : (

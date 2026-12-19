@@ -37,6 +37,8 @@ export interface SheetPermissions {
   update: boolean;
   assign: boolean;
   customerRead: boolean;
+  /** A Trip Desk login: the driver is the vehicle's usual driver and cannot be picked. */
+  desk?: boolean;
 }
 
 type EditableTrip = Pick<TripListItem, "status" | "stopCount" | "vehicle">;
@@ -49,6 +51,7 @@ export function editBlock(col: ColumnKey, trip: EditableTrip, perms: SheetPermis
   if (col === "vehicle" || col === "driver") {
     if (!perms.assign) return "You cannot assign vehicles";
     if (!ASSIGNABLE.has(trip.status)) return "Use Swap vehicle on the trip page";
+    if (col === "driver" && perms.desk) return "The driver is the vehicle's usual driver";
     if (col === "driver" && !trip.vehicle) return "Pick the vehicle first";
     return null;
   }
@@ -190,9 +193,9 @@ export function patchDraft(d: NewRowDraft, col: ColumnKey, value: string): NewRo
 }
 
 /** What is still missing before the new row can be created (empty when it can). */
-export function draftIssues(d: NewRowDraft): string[] {
+export function draftIssues(d: NewRowDraft, desk = false): string[] {
   const issues: string[] = [];
-  if (!d.vendorId) issues.push("vendor");
+  if (!d.vendorId && !desk) issues.push("vendor");
   if (!DAY.test(d.date)) issues.push("date");
   if (d.from.trim().length < 2) issues.push("from");
   if (d.to.trim().length < 2) issues.push("to");
@@ -205,7 +208,8 @@ export function draftIssues(d: NewRowDraft): string[] {
 export function draftToInput(d: NewRowDraft, tz: string): Record<string, unknown> {
   const lr = cleanLr(d.lr);
   return {
-    vendorId: d.vendorId,
+    // The server picks the owner for a Trip Desk (the chosen truck's owner).
+    vendorId: d.vendorId || undefined,
     ...choiceFields(d.customerId),
     plannedDepartureAt: departureFor(d.date, null, tz),
     lrNumber: lr || null,

@@ -1,7 +1,7 @@
 "use client";
 
 import { NativeSelect } from "@/components/common/field";
-import { useClientOptions, useExternalOptions } from "@/lib/api/queries";
+import { useClientOptions, useExternalOptions, useIsDesk } from "@/lib/api/queries";
 
 /**
  * The client dropdown (MRF, Apollo, Apollo DC: see lib/clients.ts). As a filter, "" is all clients.
@@ -30,11 +30,13 @@ export function ClientSelect({
   "aria-describedby"?: string;
 }) {
   const clients = useClientOptions().data ?? [];
+  const desk = useIsDesk();
+  const only = desk && clients.length === 1 ? clients[0]! : null;
   const others = useExternalOptions(external).data ?? [];
   const listed = external ? [...clients, ...others] : clients;
   return (
-    <NativeSelect aria-label={props.id ? undefined : "Client"} {...props} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{emptyLabel}</option>
+    <NativeSelect aria-label={props.id ? undefined : "Client"} {...props} disabled={props.disabled || !!only} value={only ? only.id : value} onChange={(e) => onChange(e.target.value)}>
+      {!only && <option value="">{emptyLabel}</option>}
       {clients.map((c) => (
         <option key={c.id} value={c.id}>
           {c.label}

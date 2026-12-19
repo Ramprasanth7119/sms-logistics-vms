@@ -21,7 +21,8 @@ import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/componen
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useIsDesk, useTenantKey } from "@/lib/api/queries";
+import { DeskBilling } from "@/components/trips/desk-billing";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
@@ -96,6 +97,7 @@ function FitTrip({ trip, track }: { trip: TripDetail; track: TrackResponse | und
 
 function Detail({ id }: { id: string }) {
   const tenant = useTenantKey();
+  const desk = useIsDesk();
   const [dialog, setDialog] = useState<Dialog>(null);
   const trip = useQuery({
     queryKey: [tenant, "trip", id],
@@ -106,7 +108,7 @@ function Detail({ id }: { id: string }) {
   const track = useQuery({
     queryKey: [tenant, "trip", id, "track"],
     queryFn: () => api<TrackResponse>(`/trips/${id}/track`),
-    enabled: !!t && !!t.startedAt,
+    enabled: !!t && !!t.startedAt && !desk,
     refetchInterval: t?.status === "running" ? 60_000 : false,
     retry: false,
   });
@@ -332,9 +334,9 @@ function Detail({ id }: { id: string }) {
 
           <DestinationPanel trip={t} />
 
-          {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
+          {!desk && !["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
 
-          <TripFinance trip={t} />
+          {desk ? <DeskBilling trip={t} /> : <TripFinance trip={t} />}
 
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
@@ -390,14 +392,18 @@ function Detail({ id }: { id: string }) {
                 <dt className="text-[13px] text-ink-3">Packages</dt>
                 <dd className="num">{t.packages ?? "—"}</dd>
               </div>
-              <div>
-                <dt className="text-[13px] text-ink-3">Rate</dt>
-                <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
-                <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
-              </div>
+              {!desk && (
+                <>
+                  <div>
+                    <dt className="text-[13px] text-ink-3">Rate</dt>
+                    <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
+                    <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             {t.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{t.notes}</p>}
           </Panel>
