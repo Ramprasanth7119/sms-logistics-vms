@@ -97,7 +97,7 @@ export function useAlertStream() {
             ? { unread: old.unread + 1, items: [{ id: m.id, alertId: m.alertId, link: m.link ?? null, title: m.title, body: m.body ?? "", severity: m.severity as InboxItem["severity"], read: false, createdAt: new Date().toISOString() }, ...old.items].slice(0, 15) }
             : old,
         );
-        if (m.link) void qc.invalidateQueries({ queryKey: [tenant, "payment-questions"] });
+        if (m.link && !m.alertId) void qc.invalidateQueries({ queryKey: [tenant, "payment-questions"] });
         else schedule("alerts");
         if (m.severity === "critical" && Date.now() - lastToastAt > 10_000) {
           lastToastAt = Date.now();

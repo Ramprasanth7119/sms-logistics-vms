@@ -57,7 +57,8 @@ function TripsScreen() {
     refetchInterval: 30_000,
   });
   const query = {
-    view,
+    // The Delayed tile counts late trips of every tab, so its list covers every tab too.
+    view: delayed ? "all" : view,
     search: q,
     ...choiceFilter(customerId),
     delayed: delayed ? "true" : undefined,
@@ -143,25 +144,37 @@ function TripsScreen() {
             label: "Waiting for load",
             // trucks, counted as on the daily board (a load queued behind a running trip is not a waiting truck)
             value: board.data?.counts.waiting_loading ?? (s ? s.assigned + s.dispatched : "—"),
-            onClick: () => setView("upcoming"),
-            active: view === "upcoming",
+            onClick: () => {
+              setDelayed(false);
+              setView("upcoming");
+            },
+            active: view === "upcoming" && !delayed,
           },
           {
             label: "In transit",
             value: board.data?.counts.in_transit ?? s?.running ?? "—",
-            onClick: () => setView("active"),
+            onClick: () => {
+              setDelayed(false);
+              setView("active");
+            },
             active: view === "active" && !delayed,
           },
           {
             label: "Completed today",
             value: s?.completedToday ?? "—",
-            onClick: () => setView("history"),
-            active: view === "history",
+            onClick: () => {
+              setDelayed(false);
+              setView("history");
+            },
+            active: view === "history" && !delayed,
           },
           {
             label: "Delayed",
             value: s?.delayed ?? "—",
-            onClick: () => setDelayed(true),
+            onClick: () => {
+              setPace("all");
+              setDelayed(true);
+            },
             active: delayed,
           },
           {
@@ -216,7 +229,7 @@ function TripsScreen() {
         </div>}
         {!payments && (view === "active" || delayed) && (
           <div className="flex w-full flex-wrap items-center gap-2">
-            {view === "active" && (
+            {view === "active" && !delayed && (
               <FilterChips
                 label="Pace"
                 value={pace}
@@ -231,7 +244,7 @@ function TripsScreen() {
             )}
             {delayed && (
               <Button variant="outline" size="sm" onClick={() => setDelayed(false)}>
-                Delayed only ✕
+                Delayed, all tabs ✕
               </Button>
             )}
           </div>
@@ -269,7 +282,7 @@ function TripsScreen() {
             icon={Route}
             title="No trips here"
             text={
-              view === "active"
+              view === "active" && !delayed
                 ? pace !== "all" ? "No trips match this filter." : "No trip is under way right now."
                 : q || customerId || delayed || pace !== "all"
                   ? "Try different filters."

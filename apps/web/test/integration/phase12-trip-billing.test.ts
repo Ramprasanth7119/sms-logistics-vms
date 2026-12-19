@@ -232,6 +232,11 @@ describe("payment due reminder (daily scan)", () => {
     expect((await alertOf(overdue))[0]!.title).toContain("overdue by 2 days");
     expect(await alertOf(later)).toHaveLength(0);
     expect(await alertOf(paid)).toHaveLength(0);
+    // The bell opens the trip: finance gets the reminder but has no access to the Alerts page.
+    const bell = await db.collection("notification_deliveries").find({ alertId: a[0]!._id, channel: "in_app" } as never).toArray();
+    expect(bell.map((d) => d.userId)).toContain(world.users.financeA.id);
+    expect(bell.every((d) => d.link === `/trips/view?id=${soon}`)).toBe(true);
+    expect((await as.financeA.call("GET", `/trips/${soon}`)).status).toBe(200);
   });
 });
 
