@@ -13,11 +13,16 @@ Branch `fix/report-times-and-eta`, cut from `fix/assign-busy-hint`. Short form: 
 3. Advances and settlements take at most two decimals. The old error is cleared before the confirm step, which shows the paise.
 
 ## Checks
-- [ ] Unit tests for each of the three
-- [ ] Downloaded report opened and compared with the database
-- [ ] One arrival time in the list, the trip header and the details panel, with and without GPS
+- [x] Unit tests for each of the three
+- [x] Downloaded report opened and compared with the database
+- [x] One arrival time in the list, the trip header and the details panel, with and without GPS
 
 ## Checkpoints
+Checkpoint: PASS e30b9a8 2026-12-19 frontend, backend 1 must-fix fixed
+- Must fix, fixed: the "Money returned" form could fill in 900.4000000000001, which the two-decimal rule would refuse. Test added.
+- Fixed: a bunk name with a number in it stays text in the report's time column.
+- Kept: the daily board has no GPS position, so its estimate still uses the assumed speed.
 
 ## Questions for the lead
 - A trip without GPS still gets its arrival from an assumed speed of 38 to 52 km/h, different for each trip, and the page shows it as "Average speed". It was there before and is marked "Estimated automatically", but it also decides "Running late". Keep it, use one fixed speed, or show only the plan?
+- The API lets an admin or Operations Head make a Trip Desk login for a 3PL customer; only the screen limits the choice to MRF, Apollo and Apollo DC. Should the server refuse it too? (Found in testing; permission rule, so not changed.)
