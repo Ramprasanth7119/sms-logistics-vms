@@ -524,7 +524,11 @@ export class TripsService {
       let estimated = input.estimatedDistanceKm !== undefined ? fixedOrNull(input.estimatedDistanceKm, 1) : trip.estimatedDistanceKm;
       let ends: Partial<TripRow> = {};
       if (input.stops) {
-        const stops = await resolveStops(input.stops);
+        const current = (await col("trip_stops").find({ tripId: id }, { sort: { seq: 1 } }).toArray()) as unknown as StopRow[];
+        if (current.some((s) => s.arrivedAt || s.departedAt || s.unloadStartedAt || s.unloadFinishedAt)) {
+          throw Errors.conflict("The route cannot change after a stop has been reached. Change the route from the trip page.");
+        }
+        const stops = await resolveStops(keepPlaceDetails(input.stops, current));
         await col("trip_stops").deleteMany({ tripId: id });
         await insertStops(trip.tenantId, vendorId, id, stops);
         ends = stopEnds(stops);
@@ -1181,6 +1185,34 @@ async function resolveStops(stops: TripStopInput[]): Promise<ResolvedStop[]> {
       address: s.address ?? (address ? [address.line1, address.city].filter(Boolean).join(", ") || null : null),
       latitude: s.latitude ?? (site?.latitude as number | null | undefined) ?? (fence?.centerLat as number | undefined) ?? null,
       longitude: s.longitude ?? (site?.longitude as number | null | undefined) ?? (fence?.centerLng as number | undefined) ?? null,
+    };
+  });
+}
+
+const placeKey = (kind: string, name: string) => `${kind}:${name.trim().toLowerCase()}`;
+
+/**
+ * Stops are replaced as a set, so a client that sends only kind and name (the trips sheet) would
+ * wipe the site, geofence and coordinates of a stop it did not change. A stop that names none of
+ * them (fields absent, not null) takes them, and its address, radius and planned time, from the
+ * current stop of the same kind and name. Explicit nulls still clear them.
+ */
+function keepPlaceDetails(incoming: TripStopInput[], current: StopRow[]): TripStopInput[] {
+  const byPlace = new Map<string, StopRow>();
+  for (const s of current) if (!byPlace.has(placeKey(s.kind, s.name))) byPlace.set(placeKey(s.kind, s.name), s);
+  return incoming.map((s) => {
+    if (s.customerSiteId !== undefined || s.geofenceId !== undefined || s.latitude !== undefined || s.longitude !== undefined) return s;
+    const old = byPlace.get(placeKey(s.kind, s.name));
+    if (!old) return s;
+    return {
+      ...s,
+      customerSiteId: old.customerSiteId,
+      geofenceId: old.geofenceId,
+      latitude: old.latitude,
+      longitude: old.longitude,
+      address: s.address !== undefined ? s.address : old.address,
+      radiusM: s.radiusM ?? old.radiusM,
+      plannedAt: s.plannedAt !== undefined ? s.plannedAt : (old.plannedAt?.toISOString() ?? null),
     };
   });
 }

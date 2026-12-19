@@ -38,6 +38,8 @@ export interface SheetPermissions {
   customerRead: boolean;
 }
 
+export const ROUTE_ON_TRIP_PAGE = "Change the route from the trip page";
+
 type EditableTrip = Pick<TripListItem, "status" | "stopCount" | "vehicle">;
 
 /** Why a cell cannot be edited (shown as its tooltip), or null when it can. */
@@ -52,8 +54,9 @@ export function editBlock(col: ColumnKey, trip: EditableTrip, perms: SheetPermis
     return null;
   }
   if (col === "customer" && !perms.customerRead) return "You cannot list customers";
+  // The sheet sends only two named stops, so waypoints and stop progress would be lost.
+  if ((col === "from" || col === "to") && (trip.stopCount !== 2 || !PLANNING.has(trip.status))) return ROUTE_ON_TRIP_PAGE;
   if (!LATE_COLUMNS.has(col) && !PLANNING.has(trip.status)) return "Fixed once the trip is dispatched";
-  if ((col === "from" || col === "to") && trip.stopCount !== 2) return "This trip has waypoints: edit its route on the trip page";
   return null;
 }
 
@@ -140,7 +143,7 @@ export function buildCommit(col: ColumnKey, input: string, t: TripListItem, tz: 
     }
     case "vehicle":
       if (!value) return { op: "invalid", message: "Unassign the vehicle from the trip page" };
-      return { op: "assign", body: { vehicleId: value, driverId: null } };
+      return { op: "assign", body: { vehicleId: value, driverId: t.driver?.id ?? null } };
     case "driver":
       if (!t.vehicle) return { op: "invalid", message: "Pick the vehicle first" };
       if (!value) return { op: "invalid", message: "A trip needs a driver" };
@@ -253,23 +256,25 @@ export function move(pos: Pos, key: NavKey, shift: boolean, rows: number, cols: 
 
 // ── Per-cell saving state ──
 
-export type CellState = { status: "saving"; shown: string } | { status: "saved" } | { status: "error"; message: string };
+/** `typed` is what the user entered (an id for pickers), `shown` its label; a failed cell keeps both so the edit can be corrected and retried. */
+export type CellState = { status: "saving"; shown: string; typed: string } | { status: "saved" } | { status: "error"; message: string; shown: string; typed: string };
 export type CellStates = Readonly<Record<string, CellState>>;
 export const cellId = (tripId: string, col: ColumnKey) => `${tripId}:${col}`;
 
 export type CellAction =
-  | { type: "saving"; id: string; shown: string }
+  | { type: "saving"; id: string; shown: string; typed: string }
   | { type: "saved"; id: string }
-  | { type: "failed"; id: string; message: string }
+  | { type: "failed"; id: string; message: string; shown: string; typed: string }
   | { type: "clear"; id: string };
 
-/** Saving shows the typed value at once; saved is a brief tick; failed drops the value (the old one shows again) and keeps the message. */
+/** Saving shows the typed value at once; saved is a brief tick; failed keeps the typed value with the message, so editing the cell again starts from it. */
 export function cellReducer(state: CellStates, a: CellAction): CellStates {
   if (a.type === "clear") {
     if (!(a.id in state)) return state;
     const { [a.id]: _gone, ...rest } = state;
     return rest;
   }
-  const next: CellState = a.type === "saving" ? { status: "saving", shown: a.shown } : a.type === "saved" ? { status: "saved" } : { status: "error", message: a.message };
+  const next: CellState =
+    a.type === "saving" ? { status: "saving", shown: a.shown, typed: a.typed } : a.type === "saved" ? { status: "saved" } : { status: "error", message: a.message, shown: a.shown, typed: a.typed };
   return { ...state, [a.id]: next };
 }
