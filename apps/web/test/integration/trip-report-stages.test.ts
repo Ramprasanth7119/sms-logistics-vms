@@ -182,4 +182,13 @@ describe("6. settle a trip's advances", () => {
     // nothing waiting any more
     expect((await finance.call("POST", `/trips/${t.id}/settle-advances`)).status).toBe(409);
   });
+
+  it("refuses a signed-out caller and a malformed trip id without echoing it", async () => {
+    const t = await trip();
+    const { request } = await import("./world");
+    expect((await request(null, "POST", `/trips/${t.id}/settle-advances`)).status).toBe(401);
+    const bad = await finance.call("POST", "/trips/not-a-trip-id/settle-advances");
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.data)).not.toContain("not-a-trip-id");
+  });
 });

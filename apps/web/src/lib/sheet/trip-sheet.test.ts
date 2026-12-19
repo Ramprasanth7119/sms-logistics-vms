@@ -37,6 +37,8 @@ describe("editBlock", () => {
     expect(editBlock("lr", t, ALL)).toBeNull();
     expect(editBlock("cargo", t, ALL)).toBeNull();
     expect(editBlock("date", t, ALL)).toMatch(/dispatched/);
+    expect(editBlock("from", t, ALL)).toBe("Change the route from the trip page");
+    expect(editBlock("to", trip({ status: "dispatched" }), ALL)).toBe("Change the route from the trip page");
     expect(editBlock("customer", t, ALL)).toMatch(/dispatched/);
     expect(editBlock("vehicle", t, ALL)).toMatch(/Swap/);
   });
@@ -44,7 +46,8 @@ describe("editBlock", () => {
     expect(editBlock("lr", trip({ status: "completed" }), ALL)).toMatch(/closed/);
   });
   it("route cells need exactly two stops; driver needs a vehicle", () => {
-    expect(editBlock("to", trip({ stopCount: 3 }), ALL)).toMatch(/waypoints/);
+    expect(editBlock("to", trip({ stopCount: 3 }), ALL)).toBe("Change the route from the trip page");
+    expect(editBlock("from", trip({ stopCount: 3 }), ALL)).toBe("Change the route from the trip page");
     expect(editBlock("driver", trip(), ALL)).toMatch(/vehicle first/);
     expect(editBlock("driver", trip({ vehicle: { id: "v1", registrationNumber: "TN01" } }), ALL)).toBeNull();
   });
@@ -74,6 +77,9 @@ describe("buildCommit", () => {
   });
   it("assigns the picked vehicle, or the picked driver on the current vehicle", () => {
     expect(buildCommit("vehicle", "v9", trip(), TZ)).toEqual({ op: "assign", body: { vehicleId: "v9", driverId: null } });
+    // changing the vehicle keeps the driver already on the trip
+    const driven = trip({ vehicle: { id: "v1", registrationNumber: "TN01" }, driver: { id: "d1", name: "Asha" } } as Partial<TripListItem>);
+    expect(buildCommit("vehicle", "v9", driven, TZ)).toEqual({ op: "assign", body: { vehicleId: "v9", driverId: "d1" } });
     const t = trip({ vehicle: { id: "v1", registrationNumber: "TN01" } });
     expect(buildCommit("driver", "d2", t, TZ)).toEqual({ op: "assign", body: { vehicleId: "v1", driverId: "d2" } });
     expect(buildCommit("driver", "d2", trip(), TZ)).toMatchObject({ op: "invalid" });
@@ -147,16 +153,16 @@ describe("patchDraft", () => {
 describe("cellReducer", () => {
   const id = cellId("t1", "lr");
   it("goes saving, saved, then clears", () => {
-    let s = cellReducer({}, { type: "saving", id, shown: "55" });
-    expect(s[id]).toEqual({ status: "saving", shown: "55" });
+    let s = cellReducer({}, { type: "saving", id, shown: "55", typed: "55" });
+    expect(s[id]).toEqual({ status: "saving", shown: "55", typed: "55" });
     s = cellReducer(s, { type: "saved", id });
     expect(s[id]).toEqual({ status: "saved" });
     s = cellReducer(s, { type: "clear", id });
     expect(s).toEqual({});
   });
-  it("a failure keeps the message and no shown value", () => {
-    const s = cellReducer({ [id]: { status: "saving", shown: "55" } }, { type: "failed", id, message: "Version conflict" });
-    expect(s[id]).toEqual({ status: "error", message: "Version conflict" });
+  it("a failure keeps the message and what was typed, so the edit can be retried", () => {
+    const s = cellReducer({ [id]: { status: "saving", shown: "55", typed: "55" } }, { type: "failed", id, message: "Version conflict", shown: "55", typed: "55" });
+    expect(s[id]).toEqual({ status: "error", message: "Version conflict", shown: "55", typed: "55" });
   });
   it("clearing an unknown cell returns the same state", () => {
     const s = {};

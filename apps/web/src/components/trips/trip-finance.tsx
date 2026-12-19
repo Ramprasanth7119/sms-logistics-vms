@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
+import { localToday } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 
 const PAYMENT_STATUS = {
@@ -35,8 +36,6 @@ export function PaymentPill({ billing, className }: { billing: TripBilling | und
   const warn = billing.status === "billed" && billing.daysLeft !== null && billing.daysLeft <= 3;
   return <StatusPill styles={PAYMENT_STATUS} value={warn ? "billed_soon" : billing.status} label={paymentLabel(billing)} className={className} />;
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Finance section of a trip: Unbilled (with a reason), Billed (bill date, invoice no., credit days) or Paid. */
 export function TripFinance({ trip }: { trip: TripDetail }) {
@@ -86,16 +85,16 @@ function BillingForm({ trip, billing, onDone }: { trip: TripDetail; billing: Tri
   const [status, setStatus] = useState<TripBilling["status"]>(billing.status);
   const [reason, setReason] = useState<UnbilledReason>(billing.unbilledReason ?? "pod_not_received");
   const [note, setNote] = useState(billing.unbilledNote ?? "");
-  const [billDate, setBillDate] = useState(billing.billDate ?? today());
+  const [billDate, setBillDate] = useState(billing.billDate ?? localToday());
   const [invoiceNumber, setInvoiceNumber] = useState(billing.invoiceNumber ?? "");
   const [creditDays, setCreditDays] = useState(String(billing.creditDays ?? 0));
-  const [paidDate, setPaidDate] = useState(billing.paidDate ?? today());
+  const [paidDate, setPaidDate] = useState(billing.paidDate ?? localToday());
   const body = (): TripBillingUpdate =>
     status === "unbilled"
-      ? { status, unbilledReason: reason, ...(reason === "other" ? { unbilledNote: note.trim() } : {}) }
+      ? { status, unbilledReason: reason, ...(reason === "other" ? { unbilledNote: note.trim() } : {}), version: trip.version }
       : status === "billed"
-        ? { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays) }
-        : { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), paidDate };
+        ? { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), version: trip.version }
+        : { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), paidDate, version: trip.version };
   const m = useMutation({
     mutationFn: () => api<TripBilling>(`/trips/${trip.id}/billing`, { method: "PUT", body: body(), online: true }),
     onSuccess: () => {
