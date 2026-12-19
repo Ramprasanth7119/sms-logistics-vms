@@ -198,7 +198,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
       open={open}
       onOpenChange={onOpenChange}
       title={trip ? `Edit ${trip.code}` : "New trip"}
-      description={trip && !planning ? "The route and departure are fixed once the trip is dispatched." : "Plan the route, timing, cargo and rate. Assign a vehicle on the trip page."}
+      description={trip && !planning ? "The route and departure are fixed once the trip is dispatched." : `Plan the route, timing${desk ? " and cargo" : ", cargo and rate"}. Assign a vehicle on the trip page.`}
       onSubmit={() => {
         const checked = checkFields(extra);
         setExtraErrors(checked.errors);
@@ -222,7 +222,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               </NativeSelect>
             )}
           </Field>}
-          <Field label="Client" hint="Optional" error={f.errors.customerId ?? f.errors.thirdParty}>
+          <Field label="Client" hint={desk ? undefined : "Optional"} error={f.errors.customerId ?? f.errors.thirdParty}>
             {(id, d) => (
               <ClientChoiceSelect
                 id={id}
