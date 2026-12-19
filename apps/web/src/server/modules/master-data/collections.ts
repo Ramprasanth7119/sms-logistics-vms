@@ -160,7 +160,7 @@ defineCollection("customers", {
   }),
   sync: { entity: "customer", vendorMode: "none", wide: true },
   indexes: [{ key: { tenantId: 1, code: 1 }, name: "customers_tenant_code_uq", unique: true, partialFilterExpression: NOT_DELETED },
-    { key: { tenantId: 1, parentCustomerId: 1 }, name: "customers_parent_idx", partialFilterExpression: { parentCustomerId: { $type: "string" } } },
+    { key: { tenantId: 1, parentCustomerId: 1 }, name: "customers_parent_idx", partialFilterExpression: { parentCustomerId: { $gt: "" } } },
   ],
 });
 

@@ -9,7 +9,6 @@ import {
 import { addDays, DEFAULT_TIME_ZONE, zonedMidnight } from "@vms/domain";
 import type { Document, Filter } from "mongodb";
 import ExcelJS from "exceljs";
-import { currentAuth } from "../../core/context";
 import { Errors } from "../../core/errors";
 import { col, type Doc, sys } from "../../core/mongo";
 import { likeRegex } from "../../core/query";
@@ -17,14 +16,13 @@ import { likeRegex } from "../../core/query";
 /**
  * The client portal's read model: one trip list for a customer login. Row access comes from the
  * scoped col("trips") (customer scope: only the login's customers, none when it has none). The only
- * unscoped reads (sys) are by id for ids that came out of those trips, and they project names, a
- * status and a due date: never an amount.
- *
- * TODO(feat/trip-finance-status): that branch adds a `trips.billing` sub-document. When both land,
- * read the payment status from `trips.billing` and keep this invoice lookup only for trips without it.
+ * unscoped reads (sys) are by id for ids that came out of those trips, and they project names: never
+ * an amount. Payment status and due date come from the trip's own `billing` (trip-billing.ts), which a
+ * VMS invoice keeps in step: Billed from issue (also while partly paid), Paid when paid in full,
+ * cleared on cancel; a draft invoice leaves the trip Unbilled.
  */
 const EXPORT_LIMIT = 5000;
-const OPEN = ["issued", "partially_paid"];
+const BILLED_OR_PAID = ["billed", "paid"];
 
 type TripRow = Document & {
   _id: string;
@@ -38,7 +36,7 @@ type TripRow = Document & {
   completedAt: Date | null;
   vehicleId: string | null;
   customerId: string | null;
-  invoiceId: string | null;
+  billing?: { status?: string | null; dueDate?: string | null } | null;
 };
 
 export class ClientTripsService {
@@ -100,37 +98,30 @@ export class ClientTripsService {
       if (q.from && q.to && q.to < q.from) throw Errors.validation([{ path: "to", message: "The end date is before the start date" }]);
       filters.push({ sortAt: range });
     }
-    if (q.paymentStatus) filters.push(await this.paymentFilter(q.paymentStatus));
+    if (q.paymentStatus) filters.push(this.paymentFilter(q.paymentStatus));
     return (await col("trips")
       .find({ $and: filters }, { sort: { _id: -1 }, limit })
       .toArray()) as TripRow[];
   }
 
-  /** Unbilled = no live issued invoice; billed = issued or partly paid; paid = fully paid. */
-  private async paymentFilter(status: ClientPaymentStatus): Promise<Filter<Doc>> {
-    const auth = currentAuth();
-    const base: Filter<Doc> = { tenantId: auth.tenantId!, deletedAt: null };
-    if (auth.scope === "customer") base.customerId = { $in: auth.customerIds };
-    const idsWith = async (statuses: string[]) => (await sys("invoices").find({ ...base, status: { $in: statuses } }, { projection: { _id: 1 } }).toArray()).map((i) => i._id as string);
-    if (status === "paid") return { invoiceId: { $in: await idsWith(["paid"]) } };
-    if (status === "billed") return { invoiceId: { $in: await idsWith(OPEN) } };
-    return { invoiceId: { $nin: await idsWith([...OPEN, "paid"]) } };
+  /** Unbilled = no billing, null or "unbilled"; billed and paid as stored. */
+  private paymentFilter(status: ClientPaymentStatus): Filter<Doc> {
+    if (status === "unbilled") return { "billing.status": { $nin: BILLED_OR_PAID } };
+    return { "billing.status": status };
   }
 
   private async present(rows: TripRow[]): Promise<ClientTripItem[]> {
     if (!rows.length) return [];
     const ids = (pick: (r: TripRow) => string | null) => [...new Set(rows.map(pick).filter((v): v is string => !!v))];
-    const [vehicles, customers, invoices] = await Promise.all([
+    const [vehicles, customers] = await Promise.all([
       sys("vehicles").find({ _id: { $in: ids((r) => r.vehicleId) } }, { projection: { registrationNumber: 1 } }).toArray(),
       sys("customers").find({ _id: { $in: ids((r) => r.customerId) } }, { projection: { name: 1 } }).toArray(),
-      sys("invoices").find({ _id: { $in: ids((r) => r.invoiceId) } }, { projection: { status: 1, dueDate: 1 } }).toArray(),
     ]);
     const reg = new Map(vehicles.map((v) => [v._id as string, v.registrationNumber as string]));
     const name = new Map(customers.map((c) => [c._id as string, c.name as string]));
-    const inv = new Map(invoices.map((i) => [i._id as string, i]));
     return rows.map((r) => {
-      const i = r.invoiceId ? inv.get(r.invoiceId) : undefined;
-      const paymentStatus: ClientPaymentStatus = i?.status === "paid" ? "paid" : i && OPEN.includes(i.status as string) ? "billed" : "unbilled";
+      const stored = r.billing?.status;
+      const paymentStatus: ClientPaymentStatus = stored === "paid" || stored === "billed" ? stored : "unbilled";
       return {
         id: r._id,
         tripNo: r.code,
@@ -142,7 +133,7 @@ export class ClientTripsService {
         status: r.status,
         reachedAt: (r.arrivedAt ?? r.completedAt)?.toISOString() ?? null,
         paymentStatus,
-        paymentDueDate: paymentStatus === "billed" ? ((i?.dueDate as string | undefined) ?? null) : null,
+        paymentDueDate: paymentStatus === "billed" ? (r.billing?.dueDate ?? null) : null,
       };
     });
   }

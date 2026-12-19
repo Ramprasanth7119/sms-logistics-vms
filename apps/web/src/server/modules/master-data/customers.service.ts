@@ -8,6 +8,7 @@ import { Errors } from "../../core/errors";
 import { eventsService } from "../../core/events";
 import { col, isUniqueViolation, tx } from "../../core/mongo";
 import { assertVersion, bumpVersion, changes, definedOnly, found, likeRegex } from "../../core/query";
+import { accessService } from "../auth/access.service";
 import type { CustomerRow, CustomerSiteRow } from "./collections";
 
 // Port of apps/api/src/modules/master-data/customers.service.ts (customers + customer_sites).
@@ -104,6 +105,10 @@ export class CustomersService {
         throw err;
       }
       if (sites) await this.replaceSites(actor, id, sites);
+      const parentBefore = (current.parentCustomerId as string | null | undefined) ?? null;
+      const parentChanged = patch.parentCustomerId !== undefined && (patch.parentCustomerId ?? null) !== parentBefore;
+      if (parentChanged || (patch.status !== undefined && patch.status !== current.status)) await accessService.refreshCustomerScopes(actor.tenantId!);
+      // changes() keeps the old and new parent (null for none) whenever the parent moves.
       await auditService.record({
         action: "customer.updated",
         entityType: "customer",
