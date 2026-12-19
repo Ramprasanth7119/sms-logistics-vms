@@ -48,3 +48,4 @@ None for Karthick. Points for Ram and the client are listed in the pull request.
 - Not checked in the browser: "Show more" on money lists with more than 100 rows, a failed LR copy upload
 
 ## Checkpoints
+- Checkpoint: PASS 9d01390 2026-12-19, screens and server reviewers (run as general agents with the repo's reviewer briefs), 1 must-fix answered: the older timeline steps stay hidden from a new truck owner (see Limits); 6 suggestions fixed
