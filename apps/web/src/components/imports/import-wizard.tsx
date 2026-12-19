@@ -22,6 +22,7 @@ import { api, ApiError, downloadFile, errorMessage } from "@/lib/api/client";
 import { useClientOptions, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { localToday } from "@/lib/dates";
+import { formatDate as fmtDay, formatDateTime } from "@/lib/format";
 import { onTabListKeyDown } from "@/components/common/tabs";
 
 /**
@@ -551,7 +552,6 @@ export function ImportWizard() {
     const tiles = allTiles.filter((t) => !["changed", "conflict", "review"].includes(t.key) || t.value > 0);
     const nr = review.newRecords;
     const newCount = nr.vehicles.length + nr.drivers.length + nr.customers.length + nr.vendors.length;
-    const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     return (
       <>
         <Stepper step={3} />
@@ -573,7 +573,7 @@ export function ImportWizard() {
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="grid gap-2">
               <span>
-                An import of this file stopped part-way on {new Date(review.unfinished.at).toLocaleString("en-IN")}: {review.unfinished.done} of {review.unfinished.total} rows were saved. Resume it to save the
+                An import of this file stopped part-way on {formatDateTime(review.unfinished.at)}: {review.unfinished.done} of {review.unfinished.total} rows were saved. Resume it to save the
                 rest with the same choices, or undo it under Import history.
               </span>
               <Button size="sm" className="justify-self-start" disabled={commit.isPending} onClick={() => commit.mutate({ runId: review.unfinished!.runId })}>
@@ -591,7 +591,7 @@ export function ImportWizard() {
           <div className="tone-warning mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="status">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
-              This exact file was imported on {new Date(review.previousImport.at).toLocaleString("en-IN")}
+              This exact file was imported on {formatDateTime(review.previousImport.at)}
               {review.previousImport.by ? ` by ${review.previousImport.by}` : ""}. Its rows are recognised: nothing is added twice.
             </span>
           </div>

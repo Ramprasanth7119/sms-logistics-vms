@@ -3,6 +3,7 @@ import { type DeskVehicleItem, type DeskVehiclesQuery, INDENT_TYPE_LABELS, TRIP_
 import ExcelJS from "exceljs";
 import type { AuthContext } from "../../core/context";
 import { col, sys } from "../../core/mongo";
+import { dateTimeCell } from "../exports/sheet";
 import { tripsService } from "../trips/trips.service";
 
 /**
@@ -60,7 +61,7 @@ export class DeskService {
     const ws = wb.addWorksheet("Trips");
     ws.columns = [
       { header: "Trip no", key: "code", width: 18 },
-      { header: "Date", key: "date", width: 12 },
+      { header: "Date", key: "date", width: 12, style: { numFmt: "dd-mm-yyyy" } },
       { header: "Client", key: "client", width: 22 },
       { header: "Type", key: "type", width: 12 },
       { header: "LR no", key: "lr", width: 16 },
@@ -69,7 +70,7 @@ export class DeskService {
       { header: "From", key: "from", width: 22 },
       { header: "To", key: "to", width: 22 },
       { header: "Status", key: "status", width: 12 },
-      { header: "Reached", key: "reached", width: 18 },
+      { header: "Reached", key: "reached", width: 18, style: { numFmt: "dd-mm-yyyy hh:mm" } },
       { header: "Payment status", key: "payment", width: 14 },
       { header: "Due date", key: "due", width: 12 },
     ];
@@ -77,7 +78,7 @@ export class DeskService {
     for (const t of items) {
       ws.addRow({
         code: t.code,
-        date: (t.plannedDepartureAt ?? t.startedAt ?? "").slice(0, 10),
+        date: dateTimeCell(t.plannedDepartureAt ?? t.startedAt),
         client: t.customer?.name ?? "",
         type: INDENT_TYPE_LABELS[t.indentType],
         lr: t.lrNumber ?? "",
@@ -86,7 +87,7 @@ export class DeskService {
         from: t.origin.name,
         to: t.destination.name,
         status: TRIP_STATUS_LABELS[t.status],
-        reached: t.arrivedAt ?? t.completedAt ?? "",
+        reached: dateTimeCell(t.arrivedAt ?? t.completedAt),
         payment: t.status === "completed" ? (t.billing?.status === "billed" ? "Billed" : t.billing?.status === "paid" ? "Paid" : "Unbilled") : "",
         due: t.billing?.status === "billed" ? (t.billing.dueDate ?? "") : "",
       });

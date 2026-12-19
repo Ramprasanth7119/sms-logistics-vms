@@ -19,6 +19,8 @@ import { CustomFieldsEditor, checkFields, draftsFrom, type FieldDraft } from "./
 import { useInvalidateTrips } from "./trip-ui";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { rowKey } from "@/lib/utils";
+import { tenantTimeZone } from "@/lib/dates";
+import { fromLocalInput, toLocalInput } from "./trip-time";
 
 interface StopDraft {
   key: string;
@@ -30,14 +32,6 @@ interface StopDraft {
 }
 
 const newStop = (): StopDraft => ({ key: rowKey(), place: "other", name: "", latitude: "", longitude: "" });
-
-/** ISO → value for <input type="datetime-local"> in local time. */
-function toLocalInput(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
 function stopsFrom(trip?: TripDetail): StopDraft[] {
   if (!trip) return [newStop(), newStop()];
@@ -64,8 +58,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   const f = useFormState({
     vendorId: trip?.vendor.id ?? (myVendors.length === 1 ? myVendors[0]! : ""),
     customerId: trip?.customer?.id ?? "",
-    plannedDepartureAt: toLocalInput(trip?.plannedDepartureAt),
-    expectedArrivalAt: toLocalInput(trip?.expectedArrivalAt),
+    plannedDepartureAt: toLocalInput(trip?.plannedDepartureAt, tenantTimeZone()),
+    expectedArrivalAt: toLocalInput(trip?.expectedArrivalAt, tenantTimeZone()),
     cargoDescription: trip?.cargoDescription ?? "",
     cargoWeightTonnes: trip?.cargoWeightTonnes ?? "",
     packages: trip?.packages?.toString() ?? "",
@@ -120,8 +114,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
       const body = {
         ...(desk ? {} : { vendorId: v.vendorId }),
         customerId: orNull(v.customerId) ?? (desk && deskClients.length === 1 ? deskClients[0]!.id : null),
-        plannedDepartureAt: fromLocalInput(v.plannedDepartureAt),
-        expectedArrivalAt: fromLocalInput(v.expectedArrivalAt),
+        plannedDepartureAt: fromLocalInput(v.plannedDepartureAt, tenantTimeZone()),
+        expectedArrivalAt: fromLocalInput(v.expectedArrivalAt, tenantTimeZone()),
         cargoDescription: orNull(v.cargoDescription),
         cargoWeightTonnes: orNull(v.cargoWeightTonnes),
         packages: v.packages ? Number(v.packages) : null,

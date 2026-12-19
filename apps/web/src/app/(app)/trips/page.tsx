@@ -26,7 +26,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
-import { BOARD_COLS, BoardRow, View, WIDE } from "@/components/trips/board-row";
+import { BOARD_COLS, BoardRow, nearDestination, View, WIDE } from "@/components/trips/board-row";
 
 function TripsScreen() {
   const tenant = useTenantKey();
@@ -41,12 +41,13 @@ function TripsScreen() {
   const setView = (v: View | "payments") => router.replace(`/trips?view=${v}`);
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState("");
-  const [delayed, setDelayed] = useState(false);
+  const [delayed, setDelayed] = useState(() => params.get("delayed") === "1");
   const [indentType, setIndentType] = useState("");
   const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
-  const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? "quick" : false));
   const desk = useIsDesk();
+  // ?new=1 opens the same form as the Create trip button: the long one for a desk or a user who cannot assign.
+  const [adding, setAdding] = useState<false | "quick" | "full">(() => (params.get("new") ? (can("trip.assign") && !desk ? "quick" : "full") : false));
   usePrefetchCreateTrip(can("trip.create") && can("trip.assign") && !desk);
   const board = useTripBoard(can("vehicle.read"));
   const q = useDebounced(search.trim());
@@ -83,7 +84,7 @@ function TripsScreen() {
     [list.data],
   );
   const paceOf = (t: TripListItem) =>
-    t.status !== "running" ? "ontime" : t.delayMinutes > 0 ? "late" : (t.journey?.progressPct ?? t.progressPct ?? 0) >= 90 ? "near" : "ontime";
+    t.status !== "running" ? "ontime" : t.delayMinutes > 0 ? "late" : nearDestination(t) ? "near" : "ontime";
   const paceCount = useMemo(() => {
     const c = { all: allItems.length, late: 0, ontime: 0, near: 0 };
     for (const t of allItems) c[paceOf(t)]++;
@@ -211,7 +212,7 @@ function TripsScreen() {
             />
             <TextInput
               aria-label="Search trips"
-              placeholder="Trip or LR number"
+              placeholder="Trip, LR or vehicle no"
               className="rounded-full border-transparent bg-surface-warm pl-12 hover:border-transparent"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

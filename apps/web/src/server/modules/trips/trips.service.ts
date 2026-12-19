@@ -23,6 +23,7 @@ import {
   fixed,
   fixedOrNull,
   nextTripStatus,
+  normalizeRegistration,
   pathLengthKm,
   ROAD_FACTOR,
   shortPlaceName,
@@ -240,7 +241,15 @@ export class TripsService {
       if (query.indentType) filters.push(query.indentType === "additional" ? { indentType: "additional" } : { indentType: { $ne: "additional" } });
       if (query.search) {
         const re = likeRegex(query.search);
-        filters.push({ $or: [{ code: re }, { lrNumber: re }] });
+        // The vehicle number finds the trip too. Only the vehicle ids are looked up here; the scope
+        // filters of this query (client, desk, self) still apply to the trips they match.
+        const plate = normalizeRegistration(query.search);
+        const vehicles = plate
+          ? await col("vehicles")
+              .find({ registrationNumber: likeRegex(plate), deletedAt: null }, { projection: { _id: 1 }, limit: 200 })
+              .toArray()
+          : [];
+        filters.push({ $or: [{ code: re }, { lrNumber: re }, ...(vehicles.length ? [{ vehicleId: { $in: vehicles.map((v) => v._id as unknown as string) } }] : [])] });
       }
       if (query.delayed === "true") filters.push(delayedFilter());
       if (query.payment) filters.push(paymentFilter(query.payment, (await tenantSettings()).today));
@@ -615,9 +624,10 @@ export class TripsService {
     await setTrip(trip, { status, vehicleId: vehicle._id, driverId: driver._id, ...(vendorId !== trip.vendorId ? { vendorId } : {}), updatedBy: actor.system ? null : actor.userId });
     if (vendorId !== trip.vendorId) await col("trip_stops").updateMany({ tripId: trip._id }, { $set: { vendorId } });
     const payload = { tripId: trip._id, vehicleId: vehicle._id, registrationNumber: vehicle.registrationNumber, driverId: driver._id, driverName: driver.name };
-    await this.timeline(trip, "assign", new Date(), payload);
+    // The trip may just have moved to another truck owner: record it under the owner it has now.
+    await this.timeline({ ...trip, vendorId }, "assign", new Date(), payload);
     await auditService.record({ action: "trip.assigned", entityType: "trip", entityId: trip._id, before: { vehicleId: trip.vehicleId, driverId: trip.driverId }, after: payload });
-    await eventsService.emit({ type: "trip.assigned", aggregateType: "trip", aggregateId: trip._id, vendorId: trip.vendorId, payload });
+    await eventsService.emit({ type: "trip.assigned", aggregateType: "trip", aggregateId: trip._id, vendorId, payload });
   }
 
   // ── lifecycle ──

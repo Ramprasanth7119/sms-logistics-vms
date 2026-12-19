@@ -89,12 +89,15 @@ export function CreateTripDialog({
   onClose,
   vehicle: preset,
   onFullForm,
+  repeat,
 }: {
   open: boolean;
   onClose: () => void;
   /** Opened for one truck (daily board, Vehicle 360): shown at once, before the board list loads. */
   vehicle?: BoardRow;
   onFullForm?: () => void;
+  /** "Repeat trip": what carries over from an earlier trip (not the vehicle, driver, dates, LR or money). */
+  repeat?: { customerId: string; thirdParty: boolean; indentType: string; origin: PlaceValue; destination: PlaceValue };
 }) {
   const presetVehicle = preset?.vehicleId;
   const tenant = useTenantKey();
@@ -102,8 +105,8 @@ export function CreateTripDialog({
   const [vehicleId, setVehicleId] = useState(presetVehicle ?? "");
   // The driver picked for a vehicle; until one is picked, the vehicle's regular driver goes with it.
   const [driverChoice, setDriverChoice] = useState<{ vehicleId: string; driverId: string } | null>(null);
-  const [origin, setOrigin] = useState<PlaceValue>(EMPTY_PLACE);
-  const [destination, setDestination] = useState<PlaceValue>(EMPTY_PLACE);
+  const [origin, setOrigin] = useState<PlaceValue>(repeat?.origin ?? EMPTY_PLACE);
+  const [destination, setDestination] = useState<PlaceValue>(repeat?.destination ?? EMPTY_PLACE);
   const [moreOpen, setMoreOpen] = useState(false);
   const [extra, setExtra] = useState<FieldDraft[]>([]);
   const [created, setCreated] = useState<TripDetail | null>(null);
@@ -114,7 +117,7 @@ export function CreateTripDialog({
   const [advanceAmount, setAdvanceAmount] = useState<{ lane: string; value: string } | null>(null);
   const can = useCan();
   const canAdvance = can("advance.request");
-  const f = useFormState({ loadingDate: localToday(), customerId: "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
+  const f = useFormState({ loadingDate: localToday(), customerId: repeat?.customerId ?? "", lrNumber: "", freightAmount: "", start: "", indentType: repeat?.indentType ?? "actual", account: repeat?.thirdParty ? "3pl" : "own" });
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   // One key per attempt: a double click or a retry after a lost response cannot create two trips.
   const attempt = useRef<string>("");
@@ -233,17 +236,20 @@ export function CreateTripDialog({
     };
   });
 
+  // "Create another" keeps the places and the client (the usual next load is the same lane); the rest starts blank.
   const reset = (keep = true) => {
     setVehicleId("");
     setDriverChoice(null);
-    setOrigin(EMPTY_PLACE);
-    setDestination(EMPTY_PLACE);
+    if (!keep) {
+      setOrigin(EMPTY_PLACE);
+      setDestination(EMPTY_PLACE);
+    }
     setExtra([]);
     setLocalErrors({});
     setAdvanceAmount(null);
     setGiveAdvance(true);
     setAdvanceResult(null);
-    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
+    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: keep ? f.values.account : "own" });
     attempt.current = "";
   };
 

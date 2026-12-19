@@ -13,6 +13,7 @@ import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
 import { LrCopyPanel } from "@/components/trips/lr-copy-panel";
+import { CreateTripDialog } from "@/components/trips/create-trip-dialog";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripAdvances } from "@/components/trips/trip-advances";
 import { DestinationPanel, ReportButtons } from "@/components/trips/destination";
@@ -25,15 +26,20 @@ import { api } from "@/lib/api/client";
 import { useIsDesk, useTenantKey } from "@/lib/api/queries";
 import { DeskBilling } from "@/components/trips/desk-billing";
 import { useCan } from "@/lib/auth/session";
+import { tenantTimeZone } from "@/lib/dates";
 import { formatKm, formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
 
-type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | null;
+type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | { kind: "repeat" } | null;
+
+/** A stop as the Create trip form's place: customer sites and geofences keep their link (arrival detection). */
+const stopPlace = (s: TripDetail["stops"][number]) => ({ name: s.name, ref: s.customerSiteId ? `site:${s.customerSiteId}` : s.geofenceId ? `fence:${s.geofenceId}` : null });
 
 function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }) {
   const can = useCan();
+  const desk = useIsDesk();
   const act = useTripAction(trip);
   const allowed = new Set(allowedTripActions(trip.status as TripStatus));
   const busy = act.isPending;
@@ -64,6 +70,11 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
       {can("trip.update") && !["completed", "cancelled", "aborted"].includes(trip.status) && (
         <Button size="sm" variant="secondary" onClick={() => open({ kind: "edit" })}>
           <Pencil aria-hidden /> Edit
+        </Button>
+      )}
+      {can("trip.create") && can("trip.assign") && !desk && trip.stops.length >= 2 && (
+        <Button size="sm" variant="secondary" onClick={() => open({ kind: "repeat" })}>
+          <Repeat2 aria-hidden /> Repeat trip
         </Button>
       )}
       <ReportButtons trip={trip} />
@@ -325,7 +336,7 @@ function Detail({ id }: { id: string }) {
                     ...(t.journey.etaAt ? [["Estimated arrival", formatWhen(t.journey.etaAt)]] : []),
                     ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : !t.expectedArrivalAt ? "—" : t.journey.etaAt && t.journey.etaAt > t.expectedArrivalAt ? "May arrive late" : "On time"],
                     ...(t.journey.averageKph !== null ? [["Average speed", `${t.journey.averageKph} km/h`]] : []),
-                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
+                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: tenantTimeZone() }) : "—"],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-muted-foreground">{k}</dt>
@@ -428,6 +439,19 @@ function Detail({ id }: { id: string }) {
       {dialog?.kind === "odometer" && <OdometerDialog trip={t} action={dialog.action} onClose={() => setDialog(null)} />}
       {dialog?.kind === "vehicle" && <VehicleDialog trip={t} mode={dialog.mode} onClose={() => setDialog(null)} />}
       {dialog?.kind === "edit" && <TripForm open onOpenChange={(o) => !o && setDialog(null)} trip={t} />}
+      {dialog?.kind === "repeat" && (
+        <CreateTripDialog
+          open
+          onClose={() => setDialog(null)}
+          repeat={{
+            customerId: t.customer?.id ?? "",
+            thirdParty: !!t.thirdParty,
+            indentType: t.indentType ?? "actual",
+            origin: stopPlace(t.stops[0]!),
+            destination: stopPlace(t.stops[t.stops.length - 1]!),
+          }}
+        />
+      )}
     </>
   );
 }

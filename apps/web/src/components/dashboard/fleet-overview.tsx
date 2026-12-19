@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { DashboardOverview, DashboardOverviewLiveTruck } from "@vms/contracts";
+import type { DashboardOverview, DashboardOverviewLiveTruck, TripStats } from "@vms/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, Expand, FileUp, Info, LineChart, Plus, Route, Table2, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { TripPaymentTotals } from "@/components/trips/trip-payments";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
+import { tenantTimeZone } from "@/lib/dates";
 import { RevenueSplit } from "./revenue-more";
 import { place, RouteMap } from "./route-map";
 
@@ -52,7 +53,7 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: tenantTimeZone() });
 function ago(iso: string): string {
   const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   if (min < 1) return "just now";
@@ -75,6 +76,9 @@ export function FleetOverview() {
     refetchInterval: 60_000,
   });
   const d = q.data;
+  // Same numbers and key as the trips page: the late trips are one click away.
+  const stats = useQuery({ queryKey: [tenant, "trips", "stats"], queryFn: () => api<TripStats>("/trips/stats"), enabled: ops, refetchInterval: 60_000 });
+  const delayed = stats.data?.delayed ?? 0;
 
   if (!ops) {
     return (
@@ -100,6 +104,11 @@ export function FleetOverview() {
         <div className="ds-app-actions">
           <p className="ds-dash-meta">{d ? `Updated ${clock(d.generatedAt)}` : " "}</p>
           <div className="ds-row" style={{ gap: 8 }}>
+            {delayed > 0 && (
+              <Link href="/trips?view=active&delayed=1" className="ds-pill ds-pill--warning" title="Show the delayed trips">
+                Delayed {delayed}
+              </Link>
+            )}
             {can("advance.read") && <LinkIcon href="/advances" label="Advances"><Wallet /></LinkIcon>}
             {can("data.import") && <LinkIcon href="/imports" label="Import Excel"><FileUp /></LinkIcon>}
             {can("report.read") && <LinkIcon href="/reports" label="Reports"><LineChart /></LinkIcon>}

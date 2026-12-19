@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
 import { useBusyTrips, useDeskVehicles, useDriverOptions, useIsDesk, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
+import { localDay, tenantTimeZone } from "@/lib/dates";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +19,9 @@ import { cn } from "@/lib/utils";
 export function formatWhen(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString("en-IN", today ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  const timeZone = tenantTimeZone();
+  const today = localDay() === localDay(d);
+  return d.toLocaleString("en-IN", today ? { hour: "2-digit", minute: "2-digit", hour12: false, timeZone } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
 }
 
 /** "2 h 05 min" */

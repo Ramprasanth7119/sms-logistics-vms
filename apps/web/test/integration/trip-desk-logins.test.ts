@@ -219,6 +219,15 @@ describe("sees and changes only its clients", () => {
     expect(codes(await who.deskmrf!.call<PageV>("GET", `/trips?view=all&tenantId=${world.tenantB}`))).toHaveLength(3);
   });
 
+  it("finds a trip by its vehicle number (spaces and dashes ignored) without showing another client's trips", async () => {
+    // TN02CD5678 carries MRF3; TN01AB1234 carries an Apollo trip.
+    expect(codes(await who.deskmrf!.call<PageV>("GET", "/trips?view=all&search=tn02-cd 5678"))).toEqual([t.MRF3!.code]);
+    expect(codes(await who.deskmrf!.call<PageV>("GET", "/trips?view=all&search=TN01AB1234"))).toEqual([]);
+    expect(codes(await who.deskapollo!.call<PageV>("GET", "/trips?view=all&search=TN01AB1234"))).toEqual([t.APO1!.code]);
+    expect(codes(await who.deskapollo!.call<PageV>("GET", "/trips?view=all&search=TN02CD5678"))).toEqual([]);
+    expect(codes(await who.head!.call<PageV>("GET", "/trips?view=all&search=TN02CD5678"))).toEqual([t.MRF3!.code]);
+  });
+
   it("gets 404 for an Apollo trip on every route it can reach, and nothing changes", async () => {
     const apo = t.APO1!;
     const db = await world.db();
@@ -260,6 +269,23 @@ describe("sees and changes only its clients", () => {
     const stats = await who.deskmrf!.call<{ scheduled: number }>("GET", "/trips/stats");
     expect(stats.status).toBe(200);
     expect(stats.data.scheduled).toBe(2);
+  });
+
+  it("writes the Excel times in Indian time, as real dates", async () => {
+    const db = await world.db();
+    const one = { _id: t.MRF2!.id as never };
+    const before = await db.collection("trips").findOne(one);
+    // 02:00 on 5 January in India is still 4 January in UTC.
+    await db.collection("trips").updateOne(one, { $set: { plannedDepartureAt: new Date("2026-01-04T20:30:00Z") } });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await (await raw(who.deskmrf!, "/desk/trips/export?view=all")).arrayBuffer()) as ArrayBuffer);
+    await db.collection("trips").updateOne(one, { $set: { plannedDepartureAt: before!.plannedDepartureAt } });
+    const ws = wb.worksheets[0]!;
+    let cell: unknown;
+    ws.eachRow((row) => {
+      if (row.getCell(1).value === t.MRF2!.code) cell = row.getCell(2).value;
+    });
+    expect(cell).toEqual(new Date("2026-01-05T02:00:00Z"));
   });
 
   it("each scoped collection hides other clients' rows and refuses unnamed collections (defence in depth)", async () => {
@@ -373,6 +399,8 @@ describe("refuses a truck busy on a hidden trip", () => {
     const back = await who.deskmrf!.call<TripV>("POST", `/trips/${mine.id}/unassign`, { version: r.data.version });
     expect(back.status).toBe(200);
     t.MRF2 = back.data;
+    // The timeline names the owner the trip has now, not the one it had before.
+    expect(await db.collection("trip_events").findOne({ tripId: mine.id as never, type: "assign" })).toMatchObject({ vendorId: world.v1 });
   });
 
   it("serves two desks fairly: the second one to take the same truck gets 409", async () => {
