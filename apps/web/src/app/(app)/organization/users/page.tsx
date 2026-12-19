@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
 import { useClientOptions, useTenantKey } from "@/lib/api/queries";
-import { sameName } from "@/lib/clients";
+import { findClient, sameName } from "@/lib/clients";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { useSearchTerm } from "@/lib/use-debounced";
@@ -58,7 +58,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
     const name = value.newClient.trim();
     if (!name) return;
     // A name that is already in the list is ticked instead of added twice.
-    const known = customers.find((c) => sameName(c.name) === sameName(name));
+    const known = findClient(customers, name);
     if (known) onChange({ ...value, newClient: "", customerIds: [...new Set([...value.customerIds, known.id])] });
     else onChange({ ...value, newClient: "", newClients: value.newClients.some((n) => sameName(n) === sameName(name)) ? value.newClients : [...value.newClients, name] });
   };
@@ -146,7 +146,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           </div>
           <p className="text-xs text-ink-3">A sub-customer (such as Apollo DC under Apollo) is seen automatically by its parent&apos;s login.</p>
           {desk && (
-            <Field label="Add a 3PL client" error={errors.newClients} hint="Not in the list? Type the name and click Add.">
+            <Field label="Add a 3PL client" error={errors.newClients ?? Object.entries(errors).find(([k]) => k.startsWith("newClients."))?.[1]} hint="Not in the list? Type the name and click Add.">
               {(id, d) => (
                 <div className="flex gap-2">
                   <TextInput

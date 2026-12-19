@@ -142,6 +142,7 @@ beforeAll(async () => {
   c.APOLLO = await customer("APOLLO", null);
   c.APOLLO_DC = await customer("APOLLO-DC", c.APOLLO!);
   c.MILK = await customer("MILK", null);
+  c.QUIET = await customer("QUIET", null); // never has a trip
   c.OTHER_TENANT = await customer("MRF", null, world.tenantB);
 
   smsVendor = await insert("vendors", { id: uuidv7(), tenantId: world.tenantA, code: "SMS", name: "SMS Logistics" });
@@ -188,6 +189,7 @@ beforeAll(async () => {
   await insertLogin("deskapollo", "trip_desk", "desk", [c.APOLLO!]);
   await insertLogin("deskdc", "trip_desk", "desk", [c.APOLLO_DC!]);
   await insertLogin("deskmilk", "trip_desk", "desk", [c.MILK!]);
+  await insertLogin("deskquiet", "trip_desk", "desk", [c.QUIET!]);
   await insertLogin("desknone", "trip_desk", "desk", []);
   await insertLogin("deskmissing", "trip_desk", "desk", undefined);
   await insertLogin("head", "department_admin", "tenant", undefined);
@@ -599,6 +601,15 @@ describe("the Operations Head creates only desk logins", () => {
     expect(edited.data.customers.map((x) => x.name)).toEqual(expect.arrayContaining(["Sree Traders", "MILK", "Vel Agencies"]));
   });
 
+  it("takes another spelling of a main client as that client, never as a second one", async () => {
+    const db = await world.db();
+    const before = await db.collection("customers").countDocuments({ tenantId: world.tenantA as never });
+    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk", { customerIds: [], newClients: ["Apollo", "apollo tyres"] }));
+    expect(made.status, JSON.stringify(made.data)).toBe(201);
+    expect(made.data.customers.map((x) => x.id)).toEqual([c.APOLLO]);
+    expect(await db.collection("customers").countDocuments({ tenantId: world.tenantA as never })).toBe(before);
+  });
+
   it("leaves no client behind when the login is refused, and takes typed clients for a Trip Desk only", async () => {
     const db = await world.db();
     const first = body("trip_desk");
@@ -776,10 +787,10 @@ describe("validates input and tenant", () => {
   it("answers 404 for a trip of another organization and an empty list for a desk with no trips", async () => {
     expect((await who.deskmrf!.call("GET", `/trips/${tripOfTenantB}`)).status).toBe(404);
     expect((await who.deskmrf!.call("PATCH", `/trips/${tripOfTenantB}`, { version: 1, notes: "x" })).status).toBe(404);
-    const milk = await who.deskmilk!.call<PageV>("GET", "/trips?view=all");
-    expect(milk.status).toBe(200);
-    expect(milk.data.items).toEqual([]);
-    expect((await xlsxRows(who.deskmilk!, "/desk/trips/export?view=all")).rows).toEqual([]);
+    const quiet = await who.deskquiet!.call<PageV>("GET", "/trips?view=all");
+    expect(quiet.status).toBe(200);
+    expect(quiet.data.items).toEqual([]);
+    expect((await xlsxRows(who.deskquiet!, "/desk/trips/export?view=all")).rows).toEqual([]);
     expect((await who.deskmrf!.call("GET", "/trips/not-a-uuid")).status).toBe(400);
   });
 

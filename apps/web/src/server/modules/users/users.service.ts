@@ -4,7 +4,7 @@ import { uuidv7 } from "@vms/domain";
 import type { ScopeType, SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
-import { sameName } from "@/lib/clients";
+import { findClient, mainClientLabel } from "@/lib/clients";
 import { auditService } from "@/server/core/audit";
 import { type AuthContext, currentAuth } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
@@ -406,18 +406,20 @@ export class UsersService {
     if (names.length === 0) return [];
     await lockFor(`customer-codes:${actor.tenantId}`);
     const all = await col("customers").find({ deletedAt: null }, { projection: { name: 1, code: 1, status: 1 } }).toArray();
-    const byName = new Map(all.map((c) => [sameName(String(c.name)), { id: String(c._id), status: String(c.status) }]));
+    const customers = all.map((c) => ({ id: String(c._id), name: String(c.name), status: String(c.status) }));
     let last = Math.max(0, ...all.map((c) => Number(/^CUST(\d{1,6})$/.exec(String(c.code))?.[1] ?? 0)));
     const ids: string[] = [];
     for (const name of names) {
-      const known = byName.get(sameName(name));
+      const known = findClient(customers, name);
       if (known && known.status !== "active") throw Errors.validation([{ path: "newClients", message: `${name} is an inactive client. Ask the admin to make it active.` }]);
       if (known) {
         ids.push(known.id);
         continue;
       }
+      // Another spelling of a main client must not become a second customer that takes its place.
+      if (mainClientLabel(name)) throw Errors.validation([{ path: "newClients", message: `${name} is a main client and is not set up yet. Ask the admin to add it under Clients.` }]);
       const made = await customersService.create(actor, { code: `CUST${String(++last).padStart(3, "0")}`, name });
-      byName.set(sameName(name), { id: made.id, status: "active" });
+      customers.push({ id: made.id, name, status: "active" });
       ids.push(made.id);
     }
     return ids;
