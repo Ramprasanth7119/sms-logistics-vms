@@ -115,7 +115,7 @@ function TripsScreen() {
         title="Trips"
         description={
           s
-            ? `${s.running} in transit · ${s.completedToday} completed today · ${formatMoney(s.incomeToday)} earned today`
+            ? `${s.running} in transit · ${s.completedToday} completed today${desk ? "" : ` · ${formatMoney(s.incomeToday)} earned today`}`
             : "Departures and arrivals"
         }
         actions={
@@ -137,11 +137,8 @@ function TripsScreen() {
         items={[
           // the day as the client reads it: no load → waiting for load → in transit (trucks, as on the daily
           // board) → completed today; then the exceptions (trips)
-          {
-            label: "No load",
-            value: board.data?.counts.available ?? "—",
-            onClick: () => router.push("/board?status=available"),
-          },
+          // a desk login has no daily board to open
+          ...(desk ? [] : [{ label: "No load", value: board.data?.counts.available ?? "—", onClick: () => router.push("/board?status=available") }]),
           {
             label: "Waiting for load",
             // trucks, counted as on the daily board (a load queued behind a running trip is not a waiting truck)
