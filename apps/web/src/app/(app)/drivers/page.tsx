@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
@@ -75,7 +76,8 @@ function DriverProfile({ id }: { id: string }) {
               )}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ContactDriver driver={d} />
             {can("advance.read") && (
               <Button variant="outline" nativeButton={false} render={<Link href={`/advances?tab=month&driver=${d.id}`} />}>
                 Month statement

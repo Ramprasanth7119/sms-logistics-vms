@@ -77,7 +77,7 @@ function Indicators({ v }: { v: VehicleListItem }) {
 function QuickActions({ v, className }: { v: VehicleListItem; className?: string }) {
   const can = useCan();
   const active = v.lifecycleStatus === "active";
-  const canLoad = active && can("trip.create") && v.operationalStatus === "available" && !!v.driver && !v.currentTrip;
+  const canLoad = active && can("trip.create") && (v.operationalStatus === "available" || v.operationalStatus === "assigned") && !v.currentTrip;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

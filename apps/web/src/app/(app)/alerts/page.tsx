@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ALERT_TYPE_LABELS, ALERT_TYPES, type AlertItem, type AlertSummary, type Page } from "@vms/contracts";
 import { BellRing, CheckCheck, Settings2 } from "lucide-react";
 import Link from "next/link";
@@ -89,14 +89,24 @@ function AlertsScreen() {
   const params = useSearchParams();
   const openId = params.get("id");
   const invalidate = useInvalidateAlerts();
-  const [status, setStatus] = useState<StatusFilter>("active");
-  const [severity, setSeverity] = useState("");
-  const [type, setType] = useState("");
+  const [status, pickStatus] = useState<StatusFilter>("active");
+  const [severity, pickSeverity] = useState("");
+  const [type, pickType] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Another filter shows other alerts: nothing that is out of sight stays ticked.
+  const filter = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setPicked(new Set());
+  };
+  const setStatus = filter(pickStatus);
+  const setSeverity = filter(pickSeverity);
+  const setType = filter(pickType);
   const summary = useQuery({ queryKey: [tenant, "alerts", "summary"], queryFn: () => api<AlertSummary>("/alerts/summary"), refetchInterval: 60_000 });
-  const list = useQuery({
+  const list = useInfiniteQuery({
     queryKey: [tenant, "alerts", "list", status, severity, type],
-    queryFn: () => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, limit: 100 } }),
+    queryFn: ({ pageParam }) => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, limit: 100, ...(pageParam ? { cursor: pageParam } : {}) } }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 60_000,
   });
   const bulk = useMutation({
@@ -114,7 +124,7 @@ function AlertsScreen() {
     onError: (err) => toast.error(errorMessage(err)),
   });
   const s = summary.data;
-  const items = list.data?.items ?? [];
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const selectable = items.filter((a) => a.status !== "resolved");
   return (
     <>
@@ -252,6 +262,13 @@ function AlertsScreen() {
                 </div>
               </li>
             ))}
+            {list.hasNextPage && (
+              <li className="flex justify-center p-4">
+                <Button variant="outline" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                  {list.isFetchingNextPage ? "Loading…" : "Show more"}
+                </Button>
+              </li>
+            )}
           </ul>
         )}
       </Panel>
