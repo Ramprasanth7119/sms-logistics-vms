@@ -85,6 +85,8 @@ export class CustomersService {
         throw err;
       }
       await this.replaceSites(actor, id, input.sites ?? []);
+      // A new child widens what its parent's client logins may see.
+      if (input.parentCustomerId) await accessService.refreshCustomerScopes(actor.tenantId!);
       await auditService.record({ action: "customer.created", entityType: "customer", entityId: id, after: input });
       await eventsService.emit({ type: "customer.created", aggregateType: "customer", aggregateId: id, payload: { customerId: id, code: input.code } });
     });

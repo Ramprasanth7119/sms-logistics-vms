@@ -422,6 +422,18 @@ describe("changing a customer's parent or status", () => {
     ]);
   });
 
+  it("a new child customer's trips reach its parent's logins on the very next request", async () => {
+    const before = codes(await who.clienthq!.call("GET", "/client/trips"));
+    expect(before).not.toContain("T-NEWKID-1");
+    const created = await as.adminA.call("POST", "/customers", { code: "NEWKID", name: "New branch", parentCustomerId: c.HQ });
+    expect(created.status).toBe(201);
+    const db = await world.db();
+    const template = (await db.collection("trips").findOne({ _id: trip["T-BRANCH-1"] as never }))!;
+    const id = uuidv7();
+    await db.collection("trips").insertOne({ ...template, _id: id, id, code: "T-NEWKID-1", customerId: created.data.id } as never);
+    expect(codes(await who.clienthq!.call("GET", "/client/trips"))).toEqual([...before, "T-NEWKID-1"].sort());
+  });
+
   it("making a customer inactive empties its logins' list on the next request", async () => {
     expect(codes(await who.clientshut!.call("GET", "/client/trips"))).toEqual(["T-SHUT-1"]);
     expect((await patch(c.SHUT!, { status: "inactive" })).status).toBe(200);

@@ -160,7 +160,8 @@ defineCollection("customers", {
   }),
   sync: { entity: "customer", vendorMode: "none", wide: true },
   indexes: [{ key: { tenantId: 1, code: 1 }, name: "customers_tenant_code_uq", unique: true, partialFilterExpression: NOT_DELETED },
-    { key: { tenantId: 1, parentCustomerId: 1 }, name: "customers_parent_idx", partialFilterExpression: { parentCustomerId: { $gt: "" } } },
+    // New name: databases that ran PR #9 hold customers_parent_idx with a $type filter, which equality and $in cannot use.
+    { key: { tenantId: 1, parentCustomerId: 1 }, name: "customers_parent_eq_idx", partialFilterExpression: { parentCustomerId: { $gt: "" } } },
   ],
 });
 
