@@ -53,7 +53,8 @@ beforeAll(async () => {
   await put("customers", { id: uuidv7(), tenantId: world.tenantB, code: "CB", name: "Tenant B Customer" });
 
   await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-1", status: "running", driverId: world.drivers.a, vehicleId: veh1.id, customerId: customer.id, incomeAmount: "12000.50" });
-  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-2", status: "scheduled", driverId: world.drivers.b, indentType: "additional", thirdParty: true });
+  await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v1, code: "TR-EX-2", status: "scheduled", driverId: world.drivers.b });
+  await db.collection("trips").updateOne({ code: "TR-EX-2" }, { $set: { indentType: "additional", thirdParty: true } });
   await put("trips", { id: uuidv7(), tenantId: t, vendorId: world.v2, code: "TR-EX-3", status: "running", driverId: world.drivers.v2 });
 
   await put("invoices", { id: uuidv7(), tenantId: t, customerId: customer.id, number: "INV-1", invoiceDate: "2026-12-01", dueDate: "2026-12-31", taxType: "intra", status: "issued", taxable: "1000.10", total: "1180.12", paid: "0.00" });
