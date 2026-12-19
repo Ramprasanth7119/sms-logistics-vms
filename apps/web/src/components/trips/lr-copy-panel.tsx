@@ -9,10 +9,10 @@ import { QueryError } from "@/components/common/query-error";
 import { Panel, Skeleton } from "@/components/common/page";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
-import { api, errorMessage } from "@/lib/api/client";
+import { api, errorMessage, isNetworkError } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { openFile, uploadOrQueue } from "@/lib/upload";
+import { openFile, uploadFile } from "@/lib/upload";
 
 /**
  * The LR copy of a trip, kept as proof: the current copy, and every earlier one below it. Uploading
@@ -28,13 +28,15 @@ export function LrCopyPanel({ tripId }: { tripId: string }) {
     queryFn: () => api<OwnerFileItem[]>("/files", { query: { ownerType: "trip", ownerId: tripId } }),
   });
   const upload = useMutation({
-    mutationFn: (file: File) => uploadOrQueue("trip", tripId, file),
+    // Uploaded straight away, not queued: a file kept on the device is only sent with a change that
+    // uses it (offline engine), and an LR copy has none, so a queued copy would never reach the server.
+    mutationFn: (file: File) => uploadFile("trip", tripId, file),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [tenant, "trip", tripId, "lr-copies"] });
       void qc.invalidateQueries({ queryKey: [tenant, "trips"] });
       toast.success("LR copy saved");
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast.error(isNetworkError(e) ? "No connection: the LR copy was not saved. Upload it again when you are back online." : errorMessage(e)),
   });
   const items = files.data ?? [];
   const current = items[0];
