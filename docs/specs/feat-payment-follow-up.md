@@ -1,6 +1,6 @@
 # Payment follow-up: sidebar, and ask finance why a trip is pending
 
-Status: approved
+Status: in review
 Branch: feat/payment-follow-up (on top of feat/trip-payments-view)
 Approved-by: Ramprasanth, 2026-12-19
 
@@ -79,3 +79,7 @@ The edge-case catalogue was swept by the author, not by the separate analyst age
 - Ramprasanth approved the summary in chat on 2026-12-19; the details above are in this file for Karthick.
 
 ## Checkpoints
+Checkpoint: PASS c3dc2af 2026-12-19 independent review, 1 must-fix fixed
+- Must fix, fixed: no test covered a question closing when a VMS invoice is paid in full. Test added; the code was already right.
+- Optional, fixed: a bell link opens only if it is a page of this site; a trip already asked about says why its tick box is off.
+- Optional, kept: trip-billing and payment-questions import each other; both are used only when called.
