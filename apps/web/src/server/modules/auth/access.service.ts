@@ -61,6 +61,15 @@ export class AccessService {
     cache.delete(membershipId);
   }
 
+  /**
+   * A customer's parent or status changed: the customer set of client logins may differ without any
+   * membership changing. Raise the version of every customer-scoped membership of the tenant (client
+   * logins are few) so every instance reloads them on the next request. Call inside the change's tx().
+   */
+  async refreshCustomerScopes(tenantId: string): Promise<void> {
+    await sys("memberships").updateMany({ tenantId, "customerIds.0": { $exists: true } }, { $inc: { version: 1 } });
+  }
+
   /** Active memberships of a user in active tenants, alphabetically by tenant. */
   async listTenantChoices(userId: string): Promise<TenantChoice[]> {
     const memberships = await sys("memberships").find({ userId, status: "active" }).toArray();
@@ -88,13 +97,20 @@ export class AccessService {
     return [...PLATFORM_PERMISSIONS];
   }
 
-  /** The customers themselves plus every descendant (parentCustomerId), at most 3 levels, never other tenants'. */
+  /**
+   * The customers themselves plus every descendant (parentCustomerId), at most 3 levels, never other
+   * tenants'. Only live customers count, the membership's own as well as children: a deleted or
+   * inactive customer gives its logins nothing and does not lead on to its children.
+   */
   private async expandCustomers(tenantId: string, ids: string[]): Promise<string[]> {
-    const all = new Set(ids);
+    if (!ids.length) return [];
+    const live = { tenantId, deletedAt: null, status: "active" };
+    const seeds = await sys("customers").find({ ...live, _id: { $in: ids } }, { projection: { _id: 1 } }).toArray();
+    const all = new Set(seeds.map((c) => c._id as string));
     let frontier = [...all];
     for (let depth = 0; depth < 3 && frontier.length; depth++) {
       const kids = await sys("customers")
-        .find({ tenantId, parentCustomerId: { $in: frontier }, deletedAt: null }, { projection: { _id: 1 } })
+        .find({ ...live, parentCustomerId: { $in: frontier } }, { projection: { _id: 1 } })
         .toArray();
       frontier = kids.map((k) => k._id as string).filter((id) => !all.has(id));
       for (const id of frontier) all.add(id);

@@ -1,7 +1,7 @@
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type Page, type TripListItem, TRIP_STATUS_LABELS } from "@vms/contracts";
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { type Page, type TripDetail, type TripListItem, TRIP_STATUS_LABELS } from "@vms/contracts";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertCircle, Check, Loader2, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -104,30 +104,59 @@ export function TripSheet() {
     await Promise.all(["trips", "trip", "vehicles", "vehicle", "board"].map((k) => qc.invalidateQueries({ queryKey: [tenant, k] })));
   }, [qc, tenant]);
 
+  // The newest version each save returned: a list refetch that started before a save can land after it.
+  const savedVersion = useRef(new Map<string, number>());
+  /** The newest copy of the trip in any cached list: lists for other filters are not refetched and hold older rows. */
+  const currentTrip = useCallback(
+    (tripId: string): TripListItem | undefined => {
+      let best = byId.current.get(tripId);
+      for (const [, data] of qc.getQueriesData<InfiniteData<Page<TripListItem>>>({ queryKey: [tenant, "trips", "list"] })) {
+        const hit = data?.pages?.flatMap((p) => p.items).find((t) => t.id === tripId);
+        if (hit && (!best || hit.version > best.version)) best = hit;
+      }
+      return best;
+    },
+    [qc, tenant],
+  );
+  const applyVersion = useCallback(
+    (tripId: string, version: number) => {
+      savedVersion.current.set(tripId, Math.max(version, savedVersion.current.get(tripId) ?? 0));
+      qc.setQueriesData<InfiniteData<Page<TripListItem>>>({ queryKey: [tenant, "trips", "list"] }, (data) =>
+        data?.pages ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((t) => (t.id === tripId && t.version < version ? { ...t, version } : t)) })) } : data,
+      );
+    },
+    [qc, tenant],
+  );
+
   const save = useCallback(
     (tripId: string, col: ColumnKey, input: string, label?: string) => {
       const id = cellId(tripId, col);
+      const shown = label ?? input;
       // One save per trip at a time: the next one reads the version the last one produced.
       const run = async () => {
-        const trip = byId.current.get(tripId);
+        const trip = currentTrip(tripId);
         if (!trip) return;
         const commit = buildCommit(col, input, trip, tz);
         if (commit.op === "none") return;
         if (commit.op === "invalid") {
-          dispatch({ type: "failed", id, message: commit.message });
+          dispatch({ type: "failed", id, message: commit.message, shown, typed: input });
           toast.error(commit.message);
           return;
         }
-        dispatch({ type: "saving", id, shown: label ?? input });
+        dispatch({ type: "saving", id, shown, typed: input });
+        const version = Math.max(trip.version, savedVersion.current.get(tripId) ?? 0);
         try {
-          if (commit.op === "assign") await api(`/trips/${tripId}/assign`, { method: "POST", body: { ...commit.body, version: trip.version }, idempotencyKey: crypto.randomUUID(), online: true });
-          else await api(`/trips/${tripId}`, { method: "PATCH", body: { ...commit.body, version: trip.version }, idempotencyKey: crypto.randomUUID(), online: true });
+          const updated =
+            commit.op === "assign"
+              ? await api<TripDetail>(`/trips/${tripId}/assign`, { method: "POST", body: { ...commit.body, version }, idempotencyKey: crypto.randomUUID(), online: true })
+              : await api<TripDetail>(`/trips/${tripId}`, { method: "PATCH", body: { ...commit.body, version }, idempotencyKey: crypto.randomUUID(), online: true });
+          applyVersion(tripId, updated.version);
           await refresh();
           dispatch({ type: "saved", id });
           setTimeout(() => dispatch({ type: "clear", id }), 1800);
         } catch (err) {
           const message = errorMessage(err);
-          dispatch({ type: "failed", id, message });
+          dispatch({ type: "failed", id, message, shown, typed: input });
           toast.error(`${trip.code}: ${message}`);
           void refresh();
         }
@@ -136,15 +165,22 @@ export function TripSheet() {
       chains.current.set(tripId, next);
       void next.finally(() => chains.current.get(tripId) === next && chains.current.delete(tripId));
     },
-    [refresh, tz],
+    [applyVersion, currentTrip, refresh, tz],
   );
 
+  // One Idempotency-Key per pending new row: a double Enter or a retry after a timeout sends the
+  // same key and body, so the server creates the trip once. A changed draft is a new request.
+  const pendingCreate = useRef<{ body: string; key: string } | null>(null);
   const create = useCallback(
     async (d: NewRowDraft) => {
       if (creating || draftIssues(d).length) return;
       setCreating(true);
       try {
-        const t = await api<TripListItem>("/trips", { method: "POST", body: draftToInput(d, tz), idempotencyKey: crypto.randomUUID(), online: true });
+        const body = draftToInput(d, tz);
+        const sig = JSON.stringify(body);
+        if (pendingCreate.current?.body !== sig) pendingCreate.current = { body: sig, key: crypto.randomUUID() };
+        const t = await api<TripListItem>("/trips", { method: "POST", body, idempotencyKey: pendingCreate.current.key, online: true });
+        pendingCreate.current = null;
         toast.success(`Trip ${t.code} created`);
         setDraft({ ...emptyDraft(d.date), customerId: d.customerId });
         setVehicleOwner("");
@@ -163,7 +199,7 @@ export function TripSheet() {
   const off = canCreate ? 1 : 0;
   const totalRows = trips.length + off;
   const [active, setActive] = useState<Pos>({ row: off, col: 0 });
-  const [editing, setEditing] = useState<{ pos: Pos; seed?: string } | null>(null);
+  const [editing, setEditing] = useState<{ pos: Pos; seed?: string; retry?: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // Columns grow to use the room when the sheet is wider than its columns; Date and Vehicle stay put while it scrolls.
   const [room, setRoom] = useState(0);
@@ -206,8 +242,11 @@ export function TripSheet() {
 
   const startEdit = (pos: Pos, seed?: string) => {
     if (blockOf(pos)) return;
-    dispatch({ type: "clear", id: pos.row < off ? "" : cellId(trips[pos.row - off]!.id, SHEET_COLUMNS[pos.col]!.key) });
-    setEditing({ pos, seed });
+    const id = pos.row < off ? "" : cellId(trips[pos.row - off]!.id, SHEET_COLUMNS[pos.col]!.key);
+    // A cell whose save failed reopens with what was typed, so it can be corrected and retried.
+    const failed = states[id];
+    dispatch({ type: "clear", id });
+    setEditing({ pos, seed, retry: failed?.status === "error" ? failed.typed : undefined });
   };
 
   const commitCell = (pos: Pos, value: string, label?: string, owner?: string) => {
@@ -275,7 +314,7 @@ export function TripSheet() {
     const isActive = active.row === pos.row && active.col === pos.col;
     const isEditing = editing?.pos.row === pos.row && editing.pos.col === pos.col;
     const vendor = trip ? trip.vendor.id : col.key === "driver" ? vendorId : "";
-    const shown = st?.status === "saving" ? st.shown : trip ? cellText(col.key, trip, tz) : newRowText(col.key, draftNow, newLabels);
+    const shown = st?.status === "saving" || st?.status === "error" ? st.shown : trip ? cellText(col.key, trip, tz) : newRowText(col.key, draftNow, newLabels);
     return (
       <div
         key={col.key}
@@ -308,10 +347,10 @@ export function TripSheet() {
           <Editor
             col={col.key}
             kind={col.kind}
-            initial={editing?.seed ?? (trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow))}
+            initial={editing?.seed ?? editing?.retry ?? (trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow))}
             seeded={editing?.seed !== undefined}
             vendorId={vendor}
-            selectedId={trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow)}
+            selectedId={editing?.retry ?? (trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow))}
             enabled={perms.customerRead || col.kind !== "customer"}
             currentLabel={shown}
             onDone={(exit, value, label, owner) => finish(pos, exit, value, label, owner)}
@@ -444,13 +483,31 @@ function Editor({
 function InputEditor({ type, col, initial, seeded, onDone }: { type: "date" | "text"; col: ColumnKey; initial: string; seeded: boolean; onDone: (exit: Exit, value?: string) => void }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  const latest = useRef({ value, onDone });
+  useEffect(() => {
+    latest.current = { value, onDone };
+  });
   const end = (exit: Exit) => {
     if (done.current) return;
     done.current = true;
     onDone(exit, exit === "Cancel" ? undefined : value);
   };
+  // The row can scroll out of the virtual window while editing: save instead of dropping the edit.
+  // The node check skips React's dev-only remount, where the input stays in the page.
+  useEffect(() => {
+    const el = input.current;
+    return () => {
+      queueMicrotask(() => {
+        if (done.current || el?.isConnected) return;
+        done.current = true;
+        latest.current.onDone("Stay", latest.current.value);
+      });
+    };
+  }, []);
   return (
     <input
+      ref={input}
       autoFocus
       type={type}
       aria-label={placeholder(col)}
@@ -490,7 +547,7 @@ function PickerEditor({ kind, vendorId, selectedId, enabled, currentLabel, onDon
       kind === "vehicle"
         ? vehicles.items.map((v) => ({ value: v.id, label: v.registrationNumber, hint: v.driver?.name }))
         : kind === "driver"
-          ? drivers.items.map((d) => ({ value: d.id, label: d.name, hint: d.phone ?? undefined }))
+          ? drivers.items.map((d) => ({ value: d.id, label: d.name, hint: d.code }))
           : [...(customers.data ?? []).map((c) => ({ value: c.id, label: c.label })), { value: EXTERNAL, label: "3PL (external)" }, ...(selectedId !== EXTERNAL && selectedId && currentLabel && !(customers.data ?? []).some((c) => c.id === selectedId) ? [{ value: selectedId, label: currentLabel }] : [])],
     [kind, vehicles.items, drivers.items, customers.data, selectedId, currentLabel],
   );

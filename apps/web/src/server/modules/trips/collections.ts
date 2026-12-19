@@ -83,13 +83,17 @@ defineCollection("trips", {
     { key: { tenantId: 1, vehicleId: 1 }, name: "trips_vehicle_active_uq", unique: true, partialFilterExpression: underwayVehicle },
     { key: { tenantId: 1, driverId: 1 }, name: "trips_driver_active_uq", unique: true, partialFilterExpression: underwayDriver },
     { key: { tenantId: 1, status: 1, plannedDepartureAt: 1 }, name: "trips_status_idx" },
+    // trips_invoice_idx is live and kept as is (changing its options under that name fails startup), but the
+    // planner never uses a $type partial index for `invoiceId: "<id>"`; the invoice updates use the $gt one.
     { key: { tenantId: 1, invoiceId: 1 }, name: "trips_invoice_idx", partialFilterExpression: { invoiceId: { $type: "string" } } },
+    { key: { tenantId: 1, invoiceId: 1 }, name: "trips_invoice_eq_idx", partialFilterExpression: { invoiceId: { $gt: "" } } },
     // The daily "payment due in 3 days" reminder reads billed trips by due date.
     { key: { tenantId: 1, "billing.dueDate": 1 }, name: "trips_billing_due_idx", partialFilterExpression: { "billing.status": "billed" } },
     { key: { tenantId: 1, vehicleId: 1, plannedDepartureAt: 1 }, name: "trips_vehicle_idx" },
     { key: { tenantId: 1, driverId: 1, plannedDepartureAt: 1 }, name: "trips_driver_idx" },
     { key: { tenantId: 1, customerId: 1, plannedDepartureAt: 1 }, name: "trips_customer_idx" },
     { key: { tenantId: 1, customerId: 1, status: 1, completedAt: 1 }, name: "trips_customer_completed_idx" },
+    { key: { tenantId: 1, customerId: 1, _id: -1 }, name: "trips_customer_id_idx" },
   ],
 });
 

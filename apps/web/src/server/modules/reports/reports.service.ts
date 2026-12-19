@@ -38,6 +38,8 @@ interface Ctx {
   toTs: Date;
   tz: string;
   today: string;
+  /** Repeated inside an `$or` only so each branch can use its tenant-prefixed index (the scope still filters). */
+  tenantId: string | null;
 }
 
 /** Permission needed besides report.read, by report. */
@@ -116,6 +118,7 @@ export class ReportsService {
       to,
       tz: settings.timezone,
       today: settings.today,
+      tenantId: actor.tenantId ?? null,
       fromTs: zonedMidnight(from, settings.timezone),
       toTs: zonedMidnight(addDays(to, 1), settings.timezone),
     };
@@ -456,7 +459,21 @@ export class ReportsService {
         const weekly = key === "indent_counts_weekly";
         // Counted on the day the trip was planned to leave (or left), in the organization's time zone.
         const found = await col("trips").aggregate<{ _id: { period: string; customerId: string | null }; actual: number; additional: number }>([
-          { $match: { deletedAt: null, status: { $ne: "cancelled" }, ...eqIf("vendorId", q.vendorId), ...eqIf("customerId", q.customerId) } },
+          // _at is the started time when there is one, else sortAt (planned departure, else created), so this
+          // $or holds every trip in range and each branch uses an index (trips_started_idx / trips_sort_idx).
+          // The $type is what lets the planner use the partial trips_started_idx; the exact _at match follows.
+          {
+            $match: {
+              deletedAt: null,
+              status: { $ne: "cancelled" },
+              ...eqIf("vendorId", q.vendorId),
+              ...eqIf("customerId", q.customerId),
+              $or: [
+                { ...eqIf("tenantId", c.tenantId ?? undefined), startedAt: { $type: "date", ...tsRange } },
+                { ...eqIf("tenantId", c.tenantId ?? undefined), startedAt: null, sortAt: tsRange },
+              ],
+            },
+          },
           { $addFields: { _at: { $ifNull: ["$startedAt", { $ifNull: ["$plannedDepartureAt", "$createdAt"] }] } } },
           { $match: { _at: tsRange } },
           {

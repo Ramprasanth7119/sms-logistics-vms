@@ -6,7 +6,7 @@ import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { col, type Doc, tx } from "@/server/core/mongo";
-import { bumpVersion, found } from "@/server/core/query";
+import { assertVersion, bumpVersion, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
 import { paymentQuestionsService } from "./payment-questions.service";
 
@@ -39,6 +39,9 @@ export const UNBILLED_STORED: StoredBilling = {
   paidDate: null,
   source: "manual",
 };
+
+/** Payment statuses that take a trip out of VMS invoicing: finance recorded the bill outside VMS. */
+export const MANUALLY_SETTLED: StoredBilling["status"][] = ["billed", "paid"];
 
 /** What the screens get: the stored sub-document plus the days left while Billed. */
 export function billingView(stored: StoredBilling | null | undefined, today: string): TripBilling {
@@ -124,7 +127,11 @@ class TripBillingService {
   async update(actor: AuthContext, id: string, input: TripBillingUpdate): Promise<TripBilling> {
     const next = storedFromUpdate(input);
     await tx(async () => {
-      const trip = found(await col("trips").findOne({ _id: id, deletedAt: null }, { projection: { status: 1, invoiceId: 1, billing: 1 } }), "Trip");
+      const trip = found(
+        await col<Doc & { version: number }>("trips").findOne({ _id: id, deletedAt: null }, { projection: { status: 1, invoiceId: 1, billing: 1, version: 1 } }),
+        "Trip",
+      );
+      assertVersion(trip, input.version);
       if (trip.status !== "completed") throw Errors.conflict("Payment status can be set once the trip is completed.");
       if (trip.invoiceId) throw Errors.conflict("This trip is on a VMS invoice: its payment status follows the invoice.");
       await col("trips").updateOne({ _id: id }, { $set: { billing: next, updatedBy: actor.userId }, $inc: bumpVersion });
@@ -133,7 +140,7 @@ class TripBillingService {
         action: "trip.billing_updated",
         entityType: "trip",
         entityId: id,
-        before: { billing: (trip.billing as StoredBilling | null)?.status ?? "unbilled" },
+        before: { billing: (trip.billing as StoredBilling | null | undefined) ?? null },
         after: { billing: next },
       });
     });
@@ -142,16 +149,20 @@ class TripBillingService {
 
   // -- kept in step with VMS invoices (called inside the invoice's own transaction) --
 
-  /** The invoice was issued: its trips are Billed, with its number, date and credit days. */
+  /**
+   * The invoice was issued: its trips are Billed, with its number, date and credit days. A trip finance
+   * already marked Billed or Paid by hand keeps that record (invoice creation refuses such trips; this
+   * covers one claimed before that check existed).
+   */
   async invoiceIssued(invoiceId: string, inv: { number: string; invoiceDate: string; dueDate: string }): Promise<void> {
     const creditDays = paymentDaysLeft(inv.dueDate, inv.invoiceDate);
     const billing: StoredBilling = { ...UNBILLED_STORED, status: "billed", billDate: inv.invoiceDate, invoiceNumber: inv.number, creditDays, dueDate: inv.dueDate, source: "invoice" };
-    await col("trips").updateMany({ invoiceId }, { $set: { billing }, $inc: bumpVersion });
+    await col("trips").updateMany({ invoiceId, "billing.status": { $nin: MANUALLY_SETTLED } }, { $set: { billing }, $inc: bumpVersion });
   }
 
-  /** The invoice was paid in full: its trips are Paid. */
+  /** The invoice was paid in full: its trips are Paid (a manual billing is left as finance entered it). */
   async invoicePaid(invoiceId: string, paidDate: string): Promise<void> {
-    await col("trips").updateMany({ invoiceId, "billing.status": "billed" }, { $set: { "billing.status": "paid", "billing.paidDate": paidDate }, $inc: bumpVersion });
+    await col("trips").updateMany({ invoiceId, "billing.status": "billed", "billing.source": "invoice" }, { $set: { "billing.status": "paid", "billing.paidDate": paidDate }, $inc: bumpVersion });
     await paymentQuestionsService.tripsPaid(await col("trips").distinct("_id", { invoiceId }));
   }
 

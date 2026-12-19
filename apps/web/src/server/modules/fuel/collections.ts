@@ -44,7 +44,6 @@ defineCollection("fuel_transactions", {
     { name: "fuel_tx_vehicle_idx", key: { tenantId: 1, vehicleId: 1, filledAt: 1 } },
     { name: "fuel_tx_status_idx", key: { tenantId: 1, status: 1, filledAt: 1 } },
     { name: "fuel_tx_bill_idx", key: { tenantId: 1, billNumber: 1 }, partialFilterExpression: { billNumber: { $type: "string" } } },
-    { name: "fuel_tx_card_idx", key: { tenantId: 1, cardId: 1, filledAt: 1 }, partialFilterExpression: { cardId: { $type: "string" } } },
     { name: "fuel_tx_trip_idx", key: { tenantId: 1, tripId: 1 }, partialFilterExpression: { tripId: { $type: "string" } } },
     { name: "fuel_tx_import_batch_idx", key: { tenantId: 1, importBatchId: 1 }, partialFilterExpression: { importBatchId: { $type: "string" } } },
     // One live record per bill and truck, even when two people save the same bill at once.

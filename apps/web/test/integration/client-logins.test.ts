@@ -46,6 +46,15 @@ beforeAll(async () => {
   c.APOLLO_DC = await customer("APOLLO-DC", c.APOLLO);
   c.MILK = await customer("MILK", null);
   c.OTHER_TENANT = await customer("MRF", null, world.tenantB);
+  c.MANUAL = await customer("MANUAL", null);
+  c.GONE = await customer("GONE", null);
+  c.ASLEEP = await customer("ASLEEP", null);
+  c.GONE_KID = await customer("GONE-KID", c.GONE);
+  c.HQ = await customer("HQ", null);
+  c.BRANCH = await customer("BRANCH", null);
+  c.SHUT = await customer("SHUT", null);
+  await db.collection("customers").updateOne({ _id: c.GONE as never }, { $set: { deletedAt: new Date() } });
+  await db.collection("customers").updateOne({ _id: c.ASLEEP as never }, { $set: { status: "inactive" } });
 
   const vehicleId = uuidv7();
   await db.collection("vehicles").insertOne({ _id: vehicleId, id: vehicleId, tenantId: world.tenantA, vendorId: world.v1, registrationNumber: "TN01AB1234", status: "active", createdAt: new Date(), updatedAt: new Date() } as never);
@@ -59,18 +68,32 @@ beforeAll(async () => {
   const paid = await invoice("paid", c.MRF, "2026-12-01");
   const draft = await invoice("draft", c.APOLLO, "2026-12-31");
 
-  const make = async (code: string, customerId: string | null, invoiceId: string | null = null, status = "running") => {
-    const d = doc("trips", { id: uuidv7(), tenantId: world.tenantA, vendorId: world.v1, code, status, customerId, vehicleId, incomeAmount: AMOUNT, invoiceId }, new Date());
-    await db.collection("trips").insertOne({ ...d, originName: "Chennai", destinationName: "Hosur", sortAt: new Date() } as never);
+  // billing as trip-billing.ts stores it: a VMS invoice sets it on issue and marks it paid when paid in full.
+  const billed = (dueDate: string, source = "invoice") => ({ status: "billed", unbilledReason: null, unbilledNote: null, billDate: "2026-12-01", invoiceNumber: "INV-1", creditDays: 30, dueDate, paidDate: null, source });
+  const make = async (code: string, customerId: string | null, invoiceId: string | null = null, status = "running", billing: Record<string, unknown> | null = null, tenantId = world.tenantA) => {
+    const d = doc("trips", { id: uuidv7(), tenantId, vendorId: tenantId === world.tenantA ? world.v1 : null, code, status, customerId, vehicleId, incomeAmount: AMOUNT, invoiceId }, new Date());
+    await db.collection("trips").insertOne({ ...d, billing, originName: "Chennai", destinationName: "Hosur", sortAt: new Date() } as never);
     trip[code] = d._id as string;
   };
   await make("T-MRF-1", c.MRF);
-  await make("T-MRF-2", c.MRF, issued, "completed");
-  await make("T-MRF-3", c.MRF, paid, "completed");
+  await make("T-MRF-2", c.MRF, issued, "completed", billed("2026-12-30"));
+  await make("T-MRF-3", c.MRF, paid, "completed", { ...billed("2026-12-01"), status: "paid", paidDate: "2026-12-05" });
   await make("T-APO-1", c.APOLLO, draft);
   await make("T-DC-1", c.APOLLO_DC);
   await make("T-MILK-1", c.MILK);
   await make("T-NONE-1", null);
+  // Marked Billed / Paid by finance by hand, with no VMS invoice.
+  await make("T-MAN-1", c.MANUAL, null, "completed", billed("2027-01-05", "manual"));
+  await make("T-MAN-2", c.MANUAL, null, "completed", { ...billed("2026-12-10", "manual"), status: "paid", paidDate: "2026-12-12" });
+  await make("T-MAN-3", c.MANUAL, null, "completed", { ...billed("2026-12-10", "manual"), status: "unbilled", dueDate: null });
+  await make("T-GONE-1", c.GONE);
+  await make("T-GONE-KID-1", c.GONE_KID);
+  await make("T-ASLEEP-1", c.ASLEEP);
+  await make("T-BRANCH-1", c.BRANCH);
+  await make("T-SHUT-1", c.SHUT);
+  // Tenant B trips: one for its own customer, one carrying tenant A's MRF id.
+  await make("T-B-1", c.OTHER_TENANT, null, "running", null, world.tenantB);
+  await make("T-B-2", c.MRF, null, "running", null, world.tenantB);
 
   await login("clientmrf", "client_viewer", "customer", [c.MRF]);
   await login("clientapollo", "client_viewer", "customer", [c.APOLLO]);
@@ -78,6 +101,11 @@ beforeAll(async () => {
   await login("clientmilk", "client_viewer", "customer", [c.MILK]);
   await login("clientnone", "client_viewer", "customer", []);
   await login("clientmissing", "client_viewer", "customer", undefined);
+  await login("clientmanual", "client_viewer", "customer", [c.MANUAL]);
+  await login("clientgone", "client_viewer", "customer", [c.GONE]);
+  await login("clientasleep", "client_viewer", "customer", [c.ASLEEP]);
+  await login("clienthq", "client_viewer", "customer", [c.HQ]);
+  await login("clientshut", "client_viewer", "customer", [c.SHUT]);
   await login("dept", "department_admin", "tenant", undefined);
   const b = await login("adminb2", "tenant_admin", "tenant", undefined, world.tenantB);
   adminOfB = b.membershipId;
@@ -362,6 +390,157 @@ describe("existing roles are unchanged", () => {
     for (const k of ["opsA", "opsV1", "financeA", "vendorAdminV1", "operatorV1", "driverA", "viewerA"] as const) {
       expect((await as[k].call("GET", "/client/trips")).status, k).toBe(403);
     }
+  });
+});
+
+describe("payment status comes from the trip's own billing", () => {
+  it("a trip marked Billed or Paid by hand reads and filters the same way as one on a VMS invoice", async () => {
+    const all = await who.clientmanual!.call("GET", "/client/trips");
+    const by = Object.fromEntries((all.data.items as any[]).map((t) => [t.tripNo, t]));
+    expect(by["T-MAN-1"]).toMatchObject({ paymentStatus: "billed", paymentDueDate: "2027-01-05" });
+    expect(by["T-MAN-2"]).toMatchObject({ paymentStatus: "paid", paymentDueDate: null });
+    expect(by["T-MAN-3"]).toMatchObject({ paymentStatus: "unbilled", paymentDueDate: null });
+    expect(codes(await who.clientmanual!.call("GET", "/client/trips?paymentStatus=billed"))).toEqual(["T-MAN-1"]);
+    expect(codes(await who.clientmanual!.call("GET", "/client/trips?paymentStatus=paid"))).toEqual(["T-MAN-2"]);
+    expect(codes(await who.clientmanual!.call("GET", "/client/trips?paymentStatus=unbilled"))).toEqual(["T-MAN-3"]);
+  });
+});
+
+describe("a client sees only live customers of its own organization", () => {
+  it("a deleted or inactive customer gives its logins no trips, nor its children's", async () => {
+    for (const name of ["clientgone", "clientasleep"]) {
+      const r = await who[name]!.call("GET", "/client/trips");
+      expect(r.status, name).toBe(200);
+      expect(r.data.items, name).toEqual([]);
+    }
+  });
+
+  it("no client ever sees a tenant B trip, even one carrying a tenant A customer id", async () => {
+    const clients = Object.entries(who).filter(([name]) => name.startsWith("client"));
+    expect(clients.length).toBeGreaterThan(5);
+    for (const [name, client] of clients) {
+      const r = await client.call("GET", "/client/trips?limit=100");
+      expect(r.status, name).toBe(200);
+      expect(codes(r).filter((t: string) => t.startsWith("T-B-")), name).toEqual([]);
+      for (const p of ["unbilled", "billed", "paid"]) {
+        expect(codes(await client.call("GET", `/client/trips?limit=100&paymentStatus=${p}`)).filter((t: string) => t.startsWith("T-B-")), `${name} ${p}`).toEqual([]);
+      }
+    }
+    expect(codes(await who.clientmrf!.call("GET", "/client/trips"))).toEqual(["T-MRF-1", "T-MRF-2", "T-MRF-3"]);
+  });
+});
+
+describe("changing a customer's parent or status", () => {
+  const patch = async (id: string, change: Record<string, unknown>) => {
+    const current = await as.adminA.call("GET", `/customers/${id}`);
+    return as.adminA.call("PATCH", `/customers/${id}`, { version: current.data.version, ...change });
+  };
+
+  it("re-parenting applies on the very next client request, both ways, and the audit keeps old and new parent", async () => {
+    expect(codes(await who.clienthq!.call("GET", "/client/trips"))).toEqual([]);
+    expect((await patch(c.BRANCH!, { parentCustomerId: c.HQ })).status).toBe(200);
+    expect(codes(await who.clienthq!.call("GET", "/client/trips"))).toEqual(["T-BRANCH-1"]);
+    expect((await patch(c.BRANCH!, { parentCustomerId: null })).status).toBe(200);
+    expect(codes(await who.clienthq!.call("GET", "/client/trips"))).toEqual([]);
+    const db = await world.db();
+    const audits = await db.collection("audit_logs").find({ action: "customer.updated", entityId: c.BRANCH as never }).sort({ _id: 1 }).toArray();
+    expect(audits.map((a) => [a.before?.parentCustomerId, a.after?.parentCustomerId])).toEqual([
+      [null, c.HQ],
+      [c.HQ, null],
+    ]);
+  });
+
+  it("a new child customer's trips reach its parent's logins on the very next request", async () => {
+    const before = codes(await who.clienthq!.call("GET", "/client/trips"));
+    expect(before).not.toContain("T-NEWKID-1");
+    const created = await as.adminA.call("POST", "/customers", { code: "NEWKID", name: "New branch", parentCustomerId: c.HQ });
+    expect(created.status).toBe(201);
+    const db = await world.db();
+    const template = (await db.collection("trips").findOne({ _id: trip["T-BRANCH-1"] as never }))!;
+    const id = uuidv7();
+    await db.collection("trips").insertOne({ ...template, _id: id, id, code: "T-NEWKID-1", customerId: created.data.id } as never);
+    expect(codes(await who.clienthq!.call("GET", "/client/trips"))).toEqual([...before, "T-NEWKID-1"].sort());
+  });
+
+  it("making a customer inactive empties its logins' list on the next request", async () => {
+    expect(codes(await who.clientshut!.call("GET", "/client/trips"))).toEqual(["T-SHUT-1"]);
+    expect((await patch(c.SHUT!, { status: "inactive" })).status).toBe(200);
+    expect((await who.clientshut!.call("GET", "/client/trips")).data.items).toEqual([]);
+    expect((await patch(c.SHUT!, { status: "active" })).status).toBe(200);
+    expect(codes(await who.clientshut!.call("GET", "/client/trips"))).toEqual(["T-SHUT-1"]);
+  });
+
+  it("refuses itself, a cycle, another organization's customer and a deleted customer as parent", async () => {
+    expect((await patch(c.MILK!, { parentCustomerId: c.MILK })).status).toBe(422);
+    expect((await patch(c.APOLLO!, { parentCustomerId: c.APOLLO_DC })).status).toBe(422);
+    expect((await patch(c.MILK!, { parentCustomerId: c.OTHER_TENANT })).status).toBe(422);
+    expect((await patch(c.MILK!, { parentCustomerId: c.GONE })).status).toBe(422);
+    const db = await world.db();
+    for (const id of [c.MILK, c.APOLLO]) expect((await db.collection("customers").findOne({ _id: id as never }))?.parentCustomerId, id).toBeNull();
+  });
+
+  it("refuses the second half of A under B then B under A", async () => {
+    const make = async (code: string) => (await as.adminA.call("POST", "/customers", { code, name: code })).data.id as string;
+    const a = await make("CYCLE-A");
+    const b = await make("CYCLE-B");
+    expect((await patch(a, { parentCustomerId: b })).status).toBe(200);
+    expect((await patch(b, { parentCustomerId: a })).status).toBe(422);
+    expect((await (await world.db()).collection("customers").findOne({ _id: b as never }))?.parentCustomerId).toBeNull();
+  });
+});
+
+describe("the Department login cannot probe or attach existing accounts", () => {
+  const refusal = "This email or phone number cannot be used for a new client login. Use a different one.";
+
+  it("gives one answer for a staff email, another organization's email and a staff phone, and attaches nobody", async () => {
+    const db = await world.db();
+    const phone = "+919876500001";
+    await db.collection("users").updateOne({ _id: world.users.financeA.id as never }, { $set: { phone } });
+    const tries = [
+      { email: world.users.adminA.email },
+      { email: world.users.adminA.email.toUpperCase() },
+      { email: world.users.adminB.email },
+      { email: "adminb2@example.test" },
+      { email: `fresh-${uuidv7()}@example.test`, phone },
+    ];
+    for (const extra of tries) {
+      const r = await who.dept!.call("POST", "/users", body("client_viewer", extra));
+      expect(r.status, JSON.stringify(extra)).toBe(409);
+      expect(r.data.detail, JSON.stringify(extra)).toBe(refusal);
+      expect(JSON.stringify(r.data)).not.toMatch(/adminA|adminB|financeA|adminb2/i);
+    }
+    for (const u of [world.users.adminB.id, world.users.financeA.id]) {
+      expect(await db.collection("memberships").countDocuments({ userId: u as never, tenantId: world.tenantA as never }), u).toBe(u === world.users.financeA.id ? 1 : 0);
+    }
+    const role = await db.collection("roles").findOne({ key: "client_viewer", tenantId: null });
+    expect(await db.collection("memberships").countDocuments({ tenantId: world.tenantA as never, roleId: role!._id, userId: { $in: [world.users.adminA.id, world.users.adminB.id, world.users.financeA.id] } as never })).toBe(0);
+  });
+
+  it("an existing client login here gets the usual 'already has access'; a new address still works", async () => {
+    const again = await who.dept!.call("POST", "/users", body("client_viewer", { email: "clientmrf@example.test" }));
+    expect(again.status).toBe(409);
+    expect(again.data.detail).toBe("This person already has access to this organization.");
+    expect((await who.dept!.call("POST", "/users", body("client_viewer"))).status).toBe(201);
+  });
+
+  it("the tenant admin keeps today's behaviour: another organization's admin is invited, not refused", async () => {
+    const r = await as.adminA.call("POST", "/users", body("client_viewer", { email: "adminb2@example.test", name: "Typed Name" }));
+    expect(r.status).toBe(201);
+    expect(r.data.name).toBe("Typed Name");
+    expect(r.data.status).toBe("invited");
+  });
+});
+
+describe("list exports", () => {
+  const exports = ["/trips/export", "/vehicles/export", "/drivers/export", "/advances/export", "/finance/invoices/export", "/fuel/transactions/export", "/finance/entries/export"];
+
+  it("a client login is refused every list export, customers included", async () => {
+    for (const path of [...exports, "/customers/export"]) expect((await who.clientmrf!.call("GET", path)).status, path).toBe(403);
+  });
+
+  it("the Department login is refused every list export except customers (it holds customer.read)", async () => {
+    for (const path of exports) expect((await who.dept!.call("GET", path)).status, path).toBe(403);
+    expect((await who.dept!.call("GET", "/customers/export")).status).toBe(200);
   });
 });
 
