@@ -105,7 +105,7 @@ export function PaymentDialog({ onClose, prefill }: { onClose: () => void; prefi
           value={direction}
           onChange={(k) => {
             setDirection(k);
-            setPartyId("");
+            setPartyId(k === "received" ? (prefill?.customerId ?? "") : "");
             setManual(null);
           }}
           options={[

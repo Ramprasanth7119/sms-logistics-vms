@@ -3,7 +3,7 @@ import { type DeskVehicleItem, type DeskVehiclesQuery, INDENT_TYPE_LABELS, TRIP_
 import ExcelJS from "exceljs";
 import type { AuthContext } from "../../core/context";
 import { col, sys } from "../../core/mongo";
-import { dateTimeCell } from "../exports/sheet";
+import { dateCell, dateTimeCell } from "../exports/sheet";
 import { tripsService } from "../trips/trips.service";
 
 /**
@@ -72,7 +72,7 @@ export class DeskService {
       { header: "Status", key: "status", width: 12 },
       { header: "Reached", key: "reached", width: 18, style: { numFmt: "dd-mm-yyyy hh:mm" } },
       { header: "Payment status", key: "payment", width: 14 },
-      { header: "Due date", key: "due", width: 12 },
+      { header: "Due date", key: "due", width: 12, style: { numFmt: "dd-mm-yyyy" } },
     ];
     ws.getRow(1).font = { bold: true };
     for (const t of items) {
@@ -89,7 +89,7 @@ export class DeskService {
         status: TRIP_STATUS_LABELS[t.status],
         reached: dateTimeCell(t.arrivedAt ?? t.completedAt),
         payment: t.status === "completed" ? (t.billing?.status === "billed" ? "Billed" : t.billing?.status === "paid" ? "Paid" : "Unbilled") : "",
-        due: t.billing?.status === "billed" ? (t.billing.dueDate ?? "") : "",
+        due: t.billing?.status === "billed" ? dateCell(t.billing.dueDate) : null,
       });
     }
     const buf = await wb.xlsx.writeBuffer();

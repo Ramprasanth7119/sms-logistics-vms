@@ -317,8 +317,8 @@ export function TripSheet() {
       const kind = SHEET_COLUMNS[active.col]!.kind;
       if (kind === "text" || kind === "vehicle" || kind === "driver" || kind === "customer" || kind === "date") {
         e.preventDefault();
-        // A date has no text to seed: the editor just opens.
-        startEdit(active, kind === "date" ? undefined : e.key);
+        // A date has no text to seed, and a space is no search: the editor just opens.
+        startEdit(active, kind === "date" || (kind !== "text" && e.key === " ") ? undefined : e.key);
       }
     }
   };

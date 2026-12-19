@@ -214,7 +214,7 @@ export function Invoices() {
         <QueryError query={list} what="Records" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : list.isFetchingNextPage && status === "overdue" ? (
+      ) : status === "overdue" && list.hasNextPage && !list.isFetchNextPageError ? (
         <Skeleton className="m-5 h-40" />
       ) : !items.length ? (
         <EmptyState icon={FileText} title="No invoices" text={status === "outstanding" ? "Every issued invoice is paid." : status === "overdue" ? "No unpaid invoice is past its due date." : "No invoices match."} />
@@ -257,7 +257,7 @@ export function Invoices() {
           ))}
         </ul>
       )}
-      <ShowMore list={list} />
+      {(status !== "overdue" || list.isFetchNextPageError) && <ShowMore list={list} />}
       {paying && <PaymentDialog prefill={{ customerId: paying.customer.id, invoiceId: paying.id, balance: paying.balance }} onClose={() => setPaying(null)} />}
       {cancelling && (
         <ReasonDialog

@@ -33,6 +33,8 @@ No change to sign-in, roles, money rules, the audit log, stored data shapes or p
 Cancelling a supplier bill now asks first, because it cannot be undone.
 
 ## Limits
+- When a desk gives a trip to another owner's truck, a login of the new owner sees the timeline from then on, not the steps before. Showing them would also show the first owner's truck and driver, so it stays as it was (no truck owner logins are in use).
+- A trip is found by the vehicle it has now, not by one it was swapped from.
 - "Overdue" loads all unpaid invoices and filters in the browser, and its Excel button gives all unpaid invoices: the API has no overdue filter.
 - "Repeat trip" does not carry the cargo: the quick form has no cargo field.
 

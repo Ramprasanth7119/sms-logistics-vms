@@ -244,9 +244,9 @@ export class TripsService {
         // The vehicle number finds the trip too. Only the vehicle ids are looked up here; the scope
         // filters of this query (client, desk, self) still apply to the trips they match.
         const plate = normalizeRegistration(query.search);
-        const vehicles = plate
+        const vehicles = plate.length >= 2
           ? await col("vehicles")
-              .find({ registrationNumber: likeRegex(plate), deletedAt: null }, { projection: { _id: 1 }, limit: 200 })
+              .find({ registrationNumber: likeRegex(plate), deletedAt: null }, { projection: { _id: 1 }, limit: 1000 })
               .toArray()
           : [];
         filters.push({ $or: [{ code: re }, { lrNumber: re }, ...(vehicles.length ? [{ vehicleId: { $in: vehicles.map((v) => v._id as unknown as string) } }] : [])] });

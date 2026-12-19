@@ -500,7 +500,7 @@ describe("shows no amounts", () => {
     const sheet = await xlsxRows(who.deskmrf!, "/desk/trips/export?view=all");
     const row = sheet.rows.find((x) => x[0] === t.MRF3!.code)!;
     expect(row[11]).toBe("Billed");
-    expect(row[12]).toBe("2026-12-25");
+    expect(new Date(String(row[12])).toISOString()).toBe("2026-12-25T00:00:00.000Z"); // a real Excel date, not text
   });
 
   it("an Operations Manager still sees amounts (unchanged)", async () => {
