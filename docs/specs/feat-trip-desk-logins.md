@@ -117,6 +117,10 @@ Roles and permissions are Karthick's to decide. All seven were answered on 2026-
 | 7 | May a driver's phone number show to every desk? Recommended: yes, they call drivers daily. | no | As recommended (Karthick via Ramprasanth, 2026-12-19) |
 
 ## Changes after approval
+- 2026-12-19, after the lead review (PR #15) reached `main`: section 7a item 12 no longer holds. `department_admin` is in `main`, so on deploy an existing Department login becomes an Operations Head: it gains every client's trips and can no longer manage Client logins. See question 11.
+- The lead review's rule for an email or phone that already has an account is kept and now covers Trip Desk logins. A person who already has a desk login here gets "already has access"; anyone else gets one refusal that names nobody.
+- A rate sent as null by a desk is refused as well. The code review found that null on an edit wiped the stored rate.
+- Section 4 step 3: the ordering was not built. The list keeps its tabs and the Delayed and Waiting for load tiles filter it, because a mixed order would break the paging. See question 10.
 
 ## Questions for the lead
 See section 9.
@@ -129,11 +133,12 @@ Decisions taken where the spec was silent (the more restrictive option each time
 
 1. Own fleet owner of a desk trip is the vendor with code "SMS". A desk trip with no truck, when no "SMS" vendor exists, is refused (422).
 2. On desk assignment the trip's owner follows the chosen truck (its stops follow too).
-3. Operations Head granting a login whose email or phone already belongs to a user gets a generic 409 that names nobody; editing someone else's login outside Trip Desk answers 404; editing own membership answers 403.
+3. Operations Head granting a login whose email or phone already belongs to a user gets one 409 that names nobody, as in the lead review; editing someone else's login outside Trip Desk answers 404; editing own membership answers 403.
 4. Client logins can now be granted by the Tenant Admin only (the older "department grants client logins" tests were changed to match 7a).
 5. The driver-busy check now also counts `assigned` trips, for every role.
 6. `GET /desk/vehicles` lists active trucks not in maintenance, any owner in the company, with a `busy` flag.
 7. A desk may send `thirdParty:false`; `true` is refused. Automatic freight posting and distance reads run as system for a desk completion.
 8. `/auth/me` carries `membership.customers` (id, name) for desk logins only; the client dropdowns read it, since a desk may not call `/customers`.
 9. Desk driver cell on the sheet and the assign dialog use the truck's usual driver; a desk cannot pick another driver (`/drivers` is not allowed for it).
-10. Not done: the desk trips list ordering (late, waiting for truck, completed without LR copy first), and the browser check at 390/1440 px.
+10. The desk list is not ordered "late, waiting for truck, completed without LR copy" first (section 4 step 3). Are the tabs and tiles enough?
+11. Before deploying: does any live Department login exist? It would become an Operations Head with access to every client's trips. Disable it first if that is not wanted.
