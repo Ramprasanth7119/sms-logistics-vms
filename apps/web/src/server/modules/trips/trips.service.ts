@@ -434,7 +434,10 @@ export class TripsService {
   async create(actor: AuthContext, input: TripInput): Promise<TripDetail> {
     const id = input.id ?? uuidv7();
     await tx(async () => {
-      if (actor.scope === "desk") assertDeskInput(actor, input, true);
+      if (actor.scope === "desk") {
+        assertDeskInput(actor, input, true);
+        input = { ...input, thirdParty: isExternalClient(actor, input.customerId) };
+      }
       const vendorId = await this.vendorFor(actor, input);
       await assertVendorUsable(vendorId);
       if (input.branchId) await assertBranchUsable(input.branchId);
@@ -521,6 +524,8 @@ export class TripsService {
       assertVersion(trip, input.version);
       if (actor.scope === "desk") {
         assertDeskInput(actor, input, false);
+        if (input.customerId !== undefined) input = { ...input, thirdParty: isExternalClient(actor, input.customerId) };
+        else if (input.thirdParty !== undefined) input = { ...input, thirdParty: undefined };
         if (input.vendorId !== undefined && input.vendorId !== trip.vendorId) throw Errors.validation([{ path: "vendorId", message: "The truck owner follows the truck" }]);
       }
       const status = trip.status as TripStatus;
@@ -1131,12 +1136,18 @@ function pickFields<T extends object>(source: T, keys: readonly string[]): Recor
   return Object.fromEntries(keys.filter((k) => k in from).map((k) => [k, from[k]]));
 }
 
+// To a desk every trip is simply its client's: the 3PL mark is for SMS's own staff.
 function deskItem(item: TripListItem, billing: TripListItem["billing"]): TripListItem {
-  return { ...pickFields(item, DESK_ITEM_FIELDS), incomeAmount: null, billing } as unknown as TripListItem;
+  return { ...pickFields(item, DESK_ITEM_FIELDS), thirdParty: false, incomeAmount: null, billing } as unknown as TripListItem;
 }
 
 function deskDetail(detail: TripDetail): TripDetail {
-  return { ...pickFields(detail, DESK_DETAIL_FIELDS), incomeAmount: null, rateType: null, rateAmount: null, billing: detail.billing } as unknown as TripDetail;
+  return { ...pickFields(detail, DESK_DETAIL_FIELDS), thirdParty: false, incomeAmount: null, rateType: null, rateAmount: null, billing: detail.billing } as unknown as TripDetail;
+}
+
+/** A trip a desk makes for a 3PL client is a 3PL trip: the server marks it, so staff find it under 3PL. */
+function isExternalClient(actor: AuthContext, customerId: string | null | undefined): boolean {
+  return !!customerId && !!actor.externalCustomerIds?.includes(customerId);
 }
 
 /** A Trip Desk may not send a rate or a 3PL mark, nor put a trip on a client it does not have. Nothing sent is echoed back. */

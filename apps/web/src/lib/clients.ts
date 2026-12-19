@@ -14,13 +14,14 @@ export interface ClientOption {
   label: string;
 }
 
-const norm = (name: string) => name.trim().toUpperCase().replace(/[\s-]+/g, " ");
+/** Names compared without case, extra spaces or dashes. */
+export const sameName = (name: string) => name.trim().toUpperCase().replace(/[\s-]+/g, " ");
 
 /** The customers that are clients, one per client, in the order of CLIENTS. */
 export function pickClients(customers: readonly { id: string; name: string }[]): ClientOption[] {
   return CLIENTS.flatMap(({ label, names }) => {
     for (const name of names) {
-      const hit = customers.find((c) => norm(c.name) === name);
+      const hit = customers.find((c) => sameName(c.name) === name);
       if (hit) return [{ id: hit.id, label }];
     }
     return [];

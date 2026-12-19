@@ -4,17 +4,18 @@ import { uuidv7 } from "@vms/domain";
 import type { ScopeType, SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
-import { pickClients } from "@/lib/clients";
+import { sameName } from "@/lib/clients";
 import { auditService } from "@/server/core/audit";
 import { type AuthContext, currentAuth } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { col, isUniqueViolation, lockFor, sys, tx } from "@/server/core/mongo";
 import { likeRegex } from "@/server/core/query";
 import { accessService } from "@/server/modules/auth/access.service";
 import { authService } from "@/server/modules/auth/auth.service";
 import { ensureCatalog } from "@/server/modules/auth/catalog";
 import { EMAIL_COLLATION, type UserRow, userDirectoryService } from "@/server/modules/auth/user-directory.service";
+import { customersService } from "@/server/modules/master-data/customers.service";
 import { assertCanGrant, canAssignRole, DEPARTMENT_ROLE_KEY, DESK_ROLE_KEY } from "./grant-policy";
 
 /** Client and Trip Desk logins hold chosen clients and no vendors. */
@@ -77,13 +78,13 @@ export class UsersService {
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
     await ensureCatalog();
-    const customerIds = hasClients(input.scopeType) ? [...new Set(input.customerIds)] : [];
     const tenantId = actor.tenantId!;
 
     const outcome = await tx(async () => {
       await this.assertVendorsVisible(input.vendorIds);
-      await this.assertCustomersExist(customerIds);
-      if (input.scopeType === "desk") await this.assertMainClients(customerIds);
+      await this.assertCustomersExist(input.customerIds);
+      const added = input.scopeType === "desk" ? await this.clientsByName(actor, input.newClients) : [];
+      const customerIds = hasClients(input.scopeType) ? [...new Set([...input.customerIds, ...added])] : [];
       const roleId = await this.systemRoleId(input.roleKey);
 
       const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
@@ -174,8 +175,9 @@ export class UsersService {
       const roleKey = (input.roleKey ?? current.roleKey) as SystemRoleKey;
       const scopeType = (input.scopeType ?? current.scopeType) as ScopeType;
       const vendorIds = noVendors(scopeType) ? [] : (input.vendorIds ?? currentVendors);
-      const customerIds = hasClients(scopeType) ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
-      if (hasClients(scopeType) && customerIds.length === 0) {
+      const newClients = scopeType === "desk" ? (input.newClients ?? []) : [];
+      let customerIds = hasClients(scopeType) ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
+      if (hasClients(scopeType) && customerIds.length + newClients.length === 0) {
         throw Errors.validation([{ path: "customerIds", message: "Select at least one client" }]);
       }
       if (!noVendors(scopeType) && vendorIds.length === 0) {
@@ -184,14 +186,12 @@ export class UsersService {
       if (scopeType === "self" && vendorIds.length !== 1) {
         throw Errors.validation([{ path: "vendorIds", message: "A driver belongs to exactly one vendor" }]);
       }
-      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined || input.customerIds !== undefined;
+      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined || input.customerIds !== undefined || newClients.length > 0;
       if (accessChanged) {
         assertCanGrant(actor, roleKey, scopeType, vendorIds);
         await this.assertVendorsVisible(vendorIds);
         await this.assertCustomersExist(customerIds);
-        // A desk keeps the clients it already has; only new ones are checked.
-        const had = new Set(current.scopeType === "desk" ? (current.customerIds ?? []) : []);
-        if (scopeType === "desk") await this.assertMainClients(customerIds.filter((id) => !had.has(id)));
+        customerIds = [...new Set([...customerIds, ...(await this.clientsByName(actor, newClients))])];
       }
 
       const nextStatus = input.status ?? (current.status === "invited" ? "invited" : current.status);
@@ -397,14 +397,30 @@ export class UsersService {
     }
   }
 
-  /** A Trip Desk works for MRF, Apollo or Apollo DC. 3PL customers are handled by the Operations Head and the admin. */
-  private async assertMainClients(customerIds: readonly string[]): Promise<void> {
-    if (customerIds.length === 0) return;
-    const all = await col("customers").find({ deletedAt: null }, { projection: { name: 1 } }).toArray();
-    const main = new Set(pickClients(all.map((c) => ({ id: String(c._id), name: String(c.name) }))).map((c) => c.id));
-    if (customerIds.some((id) => !main.has(id))) {
-      throw Errors.validation([{ path: "customerIds", message: "A Trip Desk login is for MRF, Apollo or Apollo DC. 3PL trips are handled by the Operations Head." }]);
+  /**
+   * The 3PL clients typed into the login form, by name. A name that is already a customer is that
+   * customer; any other is added with the next free code. Runs in the login's transaction, so a
+   * refused login leaves no client behind.
+   */
+  private async clientsByName(actor: AuthContext, names: readonly string[]): Promise<string[]> {
+    if (names.length === 0) return [];
+    await lockFor(`customer-codes:${actor.tenantId}`);
+    const all = await col("customers").find({ deletedAt: null }, { projection: { name: 1, code: 1, status: 1 } }).toArray();
+    const byName = new Map(all.map((c) => [sameName(String(c.name)), { id: String(c._id), status: String(c.status) }]));
+    let last = Math.max(0, ...all.map((c) => Number(/^CUST(\d{1,6})$/.exec(String(c.code))?.[1] ?? 0)));
+    const ids: string[] = [];
+    for (const name of names) {
+      const known = byName.get(sameName(name));
+      if (known && known.status !== "active") throw Errors.validation([{ path: "newClients", message: `${name} is an inactive client. Ask the admin to make it active.` }]);
+      if (known) {
+        ids.push(known.id);
+        continue;
+      }
+      const made = await customersService.create(actor, { code: `CUST${String(++last).padStart(3, "0")}`, name });
+      byName.set(sameName(name), { id: made.id, status: "active" });
+      ids.push(made.id);
     }
+    return ids;
   }
 
   private async systemRoleId(key: SystemRoleKey): Promise<string> {

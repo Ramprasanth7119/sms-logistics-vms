@@ -7,7 +7,7 @@ Branch `feat/client-decisions`, cut from `fix/report-times-and-eta` with `fix/de
 2. **No GPS, no guess.** Without a GPS position the list, the board and the trip page show the planned arrival. The assumed speed is no longer shown as an arrival time or "Average speed", and no longer decides "Running late". With GPS the trips list and the trip page keep the measured arrival, and the trip page says "May arrive late" when it is after the plan. The daily board has no GPS position, so it always shows the planned arrival.
 3. **3PL trips are hidden from client logins**, also when the trip carries MRF or Apollo as its customer (list and Excel).
 4. **The Operations Head has full access to 3PL trips.** This was already so; tests now prove it.
-5. **A Trip Desk login takes MRF, Apollo and Apollo DC only.** The server now refuses a 3PL customer, as the screen did. A login that already has one keeps it until it is removed.
+5. **A Trip Desk login takes MRF, Apollo and Apollo DC only.** The server now refuses a 3PL customer, as the screen did. A login that already has one keeps it until it is removed. **Replaced the same day by `feat-3pl-trip-desk.md`:** a Trip Desk may now be given a 3PL client.
 
 ## Not changed
 - The "trip late" alert still also covers a truck that has not left on time.

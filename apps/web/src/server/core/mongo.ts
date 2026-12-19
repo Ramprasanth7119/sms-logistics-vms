@@ -406,7 +406,10 @@ const DESK_RULES: Record<string, DeskRule> = {
 
 function deskTripFilter(auth: AuthContext): Filter<Document> {
   if (!auth.tenantId || !auth.customerIds.length) return NOTHING;
-  return { tenantId: auth.tenantId, customerId: { $in: auth.customerIds }, thirdParty: { $ne: true } };
+  // 3PL trips stay with SMS's own staff, except for a desk that was given that 3PL client.
+  const external = auth.externalCustomerIds ?? [];
+  const own = external.length ? { $or: [{ thirdParty: { $ne: true } }, { customerId: { $in: external } }] } : { thirdParty: { $ne: true } };
+  return { tenantId: auth.tenantId, customerId: { $in: auth.customerIds }, ...own };
 }
 
 /** The ids a filter pins a field to (a string or $in), or null when it does not. */
@@ -441,7 +444,7 @@ async function deskReadFilter(name: string, auth: AuthContext, userFilter: Docum
 async function deskAllows(name: string, auth: AuthContext, doc: Document): Promise<boolean> {
   const rule = DESK_RULES[name];
   if (!rule || !auth.tenantId || doc.tenantId !== auth.tenantId) return false;
-  if (rule.read === "trips") return typeof doc.customerId === "string" && auth.customerIds.includes(doc.customerId) && doc.thirdParty !== true;
+  if (rule.read === "trips") return typeof doc.customerId === "string" && auth.customerIds.includes(doc.customerId) && (doc.thirdParty !== true || !!auth.externalCustomerIds?.includes(doc.customerId));
   if (typeof rule.read === "object") {
     if (rule.read.extra && Object.entries(rule.read.extra).some(([k, v]) => doc[k] !== v)) return false;
     const id = doc[rule.read.viaTrip];

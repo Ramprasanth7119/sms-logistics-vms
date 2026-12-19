@@ -62,6 +62,7 @@ export const authGuard: AuthGuard = async (bearer, route) => {
       scope: membership.scope,
       vendorIds: membership.vendorIds,
       customerIds: membership.customerIds,
+      externalCustomerIds: membership.externalCustomerIds,
       permissions: new Set<Permission>([...auth.permissions, ...membership.permissions]),
     };
   }

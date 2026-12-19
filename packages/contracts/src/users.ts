@@ -31,6 +31,8 @@ export const listUsersQuery = cursorPageQuery.extend({
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuery>;
 
+const newClientNames = z.array(z.string().trim().min(2, "Enter the client's name").max(160)).max(10);
+
 export const createUserRequest = z
   .object({
     name: z.string().trim().min(2).max(120),
@@ -41,9 +43,12 @@ export const createUserRequest = z
     vendorIds: z.array(uuid).max(100).default([]),
     /** Customer and desk scope (client and Trip Desk logins) only. */
     customerIds: z.array(uuid).max(50).default([]),
+    /** Trip Desk logins only: names of 3PL clients not in the list yet; they are added together with the login. */
+    newClients: newClientNames.default([]),
   })
+  .refine((v) => v.scopeType === "desk" || v.newClients.length === 0, { message: "New clients can only be added for a Trip Desk login", path: ["newClients"] })
   .refine((v) => v.email || v.phone, { message: "Provide an email or a phone number", path: ["email"] })
-  .refine((v) => (v.scopeType === "customer" || v.scopeType === "desk" ? v.customerIds.length > 0 : v.customerIds.length === 0), {
+  .refine((v) => (v.scopeType === "customer" || v.scopeType === "desk" ? v.customerIds.length + v.newClients.length > 0 : v.customerIds.length === 0), {
     message: "Client and Trip Desk logins need at least one client; other roles have none",
     path: ["customerIds"],
   })
@@ -67,6 +72,7 @@ export const updateMembershipRequest = z
     scopeType: z.enum(SCOPE_TYPES).optional(),
     vendorIds: z.array(uuid).max(100).optional(),
     customerIds: z.array(uuid).max(50).optional(),
+    newClients: newClientNames.optional(),
     status: z.enum(["active", "disabled"]).optional(),
     /** Optimistic concurrency: the version the client last saw. */
     version: z.number().int().min(1),

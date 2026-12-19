@@ -1,4 +1,5 @@
 import "server-only";
+import { pickClients } from "@/lib/clients";
 import { isPermission, type Permission, PLATFORM_PERMISSIONS, type ScopeType } from "@vms/permissions";
 import { sys } from "@/server/core/mongo";
 import { TtlCache } from "./cache";
@@ -19,6 +20,7 @@ export interface MembershipAccess {
   vendorIds: string[];
   /** Customer and desk scope: the membership's customers plus their children (sub-logins such as Apollo DC under Apollo). */
   customerIds: string[];
+  externalCustomerIds: string[];
   permissions: Permission[];
   /** The membership's version when this was loaded: every role, status or vendor change raises it. */
   version: number;
@@ -118,6 +120,14 @@ export class AccessService {
     return [...all].sort();
   }
 
+  /** Of these customers, the ones that are neither a main client (lib/clients.ts) nor under one: the 3PL clients. */
+  private async externalOf(tenantId: string, customerIds: string[]): Promise<string[]> {
+    if (!customerIds.length) return [];
+    const all = await sys("customers").find({ tenantId, deletedAt: null }, { projection: { name: 1 } }).toArray();
+    const main = new Set(await this.expandCustomers(tenantId, pickClients(all.map((c) => ({ id: String(c._id), name: String(c.name) }))).map((c) => c.id)));
+    return customerIds.filter((id) => !main.has(id));
+  }
+
   private async loadMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
     // Memberships of the user are visible before a tenant is chosen (user_id = app.user_id).
     const m = await sys("memberships").findOne({ _id: membershipId, userId });
@@ -148,6 +158,7 @@ export class AccessService {
       scope: m.scopeType as ScopeType,
       vendorIds,
       customerIds,
+      externalCustomerIds: m.scopeType === "desk" ? await this.externalOf(m.tenantId as string, customerIds) : [],
       permissions: perms.map((p) => p.permissionKey as string).filter(isPermission),
       version: (m.version as number | undefined) ?? 1,
     };

@@ -573,24 +573,73 @@ describe("the Operations Head creates only desk logins", () => {
     expect(noClients.status).toBe(422);
   });
 
-  it("refuses a 3PL customer for a Trip Desk, from the Operations Head and the admin, on create and on edit", async () => {
+  it("gives a Trip Desk a 3PL client, from the Operations Head and the admin, on create and on edit", async () => {
     for (const by of [who.head!, as.adminA]) {
-      const r = await by.call<ProblemV>("POST", "/users", body("trip_desk", { customerIds: [c.MRF, c.MILK] }));
-      expect(r.status).toBe(422);
-      expect(r.data.errors?.[0]?.path).toBe("customerIds");
+      const r = await by.call<UserV>("POST", "/users", body("trip_desk", { customerIds: [c.MRF, c.MILK] }));
+      expect(r.status, JSON.stringify(r.data)).toBe(201);
+      expect(r.data.customers.map((x) => x.id).sort()).toEqual([c.MRF, c.MILK].sort());
     }
-    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk", { customerIds: [c.MRF, c.APOLLO, c.APOLLO_DC] }));
-    expect(made.status, JSON.stringify(made.data)).toBe(201);
-    expect((await who.head!.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MRF, c.MILK] })).status).toBe(422);
+    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk"));
+    const edited = await who.head!.call<UserV>("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MILK] });
+    expect(edited.data.customers.map((x) => x.id)).toEqual([c.MILK]);
   });
 
-  it("lets a login that already has a 3PL customer keep it while its other clients change", async () => {
-    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk"));
+  it("adds a typed 3PL client together with the login, once, and reuses a name that exists", async () => {
     const db = await world.db();
-    await db.collection("memberships").updateOne({ _id: made.data.membershipId as never }, { $set: { customerIds: [c.MRF, c.MILK] } });
-    const edited = await who.head!.call<UserV>("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MILK, c.APOLLO] });
+    const named = (name: string) => db.collection("customers").find({ tenantId: world.tenantA as never, name }).toArray();
+    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk", { customerIds: [], newClients: ["Sree Traders", "sree  traders", "milk"] }));
+    expect(made.status, JSON.stringify(made.data)).toBe(201);
+    const rows = await named("Sree Traders");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "active", code: expect.stringMatching(/^CUST\d{3}$/), createdBy: ids.head });
+    expect(made.data.customers.map((x) => x.id).sort()).toEqual([String(rows[0]!._id), c.MILK].sort());
+    expect(await db.collection("audit_logs").countDocuments({ action: "customer.created", entityId: rows[0]!._id as never, actorId: ids.head as never })).toBe(1);
+    const edited = await who.head!.call<UserV>("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, newClients: ["Vel Agencies"] });
     expect(edited.status, JSON.stringify(edited.data)).toBe(200);
-    expect(edited.data.customers.map((x) => x.id).sort()).toEqual([c.MILK, c.APOLLO].sort());
+    expect(edited.data.customers.map((x) => x.name)).toEqual(expect.arrayContaining(["Sree Traders", "MILK", "Vel Agencies"]));
+  });
+
+  it("leaves no client behind when the login is refused, and takes typed clients for a Trip Desk only", async () => {
+    const db = await world.db();
+    const first = body("trip_desk");
+    expect((await who.head!.call("POST", "/users", first)).status).toBe(201);
+    expect((await who.head!.call("POST", "/users", { ...first, newClients: ["Ghost Traders"] })).status).toBe(409);
+    expect((await as.adminA.call("POST", "/users", { ...body("client_viewer", { scopeType: "customer", customerIds: [c.MRF] }), newClients: ["Ghost Traders"] })).status).toBe(422);
+    expect((await who.head!.call("POST", "/users", body("trip_desk", { newClients: [" "] }))).status).toBe(422);
+    expect(await db.collection("customers").countDocuments({ name: "Ghost Traders" })).toBe(0);
+    expect((await who.head!.call("POST", "/customers", { code: "CUSTX", name: "Direct" })).status).toBe(403);
+  });
+
+  it("a 3PL desk works on its own client's 3PL trips and on nothing else", async () => {
+    const tpl = await create(as.opsA, { vendorId: smsVendor, customerId: c.MILK, thirdParty: true });
+    const mine = await who.deskmilk!.call<PageV>("GET", "/trips?view=all");
+    expect(codes(mine)).toEqual([tpl.code]);
+    // its own trip, so the 3PL mark is not shown to it
+    expect(mine.data.items[0]).toMatchObject({ thirdParty: false, incomeAmount: null });
+    for (const k of ["TPL1", "MRF1", "NOCUST"]) expect((await who.deskmilk!.call("GET", `/trips/${t[k]!.id}`)).status, k).toBe(404);
+    expect((await who.deskmrf!.call("GET", `/trips/${tpl.id}`)).status).toBe(404);
+    // a trip it adds is stored as 3PL, so staff find it under 3PL
+    const added = await create(who.deskmilk!, { customerId: c.MILK });
+    const db = await world.db();
+    expect(await db.collection("trips").findOne({ _id: added.id as never })).toMatchObject({ customerId: c.MILK, thirdParty: true });
+    expect((await who.deskmilk!.call("PATCH", `/trips/${added.id}`, { version: added.version, thirdParty: false, notes: "x" })).status).toBe(200);
+    expect(await db.collection("trips").findOne({ _id: added.id as never })).toMatchObject({ thirdParty: true, notes: "x" });
+    expect(codes(await who.head!.call<PageV>("GET", "/trips?view=all&thirdParty=true"))).toContain(added.code);
+  });
+
+  it("a desk with MRF and a 3PL client still cannot see MRF's 3PL trips, and the mark follows the client", async () => {
+    await insertLogin("deskmix", "trip_desk", "desk", [c.MRF!, c.MILK!]);
+    expect((await who.deskmix!.call("GET", `/trips/${t.TPL1!.id}`)).status).toBe(404);
+    const trip = await create(who.deskmix!, { customerId: c.MRF });
+    const db = await world.db();
+    const stored = () => db.collection("trips").findOne({ _id: trip.id as never });
+    expect(await stored()).toMatchObject({ thirdParty: false });
+    const moved = await who.deskmix!.call<TripV>("PATCH", `/trips/${trip.id}`, { version: trip.version, customerId: c.MILK, thirdParty: false });
+    expect(moved.status, JSON.stringify(moved.data)).toBe(200);
+    expect(await stored()).toMatchObject({ customerId: c.MILK, thirdParty: true });
+    const back = await who.deskmix!.call<TripV>("PATCH", `/trips/${trip.id}`, { version: moved.data.version, customerId: c.MRF });
+    expect(back.status).toBe(200);
+    expect(await stored()).toMatchObject({ customerId: c.MRF, thirdParty: false });
   });
 
   it("needs at least one client, never a client of another organization or a vendor scope", async () => {
