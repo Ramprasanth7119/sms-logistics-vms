@@ -133,7 +133,7 @@ export function buildCommit(col: ColumnKey, input: string, t: TripListItem, tz: 
     case "customer":
       // 3PL only flags the trip (its customer, if any, stays); a client sets the customer and clears the flag.
       if (value === EXTERNAL) return { op: "patch", body: { thirdParty: true } };
-      return { op: "patch", body: value ? { customerId: value, thirdParty: false } : { customerId: null } };
+      return { op: "patch", body: value ? { customerId: value, thirdParty: false } : { customerId: null, thirdParty: false } };
     case "from":
     case "to": {
       if (value.length < 2 || value.length > 120) return { op: "invalid", message: "Enter the place (2 to 120 characters)" };

@@ -80,7 +80,8 @@ describe("buildCommit", () => {
   });
   it("customer can be cleared", () => {
     const t = trip({ customer: { id: "c1", name: "MRF" } });
-    expect(buildCommit("customer", "", t, TZ)).toEqual({ op: "patch", body: { customerId: null } });
+    // Blank also clears the 3PL mark, or the cell would keep showing 3PL.
+    expect(buildCommit("customer", "", t, TZ)).toEqual({ op: "patch", body: { customerId: null, thirdParty: false } });
   });
 });
 

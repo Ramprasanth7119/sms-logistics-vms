@@ -530,7 +530,7 @@ export function CreateTripDialog({
                             id={id}
                             aria-describedby={d}
                             value={external ? EXTERNAL : customerId}
-                            emptyLabel="Not set"
+                            emptyLabel={mrf ? undefined : "Not set"}
                             onChange={(c) => (c === EXTERNAL ? (f.setValue("account", "3pl"), f.setValue("customerId", "")) : (f.setValue("account", "own"), f.setValue("customerId", c)))}
                           />
                         )}

@@ -13,12 +13,13 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Download, Fi
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ClientSelect } from "@/components/common/client-select";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { Panel, TABLE_HEAD } from "@/components/common/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, downloadFile, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useClientOptions, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { localToday } from "@/lib/dates";
 import { onTabListKeyDown } from "@/components/common/tabs";
@@ -97,19 +98,15 @@ export function ImportWizard() {
   /** Rows saved so far of a fuel or expenses import that is saved in parts. */
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [vendorId, setVendorId] = useState("");
-  const [customerId, setCustomerId] = useState("");
+  // null until chosen: the rates are then for MRF. "" is any customer.
+  const [customerId, setCustomerId] = useState<string | null>(null);
   const [effectiveFrom, setEffectiveFrom] = useState(() => `${localToday().slice(0, 7)}-01`);
 
   const sheet = inspect?.sheets.find((s) => s.name === sheetName);
   const def = dataset ? defOf(dataset) : null;
-  const customers = useQuery({
-    queryKey: [tenant, "customers", "options"],
-    queryFn: async () => (await api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } })).items,
-    enabled: dataset === "rates",
-    staleTime: 5 * 60_000,
-  });
+  const clients = useClientOptions(dataset === "rates");
   const mrfVendor = vendors.data?.find((v) => v.code === "MRF")?.id ?? "";
-  const mrfCustomer = customers.data?.find((c) => c.name.toUpperCase() === "MRF")?.id ?? "";
+  const mrfCustomer = clients.data?.find((c) => c.label === "MRF")?.id ?? "";
   const body = (mode: "validate" | "commit", rows?: number[], f = flags) => ({
     fileName: file!.name,
     allowNew: f.allowNew,
@@ -122,7 +119,7 @@ export function ImportWizard() {
     ...(mode === "commit" ? { confirm: true } : {}),
     ...(rows ? { rows } : {}),
     ...(dataset === "expenses" && (vendorId || mrfVendor) ? { vendorId: vendorId || mrfVendor } : {}),
-    ...(dataset === "rates" ? { customerId: customerId || mrfCustomer || undefined, effectiveFrom } : {}),
+    ...(dataset === "rates" ? { customerId: (customerId ?? mrfCustomer) || undefined, effectiveFrom } : {}),
   });
 
   const reset = () => {
@@ -333,14 +330,7 @@ export function ImportWizard() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Customer">
                       {(id) => (
-                        <NativeSelect id={id} value={customerId || mrfCustomer} onChange={(e) => setCustomerId(e.target.value)}>
-                          <option value="">Any customer</option>
-                          {customers.data?.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </NativeSelect>
+                        <ClientSelect external id={id} value={customerId ?? mrfCustomer} onChange={setCustomerId} emptyLabel="Any customer" />
                       )}
                     </Field>
                     <Field label="Rates apply from" hint="Used when the sheet has no month in its headings.">
