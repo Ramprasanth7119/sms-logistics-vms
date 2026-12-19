@@ -1,6 +1,6 @@
 import "server-only";
-import type { TripBilling, TripBillingUpdate, TripPaymentFilter, TripPaymentsQuery, TripPaymentSummary } from "@vms/contracts";
-import { fixed, paymentDaysLeft, tripDueDate } from "@vms/domain";
+import type { TripBilling, TripBillingUpdate, TripPaymentFilter, TripPaymentsQuery, TripPaymentSummary, TripPaymentTotal } from "@vms/contracts";
+import { fixed, paymentDaysLeft, sumDecimals, tripDueDate } from "@vms/domain";
 import type { Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
@@ -73,28 +73,50 @@ class TripBillingService {
   /** Completed trips and their freight by payment status, for admin and finance. */
   async summary(query: TripPaymentsQuery): Promise<TripPaymentSummary> {
     const { today } = await tenantSettings();
-    const total = (payment: TripPaymentFilter) => tx(async () => {
-      const [row] = await col("trips").aggregate<{ trips: number; amount: { toString(): string }; withoutFreight: number }>([
+    const freight = { $toDecimal: { $ifNull: ["$incomeAmount", "0"] } };
+    const rows = await tx(() =>
+      col("trips").aggregate<{ _id: { payment: "unbilled" | "billed" | "paid"; overdue: boolean; customerId: string | null; thirdParty: boolean }; trips: number; amount: { toString(): string }; withoutFreight: number }>([
         {
           $match: {
             deletedAt: null,
-            ...paymentFilter(payment, today),
+            status: "completed",
             ...(query.customerId ? { customerId: query.customerId } : {}),
             ...(query.thirdParty ? { thirdParty: query.thirdParty === "true" ? true : { $ne: true } } : {}),
           },
         },
         {
           $group: {
-            _id: null,
+            _id: {
+              payment: { $cond: [{ $in: ["$billing.status", ["billed", "paid"]] }, "$billing.status", "unbilled"] },
+              // In an aggregate null sorts before any text, so a missing due date must be ruled out.
+              overdue: { $and: [{ $eq: ["$billing.status", "billed"] }, { $gt: ["$billing.dueDate", null] }, { $lt: ["$billing.dueDate", today] }] },
+              customerId: { $ifNull: ["$customerId", null] },
+              thirdParty: { $eq: ["$thirdParty", true] },
+            },
             trips: { $sum: 1 },
-            amount: { $sum: { $toDecimal: { $ifNull: ["$incomeAmount", "0"] } } },
-            withoutFreight: { $sum: { $cond: [{ $gt: [{ $toDecimal: { $ifNull: ["$incomeAmount", "0"] } }, 0] }, 0, 1] } },
+            amount: { $sum: freight },
+            withoutFreight: { $sum: { $cond: [{ $gt: [freight, 0] }, 0, 1] } },
           },
         },
-      ]);
-      return { trips: row?.trips ?? 0, amount: fixed(row?.amount.toString() ?? "0", 2), withoutFreight: row?.withoutFreight ?? 0 };
+      ]),
+    );
+    const total = (of: typeof rows, payment: TripPaymentFilter): TripPaymentTotal => {
+      const part = of.filter((r) => (payment === "overdue" ? r._id.overdue : r._id.payment === payment));
+      return {
+        trips: part.reduce((n, r) => n + r.trips, 0),
+        amount: fixed(sumDecimals(part.map((r) => r.amount.toString())), 2),
+        withoutFreight: part.reduce((n, r) => n + r.withoutFreight, 0),
+      };
+    };
+    const totals = (of: typeof rows) => ({ unbilled: total(of, "unbilled"), billed: total(of, "billed"), overdue: total(of, "overdue"), paid: total(of, "paid") });
+    const groups = Map.groupBy(rows, (r) => `${r._id.customerId ?? ""}|${r._id.thirdParty}`);
+    const ids = [...new Set(rows.flatMap((r) => r._id.customerId ?? []))];
+    const names = new Map((await tx(() => col("customers").find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray())).map((c) => [c._id as string, c.name as string]));
+    const clients = [...groups.values()].map((of) => {
+      const { customerId: id, thirdParty } = of[0]!._id;
+      return { customer: id ? { id, name: names.get(id) ?? "Unknown client" } : null, thirdParty, ...totals(of) };
     });
-    return { unbilled: await total("unbilled"), billed: await total("billed"), overdue: await total("overdue"), paid: await total("paid") };
+    return { ...totals(rows), clients };
   }
 
   /** Finance sets Unbilled (with a reason), Billed or Paid on a completed trip that is not on a VMS invoice. */

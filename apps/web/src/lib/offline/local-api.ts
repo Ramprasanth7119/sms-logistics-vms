@@ -167,6 +167,13 @@ const ACTIVE = ["dispatched", "running", "arrived", "on_hold"];
 const UPCOMING = ["draft", "scheduled", "assigned"];
 const CLOSED = ["completed", "cancelled", "aborted"];
 
+/** Same rule as the server's `paymentFilter`: completed trips only; overdue is billed and past its due date. */
+export function hasPayment(t: Pick<TripDetail, "status" | "billing">, payment: string): boolean {
+  if (t.status !== "completed") return false;
+  if (payment === "overdue") return t.billing?.status === "billed" && (t.billing.daysLeft ?? 0) < 0;
+  return (t.billing?.status ?? "unbilled") === payment;
+}
+
 function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
   const view = vehicleId ? "all" : (q.view ?? "active");
   const history = view === "history" || view === "all";
@@ -179,7 +186,7 @@ function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
     .filter((t) => !q.driverId || t.driver?.id === q.driverId)
     .filter((t) => !q.customerId || t.customer?.id === q.customerId)
     .filter((t) => !q.thirdParty || String(!!t.thirdParty) === q.thirdParty)
-    .filter((t) => !q.payment || (t.status === "completed" && (q.payment === "overdue" ? (t.billing?.daysLeft ?? 0) < 0 : (t.billing?.status ?? "unbilled") === q.payment)))
+    .filter((t) => !q.payment || hasPayment(t, q.payment))
     .filter((t) => !q.search || has(t.code, q.search) || has(t.lrNumber, q.search))
     .filter((t) => q.delayed !== "true" || t.delayMinutes > 0)
     .sort((a, b) => (history ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b))));

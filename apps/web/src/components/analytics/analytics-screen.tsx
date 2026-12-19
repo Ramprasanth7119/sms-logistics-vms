@@ -14,6 +14,7 @@ import { SLOW_QUERY } from "@/lib/api/query-client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
+import { ClientDues } from "./client-dues";
 import { DepartureClock } from "./departure-clock";
 import { DriverQuadrant } from "./driver-quadrant";
 import { Efficiency } from "./efficiency";
@@ -148,6 +149,8 @@ function Board({ a }: { a: AnalyticsResponse }) {
         </dl>
         {money.length ? <MoneyRibbon months={money} partial={partial} /> : <p className="ds-card-note">Nothing was posted in this period.</p>}
       </Card>
+
+      {can("finance.read") && <ClientDues />}
 
       <Card id="an-rupee" className="ds-an-span-4" eyebrow="Revenue, cost by cost, to profit" title="Where every ₹100 goes">
         <RupeeGrid steps={a.waterfall} />

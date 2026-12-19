@@ -9,10 +9,10 @@ let world: World;
 let as: Record<Who, Client>;
 const today = todayIST();
 
-async function newTrip(code: string, incomeAmount: string | null, billing: Record<string, unknown> | null, extra: Record<string, unknown> = {}): Promise<string> {
+async function newTrip(code: string, incomeAmount: string | null, billing: Record<string, unknown> | null, extra: Record<string, unknown> = {}, raw: Record<string, unknown> = {}): Promise<string> {
   const { doc } = await import("@/server/seed/db");
   const t = doc("trips", { id: uuidv7(), tenantId: world.tenantA, vendorId: world.v1, code, status: "completed", incomeAmount, ...extra });
-  await (await world.db()).collection("trips").insertOne({ ...t, billing } as never);
+  await (await world.db()).collection("trips").insertOne({ ...t, ...raw, billing } as never);
   return t._id as string;
 }
 const billed = (dueIn: number) => ({ status: "billed", billDate: addDays(today, -10), invoiceNumber: "B-1", creditDays: 5, dueDate: addDays(today, dueIn), source: "manual" });
@@ -48,6 +48,41 @@ describe("GET /trips/payments", () => {
   it("follows the client filter", async () => {
     const res = await as.adminA.call("GET", `/trips/payments?customerId=${uuidv7()}`);
     expect(res.data.billed).toEqual({ trips: 0, amount: "0.00", withoutFreight: 0 });
+  });
+
+  it("splits the same totals per client, with 3PL trips apart", async () => {
+    const { data } = await as.adminA.call("GET", "/trips/payments");
+    for (const k of ["unbilled", "billed", "overdue", "paid"]) {
+      expect((data.clients as any[]).reduce((n, c) => n + c[k].trips, 0)).toBe(data[k].trips);
+      expect((data.clients as any[]).reduce((n, c) => n + Number(c[k].amount), 0)).toBeCloseTo(Number(data[k].amount), 2);
+    }
+    const { doc } = await import("@/server/seed/db");
+    const c = doc("customers", { id: uuidv7(), tenantId: world.tenantA, code: "TP-C", name: "TP Client", billingAddress: { country: "IN" } });
+    await (await world.db()).collection("customers").insertOne(c as never);
+    await newTrip("TP-C1", "10.10", billed(-1), { customerId: c._id });
+    await newTrip("TP-C2", "20.20", null, { customerId: c._id }, { thirdParty: true });
+    const mine = ((await as.adminA.call("GET", "/trips/payments")).data.clients as any[]).filter((x) => x.customer?.name === "TP Client");
+    expect(mine.map((x) => [x.thirdParty, x.overdue.amount, x.unbilled.amount]).sort()).toEqual([[false, "10.10", "0.00"], [true, "0.00", "20.20"]]);
+    await (await world.db()).collection("trips").deleteMany({ code: { $in: ["TP-C1", "TP-C2"] } } as never);
+  });
+
+  it("shows a truck owner only its own trucks' totals", async () => {
+    const own = (await as.vendorAdminV1.call("GET", "/trips/payments")).data;
+    const all = (await as.adminA.call("GET", "/trips/payments")).data;
+    await newTrip("TP-V2", "777.00", billed(-1), { vendorId: world.v2 });
+    expect((await as.vendorAdminV1.call("GET", "/trips/payments")).data).toEqual(own);
+    expect(own.billed.trips).toBeGreaterThan(0);
+    const after = (await as.adminA.call("GET", "/trips/payments")).data;
+    expect([after.billed.trips - all.billed.trips, after.overdue.trips - all.overdue.trips]).toEqual([1, 1]);
+    await (await world.db()).collection("trips").deleteOne({ code: "TP-V2" } as never);
+  });
+
+  it("does not count a billed trip without a due date as overdue", async () => {
+    const all = (await as.adminA.call("GET", "/trips/payments")).data;
+    await newTrip("TP-NODUE", "50.00", { ...billed(0), dueDate: null });
+    const after = (await as.adminA.call("GET", "/trips/payments")).data;
+    expect([after.billed.trips - all.billed.trips, after.overdue.trips - all.overdue.trips]).toEqual([1, 0]);
+    await (await world.db()).collection("trips").deleteOne({ code: "TP-NODUE" } as never);
   });
 
   it("refuses signed-out and everyone without finance access, and shows another tenant nothing", async () => {

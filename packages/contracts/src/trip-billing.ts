@@ -50,8 +50,15 @@ export interface TripPaymentTotal {
   /** Trips counted above that have no freight entered, so they add nothing to the amount. */
   withoutFreight: number;
 }
-/** GET /trips/payments: completed trips by payment status. */
-export type TripPaymentSummary = Record<TripPaymentFilter, TripPaymentTotal>;
+/** One customer's totals. `customer` is null for trips without one; `thirdParty` trips are kept apart. */
+export interface TripPaymentClient extends Record<TripPaymentFilter, TripPaymentTotal> {
+  customer: { id: string; name: string } | null;
+  thirdParty: boolean;
+}
+/** GET /trips/payments: completed trips by payment status, in all and per client. */
+export interface TripPaymentSummary extends Record<TripPaymentFilter, TripPaymentTotal> {
+  clients: TripPaymentClient[];
+}
 
 const billed = z.object({
   status: z.literal("billed"),

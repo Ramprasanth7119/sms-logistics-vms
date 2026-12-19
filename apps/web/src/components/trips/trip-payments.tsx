@@ -28,7 +28,7 @@ const TILES: { key: TripPaymentFilter; label: string }[] = [
   { key: "paid", label: "Paid" },
 ];
 
-function useTripPayments(filter: ReturnType<typeof choiceFilter> = {}) {
+export function useTripPayments(filter: ReturnType<typeof choiceFilter> = {}) {
   const tenant = useTenantKey();
   return useQuery({ queryKey: [tenant, "trips", "payments", filter], queryFn: () => api<TripPaymentSummary>("/trips/payments", { query: filter }), placeholderData: keepPreviousData });
 }

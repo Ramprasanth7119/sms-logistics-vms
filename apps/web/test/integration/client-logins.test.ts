@@ -86,6 +86,11 @@ beforeAll(async () => {
 const codes = (r: { data: any }) => (r.data.items as any[]).map((t) => t.tripNo).sort();
 
 describe("what a client sees", () => {
+  it("never reaches the payment totals or the staff trip list", async () => {
+    expect((await who.clientmrf!.call("GET", "/trips/payments")).status).toBe(403);
+    expect((await who.clientmrf!.call("GET", "/trips?payment=billed")).status).toBe(403);
+  });
+
   it("MRF sees only MRF trips, with the allowed fields and no money", async () => {
     const r = await who.clientmrf!.call("GET", "/client/trips");
     expect(r.status).toBe(200);

@@ -27,11 +27,21 @@ Admin opens Trips, Payments (or the dashboard) and sees how many completed trips
 - The trips Excel gains Payment status, Unbilled reason, Bill date, Invoice no., Due date, Days left and Paid date.
 - No new collection, index, stored field, permission or migration.
 
+- The totals also come per client (`clients`), so Fleet & financial analytics can show Not paid (unbilled and billed), Overdue, Billed, Unbilled and Paid for MRF, Apollo, Apollo DC and 3PL. They cover all completed trips as of today; the page's period does not apply.
+- Billing & payments opens on Trip payments for finance, because that is where the daily work is.
+
+## 4a. Also in this branch (review of the layout branch)
+- Create trip: "Not set" for the client jumped back to MRF, so it is no longer offered. The rates import had the same fault with "Any customer"; it now keeps the choice.
+- Trips sheet: clearing the client also clears the 3PL mark.
+- Every client dropdown uses the same list; the client login's two filters use the app's own dropdown.
+
 ## 5. Acceptance criteria (`apps/web/test/integration/trip-payments.test.ts`)
 1. Signed out 401; a driver, operator and viewer 403.
 2. Totals equal the stored freight; a trip with no freight is counted but adds 0; a running trip is not counted; overdue is inside billed.
 3. The list for each status holds exactly those trips.
 4. Another tenant sees none of them. A client filter limits the totals.
+
+5. The per-client totals add up to the overall totals; a truck owner sees only its own trucks; a client login gets 403.
 
 ## 6. Questions for the lead
 - The amount is the trip's freight, without GST. On a VMS invoice that is partly paid, the whole freight stays in Billed until the invoice is fully paid, as decided in `feat-trip-finance-status`. Is that right for the client? Built this way for now; Ramprasanth will discuss it with SMS Logistics (2026-12-19).

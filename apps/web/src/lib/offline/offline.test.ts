@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken } from "@/lib/api/client";
 import type { OutboxItem } from "./db";
 import { backoffMs, nextBatch, SyncEngine, useSyncStatus } from "./engine";
-import { resolveLocal } from "./local-api";
+import { hasPayment, resolveLocal } from "./local-api";
 import { applyOutbox, buildSnapshot, derive } from "./model";
 
 // ── fixtures ──
@@ -169,6 +169,18 @@ describe("what to send next", () => {
     expect(backoffMs(3, () => 0.5)).toBe(8_000);
     expect(backoffMs(20, () => 0.5)).toBe(300_000);
     expect(backoffMs(1, () => 0)).toBe(1_000);
+  });
+});
+
+describe("the payment filter on the device", () => {
+  const trip = (status: string, billing: Record<string, unknown> | null) => ({ status, billing }) as unknown as Parameters<typeof hasPayment>[0];
+  const matches = (t: ReturnType<typeof trip>) => ["unbilled", "billed", "overdue", "paid"].filter((p) => hasPayment(t, p));
+  it("puts each completed trip under its status, and overdue inside billed", () => {
+    expect(matches(trip("completed", null))).toEqual(["unbilled"]);
+    expect(matches(trip("completed", { status: "billed", daysLeft: 0 }))).toEqual(["billed"]);
+    expect(matches(trip("completed", { status: "billed", daysLeft: -1 }))).toEqual(["billed", "overdue"]);
+    expect(matches(trip("completed", { status: "paid", daysLeft: null }))).toEqual(["paid"]);
+    expect(matches(trip("running", null))).toEqual([]);
   });
 });
 
