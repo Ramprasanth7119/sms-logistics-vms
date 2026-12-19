@@ -110,14 +110,15 @@ export function TripSheet() {
 
   // The newest version each save returned: a list refetch that started before a save can land after it.
   const savedVersion = useRef(new Map<string, number>());
-  /** The trip as the cache holds it now, not as the last render saw it. */
+  /** The newest copy of the trip in any cached list: lists for other filters are not refetched and hold older rows. */
   const currentTrip = useCallback(
     (tripId: string): TripListItem | undefined => {
+      let best = byId.current.get(tripId);
       for (const [, data] of qc.getQueriesData<InfiniteData<Page<TripListItem>>>({ queryKey: [tenant, "trips", "list"] })) {
         const hit = data?.pages?.flatMap((p) => p.items).find((t) => t.id === tripId);
-        if (hit) return hit;
+        if (hit && (!best || hit.version > best.version)) best = hit;
       }
-      return byId.current.get(tripId);
+      return best;
     },
     [qc, tenant],
   );
