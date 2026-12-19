@@ -150,7 +150,7 @@ describe("replying", () => {
   it("closes by itself once every trip in it is paid", async () => {
     const [a, b] = [await trip(), await trip(billed)];
     const q = (await ask(as.adminA, [a, b])).data;
-    const pay = (id: string) => as.financeA.call("PUT", `/trips/${id}/billing`, { status: "paid", billDate: addDays(today, -3), invoiceNumber: "B-9", creditDays: 2, paidDate: today });
+    const pay = (id: string) => as.financeA.call("PUT", `/trips/${id}/billing`, { status: "paid", billDate: addDays(today, -3), invoiceNumber: "B-9", creditDays: 2, paidDate: today, version: 1 });
     expect((await pay(a)).status).toBe(200);
     expect((await stored(q.id))!.status).toBe("open");
     expect((await pay(b)).status).toBe(200);

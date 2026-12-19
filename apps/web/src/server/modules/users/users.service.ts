@@ -89,8 +89,7 @@ export class UsersService {
       // Email and phone of two different people: the invitation goes to the email's owner, and the
       // clash is recorded for the administrator instead of telling the caller who owns what.
       const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
-      // The Operations Head cannot take over an email or phone that already belongs to a user; it is not told whose.
-      if (actor.roleKey === DEPARTMENT_ROLE_KEY && (byEmail || byPhone)) throw Errors.conflict("This email or phone cannot be used for a new login.");
+      if ((byEmail || byPhone) && actor.roleKey === DEPARTMENT_ROLE_KEY) await this.assertNewLoginOnly(roleId, tenantId, [byEmail, byPhone]);
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -258,6 +257,19 @@ export class UsersService {
       return row;
     });
     return authService.inviteLink(target.userId, membershipId);
+  }
+
+  /**
+   * The Operations Head sees Trip Desk logins only, so an email or phone that already has an account
+   * is refused with one message whoever owns it (staff here, another organization, a driver): it
+   * must not learn that a staff account exists, nor attach one and read its details back. Only a
+   * person who already has that login here gets the usual "already has access" answer.
+   */
+  private async assertNewLoginOnly(roleId: string, tenantId: string, users: (UserRow | null)[]): Promise<void> {
+    const ids = [...new Set(users.filter((u): u is UserRow => !!u).map((u) => u._id))];
+    const sameRole = await sys("memberships").countDocuments({ tenantId, userId: { $in: ids }, roleId });
+    if (sameRole > 0) throw Errors.conflict("This person already has access to this organization.");
+    throw Errors.conflict("This email or phone number cannot be used for a new login. Use a different one.");
   }
 
   /** Inviting someone is granting their role: nobody can invite a role above their own. */

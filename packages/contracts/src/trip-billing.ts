@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { versioned } from "./fleet";
 
 // A trip's payment status (Unbilled / Billed / Paid), shown on the trips list and trip page and
 // edited by finance (PUT /trips/:id/billing).
@@ -73,8 +74,9 @@ const unbilled = z.object({
   unbilledNote: z.string().trim().max(200).optional(),
 });
 
+/** `version` is the trip's version: a stale one is a 409, so two finance users never overwrite each other. */
 export const tripBillingUpdate = z
-  .discriminatedUnion("status", [unbilled, billed, paid])
+  .discriminatedUnion("status", [unbilled.extend(versioned), billed.extend(versioned), paid.extend(versioned)])
   .superRefine((v, ctx) => {
     if (v.status === "unbilled" && v.unbilledReason === "other" && !v.unbilledNote) ctx.addIssue({ code: "custom", path: ["unbilledNote"], message: "Say what the reason is" });
     if (v.status === "paid" && v.paidDate < v.billDate) ctx.addIssue({ code: "custom", path: ["paidDate"], message: "Paid date is before the bill date" });

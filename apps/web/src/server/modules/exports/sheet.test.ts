@@ -28,6 +28,17 @@ async function read(rows: Row[], truncated?: { shown: number; reason: string }) 
 }
 
 describe("buildSheet", () => {
+  it("writes text that looks like a formula as plain text, never as a formula", async () => {
+    const base = { amount: null, day: null, at: null, qty: null, ok: true };
+    const ws = await read(["=HYPERLINK(\"http://x\",\"y\")", "+1+1", "-2", "@SUM(A1)"].map((name) => ({ name, ...base })));
+    for (const [i, text] of ["=HYPERLINK(\"http://x\",\"y\")", "+1+1", "-2", "@SUM(A1)"].entries()) {
+      const cell = ws.getCell(`A${i + 2}`);
+      expect(cell.type).toBe(ExcelJS.ValueType.String);
+      expect(cell.formula).toBeUndefined();
+      expect(cell.value).toBe(text);
+    }
+  });
+
   const rows: Row[] = [
     { name: "A", amount: "1234567.5", day: "2026-12-17", at: "2026-12-17T20:00:00.000Z", qty: "42.5", ok: true },
     { name: "B", amount: null, day: null, at: null, qty: null, ok: false },
