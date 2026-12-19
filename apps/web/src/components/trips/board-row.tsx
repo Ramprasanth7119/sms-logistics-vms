@@ -171,7 +171,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         {journey && t.etaAt && t.expectedArrivalAt && t.etaAt > t.expectedArrivalAt ? (
           <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
-          <p className="text-xs text-muted-foreground xl:hidden">
+          <p className={cn("text-xs text-muted-foreground", (arrived || t.etaAt || !journey || !t.expectedArrivalAt) && "xl:hidden")}>
             {arrived ? "Arrived" : t.etaAt ? "ETA" : "Planned"}
           </p>
         )}

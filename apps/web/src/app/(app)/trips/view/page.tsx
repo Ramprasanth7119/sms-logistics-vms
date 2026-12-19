@@ -323,7 +323,7 @@ function Detail({ id }: { id: string }) {
                     ["Left pickup", formatWhen(t.startedAt)],
                     ["Planned arrival", t.expectedArrivalAt ? formatWhen(t.expectedArrivalAt) : "—"],
                     ...(t.journey.etaAt ? [["Estimated arrival", formatWhen(t.journey.etaAt)]] : []),
-                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : t.expectedArrivalAt ? "On time" : "—"],
+                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : !t.expectedArrivalAt ? "—" : t.journey.etaAt && t.journey.etaAt > t.expectedArrivalAt ? "May arrive late" : "On time"],
                     ...(t.journey.averageKph !== null ? [["Average speed", `${t.journey.averageKph} km/h`]] : []),
                     ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
                   ].map(([k, v]) => (

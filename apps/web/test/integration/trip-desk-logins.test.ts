@@ -584,6 +584,15 @@ describe("the Operations Head creates only desk logins", () => {
     expect((await who.head!.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MRF, c.MILK] })).status).toBe(422);
   });
 
+  it("lets a login that already has a 3PL customer keep it while its other clients change", async () => {
+    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk"));
+    const db = await world.db();
+    await db.collection("memberships").updateOne({ _id: made.data.membershipId as never }, { $set: { customerIds: [c.MRF, c.MILK] } });
+    const edited = await who.head!.call<UserV>("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MILK, c.APOLLO] });
+    expect(edited.status, JSON.stringify(edited.data)).toBe(200);
+    expect(edited.data.customers.map((x) => x.id).sort()).toEqual([c.MILK, c.APOLLO].sort());
+  });
+
   it("needs at least one client, never a client of another organization or a vendor scope", async () => {
     expect((await who.head!.call("POST", "/users", body("trip_desk", { customerIds: [] }))).status).toBe(422);
     expect((await who.head!.call("POST", "/users", body("trip_desk", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
