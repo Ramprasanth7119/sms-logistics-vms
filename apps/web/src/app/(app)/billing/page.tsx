@@ -12,6 +12,7 @@ import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
+import { QueryError } from "@/components/common/query-error";
 import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 import { Invoices, NewInvoiceDialog } from "@/components/finance/billing/invoices";
 import { BillDialog, Bills } from "@/components/finance/billing/bills";
@@ -76,7 +77,7 @@ function BillingScreen() {
         {tab === "invoices" && <Invoices />}
         {tab === "bills" && <Bills />}
         {tab === "payments" && <Payments />}
-        {tab === "gst" && (s ? <Gst data={s} /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "gst" && (s ? <Gst data={s} /> : summary.isError ? <QueryError query={summary} what="GST and ageing" /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
       </TabPanel>
       {dialog === "invoice" && <NewInvoiceDialog onClose={() => setDialog(null)} />}
       {dialog === "bill" && <BillDialog onClose={() => setDialog(null)} />}

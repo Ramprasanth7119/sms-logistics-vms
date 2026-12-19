@@ -211,6 +211,13 @@ describe("a trip marked Billed or Paid by hand stays out of VMS invoices", () =>
     expect(good.status, JSON.stringify(good.data)).toBe(201);
     expect((await stored(ok)).invoiceId).toBe(good.data.id);
   });
+
+  it("dates the invoice line by the company's day: a trip completed at 01:30 IST belongs to that day, not the UTC one", async () => {
+    const late = await newTrip("TB-H8", { customerId, incomeAmount: "1500.00", completedAt: new Date("2026-12-01T20:00:00Z") });
+    const res = await as.financeA.call("POST", "/finance/invoices", { customerId, invoiceDate: "2026-12-10", tripIds: [late] });
+    expect(res.status, JSON.stringify(res.data)).toBe(201);
+    expect(res.data.lines[0].description).toContain(", 2026-12-02");
+  });
 });
 
 describe("payment due reminder (daily scan)", () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import type { BillInput, BillItem, FinanceSummary, InvoiceDetail, InvoiceInput, InvoiceItem, Page, PaymentInput, PaymentItem } from "@vms/contracts";
-import { addAmounts, ageBucket, gstinState, invoiceNumber, invoiceTotals, lineTotals, paymentStatus, subtractAmounts, taxTypeFor, uuidv7, cmpDec, decOut, fixed, isPositive } from "@vms/domain";
+import { addAmounts, ageBucket, todayIn, gstinState, invoiceNumber, invoiceTotals, lineTotals, paymentStatus, subtractAmounts, taxTypeFor, uuidv7, cmpDec, decOut, fixed, isPositive } from "@vms/domain";
 import type { Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
@@ -112,6 +112,7 @@ export class BillingService {
           if (billed.has(t._id)) throw Errors.conflict(`${t.code} is already on another invoice.`);
           if (!t.incomeAmount || !isPositive(t.incomeAmount)) throw Errors.validation([{ path: "tripIds", message: `${t.code} has no income to bill` }]);
         }
+        const tz = (await tenantSettings()).timezone;
         const ends = await col("trip_stops").find({ tripId: { $in: input.tripIds } }, { sort: { seq: 1 }, projection: { tripId: 1, seq: 1, name: 1 } }).toArray();
         const time = (d: unknown) => (d instanceof Date ? d.getTime() : 0);
         for (const t of rows.sort((a, b) => time(a.completedAt) - time(b.completedAt))) {
@@ -119,7 +120,7 @@ export class BillingService {
           const completedAt = t.completedAt as Date | null;
           lines.push({
             tripId: t._id,
-            description: `Freight ${t.code}${t.lrNumber ? ` (LR ${t.lrNumber})` : ""}: ${stops[0]?.name ?? ""} → ${stops[stops.length - 1]?.name ?? ""}, ${completedAt?.toISOString().slice(0, 10)}${t.actualDistanceKm ? `, ${t.actualDistanceKm} km` : ""}`,
+            description: `Freight ${t.code}${t.lrNumber ? ` (LR ${t.lrNumber})` : ""}: ${stops[0]?.name ?? ""} → ${stops[stops.length - 1]?.name ?? ""}, ${completedAt ? todayIn(tz, completedAt) : ""}${t.actualDistanceKm ? `, ${t.actualDistanceKm} km` : ""}`,
             hsnSac: "9965",
             quantity: "1",
             unit: "trip",

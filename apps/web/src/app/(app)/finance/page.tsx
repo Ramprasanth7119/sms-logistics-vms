@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type EntryItem, type FinanceSummary, type Page, type PnlResponse } from "@vms/contracts";
+import { type EntryItem, type FinanceSummary, type PnlResponse } from "@vms/contracts";
 import { Lock, Plus, TrendingDown, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,10 +9,11 @@ import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
 import { FilterChips, StatusPill, Segmented } from "@/components/common/status";
-import { compactMoney, ENTRY_STATUS, EntryDialog, localDay, PERIODS, type PeriodKey, periodRange, ReasonDialog, SignedMoney, useInvalidateFinance } from "@/components/finance/finance-ui";
+import { compactMoney, ENTRY_STATUS, EntryDialog, localDay, PERIODS, type PeriodKey, periodRange, ReasonDialog, ShowMore, SignedMoney, useCursorList, useInvalidateFinance } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -159,10 +160,10 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
   const [status, setStatus] = useState<"submitted" | "draft" | "posted" | "rejected" | "all">(can("finance.approve") ? "submitted" : "all");
   const [kind, setKind] = useState<"" | "income" | "expense">("");
   const [acting, setActing] = useState<{ entry: EntryItem; action: "reject" | "reverse" } | null>(null);
-  const list = useQuery({
-    queryKey: [tenant, "finance", "entries", status, kind, vendorId, range.from, range.to],
-    queryFn: () => api<Page<EntryItem>>("/finance/entries", { query: { status: status === "all" ? undefined : status, kind: kind || undefined, vendorId: vendorId || undefined, from: status === "submitted" || status === "draft" ? undefined : range.from, to: range.to, limit: 100 } }),
-  });
+  // Entries waiting for approval or still drafts are listed whatever their date, so the list and the count agree.
+  const undated = status === "submitted" || status === "draft";
+  const filters = { status: status === "all" ? undefined : status, kind: kind || undefined, vendorId: vendorId || undefined, from: undated ? undefined : range.from, to: undated ? undefined : range.to };
+  const { list, items } = useCursorList<EntryItem>([tenant, "finance", "entries", status, kind, vendorId, filters.from, filters.to], "/finance/entries", filters);
   const act = useMutation({
     mutationFn: ({ e, action }: { e: EntryItem; action: "submit" | "approve" | "post" }) => api<EntryItem>(`/finance/entries/${e.id}/${action}`, { method: "POST", body: { version: e.version } }),
     onSuccess: (e) => {
@@ -176,6 +177,7 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
       title="Entries"
       actions={
         <div className="flex flex-wrap gap-2">
+          <ExportExcelButton path="/finance/entries/export" name="entries" permission="finance.read" size="sm" query={filters} />
           <FilterChips
             label="Type"
             value={kind || "both"}
@@ -206,11 +208,11 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
         <QueryError query={list} what="Entries" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : !list.data?.items.length ? (
+      ) : !items.length ? (
         <EmptyState icon={Wallet} title="Nothing here" text={status === "submitted" ? "No entries wait for approval." : "No entries match."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="finance-entries">
-          {list.data.items.map((e) => {
+          {items.map((e) => {
             const sign = e.kind === "expense" ? "−" : "+";
             return (
               <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -265,6 +267,7 @@ function Entries({ vendorId, range }: { vendorId: string; range: { from: string;
           })}
         </ul>
       )}
+      <ShowMore list={list} />
       {acting && (
         <ReasonDialog
           title={acting.action === "reject" ? "Reject entry" : "Reverse posted entry"}
@@ -361,7 +364,7 @@ function FinanceScreen() {
               ))}
             </NativeSelect>
             {can("finance.period_close") && (
-              <Button variant="outline" onClick={() => setClosing(true)}>
+              <Button variant="outline" onClick={() => setClosing(true)} disabled={!summary.data}>
                 <Lock aria-hidden /> Close books
               </Button>
             )}
@@ -383,7 +386,7 @@ function FinanceScreen() {
         onChange={(key) => router.replace(`/finance?tab=${key}`)}
       />
       <TabPanel id="finance-panel" value={tab}>
-        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : pnl.isError ? <QueryError query={pnl} what="Profit and loss" /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
         {tab === "entries" && <Entries vendorId={vendorId} range={range} />}
       </TabPanel>
       {adding && <EntryDialog onClose={() => setAdding(false)} />}

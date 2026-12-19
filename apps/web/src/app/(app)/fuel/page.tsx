@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem, type Page } from "@vms/contracts";
+import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem } from "@vms/contracts";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Fuel, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips, StatusPill } from "@/components/common/status";
+import { EntryDialog, ShowMore, useCursorList, useLoadAll } from "@/components/finance/finance-ui";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog, RejectDialog, ResolveDialog, useInvalidateFuel } from "@/components/fuel/fuel-ui";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
@@ -148,10 +149,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
   const invalidate = useInvalidateFuel();
   const [status, setStatus] = useState<"all" | "pending" | "approved" | "rejected">("pending");
   const [rejecting, setRejecting] = useState<FuelTransactionItem | null>(null);
-  const list = useQuery({
-    queryKey: [tenant, "fuel", "transactions", status, vendorId],
-    queryFn: () => api<Page<FuelTransactionItem>>("/fuel/transactions", { query: { status: status === "all" ? undefined : status, vendorId: vendorId || undefined, limit: 100 } }),
-  });
+  const { list, items } = useCursorList<FuelTransactionItem>([tenant, "fuel", "transactions", status, vendorId], "/fuel/transactions", { status: status === "all" ? undefined : status, vendorId: vendorId || undefined });
   const approve = useMutation({
     mutationFn: (t: FuelTransactionItem) => api(`/fuel/transactions/${t.id}/approve`, { method: "POST", body: { version: t.version } }),
     onSuccess: () => {
@@ -185,11 +183,11 @@ function Transactions({ vendorId }: { vendorId: string }) {
         <QueryError query={list} what="Fuel and toll entries" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : !list.data?.items.length ? (
+      ) : !items.length ? (
         <EmptyState icon={Fuel} title="Nothing here" text={status === "pending" ? "No fuel records wait for approval." : "No fuel records match."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-records">
-          {list.data.items.map((t) => (
+          {items.map((t) => (
             <li key={t.id} className="flex flex-col gap-2 px-5 py-3 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
@@ -234,6 +232,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
           ))}
         </ul>
       )}
+      <ShowMore list={list} />
       {rejecting && <RejectDialog item={rejecting} onClose={() => setRejecting(null)} />}
     </Panel>
   );
@@ -244,10 +243,7 @@ function Anomalies() {
   const can = useCan();
   const [open, setOpen] = useState(true);
   const [resolving, setResolving] = useState<FuelEventItem | null>(null);
-  const list = useQuery({
-    queryKey: [tenant, "fuel", "events", open],
-    queryFn: () => api<Page<FuelEventItem>>("/fuel/events", { query: { open: open ? "true" : undefined, limit: 100 } }),
-  });
+  const { list, items } = useCursorList<FuelEventItem>([tenant, "fuel", "events", open], "/fuel/events", { open: open ? "true" : undefined });
   return (
     <Panel
       title="Fuel anomalies"
@@ -265,11 +261,15 @@ function Anomalies() {
       }
       bodyClassName="p-0"
     >
-      {!list.data?.items.length ? (
+      {list.isError && !list.data ? (
+        <QueryError query={list} what="Fuel anomalies" card={false} />
+      ) : list.isLoading ? (
+        <Skeleton className="m-5 h-40" />
+      ) : !items.length ? (
         <EmptyState icon={AlertTriangle} title="No anomalies" text="Nothing needs a look." />
       ) : (
         <ul className="divide-y divide-border" data-testid="fuel-anomalies">
-          {list.data.items.map((e) => (
+          {items.map((e) => (
             <li key={e.id} className="flex flex-col gap-2 px-5 py-3 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm">
                 <p className="font-medium">
@@ -295,6 +295,7 @@ function Anomalies() {
           ))}
         </ul>
       )}
+      <ShowMore list={list} />
       {resolving && <ResolveDialog event={resolving} onClose={() => setResolving(null)} />}
     </Panel>
   );
@@ -364,7 +365,7 @@ function FuelScreen() {
         onChange={(key) => router.replace(`/fuel?tab=${key}`)}
       />
       <TabPanel id="fuel-panel" value={tab}>
-        {tab === "overview" && (report.data ? <Overview data={report.data} /> : <Skeleton className="h-[420px] rounded-[28px]" />)}
+        {tab === "overview" && (report.data ? <Overview data={report.data} /> : report.isError ? <QueryError query={report} what="Fuel efficiency" /> : <Skeleton className="h-[420px] rounded-[28px]" />)}
         {tab === "transactions" && <Transactions vendorId={vendorId} />}
         {tab === "anomalies" && <Anomalies />}
         {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}
@@ -384,17 +385,17 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
   const toll = categories.data?.find((c) => c.code === "toll");
   const [today] = useState(() => localToday());
   const from = addDays(today, -days);
-  const entries = useQuery({
-    queryKey: [tenant, "finance", "toll", from, vendorId, toll?.id],
-    queryFn: () => api<Page<EntryItem>>("/finance/entries", { query: { kind: "expense", categoryId: toll!.id, from, limit: 200, ...(vendorId ? { vendorId } : {}) } }),
-    enabled: !!toll,
-  });
-  const rows = (entries.data?.items ?? []).filter((e) => e.status === "posted");
+  const [recording, setRecording] = useState(false);
+  const can = useCan();
+  // Posted tolls only, every page of the period, so the total below is the total of all of them.
+  const { list: entries, items: rows } = useCursorList<EntryItem>([tenant, "finance", "toll", from, vendorId, toll?.id], "/finance/entries", { kind: "expense", status: "posted", categoryId: toll?.id, from, vendorId: vendorId || undefined }, !!toll);
+  useLoadAll(entries);
+  const loadingAll = entries.isLoading || entries.hasNextPage;
   const total = rows.reduce((t, e) => t + Number(e.total), 0);
   return (
     <Panel
       title="Tolls paid"
-      description={`Toll / FASTag expenses since ${new Date(`${from}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${formatMoney(String(total))}`}
+      description={`Toll / FASTag expenses since ${new Date(`${from}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${loadingAll ? "…" : formatMoney(String(total))}`}
       actions={
         <span className="flex flex-wrap gap-2">
           <ExportExcelButton
@@ -407,16 +408,18 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/reports?report=toll" />}>
             Toll estimate per trip
           </Button>
-          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/finance" />}>
-            Record a toll
-          </Button>
+          {can("finance.create") && toll && (
+            <Button size="sm" variant="outline" onClick={() => setRecording(true)}>
+              Record a toll
+            </Button>
+          )}
         </span>
       }
       bodyClassName="p-0"
     >
-      {(entries.isError && !entries.data) || (categories.isError && !categories.data) ? (
+      {entries.isError || (categories.isError && !categories.data) ? (
         <QueryError query={entries.isError ? entries : categories} what="Tolls" card={false} />
-      ) : entries.isLoading || categories.isLoading ? (
+      ) : entries.isLoading || categories.isLoading || entries.hasNextPage ? (
         <Skeleton className="m-4 h-32" />
       ) : !rows.length ? (
         <EmptyState icon={Receipt} title="No tolls recorded" text="Tolls entered in Expenses & income (category Toll / FASTag) or imported from the booking sheet appear here." />
@@ -447,6 +450,7 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
           </table>
         </div>
       )}
+      {recording && toll && <EntryDialog categoryId={toll.id} onClose={() => setRecording(false)} />}
     </Panel>
   );
 }
