@@ -23,3 +23,7 @@ Every screen fits phones, laptops and large monitors with no cut-off text or ove
 - Older trips for other customers, such as Britannia, have no 3PL mark. Should we mark them? It is a step on the live database, so it is yours to decide and run.
 
 ## Checkpoints
+Checkpoint: PASS 0fb2d04 2026-12-19 frontend, backend 1 must-fix fixed
+- Must fix, fixed after that commit: in Create trip, "Not set" for the client jumped back to MRF. The rates import had the same fault.
+- Judgement, fixed: clearing the client in the sheet also clears the 3PL mark; the 3PL list is built in one place.
+- Judgement, kept: a new sheet row takes the client chosen in the filter; the open dropdown keeps its soft shadow.
