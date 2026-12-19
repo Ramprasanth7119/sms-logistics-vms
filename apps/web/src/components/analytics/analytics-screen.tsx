@@ -45,9 +45,10 @@ function partialMonth(to: string): string | null {
 }
 
 /**
- * Fleet & financial analytics in the design system's bento. The page answers "is the fleet making
- * money, and where does it go?" first (money in and out, every ₹100), then where the trucks run and
- * when, how efficiently, who drives well, which trucks earn, and the leaks (fuel, workshop).
+ * Fleet & financial analytics in the design system's bento. The page opens with what clients owe
+ * (not paid, overdue), then answers "is the fleet making money, and where does it go?" (money in and
+ * out, every ₹100), then where the trucks run and when, how efficiently, who drives well, which trucks
+ * earn, and the leaks (fuel, workshop).
  */
 export function AnalyticsScreen() {
   const tenant = useTenantKey();
@@ -128,6 +129,8 @@ function Board({ a }: { a: AnalyticsResponse }) {
 
   return (
     <div className="ds-an-grid">
+      {can("finance.read") && <ClientDues />}
+
       <Card id="an-money" className="ds-an-span-8" eyebrow="Posted income and expenses, per month" title="Money in, money out">
         <dl className="ds-an-kpis">
           <div>
@@ -149,8 +152,6 @@ function Board({ a }: { a: AnalyticsResponse }) {
         </dl>
         {money.length ? <MoneyRibbon months={money} partial={partial} /> : <p className="ds-card-note">Nothing was posted in this period.</p>}
       </Card>
-
-      {can("finance.read") && <ClientDues />}
 
       <Card id="an-rupee" className="ds-an-span-4" eyebrow="Revenue, cost by cost, to profit" title="Where every ₹100 goes">
         <RupeeGrid steps={a.waterfall} />
@@ -204,11 +205,11 @@ function Board({ a }: { a: AnalyticsResponse }) {
 function Loading() {
   return (
     <div className="ds-an-grid" aria-busy="true" aria-label="Loading analytics">
-      {[8, 4, 8, 4, 6, 6].map((span, i) => (
+      {[12, 8, 4, 8, 4, 6, 6].map((span, i) => (
         <div key={i} className={`ds-card ds-an-span-${span}`}>
           <span className="ds-skel" style={{ width: 140, height: 14 }} />
           <span className="ds-skel" style={{ width: 220, height: 26, marginTop: 12 }} />
-          <span className="ds-skel" style={{ height: i < 2 ? 300 : 260, marginTop: 26 }} />
+          <span className="ds-skel" style={{ height: i === 0 ? 180 : i < 3 ? 300 : 260, marginTop: 26 }} />
         </div>
       ))}
     </div>

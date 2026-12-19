@@ -55,11 +55,14 @@ export function ClientDues() {
               <div key={k}>
                 <dt>{label}</dt>
                 <dd className={k === "overdue" && d.overdue.trips > 0 ? "ds-num ds-an-dues-late" : "ds-num"}>
-                  <Link href={href(k)}>{rupees(d[k].amount)}</Link>
+                  {rupees(d[k].amount)}
                 </dd>
                 <dd className="ds-an-dues-note">
                   {trips(d[k].trips)}
                   {d[k].withoutFreight > 0 && `, ${d[k].withoutFreight} without freight`}
+                </dd>
+                <dd className="ds-an-dues-note">
+                  <Link href={href(k)} aria-label={`View ${k} trips`}>View trips</Link>
                 </dd>
               </div>
             ))}
