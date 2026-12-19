@@ -151,6 +151,8 @@ export const tripInput = z
     /** Client-generated id (trips created offline). */
     id: uuid.optional(),
     ...tripFields,
+    /** The truck owner. A Trip Desk login does not send it: the server takes it from the chosen truck. */
+    vendorId: uuid.optional(),
     vehicleId: uuid.nullable().optional(),
     driverId: uuid.nullable().optional(),
     /** Keep as a draft instead of scheduling (scheduling needs a planned departure). */
@@ -374,8 +376,8 @@ export const tripStats = z.object({
   onHold: z.number().int(),
   delayed: z.number().int(),
   completedToday: z.number().int(),
-  /** Completed today: total income and distance. */
-  incomeToday: z.string(),
+  /** Completed today: total income (null for a Trip Desk login) and distance. */
+  incomeToday: z.string().nullable(),
   distanceTodayKm: z.string(),
 });
 export type TripStats = z.infer<typeof tripStats>;

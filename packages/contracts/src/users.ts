@@ -15,7 +15,7 @@ export const userListItem = z.object({
   role: z.object({ key: z.string(), name: z.string() }),
   scopeType: z.enum(SCOPE_TYPES),
   vendors: z.array(z.object({ id: uuid, name: z.string() })),
-  /** Client logins only: the customers this login was given (its children are added automatically). */
+  /** Client and Trip Desk logins only: the customers this login was given (its children are added automatically). */
   customers: z.array(z.object({ id: uuid, name: z.string() })).default([]),
   mfaEnabled: z.boolean(),
   lastLoginAt: isoDateTime.nullable(),
@@ -39,19 +39,19 @@ export const createUserRequest = z
     roleKey: z.enum(SYSTEM_ROLE_KEYS),
     scopeType: z.enum(SCOPE_TYPES),
     vendorIds: z.array(uuid).max(100).default([]),
-    /** Customer scope (client logins) only. */
+    /** Customer and desk scope (client and Trip Desk logins) only. */
     customerIds: z.array(uuid).max(50).default([]),
   })
   .refine((v) => v.email || v.phone, { message: "Provide an email or a phone number", path: ["email"] })
-  .refine((v) => v.scopeType === "customer" ? v.customerIds.length > 0 : v.customerIds.length === 0, {
-    message: "Client logins need at least one customer; other roles have none",
+  .refine((v) => (v.scopeType === "customer" || v.scopeType === "desk" ? v.customerIds.length > 0 : v.customerIds.length === 0), {
+    message: "Client and Trip Desk logins need at least one client; other roles have none",
     path: ["customerIds"],
   })
-  .refine((v) => v.scopeType === "tenant" || v.scopeType === "customer" || v.vendorIds.length > 0, {
+  .refine((v) => v.scopeType === "tenant" || v.scopeType === "customer" || v.scopeType === "desk" || v.vendorIds.length > 0, {
     message: "Select at least one vendor",
     path: ["vendorIds"],
   })
-  .refine((v) => (v.scopeType !== "tenant" && v.scopeType !== "customer") || v.vendorIds.length === 0, {
+  .refine((v) => (v.scopeType !== "tenant" && v.scopeType !== "customer" && v.scopeType !== "desk") || v.vendorIds.length === 0, {
     message: "Vendors can only be set for vendor-scoped access",
     path: ["vendorIds"],
   })
