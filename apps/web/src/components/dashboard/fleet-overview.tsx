@@ -10,9 +10,8 @@ import { AreaChart, Dial, Gauges, Ruler, SegBar, Spark, Ticks } from "@/componen
 import { CountUp, Delta, Pill, Popover, PopoverTitle, Select, Tip, type Tone } from "@/components/ds/primitives";
 import { QueryError } from "@/components/common/query-error";
 import { api } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { usePersistentState } from "@/lib/persist";
 import { RevenueSplit } from "./revenue-more";
 import { place, RouteMap } from "./route-map";
 
@@ -64,22 +63,17 @@ function ago(iso: string): string {
 export function FleetOverview() {
   const tenant = useTenantKey();
   const can = useCan();
-  const vendors = useVendorOptions();
-  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  // Shared with the daily board: the MRF fleet unless someone picks another.
-  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
-  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
-  const ready = fleet !== "default" || !vendors.isLoading;
+  // Every truck of the organization (the overview API has no client filter, so no selector).
+  const ready = true;
   const ops = can("trip.read") && can("vehicle.read");
 
   const q = useQuery({
-    queryKey: [tenant, "dashboard", "overview", vendorId],
-    queryFn: () => api<DashboardOverview>("/dashboard/overview", { query: vendorId ? { vendorId } : {} }),
+    queryKey: [tenant, "dashboard", "overview"],
+    queryFn: () => api<DashboardOverview>("/dashboard/overview"),
     enabled: ops && ready,
     refetchInterval: 60_000,
   });
   const d = q.data;
-  const fleets = vendors.data ?? [];
 
   if (!ops) {
     return (
@@ -105,17 +99,6 @@ export function FleetOverview() {
         <div className="ds-app-actions">
           <p className="ds-dash-meta">{d ? `Updated ${clock(d.generatedAt)}` : " "}</p>
           <div className="ds-row" style={{ gap: 8 }}>
-            {fleets.length > 1 && (
-              <div className="ds-app-fleet">
-                <Select
-                  id="overview-fleet"
-                  value={vendorId || "all"}
-                  onChange={(v) => setFleet(v === "all" ? "" : v)}
-                  placeholder="Fleet"
-                  items={[{ value: "all", label: "All fleets" }, ...fleets.map((v) => ({ value: v.id, label: v.name }))]}
-                />
-              </div>
-            )}
             {can("advance.read") && <LinkIcon href="/advances" label="Advances"><Wallet /></LinkIcon>}
             {can("data.import") && <LinkIcon href="/imports" label="Import Excel"><FileUp /></LinkIcon>}
             {can("report.read") && <LinkIcon href="/reports" label="Reports"><LineChart /></LinkIcon>}
@@ -459,7 +442,7 @@ function TrackingCard({ trucks }: { trucks: DashboardOverviewLiveTruck[] }) {
             )}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", paddingTop: 12 }}>
               <p className="ds-big ds-num">{kmpl !== null ? kmpl.toFixed(1) : "—"}<small>km/L</small></p>
-              <Link href={`/trips/view?id=${t.trip.id}`} className="ds-label" style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{t.trip.code}</Link>
+              <Link href={`/trips/view?id=${t.trip.id}`} className="ds-label" style={{ textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap" }}>{t.trip.code}</Link>
             </div>
           </section>
         </div>
@@ -524,7 +507,7 @@ function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPa
                         {r.trip && (
                           <>
                             <div className="ds-prog-head" style={{ marginTop: 4 }}>
-                              <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{r.trip.code}</Link>
+                              <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap", flexShrink: 0 }}>{r.trip.code}</Link>
                               <b className="ds-num">{pct !== null ? `${r.trip.tonnes} / ${r.trip.capacityTonnes} T · ${pct}%` : "Load not recorded"}</b>
                             </div>
                             {pct !== null && <Ticks value={pct} label={`${r.trip.tonnes} of ${r.trip.capacityTonnes} tonnes loaded`} />}

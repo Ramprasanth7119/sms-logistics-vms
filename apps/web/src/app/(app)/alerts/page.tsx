@@ -16,7 +16,7 @@ import { FilterChips, StatusPill } from "@/components/common/status";
 import { ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -89,16 +89,14 @@ function AlertsScreen() {
   const params = useSearchParams();
   const openId = params.get("id");
   const invalidate = useInvalidateAlerts();
-  const vendors = useVendorOptions();
   const [status, setStatus] = useState<StatusFilter>("active");
   const [severity, setSeverity] = useState("");
   const [type, setType] = useState("");
-  const [vendorId, setVendorId] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const summary = useQuery({ queryKey: [tenant, "alerts", "summary"], queryFn: () => api<AlertSummary>("/alerts/summary"), refetchInterval: 60_000 });
   const list = useQuery({
-    queryKey: [tenant, "alerts", "list", status, severity, type, vendorId],
-    queryFn: () => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, vendorId: vendorId || undefined, limit: 100 } }),
+    queryKey: [tenant, "alerts", "list", status, severity, type],
+    queryFn: () => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, limit: 100 } }),
     refetchInterval: 60_000,
   });
   const bulk = useMutation({
@@ -173,16 +171,6 @@ function AlertsScreen() {
                 </option>
               ))}
             </NativeSelect>
-            {(vendors.data?.length ?? 0) > 1 && (
-              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
-                <option value="">All vendors</option>
-                {vendors.data!.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
           </div>
         }
         bodyClassName="p-0"

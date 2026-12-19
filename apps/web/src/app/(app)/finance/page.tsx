@@ -16,7 +16,7 @@ import { compactMoney, ENTRY_STATUS, EntryDialog, localDay, PERIODS, type Period
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -91,7 +91,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
       </div>
       <Panel
         className="mt-3"
-        title={groupBy === "vendor" ? "Profit by vendor" : "Profit by vehicle"}
+        title={groupBy === "vendor" ? "Profit by truck owner" : "Profit by vehicle"}
         description={groupBy === "vehicle" ? "Shared costs: vendor-level expenses (insurance, permits) split by distance driven." : "Best profit first."}
         actions={
           <Segmented
@@ -99,7 +99,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
             value={groupBy}
             onChange={onGroupBy}
             options={[
-              { value: "vendor", label: "Vendor" },
+              { value: "vendor", label: "Truck owner" },
               { value: "vehicle", label: "Vehicle" },
             ]}
           />
@@ -110,7 +110,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
           <table className="w-full text-sm" data-testid="pnl-table">
             <thead className="sticky top-0 z-[1] bg-surface-inset text-left text-xs text-ink-3">
               <tr>
-                <th className="h-10 px-6 font-medium">{groupBy === "vendor" ? "Vendor" : "Vehicle"}</th>
+                <th className="h-10 px-6 font-medium">{groupBy === "vendor" ? "Truck owner" : "Vehicle"}</th>
                 <th className="py-2 pr-3 text-right font-medium">Revenue</th>
                 <th className="py-2 pr-3 text-right font-medium">Expenses</th>
                 {groupBy === "vehicle" && <th className="py-2 pr-3 text-right font-medium">Shared</th>}
@@ -331,11 +331,10 @@ function FinanceScreen() {
   const router = useRouter();
   const tab = (useSearchParams().get("tab") as Tab | null) ?? "pnl";
   const [period, setPeriod] = useState<PeriodKey>("this_month");
-  const [vendorId, setVendorId] = useState("");
+  const vendorId = "";
   const [groupBy, setGroupBy] = useState<"vendor" | "vehicle">("vendor");
   const [adding, setAdding] = useState(false);
   const [closing, setClosing] = useState(false);
-  const vendors = useVendorOptions();
   const range = periodRange(period);
   const pnl = useQuery({
     queryKey: [tenant, "finance", "pnl", range.from, range.to, groupBy, vendorId],
@@ -354,16 +353,6 @@ function FinanceScreen() {
         description={`Profit and loss per vendor and vehicle from posted entries.${summary.data?.closedUntil ? ` Books closed up to ${formatDate(summary.data.closedUntil)}.` : ""}`}
         actions={
           <>
-            {(vendors.data?.length ?? 0) > 1 && (
-              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
-                <option value="">All vendors</option>
-                {vendors.data!.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
             <NativeSelect aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value as PeriodKey)} className="w-44">
               {PERIODS.map((p) => (
                 <option key={p.key} value={p.key}>

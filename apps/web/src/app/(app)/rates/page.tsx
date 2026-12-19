@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
 import { FilterChips, Segmented } from "@/components/common/status";
@@ -20,6 +20,7 @@ import { localToday } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { ClientSelect } from "@/components/common/client-select";
 import { useSearchTerm } from "@/lib/use-debounced";
 import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
@@ -327,14 +328,7 @@ function RateForm({ rate, onClose }: { rate: LaneRate | null; onClose: () => voi
         </Field>
         <Field label="Customer" error={f.errors.customerId}>
           {(id) => (
-            <NativeSelect id={id} value={customerId} onChange={f.set("customerId")}>
-              <option value="">Any customer</option>
-              {customers.data?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
+            <ClientSelect external id={id} value={customerId} onChange={(v) => f.setValue("customerId", v)} emptyLabel="Any customer" current={rate?.customer ? { id: rate.customer.id, name: rate.customer.name } : null} />
           )}
         </Field>
         <Field label="Applies from" error={f.errors.effectiveFrom}>

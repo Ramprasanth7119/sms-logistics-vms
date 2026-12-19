@@ -195,10 +195,25 @@ export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPla
   })).filter((s) => s.items.length > 0);
 }
 
+/** Shorter titles for the phone top bar, where the full menu label does not fit. */
+const SHORT_TITLES: Record<string, string> = {
+  "/advances": "Advances",
+  "/analytics": "Analytics",
+  "/billing": "Billing",
+  "/cards": "Cards",
+  "/documents": "Documents",
+  "/finance": "Expenses",
+  "/finance-dashboard": "Finance",
+  "/finance-reports": "Reports",
+  "/settings/gps": "GPS setup",
+  "/sync": "Offline data",
+  "/vendors": "Vendors",
+};
+
 export function titleFor(pathname: string): string {
   for (const section of NAV) {
     for (const item of section.items) {
-      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return item.label;
+      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return SHORT_TITLES[item.href] ?? item.label;
     }
   }
   return "SMS Logistics VMS";

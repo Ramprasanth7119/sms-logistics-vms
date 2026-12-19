@@ -247,9 +247,9 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       <Button variant="secondary" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>
-      <p className="min-w-0 truncate text-xl font-semibold tracking-[-0.01em] lg:hidden">{titleFor(pathname)}</p>
+      <p className="min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.01em] sm:text-xl lg:hidden">{titleFor(pathname)}</p>
       <TenantSwitcher />
-      <div className="mx-auto flex min-w-0 justify-end px-1 lg:w-full lg:max-w-md lg:justify-center lg:px-2">
+      <div className="flex min-w-0 justify-end px-0 sm:mx-auto sm:px-1 lg:w-full lg:max-w-md lg:justify-center lg:px-2">
         <GlobalSearch />
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">

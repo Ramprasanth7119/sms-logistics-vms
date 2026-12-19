@@ -181,10 +181,10 @@ function GeofenceEditor({ existing, draft, setDraft, onDone }: { existing: Geofe
         )}
       </Field>
       {scope === "tenant" && (
-        <Field label="Applies to">
+        <Field label="Applies to (truck owner)">
           {(id) => (
             <NativeSelect id={id} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-              <option value="">All vendors</option>
+              <option value="">All truck owners</option>
               {vendors.data?.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name} only
@@ -317,7 +317,7 @@ export default function GeofencesPage() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{g.name}</span>
                         <span className="block truncate text-[13px] text-ink-3">
-                          {GEOFENCE_KIND_LABELS[g.kind]} · {g.vendor?.name ?? "All vendors"}
+                          {GEOFENCE_KIND_LABELS[g.kind]} · {g.vendor?.name ?? "All truck owners"}
                           {g.status === "inactive" && " · inactive"}
                         </span>
                       </span>

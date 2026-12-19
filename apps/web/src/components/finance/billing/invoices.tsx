@@ -19,14 +19,14 @@ import { useBranches, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useAttemptKey } from "@/lib/use-attempt-key";
+import { ClientSelect } from "@/components/common/client-select";
 import { QueryError } from "@/components/common/query-error";
-import { fieldErrors, INVOICE_VIEWS, MAX_LINES, Overdue, useParties } from "@/components/finance/billing/shared";
+import { fieldErrors, INVOICE_VIEWS, MAX_LINES, Overdue } from "@/components/finance/billing/shared";
 
 export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
   const tenant = useTenantKey();
   const router = useRouter();
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
-  const customers = useParties("customers");
   const branches = useBranches();
   const [customerId, setCustomerId] = useState("");
   const [branchId, setBranchId] = useState("");
@@ -65,21 +65,15 @@ export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Customer">
             {(id) => (
-              <NativeSelect
+              <ClientSelect external
                 id={id}
                 value={customerId}
-                onChange={(e) => {
-                  setCustomerId(e.target.value);
+                emptyLabel="Choose…"
+                onChange={(v) => {
+                  setCustomerId(v);
                   setPicked(new Set());
                 }}
-              >
-                <option value="">Choose…</option>
-                {(customers.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              />
             )}
           </Field>
           <Field label="Billing branch" hint="Its GSTIN is printed as the supplier's">

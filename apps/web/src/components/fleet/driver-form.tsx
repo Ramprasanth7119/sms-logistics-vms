@@ -97,11 +97,11 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
           </Field>
         </FormRow>
         <FormRow>
-          <Field label="Vendor" error={f.errors.vendorId}>
+          <Field label="Truck owner" error={f.errors.vendorId}>
             {(id) => (
               <NativeSelect id={id} value={v.vendorId} onChange={f.set("vendorId")}>
                 <option value="" disabled>
-                  Choose vendor
+                  Choose truck owner
                 </option>
                 {vendors.data?.filter((x) => x.status === "active").map((x) => (
                   <option key={x.id} value={x.id}>

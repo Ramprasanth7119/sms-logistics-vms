@@ -1,6 +1,6 @@
 import type { TripListItem } from "@vms/contracts";
 import { describe, expect, it } from "vitest";
-import { buildCommit, cellReducer, cellId, departureFor, draftIssues, draftToInput, editBlock, emptyDraft, move, type SheetPermissions } from "./trip-sheet";
+import { buildCommit, cellReducer, cellId, departureFor, draftIssues, draftToInput, editBlock, emptyDraft, move, patchDraft, type SheetPermissions } from "./trip-sheet";
 
 const TZ = "Asia/Kolkata";
 const ALL: SheetPermissions = { update: true, assign: true, customerRead: true };
@@ -125,6 +125,21 @@ describe("move", () => {
     expect(move(at(1, 3), "Home", false, 5, 9)).toEqual(at(1, 0));
     expect(move(at(1, 3), "End", false, 5, 9)).toEqual(at(1, 8));
     expect(move(at(0, 0), "ArrowDown", false, 0, 9)).toEqual(at(0, 0));
+  });
+});
+
+describe("patchDraft", () => {
+  it("keeps the cell typed last, whichever it is, so Enter never drops it", () => {
+    const d = { ...emptyDraft("2026-12-19", "v1"), from: "AKM", to: "TVT" };
+    expect(draftToInput(patchDraft(d, "lr", "QA-1"), TZ)).toMatchObject({ lrNumber: "QA-1" });
+    expect(draftToInput(patchDraft(d, "cargo", "Tyres"), TZ)).toMatchObject({ cargoDescription: "Tyres" });
+    expect(patchDraft(d, "date", "2026-12-20").date).toBe("2026-12-20");
+    expect(patchDraft(d, "to", "QA2").to).toBe("QA2");
+  });
+  it("drops the driver only when the vehicle changes", () => {
+    const d = { ...emptyDraft("2026-12-19"), vehicleId: "a", driverId: "x" };
+    expect(patchDraft(d, "vehicle", "a").driverId).toBe("x");
+    expect(patchDraft(d, "vehicle", "b").driverId).toBe("");
   });
 });
 

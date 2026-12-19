@@ -43,7 +43,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
   const manage = can("alert.manage");
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <Panel title="Alert rules for this vehicle" description="Organization settings, changed by vendor and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
+      <Panel title="Alert rules for this vehicle" description="Organization settings, changed by truck owner and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
         {rules.isError && !rules.data ? (
           <QueryError query={rules} what="Alert rules" card={false} />
         ) : rules.isLoading ? (
@@ -51,7 +51,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
         ) : (
           <ul className="divide-y divide-border pb-2" data-testid="vehicle-rules">
             {(rules.data ?? []).map((e) => {
-              const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Vendor ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
+              const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Truck owner ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
               return (
                 <li key={e.rule.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:px-6">
                   <div className="min-w-0 flex-1 text-sm">

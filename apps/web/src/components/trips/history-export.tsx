@@ -9,6 +9,7 @@ import { TextInput } from "@/components/common/field";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { choiceFilter } from "@/lib/sheet/client-choice";
 import { api, downloadFile, errorMessage, fetchFile } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
@@ -26,7 +27,7 @@ const MAX = 200;
  * History filters (and an optional period), or trips picked one by one. The PDF is made by the
  * server from the trips the user can see; printing opens that same PDF in the print dialog.
  */
-export function TripHistoryExport({ search, vendorId }: { search: string; vendorId: string }) {
+export function TripHistoryExport({ search, customerId }: { search: string; customerId: string }) {
   const [action, setAction] = useState<Action | null>(null);
   return (
     <>
@@ -36,12 +37,12 @@ export function TripHistoryExport({ search, vendorId }: { search: string; vendor
       <Button variant="outline" onClick={() => setAction("pdf")}>
         <FileDown aria-hidden /> Download PDF
       </Button>
-      {action && <ExportDialog action={action} search={search} vendorId={vendorId} onClose={() => setAction(null)} />}
+      {action && <ExportDialog action={action} search={search} customerId={customerId} onClose={() => setAction(null)} />}
     </>
   );
 }
 
-function ExportDialog({ action, search, vendorId, onClose }: { action: Action; search: string; vendorId: string; onClose: () => void }) {
+function ExportDialog({ action, search, customerId, onClose }: { action: Action; search: string; customerId: string; onClose: () => void }) {
   const tenant = useTenantKey();
   const today = localToday();
   const [from, setFrom] = useState("");
@@ -54,7 +55,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
   const query = {
     view: "history",
     search: search || undefined,
-    vendorId: vendorId || undefined,
+    ...choiceFilter(customerId),
     from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
     to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined,
   };
@@ -114,7 +115,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
       >
         <DialogHeader className="px-6 pt-6 pb-4">
           <DialogTitle>{action === "print" ? "Print trip history" : "Download trip history"}</DialogTitle>
-          <DialogDescription>An A4 report with five trips to a page.{search || vendorId ? " The search and vendor filter of the list apply." : ""}</DialogDescription>
+          <DialogDescription>An A4 report with five trips to a page.{search || customerId ? " The search and client filter of the list apply." : ""}</DialogDescription>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-6 pt-1 pb-5">

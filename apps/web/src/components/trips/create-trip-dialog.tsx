@@ -22,13 +22,15 @@ import { AlertTriangle, ArrowDownUp, CheckCircle2, ChevronDown, IndianRupee, Loa
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ClientChoiceSelect, ExternalClientSelect } from "@/components/trips/client-choice";
+import { EXTERNAL } from "@/lib/sheet/client-choice";
 import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
 import { keys } from "@/lib/api/keys";
-import { useDriverOptions, useTenantKey } from "@/lib/api/queries";
+import { useClientOptions, useDriverOptions, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday, tenantTimeZone } from "@/lib/dates";
 import { formatMoney, formatPhone } from "@/lib/format";
@@ -134,12 +136,7 @@ export function CreateTripDialog({
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const customers = useQuery({
-    queryKey: [tenant, "customers", "options"],
-    queryFn: async () => (await api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } })).items,
-    enabled: open,
-    staleTime: 5 * 60_000,
-  });
+  const clients = useClientOptions(open);
   const active = useQuery({
     queryKey: [tenant, "trips", "list", "create-trip-busy"],
     queryFn: async () => (await api<Page<TripListItem>>("/trips", { query: { view: "active", limit: 200 } })).items,
@@ -160,8 +157,10 @@ export function CreateTripDialog({
       return next;
     });
 
-  const mrf = customers.data?.find((c) => c.name.toUpperCase() === "MRF");
-  const customerId = f.values.customerId || mrf?.id || "";
+  const mrf = clients.data?.find((c) => c.label === "MRF");
+  const external = f.values.account === "3pl";
+  // Own loads default to MRF; an external (3PL) client is usually not listed, so it starts blank.
+  const customerId = f.values.customerId || (external ? "" : (mrf?.id ?? ""));
   const driver = drivers.items.find((d) => d.id === driverId);
   const replacement = !!driverId && !!row && driverId !== row.driver?.id;
   const busyDriver = useMemo(() => {
@@ -517,7 +516,7 @@ export function CreateTripDialog({
                   <span>
                     Optional fields
                     <span className="ml-2 text-[13px] font-normal text-ink-3">
-                      {optionalCount ? `${optionalCount} filled` : `Customer${mrf ? " (MRF)" : ""}, LR number, freight, more`}
+                      {optionalCount ? `${optionalCount} filled` : `Client${mrf ? " (MRF)" : ""}, LR number, freight, more`}
                     </span>
                   </span>
                   <ChevronDown className={cn("size-4 text-ink-3 transition-transform duration-200 ease-[var(--ease-out)]", moreOpen && "rotate-180")} aria-hidden />
@@ -525,17 +524,22 @@ export function CreateTripDialog({
                 {moreOpen && (
                   <div className="grid gap-4 px-4 pt-1 pb-4">
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-                      <Field label="Customer" error={serverError("customerId")}>
-                        {(id) => (
-                          <SearchSelect
+                      <Field label="Client" error={serverError("customerId", "thirdParty")}>
+                        {(id, d) => (
+                          <ClientChoiceSelect
                             id={id}
-                            value={customerId}
-                            loading={customers.isLoading}
-                            options={(customers.data ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code }))}
-                            onChange={(v) => f.setValue("customerId", v)}
+                            aria-describedby={d}
+                            value={external ? EXTERNAL : customerId}
+                            emptyLabel="Not set"
+                            onChange={(c) => (c === EXTERNAL ? (f.setValue("account", "3pl"), f.setValue("customerId", "")) : (f.setValue("account", "own"), f.setValue("customerId", c)))}
                           />
                         )}
                       </Field>
+                      {external && (
+                        <Field label="External client" hint="Optional">
+                          {(id, d) => <ExternalClientSelect id={id} aria-describedby={d} value={f.values.customerId} onChange={(c) => f.setValue("customerId", c)} />}
+                        </Field>
+                      )}
                       <Field label="LR number" error={serverError("lrNumber")}>
                         {(id, d) => <TextInput id={id} aria-describedby={d} value={f.values.lrNumber} onChange={f.set("lrNumber")} maxLength={40} placeholder="e.g. 24170" />}
                       </Field>
@@ -571,14 +575,6 @@ export function CreateTripDialog({
                                 {INDENT_TYPE_LABELS[x]}
                               </option>
                             ))}
-                          </NativeSelect>
-                        )}
-                      </Field>
-                      <Field label="Account" error={serverError("thirdParty")}>
-                        {(id, d) => (
-                          <NativeSelect id={id} aria-describedby={d} value={f.values.account} onChange={f.set("account")}>
-                            <option value="own">Own load</option>
-                            <option value="3pl">3PL (external client)</option>
                           </NativeSelect>
                         )}
                       </Field>

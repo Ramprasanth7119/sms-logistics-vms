@@ -49,7 +49,7 @@ export function Overview({ v, startLoad }: { v: VehicleDetail; startLoad?: boole
       </Panel>
       <Panel title="Ownership & assignment">
         <dl>
-          <Detail label="Vendor" value={<Link className="text-primary hover:underline" href={`/vendors/view?id=${v.vendor.id}`}>{v.vendor.name}</Link>} />
+          <Detail label="Truck owner" value={<Link className="text-primary hover:underline" href={`/vendors/view?id=${v.vendor.id}`}>{v.vendor.name}</Link>} />
           <Detail label="Home branch" value={v.branch?.name} />
           <Detail label="Ownership" value={OWNERSHIP_LABELS[v.ownership]} />
           <Detail label="Purchased" value={v.purchaseDate ? `${formatDate(v.purchaseDate)} · ${formatMoney(v.purchasePrice)}` : "—"} />

@@ -182,7 +182,7 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
           </Field>
           {!vehicle && (
             <>
-              <Field label="Vendor" error={errors.vendorId}>
+              <Field label="Truck owner" error={errors.vendorId}>
                 {(id) => (
                   <NativeSelect id={id} value={v.vendorId} onChange={(e) => {
                       f.setValue("vendorId", e.target.value);

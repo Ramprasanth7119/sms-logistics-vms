@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { NativeSelect, TextInput } from "@/components/common/field";
+import { TextInput } from "@/components/common/field";
 import { EmptyState } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layers";
@@ -16,7 +16,7 @@ import { formatWhen, ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
 import { useLiveFleet } from "@/lib/live";
@@ -337,9 +337,7 @@ function TrackingScreen() {
   const can = useCan();
   const params = useSearchParams();
   const live = useLiveFleet();
-  const vendors = useVendorOptions();
   const [filter, setFilter] = useState<Filter>("all");
-  const [vendorId, setVendorId] = useState("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(params.get("vehicle"));
   const [follow, setFollow] = useState(false);
@@ -356,7 +354,6 @@ function TrackingScreen() {
   const shown = all.filter(
     (v) =>
       FILTERS.find((f) => f.key === filter)!.test(v) &&
-      (!vendorId || v.vendor.id === vendorId) &&
       (!term || v.registrationNumber.toLowerCase().includes(term) || v.driver?.name.toLowerCase().includes(term) || v.trip?.code.toLowerCase().includes(term)),
   );
   const selected = all.find((v) => v.vehicleId === selectedId) ?? null;
@@ -405,16 +402,6 @@ function TrackingScreen() {
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-10 rounded-full">
-              <option value="">All vendors</option>
-              {vendors.data!.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-2">
           {live.isError && !live.data ? (

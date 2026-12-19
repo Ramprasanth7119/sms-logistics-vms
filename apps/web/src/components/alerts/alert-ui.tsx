@@ -262,7 +262,7 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
                 {a.vendor && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Vendor</dt>
+                    <dt className="text-[13px] text-ink-3">Truck owner</dt>
                     <dd>{a.vendor.name}</dd>
                   </div>
                 )}

@@ -52,7 +52,7 @@ export function UnderlineTabs<K extends string>({
   value: K;
   onChange: (key: K) => void;
   panelId: string;
-  /** Scroll sideways when the tabs do not fit (long rows on phones). */
+  /** Scroll sideways on phones when the tabs do not fit; from 640 px they wrap, so none is hidden. */
   scroll?: boolean;
   className?: string;
   variant?: "underline" | "pill";
@@ -66,7 +66,7 @@ export function UnderlineTabs<K extends string>({
       className={cn(
         "mb-4",
         pill ? "vms-pilltabs" : "flex gap-1 border-b border-border",
-        scroll && "scrollbar-hide overflow-x-auto max-sm:-mx-3 max-sm:px-3",
+        scroll && "scrollbar-hide max-w-full overflow-x-auto max-sm:-mx-3 max-sm:max-w-none max-sm:px-3 sm:flex-wrap",
         className,
       )}
     >

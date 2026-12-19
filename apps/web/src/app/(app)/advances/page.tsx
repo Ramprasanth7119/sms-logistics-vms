@@ -467,12 +467,12 @@ function AdvancesScreen() {
                                 : "Not a fleet driver"}
                             </p>
                             {a.narration && (
-                              <p className="max-w-56 truncate text-xs text-muted-foreground">
+                              <p className="line-clamp-2 max-w-56 text-xs text-muted-foreground" title={a.narration}>
                                 {a.narration}
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-xs">
+                          <td className="px-3 py-3 text-xs whitespace-nowrap">
                             {a.vehicle ? (
                               <Link
                                 href={`/vehicles/view?id=${a.vehicle.id}`}
@@ -486,7 +486,7 @@ function AdvancesScreen() {
                             {a.trip && (
                               <Link
                                 href={`/trips/view?id=${a.trip.id}`}
-                                className="block text-muted-foreground hover:underline"
+                                className="block whitespace-nowrap text-muted-foreground hover:underline"
                               >
                                 {a.trip.code}
                               </Link>

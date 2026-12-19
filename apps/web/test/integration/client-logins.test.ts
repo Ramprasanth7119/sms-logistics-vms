@@ -109,6 +109,29 @@ describe("what a client sees", () => {
     expect(codes(await who.clientmrf!.call("GET", "/client/trips?search=MRF-3"))).toEqual(["T-MRF-3"]);
   });
 
+  it("follows the status finance entered on the trip, and still shows no money or invoice number", async () => {
+    const db = await world.db();
+    const set = (billing: object | null) => db.collection("trips").updateOne({ _id: trip["T-MRF-1"] } as never, { $set: { billing } });
+    const entry = { status: "billed", billDate: "2026-12-10", invoiceNumber: "SMS-77", creditDays: 15, dueDate: "2026-12-25", paidDate: null, source: "manual" };
+    const listed = async (status: string) => codes(await who.clientmrf!.call("GET", `/client/trips?paymentStatus=${status}`));
+    try {
+      await set(entry);
+      const r = await who.clientmrf!.call("GET", "/client/trips");
+      expect((r.data.items as any[]).find((t) => t.tripNo === "T-MRF-1")).toMatchObject({ paymentStatus: "billed", paymentDueDate: "2026-12-25" });
+      expect(JSON.stringify(r.data)).not.toContain("SMS-77");
+      expect(await listed("billed")).toEqual(["T-MRF-1", "T-MRF-2"]);
+      expect(await listed("unbilled")).toEqual([]);
+      await set({ ...entry, status: "paid", paidDate: "2026-12-18" });
+      expect(await listed("paid")).toEqual(["T-MRF-1", "T-MRF-3"]);
+      await set({ status: "unbilled", unbilledReason: "other", unbilledNote: "Waiting for the LR copy", source: "manual" });
+      const un = await who.clientmrf!.call("GET", "/client/trips?paymentStatus=unbilled");
+      expect(codes(un)).toEqual(["T-MRF-1"]);
+      expect(JSON.stringify(un.data)).not.toContain("Waiting for the LR copy");
+    } finally {
+      await set(null);
+    }
+  });
+
   it("a draft invoice still reads as Unbilled to the client", async () => {
     expect((await who.clientapollo!.call("GET", "/client/trips")).data.items.find((t: any) => t.tripNo === "T-APO-1").paymentStatus).toBe("unbilled");
   });

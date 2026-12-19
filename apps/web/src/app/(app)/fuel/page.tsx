@@ -17,7 +17,7 @@ import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog, RejectDialog, ResolveDialog
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatInt, formatMoney, formatRegistration } from "@/lib/format";
 import { openFile } from "@/lib/upload";
@@ -306,9 +306,8 @@ function FuelScreen() {
   const router = useRouter();
   const tab = (useSearchParams().get("tab") as Tab | null) ?? "overview";
   const [days, setDays] = useState(30);
-  const [vendorId, setVendorId] = useState("");
+  const vendorId = "";
   const [adding, setAdding] = useState(false);
-  const vendors = useVendorOptions();
   const report = useQuery({
     enabled: can("fuel.read"),
     queryKey: [tenant, "fuel", "efficiency", days, vendorId],
@@ -342,16 +341,6 @@ function FuelScreen() {
         description="Fuel bills, tank sensors and distance driven: mileage, cost per km and anomalies. Tolls paid are on the Toll tab."
         actions={
           <>
-            {(vendors.data?.length ?? 0) > 1 && (
-              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40 rounded-full">
-                <option value="">All vendors</option>
-                {vendors.data!.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
             <NativeSelect aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-40 rounded-full">
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>

@@ -5,7 +5,6 @@ import type { DashboardFleet, DashboardMoney, OperationsOverview } from "@vms/co
 import { ClipboardList, Receipt } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { NativeSelect } from "@/components/common/field";
 import { PageHeader } from "@/components/common/page";
 import { change, compactINR, periodLabel } from "@/components/dashboard/dash-utils";
 import { FilterBar, useDashboardFilters } from "@/components/dashboard/filters";
@@ -29,10 +28,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { SLOW_QUERY } from "@/lib/api/query-client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday } from "@/lib/dates";
-import { usePersistentState } from "@/lib/persist";
 import { QueryError } from "@/components/common/query-error";
 
 /**
@@ -54,13 +52,9 @@ export default function DashboardPage() {
 function Dashboard() {
   const tenant = useTenantKey();
   const can = useCan();
-  const vendors = useVendorOptions();
-  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  // Shared with the daily board: the MRF fleet unless someone picks another.
-  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
-  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
-  const fleetName = vendorId ? (vendors.data?.find((v) => v.id === vendorId)?.name ?? "Fleet") : "";
-  const ready = fleet !== "default" || !vendors.isLoading;
+  // Every truck of the organization: these APIs have no client filter, so no fleet selector.
+  const vendorId = "";
+  const ready = true;
   const { filters, set, clear } = useDashboardFilters();
 
   const ops = can("trip.read") && can("vehicle.read");
@@ -161,22 +155,11 @@ function Dashboard() {
   ];
   const vehicleCount = f?.vehicles ?? o?.board.total;
   const todayLabel = new Date(`${localToday()}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const fleetSelect = (vendors.data?.length ?? 0) > 1 && ops && (
-    <NativeSelect aria-label="Fleet" className="h-10 w-auto min-w-40 rounded-full text-sm" value={vendorId} onChange={(e) => setFleet(e.target.value)}>
-      <option value="">All fleets</option>
-      {vendors.data?.map((v) => (
-        <option key={v.id} value={v.id}>
-          {v.name}
-        </option>
-      ))}
-    </NativeSelect>
-  );
-
   return (
     <>
       <PageHeader
         eyebrow={[todayLabel, vehicleCount !== undefined ? `${vehicleCount} vehicles` : null].filter(Boolean).join(" · ")}
-        title={<span className="block text-[32px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[40px]">{`${fleetName ? `${fleetName} ` : ""}detailed figures`}</span>}
+        title={<span className="block text-[32px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[40px]">Detailed figures</span>}
         description={`${periodLabel(filters.from, filters.to)} · operations and money at a glance`}
         actions={
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>
@@ -184,7 +167,7 @@ function Dashboard() {
           </Button>
         }
       />
-      <FilterBar filters={filters} set={set} clear={clear} vendorId={vendorId} routes={m?.routes ?? []} categories={m?.categories ?? []} leading={fleetSelect || undefined} />
+      <FilterBar filters={filters} set={set} clear={clear} vendorId={vendorId} routes={m?.routes ?? []} categories={m?.categories ?? []} />
 
       {failed && (
         <div className="mb-3">

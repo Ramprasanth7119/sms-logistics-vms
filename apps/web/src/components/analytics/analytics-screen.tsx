@@ -6,12 +6,12 @@ import { FileBarChart } from "lucide-react";
 import * as React from "react";
 import { QueryError } from "@/components/common/query-error";
 import { LinkIcon } from "@/components/dashboard/fleet-overview";
-import { Segmented, Select } from "@/components/ds/primitives";
+import { Segmented } from "@/components/ds/primitives";
 import { localDay } from "@/components/finance/finance-ui";
 import { ComplianceCalendarPanel } from "@/components/fleet/compliance-calendar";
 import { api } from "@/lib/api/client";
 import { SLOW_QUERY } from "@/lib/api/query-client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { DepartureClock } from "./departure-clock";
@@ -50,17 +50,14 @@ function partialMonth(to: string): string | null {
  */
 export function AnalyticsScreen() {
   const tenant = useTenantKey();
-  const vendors = useVendorOptions();
   const [period, setPeriod] = React.useState<Period>("180");
-  const [vendorId, setVendorId] = React.useState("");
   const r = range(period);
   const q = useQuery({
-    queryKey: [tenant, "analytics", r.from, r.to, vendorId],
-    queryFn: () => api<AnalyticsResponse>("/analytics", { query: { ...r, vendorId: vendorId || undefined } }),
+    queryKey: [tenant, "analytics", r.from, r.to],
+    queryFn: () => api<AnalyticsResponse>("/analytics", { query: { ...r } }),
     ...SLOW_QUERY,
   });
-  const fleets = vendors.data ?? [];
-  const fleetName = vendorId ? fleets.find((v) => v.id === vendorId)?.name : "All fleets";
+  const fleetName = "All fleets";
 
   return (
     <div className="ds ds-app">
@@ -87,17 +84,6 @@ export function AnalyticsScreen() {
                 { value: "fy", label: "This FY" },
               ]}
             />
-            {fleets.length > 1 && (
-              <div className="ds-app-fleet">
-                <Select
-                  id="analytics-fleet"
-                  value={vendorId || "all"}
-                  onChange={(v) => setVendorId(v === "all" ? "" : v)}
-                  placeholder="Fleet"
-                  items={[{ value: "all", label: "All fleets" }, ...fleets.map((v) => ({ value: v.id, label: v.name }))]}
-                />
-              </div>
-            )}
             <LinkIcon href="/reports" label="Reports">
               <FileBarChart />
             </LinkIcon>

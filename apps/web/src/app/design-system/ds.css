@@ -701,7 +701,7 @@ html.lenis, html.lenis body { height: auto; }
 .ds-toast-list-text .ds-btn { justify-self: start; margin-top: 8px; }
 .ds-toast-list-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .ds-toast-list-line b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ds-toast-list-line small { flex: none; color: var(--ds-ink-4); font-size: 12px; }
+.ds-toast-list-line small { flex: none; color: var(--ds-ink-3); font-size: 12px; }
 .ds-toast-list-line small[data-live="true"] { color: var(--ds-o700); font-weight: 600; }
 .ds-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -1072,7 +1072,9 @@ html.lenis, html.lenis body { height: auto; }
   .ds.ds-app .ds-bento .ds-live { min-height: 380px; }
   .ds.ds-app .ds-bento .ds-truck { padding: 8px 10px; grid-template-columns: 34px minmax(min-content, 1fr) auto; }
   /* The registration is never cut; a long status wraps onto two lines instead. */
-  .ds.ds-app .ds-bento .ds-truck > .ds-pill { height: auto; min-height: 24px; padding-block: 4px; white-space: normal; text-align: center; line-height: 1.2; }
+  .ds.ds-app .ds-bento .ds-truck > .ds-pill { height: auto; min-height: 24px; padding-block: 4px; white-space: normal; text-align: center; line-height: 1.2; padding-inline: 10px; text-wrap: balance; }
+  .ds.ds-app .ds-bento .ds-truck b { white-space: nowrap; }
+  .ds.ds-app .ds-bento .ds-truck small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .ds.ds-app .ds-bento .ds-revenue-track { margin-top: 16px; }
   .ds.ds-app .ds-bento .ds-truck-list { gap: 2px; }
   /* The bento keeps Revenue compact like the design: the month-on-month line already gives the pace,

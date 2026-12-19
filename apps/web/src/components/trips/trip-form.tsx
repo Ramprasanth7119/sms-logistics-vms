@@ -6,6 +6,8 @@ import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClientChoiceSelect, ExternalClientSelect } from "@/components/trips/client-choice";
+import { EXTERNAL } from "@/lib/sheet/client-choice";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form";
 import { Button } from "@/components/ui/button";
@@ -80,11 +82,6 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
   const v = f.values;
 
-  const customers = useQuery({
-    queryKey: [tenant, "customers", "list", "picker"],
-    queryFn: () => api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } }),
-    enabled: open && can("customer.read"),
-  });
   const customer = useQuery({
     queryKey: [tenant, "customers", "detail", v.customerId],
     queryFn: () => api<CustomerDetail>(`/customers/${v.customerId}`),
@@ -213,7 +210,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
     >
       <FormSection title="Customer">
         <FormRow>
-          <Field label="Vendor" error={f.errors.vendorId}>
+          <Field label="Truck owner" error={f.errors.vendorId}>
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.vendorId} onChange={f.set("vendorId")} required disabled={!planning || !!trip?.vehicle}>
                 <option value="">Choose…</option>
@@ -225,16 +222,17 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               </NativeSelect>
             )}
           </Field>
-          <Field label="Customer" hint="Optional" error={f.errors.customerId}>
+          <Field label="Client" hint="Optional" error={f.errors.customerId ?? f.errors.thirdParty}>
             {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={v.customerId} onChange={f.set("customerId")} disabled={!planning}>
-                <option value="">None</option>
-                {customers.data?.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              <ClientChoiceSelect
+                id={id}
+                aria-describedby={d}
+                value={v.account === "3pl" ? EXTERNAL : v.customerId}
+                onChange={(c) => (c === EXTERNAL ? (f.setValue("account", "3pl"), f.setValue("customerId", trip?.customer?.id ?? "")) : (f.setValue("account", "own"), f.setValue("customerId", c)))}
+                emptyLabel="None"
+                current={trip?.customer ? { id: trip.customer.id, name: trip.customer.name } : null}
+                disabled={!planning}
+              />
             )}
           </Field>
         </FormRow>
@@ -250,14 +248,11 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               </NativeSelect>
             )}
           </Field>
-          <Field label="Account" error={f.errors.thirdParty}>
-            {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={v.account} onChange={f.set("account")}>
-                <option value="own">Own load</option>
-                <option value="3pl">3PL (external client)</option>
-              </NativeSelect>
-            )}
-          </Field>
+          {v.account === "3pl" ? (
+            <Field label="External client" hint="Optional">
+              {(id, d) => <ExternalClientSelect id={id} aria-describedby={d} value={v.customerId} onChange={(c) => f.setValue("customerId", c)} disabled={!planning} />}
+            </Field>
+          ) : null}
         </FormRow>
       </FormSection>
 

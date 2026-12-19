@@ -6,6 +6,8 @@ import { Loader2, Plus, Route, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ClientChoiceSelect } from "@/components/trips/client-choice";
+import { choiceFilter } from "@/lib/sheet/client-choice";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
@@ -17,7 +19,7 @@ import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -33,9 +35,8 @@ function TripsScreen() {
   const view = (params.get("view") as View | null) ?? "active";
   const setView = (v: View) => router.replace(`/trips?view=${v}`);
   const [search, setSearch] = useState("");
-  const [vendorId, setVendorId] = useState("");
+  const [customerId, setCustomerId] = useState("");
   const [delayed, setDelayed] = useState(false);
-  const [account, setAccount] = useState<"" | "3pl" | "own">("");
   const [indentType, setIndentType] = useState("");
   const [pace, setPace] = useState<"all" | "late" | "ontime" | "near">("all");
   // "quick": the short Create trip form; "full": the long form (waypoints, drafts, cargo).
@@ -43,7 +44,6 @@ function TripsScreen() {
   usePrefetchCreateTrip(can("trip.create") && can("trip.assign"));
   const board = useTripBoard(can("vehicle.read"));
   const q = useDebounced(search.trim());
-  const vendors = useVendorOptions();
 
   const stats = useQuery({
     queryKey: [tenant, "trips", "stats"],
@@ -53,9 +53,8 @@ function TripsScreen() {
   const query = {
     view,
     search: q,
-    vendorId,
+    ...choiceFilter(customerId),
     delayed: delayed ? "true" : undefined,
-    thirdParty: account === "3pl" ? "true" : account === "own" ? "false" : undefined,
     indentType: indentType || undefined,
   };
   const list = useInfiniteQuery({
@@ -167,13 +166,14 @@ function TripsScreen() {
           },
         ]}
       />
-      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
+      {/* Tabs and filters share a line only when both fit whole; the pace chips always have their own. */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <PillTabs
           label="View"
           panelId="trips-list"
           value={view}
           scroll
-          className="mb-0"
+          className="mb-0 max-w-full shrink-0"
           onChange={(v) => {
             setDelayed(false);
             setView(v);
@@ -184,26 +184,8 @@ function TripsScreen() {
             { key: "history", label: "History" },
           ]}
         />
-        {view === "active" && (
-          <FilterChips
-            label="Pace"
-            value={pace}
-            onChange={setPace}
-            options={[
-              { value: "all", label: `All ${paceCount.all}` },
-              { value: "late", label: `Running late ${paceCount.late}` },
-              { value: "ontime", label: `On time ${paceCount.ontime}` },
-              { value: "near", label: `Near destination ${paceCount.near}` },
-            ]}
-          />
-        )}
-        {delayed && (
-          <Button variant="outline" size="sm" onClick={() => setDelayed(false)}>
-            Delayed only ✕
-          </Button>
-        )}
-        <div className="flex flex-wrap gap-2 sm:flex-nowrap xl:ml-auto">
-          <div className="relative w-full xl:w-64">
+        <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full lg:ml-auto">
+          <div className="relative w-full sm:w-60">
             <Search
               className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-3"
               aria-hidden
@@ -216,26 +198,7 @@ function TripsScreen() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect
-              aria-label="Vendor"
-              value={vendorId}
-              onChange={(e) => setVendorId(e.target.value)}
-              className="w-44 rounded-full"
-            >
-              <option value="">All vendors</option>
-              {vendors.data!.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
-          <NativeSelect aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value as typeof account)} className="w-40 rounded-full">
-            <option value="">All accounts</option>
-            <option value="own">Own loads</option>
-            <option value="3pl">3PL (external)</option>
-          </NativeSelect>
+          <ClientChoiceSelect aria-label="Client" emptyLabel="All clients" value={customerId} onChange={setCustomerId} className="w-44 rounded-full" />
           <NativeSelect aria-label="Indent type" value={indentType} onChange={(e) => setIndentType(e.target.value)} className="w-40 rounded-full">
             <option value="">All indents</option>
             {INDENT_TYPES.map((x) => (
@@ -244,14 +207,36 @@ function TripsScreen() {
               </option>
             ))}
           </NativeSelect>
-          {view === "history" && <TripHistoryExport search={q} vendorId={vendorId} />}
+          {view === "history" && <TripHistoryExport search={q} customerId={customerId} />}
         </div>
+        {(view === "active" || delayed) && (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            {view === "active" && (
+              <FilterChips
+                label="Pace"
+                value={pace}
+                onChange={setPace}
+                options={[
+                  { value: "all", label: `All ${paceCount.all}` },
+                  { value: "late", label: `Running late ${paceCount.late}` },
+                  { value: "ontime", label: `On time ${paceCount.ontime}` },
+                  { value: "near", label: `Near destination ${paceCount.near}` },
+                ]}
+              />
+            )}
+            {delayed && (
+              <Button variant="outline" size="sm" onClick={() => setDelayed(false)}>
+                Delayed only ✕
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <TabPanel id="trips-list" value={view}>
       <div
         className={cn(
-          "mb-2 hidden gap-x-4 pr-4 pl-6 text-xs font-medium text-ink-3 lg:grid",
+          "mb-2 hidden gap-x-4 pr-4 pl-6 text-xs font-medium text-ink-3 xl:grid",
           BOARD_COLS,
         )}
       >
@@ -280,7 +265,7 @@ function TripsScreen() {
             text={
               view === "active"
                 ? pace !== "all" ? "No trips match this filter." : "No trip is under way right now."
-                : q || vendorId || delayed || pace !== "all"
+                : q || customerId || delayed || pace !== "all"
                   ? "Try different filters."
                   : "Trips you plan appear here."
             }

@@ -40,7 +40,7 @@ export const TextInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(f
 });
 
 export const NativeSelect = forwardRef<HTMLSelectElement, ComponentProps<"select">>(function NativeSelect({ className, ...props }, ref) {
-  return <select ref={ref} className={cn(controlClass, "pr-10", className)} {...props} />;
+  return <select ref={ref} className={cn(controlClass, "vms-select truncate pr-10", className)} {...props} />;
 });
 
 /** The form-level error under a form (the server's answer or a check that is not one field's). */

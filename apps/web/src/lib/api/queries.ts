@@ -1,5 +1,6 @@
 "use client";
 
+import { pickClients, pickExternal } from "@/lib/clients";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
 import type { BranchItem, DriverListItem, Page, VehicleListItem, VendorSummary } from "@vms/contracts";
 import { useState } from "react";
@@ -23,6 +24,26 @@ export function useVendorOptions() {
     staleTime: 5 * 60_000,
   });
 }
+
+type CustomerOption = { id: string; name: string; code: string };
+
+function useCustomerOptions<T>(select: (all: CustomerOption[]) => T, enabled: boolean) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  return useQuery({
+    queryKey: [tenant, "customers", "options"],
+    queryFn: async () => (await api<Page<CustomerOption>>("/customers", { query: { limit: 200 } })).items,
+    select,
+    enabled: enabled && can("customer.read"),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** The clients for a client dropdown (MRF, Apollo, Apollo DC), from the shared customers list. */
+export const useClientOptions = (enabled = true) => useCustomerOptions(pickClients, enabled);
+
+/** Every other customer: the 3PL (external) ones. */
+export const useExternalOptions = (enabled = true) => useCustomerOptions(pickExternal, enabled);
 
 export function useBranches() {
   const tenant = useTenantKey();

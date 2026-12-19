@@ -20,8 +20,8 @@ import { likeRegex } from "../../core/query";
  * unscoped reads (sys) are by id for ids that came out of those trips, and they project names, a
  * status and a due date: never an amount.
  *
- * TODO(feat/trip-finance-status): that branch adds a `trips.billing` sub-document. When both land,
- * read the payment status from `trips.billing` and keep this invoice lookup only for trips without it.
+ * Payment status: the trip's own `billing` (what finance entered, or a VMS invoice keeps in step).
+ * A trip without it falls back to its invoice's status.
  */
 const EXPORT_LIMIT = 5000;
 const OPEN = ["issued", "partially_paid"];
@@ -39,6 +39,7 @@ type TripRow = Document & {
   vehicleId: string | null;
   customerId: string | null;
   invoiceId: string | null;
+  billing?: { status: ClientPaymentStatus; dueDate: string | null } | null;
 };
 
 export class ClientTripsService {
@@ -106,15 +107,14 @@ export class ClientTripsService {
       .toArray()) as TripRow[];
   }
 
-  /** Unbilled = no live issued invoice; billed = issued or partly paid; paid = fully paid. */
+  /** The trip's billing status; without one: unbilled = no live issued invoice, billed = issued or partly paid, paid = fully paid. */
   private async paymentFilter(status: ClientPaymentStatus): Promise<Filter<Doc>> {
     const auth = currentAuth();
     const base: Filter<Doc> = { tenantId: auth.tenantId!, deletedAt: null };
     if (auth.scope === "customer") base.customerId = { $in: auth.customerIds };
     const idsWith = async (statuses: string[]) => (await sys("invoices").find({ ...base, status: { $in: statuses } }, { projection: { _id: 1 } }).toArray()).map((i) => i._id as string);
-    if (status === "paid") return { invoiceId: { $in: await idsWith(["paid"]) } };
-    if (status === "billed") return { invoiceId: { $in: await idsWith(OPEN) } };
-    return { invoiceId: { $nin: await idsWith([...OPEN, "paid"]) } };
+    const byInvoice = status === "unbilled" ? { $nin: await idsWith([...OPEN, "paid"]) } : { $in: await idsWith(status === "paid" ? ["paid"] : OPEN) };
+    return { $or: [{ "billing.status": status }, { billing: null, invoiceId: byInvoice }] };
   }
 
   private async present(rows: TripRow[]): Promise<ClientTripItem[]> {
@@ -130,7 +130,7 @@ export class ClientTripsService {
     const inv = new Map(invoices.map((i) => [i._id as string, i]));
     return rows.map((r) => {
       const i = r.invoiceId ? inv.get(r.invoiceId) : undefined;
-      const paymentStatus: ClientPaymentStatus = i?.status === "paid" ? "paid" : i && OPEN.includes(i.status as string) ? "billed" : "unbilled";
+      const paymentStatus: ClientPaymentStatus = r.billing ? r.billing.status : i?.status === "paid" ? "paid" : i && OPEN.includes(i.status as string) ? "billed" : "unbilled";
       return {
         id: r._id,
         tripNo: r.code,
@@ -142,7 +142,7 @@ export class ClientTripsService {
         status: r.status,
         reachedAt: (r.arrivedAt ?? r.completedAt)?.toISOString() ?? null,
         paymentStatus,
-        paymentDueDate: paymentStatus === "billed" ? ((i?.dueDate as string | undefined) ?? null) : null,
+        paymentDueDate: paymentStatus === "billed" ? (r.billing?.dueDate ?? (i?.dueDate as string | undefined) ?? null) : null,
       };
     });
   }

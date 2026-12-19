@@ -12,14 +12,14 @@ import { Field, FormError, NativeSelect, TextInput } from "@/components/common/f
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useClientOptions, useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { useSearchTerm } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
 import { StatusPill, USER_STATUS } from "@/components/common/status";
 
-const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected vendors", self: "Own records (driver)", customer: "Selected customers (client login)" };
+const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected truck owners", self: "Own records (driver)", customer: "Selected customers (client login)" };
 const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : u.scopeType === "customer" ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
 
 function useRolesAndVendors() {
@@ -40,6 +40,7 @@ interface AccessFormValue {
 
 function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onChange: (v: AccessFormValue) => void; errors: Record<string, string> }) {
   const { roles, vendors, customers } = useRolesAndVendors();
+  const clientIds = new Set((useClientOptions().data ?? []).map((c) => c.id));
   const actorScope = useSession((s) => s.me?.membership?.scopeType);
   const assignable = roles.filter((r) => r.assignable);
   const role = roles.find((r) => r.key === value.roleKey);
@@ -92,9 +93,9 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
       )}
       {value.scopeType === "customer" && (
         <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">Customers</legend>
+          <legend className="mb-1.5 text-sm font-medium">Clients</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
-            {customers.map((c) => {
+            {customers.filter((c) => clientIds.has(c.id) || value.customerIds.includes(c.id)).map((c) => {
               const checked = value.customerIds.includes(c.id);
               return (
                 <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
@@ -121,7 +122,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
       )}
       {value.scopeType !== "tenant" && value.scopeType !== "customer" && (
         <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's vendor" : "Vendors"}</legend>
+          <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's truck owner" : "Truck owners"}</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
             {vendors.map((v) => {
               const checked = value.vendorIds.includes(v.id);
@@ -392,7 +393,7 @@ export default function UsersPage() {
     <>
       <PageHeader
         title="Users & access"
-        description="Who can sign in, what they can do, and which vendors they can see."
+        description="Who can sign in, what they can do, and which truck owners they can see."
         actions={
           canManage && (
             <Button onClick={() => setInviteOpen(true)}>

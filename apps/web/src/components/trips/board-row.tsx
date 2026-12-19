@@ -16,7 +16,7 @@ export type View = "active" | "upcoming" | "history";
 
 /** Board columns (shared by the header and every row). Under 1440 px, departure folds into the ETA cell. */
 export const BOARD_COLS =
-  "lg:max-[1439px]:grid-cols-[10.5rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(8.5rem,10rem)] min-[1440px]:grid-cols-[10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(8.5rem,10.5rem)]";
+  "xl:max-[1439px]:grid-cols-[10.5rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(8.5rem,10rem)] min-[1440px]:grid-cols-[10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(8.5rem,11.75rem)]";
 
 export const WIDE = "hidden min-[1440px]:block";
 
@@ -141,10 +141,10 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Status first on phones */}
-      <div className="flex items-center justify-end lg:hidden">{pill}</div>
+      <div className="flex items-center justify-end xl:hidden">{pill}</div>
 
       {/* Route: short names, full ones on hover */}
-      <div className="min-w-0 max-lg:col-span-2">
+      <div className="min-w-0 max-xl:col-span-2">
         <p className="flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground">
           <Place name={t.origin.short ?? t.origin.name} full={t.origin.name} />
           <ArrowRight
@@ -170,21 +170,21 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Departure */}
-      <div className={cn("num text-[13px] lg:text-center", WIDE)}>
+      <div className={cn("num text-[13px] xl:text-center", WIDE)}>
         <p className="font-medium">
           {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
         </p>
       </div>
 
       {/* ETA / arrival */}
-      <div className="num text-[13px] max-lg:text-right lg:text-center">
+      <div className="num text-[13px] max-xl:text-right xl:text-center">
         <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
         {journey && t.expectedArrivalAt && journey.behindMinutes > 0 ? (
           <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
-          <p className="text-xs text-muted-foreground lg:hidden">
+          <p className="text-xs text-muted-foreground xl:hidden">
             {arrived ? "Arrived" : "ETA"}
           </p>
         )}
@@ -195,7 +195,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Progress / history figures */}
-      <div className="min-w-0 max-lg:col-span-2">
+      <div className="min-w-0 max-xl:col-span-2">
         {view === "history" ? (
           <p className="num text-[13px]">
             {t.actualDistanceKm
@@ -239,7 +239,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Phones: driver under the progress (the status column is hidden there). */}
       {t.driver && (
-        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground xl:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span>{t.driver.name}</span>
           {t.driver.phone && (
@@ -252,7 +252,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       )}
 
       {/* Status, then the driver: name and phone */}
-      <div className="hidden min-w-0 lg:block">
+      <div className="hidden min-w-0 xl:block">
         {pill}
         {t.driver ? (
           <>
@@ -261,9 +261,11 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               <span className="truncate">{t.driver.name}</span>
             </p>
             {t.driver.phone && (
-              <p className="num flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Phone className="size-3.5 shrink-0" aria-hidden />
-                {formatPhone(t.driver.phone)}
+              <p className="num flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Phone className="size-3.5 shrink-0" aria-hidden />
+                  {formatPhone(t.driver.phone)}
+                </span>
                 {canCall && <CallBtn driver={t.driver} />}
               </p>
             )}
