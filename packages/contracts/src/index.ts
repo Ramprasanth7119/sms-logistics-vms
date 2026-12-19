@@ -10,6 +10,7 @@ export * from "./fleet";
 export * from "./sync";
 export * from "./trips";
 export * from "./trip-billing";
+export * from "./payment-questions";
 export * from "./tracking";
 export * from "./fuel";
 export * from "./finance";

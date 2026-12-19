@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { Panel } from "@/components/common/page";
+import { TripPaymentQuestion } from "@/components/trips/payment-questions";
 import { StatusPill, TONE } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -69,6 +70,7 @@ export function TripFinance({ trip }: { trip: TripDetail }) {
           </dl>
         )}
         {b.source === "invoice" && <p className="text-xs text-muted-foreground">Follows the VMS invoice {b.invoiceNumber}.</p>}
+        <TripPaymentQuestion tripId={trip.id} />
         {canEdit && !editing && (
           <Button className="w-fit" size="sm" variant="outline" onClick={() => setEditing(true)}>
             Update payment status

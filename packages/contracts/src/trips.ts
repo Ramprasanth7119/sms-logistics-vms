@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, uuid } from "./common";
 import { optionalText, versioned } from "./fleet";
 import { decimalString } from "./master-data";
+import { tripPaymentQuestion } from "./payment-questions";
 import { TRIP_PAYMENT_FILTERS, tripBilling } from "./trip-billing";
 
 export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
@@ -286,6 +287,8 @@ export const tripListItem = z.object({
   openAlerts: z.number().int(),
   /** Payment status (Unbilled / Billed / Paid); absent from older offline copies. */
   billing: tripBilling.optional(),
+  /** Latest question to finance about this trip: only on the payment lists, for the office and finance. */
+  paymentQuestion: tripPaymentQuestion.optional(),
   version: z.number().int(),
 });
 export type TripListItem = z.infer<typeof tripListItem>;

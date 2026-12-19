@@ -48,6 +48,7 @@ import { postAutomatic } from "@/server/modules/finance/postings";
 import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { myDriverIds } from "@/server/modules/auth/self-scope";
 import { filesService } from "@/server/modules/files/files.service";
+import { paymentQuestionsService, seesPaymentQuestions } from "./payment-questions.service";
 import { tripProgress } from "./trip-progress";
 import { billingView, deskBillingView, paymentFilter, type StoredBilling } from "./trip-billing";
 import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
@@ -265,8 +266,14 @@ export class TripsService {
         .toArray()) as unknown as (TripRow & { sortAt: Date; historyAt: Date })[];
       const page = rows.slice(0, query.limit);
       const last = page[page.length - 1];
+      const items = await this.enrich(page);
+      // The payment lists of the office and finance also show the latest question about each trip.
+      if (query.payment && seesPaymentQuestions(actor)) {
+        const asked = await paymentQuestionsService.latestFor(items.map((t) => t.id));
+        for (const t of items) t.paymentQuestion = asked.get(t.id);
+      }
       return {
-        items: await this.enrich(page),
+        items,
         nextCursor: rows.length > query.limit && last ? `${(history ? last.historyAt : last.sortAt).toISOString()}|${last._id}` : null,
       };
     });

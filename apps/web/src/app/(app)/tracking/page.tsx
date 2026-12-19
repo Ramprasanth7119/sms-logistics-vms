@@ -2,12 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AlertSummary, GeofenceItem, Page, TrackingDemoAction, TrackingDemoStatus, TrackResponse, VehicleLive } from "@vms/contracts";
-import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Phone, Radio, Search, Truck, X, Zap } from "lucide-react";
+import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Radio, Search, Truck, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { TextInput } from "@/components/common/field";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { EmptyState } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layers";
@@ -294,11 +295,12 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
           </Link>
         )}
         {v.driver && (
-          <div className="flex items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
-            <span className="font-medium">{v.driver.name}</span>
-            <a href={`tel:${v.driver.phone}`} className="num inline-flex min-h-9 items-center gap-1.5 rounded-full font-medium text-foreground underline-offset-2 hover:underline">
-              <Phone className="size-3.5" aria-hidden /> {formatPhone(v.driver.phone)}
-            </a>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{v.driver.name}</p>
+              <p className="num text-[13px] text-ink-3">{formatPhone(v.driver.phone)}</p>
+            </div>
+            <ContactDriver driver={v.driver} trip={v.trip && { code: v.trip.code, truck: formatRegistration(v.registrationNumber) }} />
           </div>
         )}
         <dl className="grid gap-2">

@@ -2,7 +2,7 @@
 
 import type { TripJourney } from "@vms/contracts";
 import { useState } from "react";
-import { Check, MapPin, Phone, PhoneCall, Radio } from "lucide-react";
+import { Check, MapPin, PhoneCall, Radio } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatWhen } from "@/components/trips/trip-ui";
 
@@ -61,23 +61,6 @@ export function JourneyTrail({ journey, origin, destination }: { journey: TripJo
         </li>
       ))}
     </ol>
-  );
-}
-
-/** Dial the driver straight from the screen (phones open the dialler; no typing numbers). */
-export function CallDriverButton({ driver, className, label = "Call driver" }: { driver: { name: string; phone: string | null } | null | undefined; className?: string; label?: string }) {
-  if (!driver?.phone) return null;
-  const tel = driver.phone.replace(/[^\d+]/g, "");
-  return (
-    <a
-      href={`tel:${tel}`}
-      onClick={(e) => e.stopPropagation()}
-      className={cn("inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-muted", className)}
-      aria-label={`${label}: ${driver.name} ${driver.phone}`}
-    >
-      <Phone className="size-3.5 text-primary" aria-hidden />
-      {label}
-    </a>
   );
 }
 
