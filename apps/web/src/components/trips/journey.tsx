@@ -20,12 +20,13 @@ export function JourneyLine({ journey, className }: { journey: TripJourney | nul
   );
 }
 
-/** "ETA 9:40 PM · plan 6:00 PM" — the plan only when the estimate differs from it. */
+/** With GPS "ETA 9:40 PM · plan 6:00 PM" (the plan only when the estimate is later). Without GPS "Planned 6:00 PM". */
 export function EtaText({ journey, planAt, className }: { journey: TripJourney; planAt: string | null; className?: string }) {
+  if (!journey.etaAt) return <span className={cn("tabular-nums", className)}>{planAt ? `Planned ${formatWhen(planAt)}` : "No planned arrival"}</span>;
   return (
     <span className={cn("tabular-nums", className)}>
       ETA {formatWhen(journey.etaAt)}
-      {planAt && journey.behindMinutes > 0 && <span className="text-muted-foreground"> · plan {formatWhen(planAt)}</span>}
+      {planAt && journey.etaAt > planAt && <span className="text-muted-foreground"> · plan {formatWhen(planAt)}</span>}
     </span>
   );
 }

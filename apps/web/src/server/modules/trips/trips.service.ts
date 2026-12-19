@@ -1149,14 +1149,9 @@ function assertDeskInput(actor: AuthContext, input: { rateType?: string | null; 
   }
 }
 
-/** Approximation of "delayed" (late departure, or past the expected arrival while running). */
+/** "Delayed", as in runningLateMinutes: on the road and past the planned arrival. */
 function delayedFilter(now: Date = new Date()): Filter<Doc> {
-  return {
-    $or: [
-      { status: { $in: ["scheduled", "assigned", "dispatched"] }, plannedDepartureAt: { $lt: new Date(now.getTime() - 30 * 60_000) } },
-      { status: "running", expectedArrivalAt: { $lt: now } },
-    ],
-  };
+  return { status: "running", expectedArrivalAt: { $lt: now } };
 }
 
 function nextOrFail(from: TripStatus, action: TripAction, heldFrom: TripStatus | null = null): TripStatus {

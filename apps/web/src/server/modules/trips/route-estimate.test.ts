@@ -21,9 +21,11 @@ describe("buildJourney", () => {
     expect(at(40).progressPct).toBeLessThanOrEqual(98);
     expect(at(40).headline).toMatch(/^Reaching/);
   });
-  it("reports how far the estimate is past the plan, without alarm text", () => {
-    const j = buildJourney({ tripId: "t1", origin: salem, destination: blr, startedAt: start, expectedArrivalAt: new Date(start.getTime() + 3_600_000), now: new Date(start.getTime() + 3_600_000) })!;
-    expect(j.behindMinutes).toBeGreaterThan(60);
+  it("guesses no arrival or speed without GPS, and is late only once the planned arrival has passed", () => {
+    const at = (minutes: number) => buildJourney({ tripId: "t1", origin: salem, destination: blr, startedAt: start, expectedArrivalAt: new Date(start.getTime() + 3_600_000), now: new Date(start.getTime() + minutes * 60_000) })!;
+    expect(at(30)).toMatchObject({ source: "estimated", etaAt: null, averageKph: null, behindMinutes: 0 });
+    expect(at(60).behindMinutes).toBe(0);
+    expect(at(90)).toMatchObject({ etaAt: null, behindMinutes: 30 });
   });
   it("shows the arrival measured from the truck's GPS, the same as the trips list", () => {
     const now = new Date("2026-12-16T08:00:00Z");

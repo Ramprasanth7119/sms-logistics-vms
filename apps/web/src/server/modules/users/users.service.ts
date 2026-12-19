@@ -4,6 +4,7 @@ import { uuidv7 } from "@vms/domain";
 import type { ScopeType, SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
+import { pickClients } from "@/lib/clients";
 import { auditService } from "@/server/core/audit";
 import { type AuthContext, currentAuth } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
@@ -82,6 +83,7 @@ export class UsersService {
     const outcome = await tx(async () => {
       await this.assertVendorsVisible(input.vendorIds);
       await this.assertCustomersExist(customerIds);
+      if (input.scopeType === "desk") await this.assertMainClients(customerIds);
       const roleId = await this.systemRoleId(input.roleKey);
 
       const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
@@ -187,6 +189,9 @@ export class UsersService {
         assertCanGrant(actor, roleKey, scopeType, vendorIds);
         await this.assertVendorsVisible(vendorIds);
         await this.assertCustomersExist(customerIds);
+        // A desk keeps the clients it already has; only new ones are checked.
+        const had = new Set(current.scopeType === "desk" ? (current.customerIds ?? []) : []);
+        if (scopeType === "desk") await this.assertMainClients(customerIds.filter((id) => !had.has(id)));
       }
 
       const nextStatus = input.status ?? (current.status === "invited" ? "invited" : current.status);
@@ -389,6 +394,16 @@ export class UsersService {
     const found = await col("customers").countDocuments({ _id: { $in: [...customerIds] }, deletedAt: null });
     if (found !== new Set(customerIds).size) {
       throw Errors.validation([{ path: "customerIds", message: "One or more customers do not exist" }]);
+    }
+  }
+
+  /** A Trip Desk works for MRF, Apollo or Apollo DC. 3PL customers are handled by the Operations Head and the admin. */
+  private async assertMainClients(customerIds: readonly string[]): Promise<void> {
+    if (customerIds.length === 0) return;
+    const all = await col("customers").find({ deletedAt: null }, { projection: { name: 1 } }).toArray();
+    const main = new Set(pickClients(all.map((c) => ({ id: String(c._id), name: String(c.name) }))).map((c) => c.id));
+    if (customerIds.some((id) => !main.has(id))) {
+      throw Errors.validation([{ path: "customerIds", message: "A Trip Desk login is for MRF, Apollo or Apollo DC. 3PL trips are handled by the Operations Head." }]);
     }
   }
 

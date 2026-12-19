@@ -66,7 +66,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.arrivedAt ?? (t.status === "completed" ? t.completedAt : null);
   const eta =
     t.status === "running"
-      ? (t.etaAt ?? t.journey?.etaAt ?? t.expectedArrivalAt)
+      ? (t.etaAt ?? t.expectedArrivalAt)
       : (arrived ?? t.expectedArrivalAt);
   const journey = t.status === "running" ? t.journey : null;
   const totalKm =
@@ -168,11 +168,11 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
         <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
-        {journey && t.expectedArrivalAt && journey.behindMinutes > 0 ? (
+        {journey && t.etaAt && t.expectedArrivalAt && t.etaAt > t.expectedArrivalAt ? (
           <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
           <p className="text-xs text-muted-foreground xl:hidden">
-            {arrived ? "Arrived" : "ETA"}
+            {arrived ? "Arrived" : t.etaAt ? "ETA" : "Planned"}
           </p>
         )}
         <p className={cn("text-xs text-muted-foreground", COMPACT)}>

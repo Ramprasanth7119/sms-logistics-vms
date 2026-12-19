@@ -57,8 +57,7 @@ function TripsScreen() {
     refetchInterval: 30_000,
   });
   const query = {
-    // The Delayed tile counts late trips of every tab, so its list covers every tab too.
-    view: delayed ? "all" : view,
+    view,
     search: q,
     ...choiceFilter(customerId),
     delayed: delayed ? "true" : undefined,
@@ -84,7 +83,7 @@ function TripsScreen() {
     [list.data],
   );
   const paceOf = (t: TripListItem) =>
-    t.status !== "running" ? "ontime" : (t.journey?.progressPct ?? t.progressPct ?? 0) >= 90 ? "near" : (t.journey?.behindMinutes ?? t.delayMinutes ?? 0) > 0 ? "late" : "ontime";
+    t.status !== "running" ? "ontime" : t.delayMinutes > 0 ? "late" : (t.journey?.progressPct ?? t.progressPct ?? 0) >= 90 ? "near" : "ontime";
   const paceCount = useMemo(() => {
     const c = { all: allItems.length, late: 0, ontime: 0, near: 0 };
     for (const t of allItems) c[paceOf(t)]++;
@@ -172,7 +171,9 @@ function TripsScreen() {
             label: "Delayed",
             value: s?.delayed ?? "—",
             onClick: () => {
+              // Delayed trips are on the road, so they are all under way.
               setPace("all");
+              setView("active");
               setDelayed(true);
             },
             active: delayed,
@@ -244,7 +245,7 @@ function TripsScreen() {
             )}
             {delayed && (
               <Button variant="outline" size="sm" onClick={() => setDelayed(false)}>
-                Delayed, all tabs ✕
+                Delayed only ✕
               </Button>
             )}
           </div>

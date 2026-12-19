@@ -1,5 +1,5 @@
 // Port of apps/api/src/modules/trips/trip-progress.ts (unchanged: pure computation).
-import { estimateArrival, haversineKm, ROAD_FACTOR, type TripStatus, tripDelayMinutes } from "@vms/domain";
+import { estimateArrival, haversineKm, ROAD_FACTOR, runningLateMinutes, type TripStatus, tripDelayMinutes } from "@vms/domain";
 
 export interface ProgressInput {
   status: TripStatus;
@@ -52,6 +52,7 @@ export function tripProgress(t: ProgressInput, now: Date = new Date()): Progress
     progressPct = 100;
     remainingKm = 0;
   }
-  const delayMinutes = tripDelayMinutes({ ...t, etaAt }, now);
+  // On the road: past the planned arrival. Arrived: how late it arrived. Not left yet: not a delay here (the alert covers it).
+  const delayMinutes = t.status === "arrived" || t.status === "completed" ? tripDelayMinutes(t, now) : runningLateMinutes(t, now);
   return { progressPct, etaAt, remainingKm, averageKph, delayMinutes };
 }

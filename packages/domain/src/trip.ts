@@ -125,6 +125,15 @@ export interface TripTiming {
 }
 
 /**
+ * The one meaning of "Delayed" (tile, list, chips, dashboard): the truck is on the road and the
+ * planned arrival has passed. No plan, or not on the road, is never delayed. Minutes, or 0.
+ */
+export function runningLateMinutes(t: Pick<TripTiming, "status" | "expectedArrivalAt">, now: Date = new Date()): number {
+  if (t.status !== "running" || !t.expectedArrivalAt) return 0;
+  return Math.max(0, Math.ceil((now.getTime() - t.expectedArrivalAt.getTime()) / 60_000));
+}
+
+/**
  * Minutes behind plan, or 0. A trip waiting to leave is late after the departure grace; a running
  * trip is late when its estimate (or now) passes the expected arrival.
  */

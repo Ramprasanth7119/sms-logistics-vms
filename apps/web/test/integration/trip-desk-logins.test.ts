@@ -573,6 +573,17 @@ describe("the Operations Head creates only desk logins", () => {
     expect(noClients.status).toBe(422);
   });
 
+  it("refuses a 3PL customer for a Trip Desk, from the Operations Head and the admin, on create and on edit", async () => {
+    for (const by of [who.head!, as.adminA]) {
+      const r = await by.call<ProblemV>("POST", "/users", body("trip_desk", { customerIds: [c.MRF, c.MILK] }));
+      expect(r.status).toBe(422);
+      expect(r.data.errors?.[0]?.path).toBe("customerIds");
+    }
+    const made = await who.head!.call<UserV>("POST", "/users", body("trip_desk", { customerIds: [c.MRF, c.APOLLO, c.APOLLO_DC] }));
+    expect(made.status, JSON.stringify(made.data)).toBe(201);
+    expect((await who.head!.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.MRF, c.MILK] })).status).toBe(422);
+  });
+
   it("needs at least one client, never a client of another organization or a vendor scope", async () => {
     expect((await who.head!.call("POST", "/users", body("trip_desk", { customerIds: [] }))).status).toBe(422);
     expect((await who.head!.call("POST", "/users", body("trip_desk", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
@@ -628,6 +639,29 @@ describe("the Operations Head creates only desk logins", () => {
     expect((await who.head!.call("GET", `/trips/${t.TPL1!.id}`)).status).toBe(200);
     expect((await who.head!.call("POST", `/trips/${made.data.id}/cancel`, { version: made.data.version, reason: "test" })).status).toBe(200);
     expect((await who.head!.call("GET", "/users")).status).toBe(200);
+  });
+
+  it("works on 3PL trips from start to finish", async () => {
+    const list = await who.head!.call<PageV>("GET", "/trips?view=all&thirdParty=true&limit=200");
+    expect(list.data.items.map((x) => x.code)).toContain(t.TPL1!.code);
+    let trip = await create(who.head!, { vendorId: world.v1, customerId: c.MILK, thirdParty: true, vehicleId: veh.TN36BS0013, driverId: world.drivers.a });
+    expect(trip.thirdParty).toBe(true);
+    for (const step of ["start", "arrive", "complete"]) trip = await act(who.head!, trip, step);
+    expect(trip.status).toBe("completed");
+  });
+
+  it("counts a trip as delayed only on the road and past its planned arrival, the same in the tile and the list", async () => {
+    const db = await world.db();
+    const late = await create(who.head!, { vendorId: smsVendor, customerId: c.APOLLO });
+    const waiting = await create(who.head!, { vendorId: smsVendor, customerId: c.APOLLO });
+    const past = new Date(Date.now() - 3 * 3_600_000);
+    await db.collection("trips").updateOne({ _id: late.id as never }, { $set: { status: "running", startedAt: past, expectedArrivalAt: new Date(Date.now() - 3_600_000) } });
+    await db.collection("trips").updateOne({ _id: waiting.id as never }, { $set: { plannedDepartureAt: past } });
+    const list = await who.head!.call<PageV & { items: { delayMinutes: number }[] }>("GET", "/trips?view=active&delayed=true&limit=200");
+    const stats = await who.head!.call<{ delayed: number }>("GET", "/trips/stats");
+    expect(list.data.items.map((x) => x.code)).toEqual([late.code]);
+    expect(stats.data.delayed).toBe(1);
+    expect((list.data.items[0] as unknown as { delayMinutes: number }).delayMinutes).toBeGreaterThanOrEqual(60);
   });
 
   it("cannot change finance or rates", async () => {

@@ -239,9 +239,12 @@ export const tripJourney = z.object({
   progressPct: z.number(),
   remainingKm: z.number(),
   totalKm: z.number(),
-  etaAt: isoDateTime,
+  /** From the truck's GPS only: without a position there is no estimate, just the planned arrival. */
+  etaAt: isoDateTime.nullable(),
+  /** Minutes past the planned arrival (0 until it passes, or without a plan). */
   behindMinutes: z.number().int(),
-  averageKph: z.number(),
+  /** Measured by GPS; null without a position. */
+  averageKph: z.number().nullable(),
 });
 export type TripJourney = z.infer<typeof tripJourney>;
 

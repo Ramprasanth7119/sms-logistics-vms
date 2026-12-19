@@ -10,7 +10,7 @@ import {
   type VehicleDetail,
   type VehicleStats,
 } from "@vms/contracts";
-import { daysBetween, EXPIRING_SOON_DAYS, normalizeRegistration } from "@vms/domain";
+import { daysBetween, EXPIRING_SOON_DAYS, normalizeRegistration, runningLateMinutes } from "@vms/domain";
 import { ApiError } from "@/lib/api/client";
 import type { Snapshot } from "./model";
 
@@ -188,9 +188,11 @@ function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
     .filter((t) => !q.thirdParty || String(!!t.thirdParty) === q.thirdParty)
     .filter((t) => !q.payment || hasPayment(t, q.payment))
     .filter((t) => !q.search || has(t.code, q.search) || has(t.lrNumber, q.search))
-    .filter((t) => q.delayed !== "true" || t.delayMinutes > 0)
+    .filter((t) => q.delayed !== "true" || isDelayed(t))
     .sort((a, b) => (history ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b))));
 }
+
+const isDelayed = (t: TripDetail) => runningLateMinutes({ status: t.status, expectedArrivalAt: t.expectedArrivalAt ? new Date(t.expectedArrivalAt) : null }) > 0;
 
 function tripStats(s: Snapshot, today: string): TripStats {
   const all = [...s.trip.values()];
@@ -204,7 +206,7 @@ function tripStats(s: Snapshot, today: string): TripStats {
     running: n("running"),
     arrived: n("arrived"),
     onHold: n("on_hold"),
-    delayed: all.filter((t) => !CLOSED.includes(t.status) && t.delayMinutes > 0).length,
+    delayed: all.filter(isDelayed).length,
     completedToday: doneToday.length,
     incomeToday: doneToday.reduce((sum, t) => sum + Number(t.incomeAmount ?? 0), 0).toFixed(2),
     distanceTodayKm: doneToday.reduce((sum, t) => sum + Number(t.actualDistanceKm ?? 0), 0).toFixed(1),

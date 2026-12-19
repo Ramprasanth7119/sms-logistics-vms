@@ -31,7 +31,7 @@ const TRIP_DERIVED = {
 };
 
 defineCollection("trips", {
-  policy: { kind: "tenantVendor", customerField: "customerId" },
+  policy: { kind: "tenantVendor", customerField: "customerId", /* 3PL trips are for SMS's own staff */ customerHides: { thirdParty: true } },
   timestamps: true,
   defaults: () => ({ currency: "INR", version: 1, deletedAt: null, underway: false, invoiceId: null, billing: null, createdBy: null, updatedBy: null }),
   sync: { entity: "trip", vendorMode: "vendorId", wide: false },

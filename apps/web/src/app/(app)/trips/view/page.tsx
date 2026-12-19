@@ -322,9 +322,9 @@ function Detail({ id }: { id: string }) {
                   {[
                     ["Left pickup", formatWhen(t.startedAt)],
                     ["Planned arrival", t.expectedArrivalAt ? formatWhen(t.expectedArrivalAt) : "—"],
-                    ["Estimated arrival", formatWhen(t.journey.etaAt)],
-                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : "On time"],
-                    ["Average speed", `${t.journey.averageKph} km/h`],
+                    ...(t.journey.etaAt ? [["Estimated arrival", formatWhen(t.journey.etaAt)]] : []),
+                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : t.expectedArrivalAt ? "On time" : "—"],
+                    ...(t.journey.averageKph !== null ? [["Average speed", `${t.journey.averageKph} km/h`]] : []),
                     ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
                   ].map(([k, v]) => (
                     <div key={k}>
@@ -371,7 +371,7 @@ function Detail({ id }: { id: string }) {
                 </div>
                 <div>
                   <dt className="text-[13px] text-ink-3">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
-                  <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt ?? t.journey?.etaAt)}</dd>
+                  <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
                 </div>
                 <div>
                   <dt className="text-[13px] text-ink-3">Distance (planned)</dt>

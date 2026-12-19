@@ -79,6 +79,9 @@ beforeAll(async () => {
   await make("T-MRF-3", c.MRF, paid, "completed", { ...billed("2026-12-01"), status: "paid", paidDate: "2026-12-05" });
   await make("T-APO-1", c.APOLLO, draft);
   await make("T-DC-1", c.APOLLO_DC);
+  // A 3PL trip that carries MRF as its customer: for SMS's own staff only.
+  await make("T-3PL-1", c.MRF);
+  await db.collection("trips").updateOne({ _id: trip["T-3PL-1"] as never }, { $set: { thirdParty: true } });
   await make("T-MILK-1", c.MILK);
   await make("T-NONE-1", null);
   // Marked Billed / Paid by finance by hand, with no VMS invoice.
@@ -125,6 +128,12 @@ describe("what a client sees", () => {
     expect([...keys].sort()).toEqual(["customerName", "date", "from", "id", "paymentDueDate", "paymentStatus", "reachedAt", "status", "to", "tripNo", "vehicleNo"]);
     expect(JSON.stringify(r.data)).not.toMatch(/987654|incomeAmount|total|amount/i);
     expect(r.data.items[0].vehicleNo).toBe("TN01AB1234");
+  });
+
+  it("does not show MRF a 3PL trip, though staff see it", async () => {
+    expect(codes(await who.clientmrf!.call("GET", "/client/trips"))).not.toContain("T-3PL-1");
+    const staff = await who.dept!.call<{ items: { code: string }[] }>("GET", "/trips?view=all&thirdParty=true&limit=200");
+    expect(staff.data.items.map((x) => x.code)).toContain("T-3PL-1");
   });
 
   it("shows Unbilled / Billed (with due date) / Paid", async () => {
@@ -196,6 +205,7 @@ describe("what a client sees", () => {
     wb.worksheets[0]!.eachRow((row) => row.eachCell((cell) => cells.push(String(cell.value ?? ""))));
     expect(cells).toContain("T-MRF-2");
     expect(cells).not.toContain("T-APO-1");
+    expect(cells).not.toContain("T-3PL-1");
     expect(cells.join(" ")).not.toMatch(/987654/);
   });
 

@@ -164,7 +164,7 @@ async function runAfterCommit(session: ClientSession) {
  */
 export type Policy =
   | { kind: "tenant" }
-  | { kind: "tenantVendor"; /** Customer-scope logins see rows whose this field is one of their customers. Without it they see nothing. */ customerField?: string }
+  | { kind: "tenantVendor"; /** Customer-scope logins see rows whose this field is one of their customers. Without it they see nothing. */ customerField?: string; /** Rows of theirs a customer-scope login still does not see. */ customerHides?: Filter<Document> }
   | { kind: "tenantVendorOrTenant" }
   | { kind: "tenantVendorOrShared" }
   | { kind: "vendorSelf" }
@@ -311,7 +311,9 @@ export function policyFilter(policy: Policy, auth: AuthContext | null): Filter<D
   if (auth?.scope === "customer") {
     if (!tenantId) return NOTHING;
     if (policy.kind === "tenantVendor" && policy.customerField) {
-      return auth.customerIds.length ? { tenantId, [policy.customerField]: { $in: auth.customerIds } } : NOTHING;
+      if (!auth.customerIds.length) return NOTHING;
+      const own = { tenantId, [policy.customerField]: { $in: auth.customerIds } };
+      return policy.customerHides ? { $and: [own, { $nor: [policy.customerHides] }] } : own;
     }
     if (policy.kind === "custom" && policy.customerRead) return policy.customerRead(auth);
     if (policy.kind === "user") return { userId: auth.userId };
