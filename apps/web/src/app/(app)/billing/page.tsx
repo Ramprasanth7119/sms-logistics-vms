@@ -17,18 +17,20 @@ import { Invoices, NewInvoiceDialog } from "@/components/finance/billing/invoice
 import { BillDialog, Bills } from "@/components/finance/billing/bills";
 import { PaymentDialog, Payments } from "@/components/finance/billing/payments";
 import { Gst } from "@/components/finance/billing/gst";
+import { TripPayments } from "@/components/trips/trip-payments";
 
-type Tab = "invoices" | "bills" | "payments" | "gst";
+type Tab = "trips" | "invoices" | "bills" | "payments" | "gst";
 
 function BillingScreen() {
   const tenant = useTenantKey();
   const can = useCan();
   const router = useRouter();
-  const tab = (useSearchParams().get("tab") as Tab | null) ?? "invoices";
+  const tab = (useSearchParams().get("tab") as Tab | null) ?? "trips";
   const [dialog, setDialog] = useState<"invoice" | "bill" | "payment" | null>(null);
   const summary = useQuery({ queryKey: [tenant, "finance", "summary"], queryFn: () => api<FinanceSummary>("/finance/summary") });
   const s = summary.data;
   const tabs: { key: Tab; label: string }[] = [
+    { key: "trips", label: "Trip payments" },
     { key: "invoices", label: "Invoices" },
     { key: "bills", label: "Supplier bills" },
     { key: "payments", label: "Payments" },
@@ -70,6 +72,7 @@ function BillingScreen() {
       />
       <UnderlineTabs variant="pill" label="Billing sections" panelId="billing-panel" scroll tabs={tabs} value={tab} onChange={(key) => router.replace(`/billing?tab=${key}`)} />
       <TabPanel id="billing-panel" value={tab}>
+        {tab === "trips" && <TripPayments />}
         {tab === "invoices" && <Invoices />}
         {tab === "bills" && <Bills />}
         {tab === "payments" && <Payments />}

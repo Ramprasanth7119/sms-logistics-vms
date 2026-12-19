@@ -39,6 +39,20 @@ export const tripBilling = z.object({
 });
 export type TripBilling = z.infer<typeof tripBilling>;
 
+/** The payment filter of the trips list. "billed" is everything not yet paid; "overdue" is the part of it past its due date. */
+export const TRIP_PAYMENT_FILTERS = ["unbilled", "billed", "overdue", "paid"] as const;
+export type TripPaymentFilter = (typeof TRIP_PAYMENT_FILTERS)[number];
+
+export interface TripPaymentTotal {
+  trips: number;
+  /** Summed freight, two decimals, without GST. */
+  amount: string;
+  /** Trips counted above that have no freight entered, so they add nothing to the amount. */
+  withoutFreight: number;
+}
+/** GET /trips/payments: completed trips by payment status. */
+export type TripPaymentSummary = Record<TripPaymentFilter, TripPaymentTotal>;
+
 const billed = z.object({
   status: z.literal("billed"),
   billDate: day,

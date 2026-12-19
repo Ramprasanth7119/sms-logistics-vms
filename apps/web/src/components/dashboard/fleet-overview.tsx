@@ -9,6 +9,7 @@ import * as React from "react";
 import { AreaChart, Dial, Gauges, Ruler, SegBar, Spark, Ticks } from "@/components/ds/charts";
 import { CountUp, Delta, Pill, Popover, PopoverTitle, Select, Tip, type Tone } from "@/components/ds/primitives";
 import { QueryError } from "@/components/common/query-error";
+import { TripPaymentTotals } from "@/components/trips/trip-payments";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
@@ -111,6 +112,12 @@ export function FleetOverview() {
           </div>
         </div>
       </section>
+
+      {can("finance.read") && can("trip.read") && (
+        <section aria-label="Trip payments">
+          <TripPaymentTotals />
+        </section>
+      )}
 
       {q.isError && !d ? (
         <QueryError query={q} what="The fleet overview" />

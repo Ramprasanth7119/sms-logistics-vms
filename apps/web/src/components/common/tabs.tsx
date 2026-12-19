@@ -1,7 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,8 +58,26 @@ export function UnderlineTabs<K extends string>({
   variant?: "underline" | "pill";
 }) {
   const pill = variant === "pill";
+  const list = useRef<HTMLDivElement>(null);
+  // On a phone the selected tab may start outside the scrolled row: bring it in, without moving the page.
+  useEffect(() => {
+    const el = list.current;
+    const tab = scroll ? el?.querySelector<HTMLElement>('[aria-selected="true"]') : null;
+    if (!el || !tab) return;
+    // Sizes are only right once the row is visible and the font has loaded, so follow them.
+    const observer = new ResizeObserver(() => {
+      const row = el.getBoundingClientRect();
+      const box = tab.getBoundingClientRect();
+      if (box.right > row.right) el.scrollLeft += box.right - row.right + 12;
+      else if (box.left < row.left) el.scrollLeft += box.left - row.left - 12;
+    });
+    observer.observe(el);
+    observer.observe(tab);
+    return () => observer.disconnect();
+  }, [scroll, value]);
   return (
     <div
+      ref={list}
       role="tablist"
       aria-label={label}
       onKeyDown={onTabListKeyDown}

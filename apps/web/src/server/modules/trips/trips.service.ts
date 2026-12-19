@@ -49,7 +49,7 @@ import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { myDriverIds } from "@/server/modules/auth/self-scope";
 import { filesService } from "@/server/modules/files/files.service";
 import { tripProgress } from "./trip-progress";
-import { billingView, type StoredBilling } from "./trip-billing";
+import { billingView, paymentFilter, type StoredBilling } from "./trip-billing";
 import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
 import { nextTenantCounter } from "@/server/core/counters";
 import { buildJourney, stopPoint } from "./route-estimate";
@@ -242,6 +242,7 @@ export class TripsService {
         filters.push({ $or: [{ code: re }, { lrNumber: re }] });
       }
       if (query.delayed === "true") filters.push(delayedFilter());
+      if (query.payment) filters.push(paymentFilter(query.payment, (await tenantSettings()).today));
       if (actor.scope === "self") filters.push(await this.selfFilter(actor));
 
       const range: Filter<Doc>[] = [];

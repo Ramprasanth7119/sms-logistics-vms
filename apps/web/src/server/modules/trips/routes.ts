@@ -11,6 +11,7 @@ import {
   tripBillingUpdate,
   tripInput,
   tripListQuery,
+  tripPaymentsQuery,
   tripUpdate,
 } from "@vms/contracts";
 import { route } from "@/server/core/router";
@@ -53,6 +54,16 @@ route({
   path: "/trips/stats",
   access: { permissions: ["trip.read"] },
   handler: ({ auth }) => tripsService.stats(auth!),
+});
+
+/** Completed trips and their freight by payment status (Unbilled / Billed / Overdue / Paid). */
+route({
+  method: "GET",
+  path: "/trips/payments",
+  access: { permissions: ["finance.read"] },
+  denySelf: true,
+  query: tripPaymentsQuery,
+  handler: ({ query }) => tripBillingService.summary(query),
 });
 
 route({

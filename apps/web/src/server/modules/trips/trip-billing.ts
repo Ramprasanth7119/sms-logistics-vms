@@ -1,10 +1,11 @@
 import "server-only";
-import type { TripBilling, TripBillingUpdate } from "@vms/contracts";
-import { paymentDaysLeft, tripDueDate } from "@vms/domain";
+import type { TripBilling, TripBillingUpdate, TripPaymentFilter, TripPaymentsQuery, TripPaymentSummary } from "@vms/contracts";
+import { fixed, paymentDaysLeft, tripDueDate } from "@vms/domain";
+import type { Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
-import { col, tx } from "@/server/core/mongo";
+import { col, type Doc, tx } from "@/server/core/mongo";
 import { bumpVersion, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
 
@@ -44,6 +45,14 @@ export function billingView(stored: StoredBilling | null | undefined, today: str
   return { ...b, daysLeft: b.status === "billed" && b.dueDate ? paymentDaysLeft(b.dueDate, today) : null };
 }
 
+/** Completed trips with a payment status. A trip without the field is Unbilled. */
+export function paymentFilter(payment: TripPaymentFilter, today: string): Filter<Doc> {
+  const status = "completed";
+  if (payment === "unbilled") return { status, "billing.status": { $nin: ["billed", "paid"] } };
+  if (payment === "paid") return { status, "billing.status": "paid" };
+  return { status, "billing.status": "billed", ...(payment === "overdue" ? { "billing.dueDate": { $lt: today } } : {}) };
+}
+
 /** The sub-document a manual entry stores. */
 export function storedFromUpdate(input: TripBillingUpdate): StoredBilling {
   if (input.status === "unbilled") {
@@ -61,6 +70,33 @@ export function storedFromUpdate(input: TripBillingUpdate): StoredBilling {
 }
 
 class TripBillingService {
+  /** Completed trips and their freight by payment status, for admin and finance. */
+  async summary(query: TripPaymentsQuery): Promise<TripPaymentSummary> {
+    const { today } = await tenantSettings();
+    const total = (payment: TripPaymentFilter) => tx(async () => {
+      const [row] = await col("trips").aggregate<{ trips: number; amount: { toString(): string }; withoutFreight: number }>([
+        {
+          $match: {
+            deletedAt: null,
+            ...paymentFilter(payment, today),
+            ...(query.customerId ? { customerId: query.customerId } : {}),
+            ...(query.thirdParty ? { thirdParty: query.thirdParty === "true" ? true : { $ne: true } } : {}),
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            trips: { $sum: 1 },
+            amount: { $sum: { $toDecimal: { $ifNull: ["$incomeAmount", "0"] } } },
+            withoutFreight: { $sum: { $cond: [{ $gt: [{ $toDecimal: { $ifNull: ["$incomeAmount", "0"] } }, 0] }, 0, 1] } },
+          },
+        },
+      ]);
+      return { trips: row?.trips ?? 0, amount: fixed(row?.amount.toString() ?? "0", 2), withoutFreight: row?.withoutFreight ?? 0 };
+    });
+    return { unbilled: await total("unbilled"), billed: await total("billed"), overdue: await total("overdue"), paid: await total("paid") };
+  }
+
   /** Finance sets Unbilled (with a reason), Billed or Paid on a completed trip that is not on a VMS invoice. */
   async update(actor: AuthContext, id: string, input: TripBillingUpdate): Promise<TripBilling> {
     const next = storedFromUpdate(input);

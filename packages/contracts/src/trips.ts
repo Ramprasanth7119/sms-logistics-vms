@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, uuid } from "./common";
 import { optionalText, versioned } from "./fleet";
 import { decimalString } from "./master-data";
-import { tripBilling } from "./trip-billing";
+import { TRIP_PAYMENT_FILTERS, tripBilling } from "./trip-billing";
 
 export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
 export type TripStatusValue = (typeof TRIP_STATUSES)[number];
@@ -212,8 +212,12 @@ export const tripListQuery = cursorPageQuery.extend({
   /** "true": only 3PL (external client) trips; "false": only the company's own. */
   thirdParty: z.enum(["true", "false"]).optional(),
   indentType: z.enum(INDENT_TYPES).optional(),
+  /** Completed trips with this payment status. */
+  payment: z.enum(TRIP_PAYMENT_FILTERS).optional(),
 });
 export type TripListQuery = z.infer<typeof tripListQuery>;
+export const tripPaymentsQuery = tripListQuery.pick({ customerId: true, thirdParty: true });
+export type TripPaymentsQuery = z.infer<typeof tripPaymentsQuery>;
 
 const ref = z.object({ id: uuid, name: z.string() });
 /** `short`: the city or locality for boards ("Pune"); `name` is the full site name. */

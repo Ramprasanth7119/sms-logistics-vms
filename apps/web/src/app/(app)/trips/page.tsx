@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { INDENT_TYPE_LABELS, INDENT_TYPES, type Page, type TripListItem, type TripStats } from "@vms/contracts";
+import { INDENT_TYPE_LABELS, INDENT_TYPES, type Page, TRIP_PAYMENT_FILTERS, type TripPaymentFilter, type TripListItem, type TripStats } from "@vms/contracts";
 import { Loader2, Plus, Route, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,6 +17,7 @@ import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { CreateTripDialog, usePrefetchCreateTrip, useTripBoard } from "@/components/trips/create-trip-dialog";
 import { TripHistoryExport } from "@/components/trips/history-export";
 import { TripForm } from "@/components/trips/trip-form";
+import { TripPayments } from "@/components/trips/trip-payments";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
@@ -32,8 +33,12 @@ function TripsScreen() {
   const can = useCan();
   const router = useRouter();
   const params = useSearchParams();
-  const view = (params.get("view") as View | null) ?? "active";
-  const setView = (v: View) => router.replace(`/trips?view=${v}`);
+  const canPayments = can("finance.read");
+  const payments = canPayments && params.get("view") === "payments";
+  const asked = params.get("view");
+  const view: View = asked === "upcoming" || asked === "history" ? asked : "active";
+  const payment = TRIP_PAYMENT_FILTERS.find((p) => p === params.get("payment")) as TripPaymentFilter | undefined;
+  const setView = (v: View | "payments") => router.replace(`/trips?view=${v}`);
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [delayed, setDelayed] = useState(false);
@@ -59,6 +64,7 @@ function TripsScreen() {
   };
   const list = useInfiniteQuery({
     queryKey: [tenant, "trips", "list", query],
+    enabled: !payments,
     queryFn: ({ pageParam, signal }) =>
       api<Page<TripListItem>>("/trips", {
         query: { ...query, limit: 40, cursor: pageParam },
@@ -114,7 +120,7 @@ function TripsScreen() {
         actions={
           <>
             {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
-            <ExportExcelButton path="/trips/export" name="trips" permission="trip.read" query={query} />
+            {!payments && <ExportExcelButton path="/trips/export" name="trips" permission="trip.read" query={query} />}
             <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
               Sheet view
             </Link>
@@ -126,7 +132,7 @@ function TripsScreen() {
           </>
         }
       />
-      <SummaryStrip
+      {!payments && <SummaryStrip
         items={[
           // the day as the client reads it: no load → waiting for load → in transit (trucks, as on the daily
           // board) → completed today; then the exceptions (trips)
@@ -165,15 +171,15 @@ function TripsScreen() {
             value: s?.onHold ?? "—",
           },
         ]}
-      />
+      />}
       {/* Tabs and filters share a line only when both fit whole; the pace chips always have their own. */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <PillTabs
           label="View"
           panelId="trips-list"
-          value={view}
+          value={payments ? "payments" : view}
           scroll
-          className="mb-0 max-w-full shrink-0"
+          className="mb-0 max-w-full shrink-0 max-sm:w-[calc(100%+1.5rem)]"
           onChange={(v) => {
             setDelayed(false);
             setView(v);
@@ -182,9 +188,10 @@ function TripsScreen() {
             { key: "active", label: "Under way" },
             { key: "upcoming", label: "Upcoming" },
             { key: "history", label: "History" },
+            ...(canPayments ? [{ key: "payments" as const, label: "Payments" }] : []),
           ]}
         />
-        <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full lg:ml-auto">
+        {!payments && <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full lg:ml-auto">
           <div className="relative w-full sm:w-60">
             <Search
               className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-3"
@@ -208,8 +215,8 @@ function TripsScreen() {
             ))}
           </NativeSelect>
           {view === "history" && <TripHistoryExport search={q} customerId={customerId} />}
-        </div>
-        {(view === "active" || delayed) && (
+        </div>}
+        {!payments && (view === "active" || delayed) && (
           <div className="flex w-full flex-wrap items-center gap-2">
             {view === "active" && (
               <FilterChips
@@ -233,7 +240,8 @@ function TripsScreen() {
         )}
       </div>
 
-      <TabPanel id="trips-list" value={view}>
+      <TabPanel id="trips-list" value={payments ? "payments" : view}>
+      {payments ? <TripPayments key={payment ?? "billed"} initial={payment} /> : <>
       <div
         className={cn(
           "mb-2 hidden gap-x-4 pr-4 pl-6 text-xs font-medium text-ink-3 xl:grid",
@@ -283,6 +291,7 @@ function TripsScreen() {
           </div>
         </div>
       )}
+      </>}
       </TabPanel>
       {can("trip.create") && adding === "quick" && <CreateTripDialog open onClose={() => setAdding(false)} onFullForm={() => setAdding("full")} />}
       {can("trip.create") && adding === "full" && (

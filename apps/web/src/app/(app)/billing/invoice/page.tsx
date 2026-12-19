@@ -76,7 +76,7 @@ function InvoiceView() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href="/billing" className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-foreground">
+        <Link href="/billing?tab=invoices" className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Billing
         </Link>
         <div className="flex items-center gap-2">

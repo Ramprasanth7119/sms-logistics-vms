@@ -178,6 +178,8 @@ function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
     .filter((t) => !(vehicleId ?? q.vehicleId) || t.vehicle?.id === (vehicleId ?? q.vehicleId) || t.segments.some((x) => x.vehicle.id === (vehicleId ?? q.vehicleId)))
     .filter((t) => !q.driverId || t.driver?.id === q.driverId)
     .filter((t) => !q.customerId || t.customer?.id === q.customerId)
+    .filter((t) => !q.thirdParty || String(!!t.thirdParty) === q.thirdParty)
+    .filter((t) => !q.payment || (t.status === "completed" && (q.payment === "overdue" ? (t.billing?.daysLeft ?? 0) < 0 : (t.billing?.status ?? "unbilled") === q.payment)))
     .filter((t) => !q.search || has(t.code, q.search) || has(t.lrNumber, q.search))
     .filter((t) => q.delayed !== "true" || t.delayMinutes > 0)
     .sort((a, b) => (history ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b))));
