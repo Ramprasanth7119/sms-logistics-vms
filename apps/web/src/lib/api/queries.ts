@@ -2,10 +2,11 @@
 
 import { pickClients, pickExternal } from "@/lib/clients";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
-import type { BranchItem, DeskVehicleItem, DriverListItem, Page, VehicleListItem, VendorSummary } from "@vms/contracts";
-import { useState } from "react";
+import type { BranchItem, DeskVehicleItem, DriverListItem, Page, TripListItem, VehicleListItem, VendorSummary } from "@vms/contracts";
+import { useMemo, useState } from "react";
 import { api, errorMessage } from "./client";
 import { useCan, useSession } from "@/lib/auth/session";
+import { busyByTrip } from "@/lib/busy-trips";
 import { useDebounced } from "@/lib/use-debounced";
 
 /** Query keys are scoped by tenant so switching organization never shows stale data. */
@@ -27,6 +28,24 @@ export function useDeskVehicles(tripId: string | null, enabled = true) {
     enabled,
     staleTime: 15_000,
   });
+}
+
+/** Trucks and drivers held by another trip (id to trip code), so a picker can say so before saving. */
+export function useBusyTrips(tripId: string, enabled = true) {
+  const tenant = useTenantKey();
+  const { data } = useQuery({
+    queryKey: [tenant, "trips", "list", "busy"],
+    queryFn: async () => {
+      const [active, assigned] = await Promise.all([
+        api<Page<TripListItem>>("/trips", { query: { view: "active", limit: 200 } }),
+        api<Page<TripListItem>>("/trips", { query: { view: "upcoming", status: "assigned", limit: 200 } }),
+      ]);
+      return [...active.items, ...assigned.items];
+    },
+    enabled,
+    staleTime: 15_000,
+  });
+  return useMemo(() => busyByTrip(data ?? [], tripId), [data, tripId]);
 }
 
 /** All vendors the caller can see (for filters and pickers). */
