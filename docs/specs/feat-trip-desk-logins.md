@@ -122,3 +122,18 @@ Roles and permissions are Karthick's to decide. All seven were answered on 2026-
 See section 9.
 
 ## Checkpoints
+
+## Questions for the lead
+
+Decisions taken where the spec was silent (the more restrictive option each time). Please confirm or change:
+
+1. Own fleet owner of a desk trip is the vendor with code "SMS". A desk trip with no truck, when no "SMS" vendor exists, is refused (422).
+2. On desk assignment the trip's owner follows the chosen truck (its stops follow too).
+3. Operations Head granting a login whose email or phone already belongs to a user gets a generic 409 that names nobody; editing someone else's login outside Trip Desk answers 404; editing own membership answers 403.
+4. Client logins can now be granted by the Tenant Admin only (the older "department grants client logins" tests were changed to match 7a).
+5. The driver-busy check now also counts `assigned` trips, for every role.
+6. `GET /desk/vehicles` lists active trucks not in maintenance, any owner in the company, with a `busy` flag.
+7. A desk may send `thirdParty:false`; `true` is refused. Automatic freight posting and distance reads run as system for a desk completion.
+8. `/auth/me` carries `membership.customers` (id, name) for desk logins only; the client dropdowns read it, since a desk may not call `/customers`.
+9. Desk driver cell on the sheet and the assign dialog use the truck's usual driver; a desk cannot pick another driver (`/drivers` is not allowed for it).
+10. Not done: the desk trips list ordering (late, waiting for truck, completed without LR copy first), and the browser check at 390/1440 px.
