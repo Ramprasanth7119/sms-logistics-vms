@@ -23,7 +23,7 @@ A fleet manager sets up each fuel card and FASTag once against a vehicle, enters
 
 ## 5. Contract
 - Routes: `GET /cards`, `GET /cards/:id` (fuel.read); `POST /cards`, `PATCH /cards/:id`, `POST /cards/:id/assign`, `POST /card-statements` (fuel.approve; toll lines also finance.create); `GET /card-statement-lines` (fuel.read; toll kind needs finance.read). Schemas in `packages/contracts/src/cards.ts`.
-- Collections: `cards` (unique `cards_number_uq` tenant+type+number), `card_assignments` (`card_assignments_open_uq`, one open holding per card), `card_statement_lines` (`csl_key_uq` duplicate guard). `fuel_transactions` gets `cardId`, `cardNumber` and index `fuel_tx_card_idx`. All new collections: no migration needed.
+- Collections: `cards` (unique `cards_number_uq` tenant+type+number), `card_assignments` (`card_assignments_open_uq`, one open holding per card), `card_statement_lines` (`csl_key_uq` duplicate guard). `fuel_transactions` gets `cardId` and `cardNumber` (no index: nothing queries fuel by card; removed in the lead review). All new collections: no migration needed.
 - Audit: `card.created`, `card.updated`, `card.assigned`, `card.statement_line_saved`, `card.statement_line_matched`.
 - Reports `fuel_by_card` (fuel.read) and `toll_by_card` (finance.read) in REPORTS.
 - Screen: `/cards` under More.

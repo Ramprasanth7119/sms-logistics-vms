@@ -85,6 +85,7 @@ export class UsersService {
       // Email and phone of two different people: the invitation goes to the email's owner, and the
       // clash is recorded for the administrator instead of telling the caller who owns what.
       const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
+      if ((byEmail || byPhone) && actor.roleKey === DEPARTMENT_ROLE_KEY) await this.assertClientLoginOnly(roleId, tenantId, [byEmail, byPhone]);
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -251,6 +252,19 @@ export class UsersService {
       return row;
     });
     return authService.inviteLink(target.userId, membershipId);
+  }
+
+  /**
+   * The Department login sees client logins only, so an email or phone that already has an account
+   * is refused with one message whoever owns it (staff here, another organization, a driver): it
+   * must not learn that a staff account exists, nor attach one and read its details back. Only a
+   * person who is already a client login here gets the usual "already has access" answer.
+   */
+  private async assertClientLoginOnly(clientRoleId: string, tenantId: string, users: (UserRow | null)[]): Promise<void> {
+    const ids = [...new Set(users.filter((u): u is UserRow => !!u).map((u) => u._id))];
+    const asClient = await sys("memberships").countDocuments({ tenantId, userId: { $in: ids }, roleId: clientRoleId });
+    if (asClient > 0) throw Errors.conflict("This person already has access to this organization.");
+    throw Errors.conflict("This email or phone number cannot be used for a new client login. Use a different one.");
   }
 
   /** Inviting someone is granting their role: nobody can invite a role above their own. */

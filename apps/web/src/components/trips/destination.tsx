@@ -81,6 +81,7 @@ export function DestinationPanel({ trip }: { trip: TripDetail }) {
 
 /** Download this one trip's report as PDF or Excel. */
 export function ReportButtons({ trip }: { trip: Pick<TripDetail, "id" | "code"> }) {
+  const can = useCan();
   const [busy, setBusy] = useState<"pdf" | "xlsx" | null>(null);
   const run = async (format: "pdf" | "xlsx") => {
     setBusy(format);
@@ -92,6 +93,8 @@ export function ReportButtons({ trip }: { trip: Pick<TripDetail, "id" | "code"> 
       setBusy(null);
     }
   };
+  // GET /trips/:id/report needs trip.read.
+  if (!can("trip.read")) return null;
   return (
     <>
       <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => run("pdf")}>
