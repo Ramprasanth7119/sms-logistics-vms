@@ -94,10 +94,11 @@ export function useAlertStream() {
         // The message carries what the bell shows: add it in place instead of refetching.
         qc.setQueryData<{ items: InboxItem[]; unread: number }>([tenant, "inbox"], (old) =>
           old && !old.items.some((i) => i.id === m.id)
-            ? { unread: old.unread + 1, items: [{ id: m.id, alertId: m.alertId, title: m.title, body: "", severity: m.severity as InboxItem["severity"], read: false, createdAt: new Date().toISOString() }, ...old.items].slice(0, 15) }
+            ? { unread: old.unread + 1, items: [{ id: m.id, alertId: m.alertId, link: m.link ?? null, title: m.title, body: m.body ?? "", severity: m.severity as InboxItem["severity"], read: false, createdAt: new Date().toISOString() }, ...old.items].slice(0, 15) }
             : old,
         );
-        schedule("alerts");
+        if (m.link) void qc.invalidateQueries({ queryKey: [tenant, "payment-questions"] });
+        else schedule("alerts");
         if (m.severity === "critical" && Date.now() - lastToastAt > 10_000) {
           lastToastAt = Date.now();
           toast.warning(m.title, { action: m.alertId ? { label: "Open", onClick: () => router.push(`/alerts/?id=${m.alertId}`) } : undefined });
@@ -133,6 +134,7 @@ export function NotificationBell() {
   const qc = useQueryClient();
   const router = useRouter();
   const signedIn = useSession((s) => !!s.me?.tenant);
+  const can = useCan();
   const [open, setOpen] = useState(false);
   useAlertStream();
   const inbox = useQuery({
@@ -184,7 +186,9 @@ export function NotificationBell() {
                   onClick={() => {
                     if (!n.read) read.mutate({ ids: [n.id] });
                     setOpen(false);
-                    if (n.alertId) router.push(`/alerts/?id=${n.alertId}`);
+                    // Only a page of this app.
+                    if (n.link?.startsWith("/") && !n.link.startsWith("//")) router.push(n.link);
+                    else if (n.alertId) router.push(`/alerts/?id=${n.alertId}`);
                   }}
                 >
                   <SeverityDot severity={n.severity} className="mt-1.5" />
@@ -198,9 +202,11 @@ export function NotificationBell() {
             ))}
           </ul>
         )}
-        <Link href="/alerts/" className="border-t border-border px-4 py-2.5 text-center text-sm font-medium text-primary hover:bg-muted/60" onClick={() => setOpen(false)}>
-          All alerts
-        </Link>
+        {can("alert.read") && (
+          <Link href="/alerts/" className="border-t border-border px-4 py-2.5 text-center text-sm font-medium text-primary hover:bg-muted/60" onClick={() => setOpen(false)}>
+            All alerts
+          </Link>
+        )}
       </PopoverContent>
     </Popover>
   );

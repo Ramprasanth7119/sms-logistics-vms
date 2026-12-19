@@ -98,7 +98,9 @@ export interface DeliveryDoc extends Doc {
   id: string;
   tenantId: string;
   alertId: string | null;
-  /** alert | repeat | escalation | test */
+  /** A page in the app the message opens (in-app only). Absent on older rows. */
+  link?: string | null;
+  /** alert | repeat | escalation | test | advance | payment_question */
   kind: string;
   channel: string;
   userId: string | null;

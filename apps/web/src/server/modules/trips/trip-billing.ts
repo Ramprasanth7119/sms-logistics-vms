@@ -8,6 +8,7 @@ import { Errors } from "@/server/core/errors";
 import { col, type Doc, tx } from "@/server/core/mongo";
 import { bumpVersion, found } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
+import { paymentQuestionsService } from "./payment-questions.service";
 
 /**
  * Payment status of a trip: the `billing` sub-document on the trip (client sheet: bill date,
@@ -127,6 +128,7 @@ class TripBillingService {
       if (trip.status !== "completed") throw Errors.conflict("Payment status can be set once the trip is completed.");
       if (trip.invoiceId) throw Errors.conflict("This trip is on a VMS invoice: its payment status follows the invoice.");
       await col("trips").updateOne({ _id: id }, { $set: { billing: next, updatedBy: actor.userId }, $inc: bumpVersion });
+      if (next.status === "paid") await paymentQuestionsService.tripsPaid([id]);
       await auditService.record({
         action: "trip.billing_updated",
         entityType: "trip",
@@ -150,6 +152,7 @@ class TripBillingService {
   /** The invoice was paid in full: its trips are Paid. */
   async invoicePaid(invoiceId: string, paidDate: string): Promise<void> {
     await col("trips").updateMany({ invoiceId, "billing.status": "billed" }, { $set: { "billing.status": "paid", "billing.paidDate": paidDate }, $inc: bumpVersion });
+    await paymentQuestionsService.tripsPaid(await col("trips").distinct("_id", { invoiceId }));
   }
 
   /** The invoice was cancelled: its trips go back to Unbilled (the caller clears invoiceId). */

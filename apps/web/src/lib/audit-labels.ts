@@ -44,6 +44,8 @@ const LABELS: Record<string, string> = {
   "supplier.updated": "edited a supplier",
   "branch.created": "added a branch",
   "branch.updated": "edited a branch",
+  "payment_question.asked": "asked finance about unpaid trips",
+  "payment_question.answered": "answered a payment question",
   "trip.created": "created a trip",
   "trip.updated": "edited a trip",
   "trip.scheduled": "scheduled a trip",

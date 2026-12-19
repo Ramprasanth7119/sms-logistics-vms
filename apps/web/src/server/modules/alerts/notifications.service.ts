@@ -8,8 +8,9 @@ import type { AuthContext } from "../../core/context";
 import { decryptSecret, encryptSecret, safeEqual } from "../../core/crypto";
 import { env } from "../../core/env";
 import { Errors } from "../../core/errors";
-import { col, sys, tx } from "../../core/mongo";
+import { afterCommit, col, sys, tx } from "../../core/mongo";
 import { assertVersion, found } from "../../core/query";
+import { liveBus } from "../tracking/live-bus.service";
 import { deliveryItems } from "./alerts.service";
 import { providers } from "./providers";
 import type { ChannelDoc, DeliveryDoc, TargetDoc } from "./types";
@@ -265,9 +266,23 @@ export class NotificationsService {
       const rows = await deliveries.find(q.unread ? { ...mine, readAt: null } : mine, { sort: { createdAt: -1 }, limit: q.limit }).toArray();
       const n = await deliveries.countDocuments({ ...mine, readAt: null });
       return {
-        items: rows.map((r) => ({ id: r._id, alertId: r.alertId, title: r.title, body: r.body, severity: r.severity as InboxItem["severity"], read: !!r.readAt, createdAt: r.createdAt.toISOString() })),
+        items: rows.map((r) => ({ id: r._id, alertId: r.alertId, link: r.link ?? null, title: r.title, body: r.body, severity: r.severity as InboxItem["severity"], read: !!r.readAt, createdAt: r.createdAt.toISOString() })),
         unread: n,
       };
+    });
+  }
+
+  /** Puts a message in these users' bells, inside the caller's transaction; open tabs get it once it commits. */
+  async sendInApp(tenantId: string, userIds: string[], m: { kind: string; title: string; body: string; link: string }): Promise<void> {
+    if (!userIds.length) return;
+    const now = new Date();
+    const rows: DeliveryDoc[] = userIds.map((userId) => {
+      const id = uuidv7();
+      return { _id: id, id, tenantId, alertId: null, ...m, channel: "in_app", userId, targetId: null, address: null, severity: "info", status: "delivered", attempts: 0, nextAttemptAt: now, provider: "in_app", providerMessageId: null, error: null, sentAt: now, deliveredAt: now, readAt: null, createdAt: now, updatedAt: now };
+    });
+    await col<DeliveryDoc>("notification_deliveries").insertMany(rows);
+    afterCommit(async () => {
+      for (const r of rows) await liveBus.publish({ tenantId, vendorId: null, userId: r.userId, message: { type: "notification", id: r._id, alertId: null, link: m.link, body: m.body, title: m.title, severity: r.severity } });
     });
   }
 

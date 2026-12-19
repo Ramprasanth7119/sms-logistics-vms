@@ -145,3 +145,15 @@ defineCollection("trip_events", {
   sync: tripChild,
   indexes: [{ key: { tripId: 1, at: 1 }, name: "trip_events_trip_idx" }],
 });
+
+/** Questions to finance about unpaid trips: one question, one reply, at most one open question per trip. */
+defineCollection("payment_questions", {
+  policy: { kind: "tenant" },
+  timestamps: true,
+  defaults: () => ({ status: "open", reply: null, repliedBy: null, repliedAt: null }),
+  indexes: [
+    { key: { tenantId: 1, tripIds: 1 }, name: "payment_questions_open_trip_uq", unique: true, partialFilterExpression: { status: "open" } },
+    { key: { tenantId: 1, tripIds: 1, _id: -1 }, name: "payment_questions_trip_idx" },
+    { key: { tenantId: 1, status: 1, _id: -1 }, name: "payment_questions_status_idx" },
+  ],
+});

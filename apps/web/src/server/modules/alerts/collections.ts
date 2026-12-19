@@ -123,6 +123,7 @@ defineCollection("notification_deliveries", {
   timestamps: true,
   defaults: () => ({
     alertId: null,
+    link: null,
     kind: "alert",
     userId: null,
     targetId: null,

@@ -1,8 +1,8 @@
 # Payment follow-up: sidebar, and ask finance why a trip is pending
 
-Status: draft
+Status: approved
 Branch: feat/payment-follow-up (on top of feat/trip-payments-view)
-Approved-by:
+Approved-by: Ramprasanth, 2026-12-19
 
 ## 1. Outcome
 Admin clicks View trips next to Overdue, sees the trips in a sidebar, ticks some, and sends "Why is this pending?" to finance. Finance gets it in the bell, replies in the same sidebar, and admin gets the reply in the bell.
@@ -35,10 +35,12 @@ Ask and read need `finance.read` and tenant scope. Reply needs `invoice.manage`.
 5. Finance replies. Admin gets "Finance replied", with the text, and the trip shows the reply.
 
 ## 5. Contract
-- New collection `payment_questions`, policy `tenant`: `tripIds` (1 to 50), `message`, `status` (`open` or `answered`), `askedBy`, `askedAt`, `reply`, `repliedBy`, `repliedAt`. Index `payment_questions_status_idx` on tenant, status, askedAt; index `payment_questions_trip_idx` on tenant, tripIds.
+- New collection `payment_questions`, policy `tenant`: `tripIds` (1 to 50), `message`, `status` (`open` or `answered`), `askedBy`, `askedAt`, `reply`, `repliedBy`, `repliedAt`. Unique index `payment_questions_open_trip_uq` on tenant and tripIds while open (one open question per trip); indexes `payment_questions_trip_idx` and `payment_questions_status_idx` for the lists.
 - `POST /payment-questions` `{ tripIds, message }`: message 1 to 500 characters.
 - `GET /payment-questions?status=&tripId=`: newest first, paged.
 - `POST /payment-questions/:id/reply` `{ reply }`: 1 to 500 characters.
+- `GET /payment-questions/:id`: one question, for the bell's link.
+- `GET /trips?payment=` also returns `paymentQuestion` (latest question of each trip) to the office and finance.
 - `notification_deliveries` gains a nullable `link`, returned by the inbox, so the bell opens the sidebar. Old rows have none and behave as today.
 - Audit events: `payment_question.asked`, `payment_question.answered`.
 
@@ -68,6 +70,12 @@ The edge-case catalogue was swept by the author, not by the separate analyst age
 
 ## 9. Questions for the lead
 - Is it right that admin and finance can both ask and reply, with the existing `finance.read` and `invoice.manage`? Built that way unless told otherwise.
-- The two indexes are on a new, empty collection, so there is no migration of existing data. They are created the same way as for every other collection.
+- The three indexes are on a new, empty collection, so there is no migration of existing data. They are created the same way as for every other collection.
+
+## Changes after approval
+- The person who asked cannot reply to their own question (409).
+- Finance logins do not see the tick boxes: they are the ones who answer. The API still allows it.
+- A question about several trips closes by itself only when all of them are paid.
+- Ramprasanth approved the summary in chat on 2026-12-19; the details above are in this file for Karthick.
 
 ## Checkpoints
