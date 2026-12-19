@@ -375,8 +375,8 @@
 /* ---------------------------------------------------------------- payments from clients */
 .ds .ds-an-dues-kpis { gap: 18px 40px; }
 .ds .ds-an-dues-kpis .ds-an-dues-note { margin-top: 2px; color: var(--ds-ink-3); font-size: 13px; letter-spacing: 0; }
-.ds .ds-an-dues-kpis a { color: var(--ds-ink); text-decoration: underline; text-underline-offset: 4px; }
-.ds .ds-an-dues-kpis a:hover { text-decoration-thickness: 2px; }
+.ds .ds-an-dues-kpis button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ds-ink); text-decoration: underline; text-underline-offset: 4px; }
+.ds .ds-an-dues-kpis button:hover { text-decoration-thickness: 2px; }
 .ds .ds-an-dues-main dd.ds-num { font-weight: 600; }
 .ds .ds-an-dues-late, .ds .ds-an-kpis dd.ds-an-dues-late { color: var(--status-critical); }
 .ds .ds-an-dues { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }

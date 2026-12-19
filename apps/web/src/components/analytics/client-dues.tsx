@@ -2,9 +2,9 @@
 
 import type { TripPaymentFilter, TripPaymentTotal } from "@vms/contracts";
 import { sumDecimals } from "@vms/domain";
-import Link from "next/link";
+import { useState } from "react";
 import { QueryError } from "@/components/common/query-error";
-import { useTripPayments } from "@/components/trips/trip-payments";
+import { TripPaymentSheet, useTripPayments } from "@/components/trips/trip-payments";
 import { useClientOptions } from "@/lib/api/queries";
 import { Card, rupees } from "./kit";
 
@@ -18,10 +18,10 @@ const add = (parts: Totals[]): Totals =>
 /** Everything the clients still owe: not billed yet, plus billed and not paid. */
 const notPaid = (t: Totals) => ({ amount: sumDecimals([t.unbilled.amount, t.billed.amount]), trips: t.unbilled.trips + t.billed.trips });
 const trips = (n: number) => `${n} ${n === 1 ? "trip" : "trips"}`;
-const href = (k: TripPaymentFilter) => `/trips?view=payments&payment=${k}`;
 
 /** What clients owe today, over all completed trips (the page's period does not apply). */
 export function ClientDues() {
+  const [open, setOpen] = useState<TripPaymentFilter | null>(null);
   const q = useTripPayments();
   const clients = useClientOptions().data ?? [];
   const d = q.data;
@@ -62,7 +62,9 @@ export function ClientDues() {
                   {d[k].withoutFreight > 0 && `, ${d[k].withoutFreight} without freight`}
                 </dd>
                 <dd className="ds-an-dues-note">
-                  <Link href={href(k)} aria-label={`View ${k} trips`}>View trips</Link>
+                  <button type="button" aria-label={`View ${k} trips`} onClick={() => setOpen(k)}>
+                    View trips
+                  </button>
                 </dd>
               </div>
             ))}
@@ -91,6 +93,7 @@ export function ClientDues() {
               ))}
             </tbody>
           </table>
+          <TripPaymentSheet payment={open} onClose={() => setOpen(null)} />
         </>
       )}
     </Card>
