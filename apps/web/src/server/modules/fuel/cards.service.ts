@@ -1,16 +1,16 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { CardAssignRequest, CardFlag, CardInput, CardItem, CardType, CardUpdate, Page, StatementLine, StatementLineItem, StatementResult } from "@vms/contracts";
-import { type CardHolding, fixed, holderOnDate, matchCard, normalizeCardNumber, uuidv7, zonedMidnight } from "@vms/domain";
+import { addDays, type CardHolding, compareDecimals, fixed, holderOnDate, matchCard, normalizeCardNumber, uuidv7, zonedMidnight } from "@vms/domain";
 import type { Document, Filter } from "mongodb";
 import { auditService } from "@/server/core/audit";
 import type { AuthContext } from "@/server/core/context";
 import { AppError, Errors } from "@/server/core/errors";
-import { col, type Doc, tx } from "@/server/core/mongo";
+import { col, constraintName, type Doc, isUniqueViolation, sys, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, definedOnly, found, likeRegex } from "@/server/core/query";
 import { tenantSettings } from "@/server/core/tenant-settings";
 import { financeService } from "@/server/modules/finance/finance.service";
-import { fuelService } from "./fuel.service";
+import { fuelService, type TxRow } from "./fuel.service";
 
 /**
  * Fuel and FASTag cards, their vehicle history, and manual entry of bunk / toll statement lines.
@@ -64,6 +64,10 @@ export function statementKey(line: { kind: string; cardNumber: string; date: str
 
 const messageOf = (err: unknown): string => (err instanceof AppError ? (err.errors?.[0]?.message ?? err.detail ?? err.message) : "The line could not be saved.");
 
+const ALREADY_ENTERED = "This line is already entered (same card, day, place and amount).";
+/** What a unique index refusing a statement line means (two identical submits at once got past the checks). */
+const duplicateMessage = (err: unknown): string => (constraintName(err) === "fuel_tx_bill_uq" ? "This bill number is already recorded for this truck." : ALREADY_ENTERED);
+
 export class CardsService {
   // ── cards ──
 
@@ -112,15 +116,19 @@ export class CardsService {
   }
 
   async update(actor: AuthContext, id: string, input: CardUpdate): Promise<CardItem> {
-    await tx(async () => {
+    const reactivated = await tx(async () => {
       const current = found(await col<CardRow>("cards").findOne({ _id: id }), "Card");
       assertVersion(current, input.version);
       const { version: _version, ...rest } = input;
       const patch = definedOnly(rest);
       await col<CardRow>("cards").updateOne({ _id: id }, { $set: { ...patch, updatedBy: actor.userId }, $inc: bumpVersion } as never);
       await auditService.record({ action: "card.updated", entityType: "card", entityId: id, before: { active: current.active, provider: current.provider }, after: patch });
+      return !current.active && input.active === true;
     });
-    return this.get(id);
+    // Lines entered while the card was inactive were left without a vehicle.
+    if (!reactivated) return this.get(id);
+    const rematched = await this.rematch(actor, id);
+    return { ...(await this.get(id)), rematched };
   }
 
   /** Move the card to another vehicle (or none) from a day: the open holding ends that day. */
@@ -132,6 +140,10 @@ export class CardsService {
       if (input.vehicleId) found(await col("vehicles").findOne({ _id: input.vehicleId, deletedAt: null }, { projection: { _id: 1 } }), "Vehicle");
       const open = await col<HoldingRow>("card_assignments").findOne({ cardId: id, open: true });
       if (open && input.from < open.from) throw Errors.validation([{ path: "from", message: `The card has been on its current vehicle since ${open.from}; choose that day or later.` }]);
+      // Matched lines keep their vehicle and fuel / expense record, so the move cannot reach back over them.
+      // sys(): a fleet-scoped approver must not get past lines of a fleet they cannot see.
+      const lastMatched = await sys<LineRow>("card_statement_lines").findOne({ tenantId: actor.tenantId!, kind: card.type, cardNumber: card.number, date: { $gte: input.from }, vehicleId: { $ne: null } }, { sort: { date: -1 }, projection: { date: 1 } });
+      if (lastMatched) throw Errors.conflict(`Statement lines up to ${lastMatched.date} are already matched to this card's vehicle. Choose a day after ${lastMatched.date}.`);
       if (open) {
         // Changed on the very day it was fitted: the earlier holding never covered a day, so it is dropped.
         if (open.from === input.from) await col<HoldingRow>("card_assignments").deleteOne({ _id: open._id });
@@ -181,9 +193,13 @@ export class CardsService {
     for (const [index, line] of lines.entries()) {
       try {
         const saved = await tx(() => this.saveLine(actor, line));
-        results.push({ index, outcome: "saved", flag: saved.flag, lineId: saved.id, vehicle: saved.vehicle, message: null });
+        results.push({ index, outcome: "saved", flag: saved.flag, lineId: saved.id, vehicle: saved.vehicle, message: saved.message });
       } catch (err) {
-        // A 409 (same line, same truck and litres) or the fuel module's "bill already recorded" check.
+        if (isUniqueViolation(err)) {
+          results.push({ index, outcome: "duplicate", flag: null, lineId: null, vehicle: null, message: duplicateMessage(err) });
+          continue;
+        }
+        // A 409 (same line, same truck and litres or amount) or the fuel module's "bill already recorded" check.
         const duplicate = err instanceof AppError && (err.status === 409 || !!err.errors?.some((e) => e.path === "billNumber"));
         if (!(err instanceof AppError)) throw err;
         results.push({ index, outcome: duplicate ? "duplicate" : "failed", flag: null, lineId: null, vehicle: null, message: messageOf(err) });
@@ -198,7 +214,7 @@ export class CardsService {
   }
 
   /** One line, inside the caller's transaction: it is saved with its fuel / finance record or not at all. */
-  private async saveLine(actor: AuthContext, line: StatementLine): Promise<{ id: string; flag: CardFlag | null; vehicle: { id: string; registrationNumber: string } | null }> {
+  private async saveLine(actor: AuthContext, line: StatementLine): Promise<{ id: string; flag: CardFlag | null; vehicle: { id: string; registrationNumber: string } | null; message: string | null }> {
     const number = normalizeCardNumber(line.cardNumber);
     const fields = {
       kind: line.kind,
@@ -212,10 +228,12 @@ export class CardsService {
     const id = uuidv7();
     const key = statementKey(fields);
     if (await col<LineRow>("card_statement_lines").findOne({ dedupeKey: key } as never, { projection: { _id: 1 } })) {
-      if (!line.allowDuplicate) throw Errors.conflict("This line is already entered (same card, day, place and amount).");
+      if (!line.allowDuplicate) throw Errors.conflict(ALREADY_ENTERED);
     }
     const card = await col<CardRow>("cards").findOne({ type: line.kind, number });
-    const match = matchCard(card ? { history: await this.holdings(card.id) } : null, line.date);
+    // An inactive card is held by no vehicle: its lines wait unmatched until it is made active again.
+    const inactive = !!card && !card.active;
+    const match = inactive ? { vehicleId: null, flag: "no_holder" as const } : matchCard(card ? { history: await this.holdings(card.id) } : null, line.date);
     const vehicle = match.vehicleId ? await col("vehicles").findOne({ _id: match.vehicleId, deletedAt: null }, { projection: { registrationNumber: 1, vendorId: 1 } }) : null;
     if (match.vehicleId && !vehicle) throw Errors.validation([{ path: "cardNumber", message: "The vehicle that held this card is not in your fleets." }]);
     const recordId = vehicle ? await this.postRecord(actor, line, { cardId: card!.id, number, vehicleId: String(vehicle._id), vendorId: String(vehicle.vendorId) }) : null;
@@ -233,7 +251,12 @@ export class CardsService {
       createdBy: actor.userId,
     } as never);
     await auditService.record({ action: "card.statement_line_saved", entityType: "card_statement_line", entityId: id, after: { kind: line.kind, cardNumber: number, date: line.date, amount: fields.amount, vehicleId: vehicle ? String(vehicle._id) : null, flag: vehicle ? null : match.flag } });
-    return { id, flag: vehicle ? null : match.flag, vehicle: vehicle ? { id: String(vehicle._id), registrationNumber: String(vehicle.registrationNumber) } : null };
+    return {
+      id,
+      flag: vehicle ? null : match.flag,
+      vehicle: vehicle ? { id: String(vehicle._id), registrationNumber: String(vehicle.registrationNumber) } : null,
+      message: inactive ? `Card ${number} is marked inactive, so the line is saved without a vehicle. Make the card active again to match it.` : null,
+    };
   }
 
   /** The fuel transaction or expense entry a matched line stands for. */
@@ -242,6 +265,7 @@ export class CardsService {
       const tz = (await tenantSettings()).timezone;
       const [hh, mm] = (line.time ?? "00:00").split(":").map(Number);
       const filledAt = new Date(zonedMidnight(line.date, tz).getTime() + ((hh ?? 0) * 60 + (mm ?? 0)) * 60_000).toISOString();
+      if (!line.allowDuplicate) await this.assertNoSameDayFill(at.vehicleId, line, tz);
       const fill = await fuelService.create(
         actor,
         { vehicleId: at.vehicleId, filledAt, litres: line.litres, totalCost: line.amount, stationName: line.bunk, billNumber: line.billNumber ?? null, paymentMode: "fleet_card", source: "manual", allowDuplicate: line.allowDuplicate },
@@ -265,9 +289,25 @@ export class CardsService {
     return entry.id;
   }
 
+  /**
+   * A statement often has no time, so its fill lands at 00:00 and the fuel module's 3-hour check misses
+   * a fill the driver already logged that afternoon without a bill. The same truck, day, and amount or
+   * litres is held back for the person entering it to confirm with "Separate fill" (allowDuplicate).
+   */
+  private async assertNoSameDayFill(vehicleId: string, line: { date: string; litres: string; amount: string }, tz: string): Promise<void> {
+    const fills = await col<TxRow>("fuel_transactions")
+      .find({ vehicleId, deletedAt: null, status: { $ne: "rejected" }, filledAt: { $gte: zonedMidnight(line.date, tz), $lt: zonedMidnight(addDays(line.date, 1), tz) } } as Filter<TxRow>, { projection: { litres: 1, totalCost: 1, filledAt: 1 } })
+      .toArray();
+    const twin = fills.find((f) => compareDecimals(f.totalCost, line.amount) === 0 || compareDecimals(f.litres, line.litres) === 0);
+    if (!twin) return;
+    const when = twin.filledAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: tz });
+    throw Errors.conflict(`Looks like the same fill: ${twin.litres} L for ₹${twin.totalCost} at ${when} on ${line.date} is already recorded for this truck. If it really is a separate fill, tick "Separate fill" and save again.`);
+  }
+
   /** After a card is linked or moved: unmatched lines of that card that a holding now covers get their record. */
   async rematch(actor: AuthContext, cardId: string): Promise<number> {
     const card = found(await col<CardRow>("cards").findOne({ _id: cardId }), "Card");
+    if (!card.active) return 0;
     const history = await this.holdings(cardId);
     const lines = await col<LineRow>("card_statement_lines")
       .find({ kind: card.type, cardNumber: card.number, vehicleId: null }, { sort: { date: 1 } })
@@ -292,7 +332,7 @@ export class CardsService {
         done++;
       } catch (err) {
         // Left flagged for the next attempt (a closed period, a duplicate fill, a missing permission).
-        if (!(err instanceof AppError)) throw err;
+        if (!(err instanceof AppError) && !isUniqueViolation(err)) throw err;
       }
     }
     return done;
