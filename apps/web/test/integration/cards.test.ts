@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tests read loosely typed JSON responses */
+import { uuidv7 } from "@vms/domain";
 import { beforeAll, describe, expect, it } from "vitest";
-import { buildWorld, request, signInAll, type Client, type Who, type World } from "./world";
+import { statementKey } from "@/server/modules/fuel/cards.service";
+import { backend, buildWorld, request, signIn, signInAll, type Client, type Who, type World } from "./world";
 
 // Fuel and FASTag cards: CRUD and permissions, card-to-vehicle history, manual statement entry
 // (unknown cards flagged, duplicates guarded) and the two combined reports.
@@ -239,5 +241,133 @@ describe("combined reports", () => {
     const r = await c.adminB.call("GET", `/reports/fuel_by_card?${q}`);
     expect(r.status).toBe(200);
     expect(r.data.rows).toEqual([]);
+  });
+});
+
+// Lead review fixes (dates in May 2026, outside the report period above).
+describe("lead review: card history, duplicates, inactive cards", () => {
+  let v3: { id: string; registrationNumber: string };
+  const mayLine = (over: Record<string, unknown> = {}) => fuelLine({ date: "2026-05-10", bunk: "HP Namakkal", billNumber: undefined, ...over });
+  beforeAll(async () => {
+    v3 = await vehicle("TN01CD1003");
+  });
+
+  it("refuses to move a card from a day on or before a line already matched to its vehicle", async () => {
+    const card = (await c.adminA.call("POST", "/cards", { type: "fuel", number: "BACK0001", vehicleId: v1.id, from: "2026-05-01" })).data;
+    const entered = await c.adminA.call("POST", "/card-statements", { lines: [mayLine({ cardNumber: "BACK0001", litres: "40.00", amount: "3600.00", billNumber: "BK-1" })] });
+    expect(entered.data.results[0].vehicle.id).toBe(v1.id);
+    for (const from of ["2026-05-05", "2026-05-10"]) {
+      const r = await c.adminA.call("POST", `/cards/${card.id}/assign`, { vehicleId: v2.id, from, version: card.version });
+      expect(r.status, JSON.stringify(r.data)).toBe(409);
+      expect(JSON.stringify(r.data)).toContain("2026-05-10");
+    }
+    // taking it off every vehicle from that window is refused too
+    expect((await c.adminA.call("POST", `/cards/${card.id}/assign`, { vehicleId: null, from: "2026-05-10", version: card.version })).status).toBe(409);
+    const db = await world.db();
+    expect(await db.collection("cards").findOne({ _id: card.id } as never)).toMatchObject({ vehicleId: v1.id, heldSince: "2026-05-01" });
+    expect(await db.collection("card_statement_lines").findOne({ _id: entered.data.results[0].lineId } as never)).toMatchObject({ vehicleId: v1.id });
+    const later = await c.adminA.call("POST", `/cards/${card.id}/assign`, { vehicleId: v2.id, from: "2026-05-11", version: card.version });
+    expect(later.status, JSON.stringify(later.data)).toBe(200);
+  });
+
+  it("flags a statement fill that matches a fill already logged that day instead of booking it twice", async () => {
+    const card = await c.adminA.call("POST", "/cards", { type: "fuel", number: "DUPDAY01", vehicleId: v3.id, from: "2026-05-01" });
+    expect(card.status).toBe(201);
+    // the driver logged the fill at 14:30 IST without a bill number
+    const logged = await c.adminA.call("POST", "/fuel/transactions", { vehicleId: v3.id, filledAt: "2026-05-10T09:00:00.000Z", litres: "80.00", totalCost: "7200.00", paymentMode: "fleet_card" });
+    expect(logged.status, JSON.stringify(logged.data)).toBe(201);
+    const db = await world.db();
+    const fills = () => db.collection("fuel_transactions").countDocuments({ vehicleId: v3.id } as never);
+    const lines = () => db.collection("card_statement_lines").countDocuments({ cardNumber: "DUPDAY01" } as never);
+    // same amount (different litres), and same litres (different amount): both are held back
+    for (const over of [
+      { litres: "79.50", amount: "7200.00" },
+      { litres: "80.00", amount: "7150.00" },
+    ]) {
+      const r = await c.adminA.call("POST", "/card-statements", { lines: [mayLine({ cardNumber: "DUPDAY01", ...over })] });
+      expect(r.status, JSON.stringify(r.data)).toBe(200);
+      expect(r.data.results[0]).toMatchObject({ outcome: "duplicate", lineId: null });
+      expect(r.data.results[0].message).toContain("already recorded");
+    }
+    expect(await fills()).toBe(1);
+    expect(await lines()).toBe(0);
+    // another day is booked as usual
+    expect((await c.adminA.call("POST", "/card-statements", { lines: [mayLine({ cardNumber: "DUPDAY01", date: "2026-05-11" })] })).data.results[0].outcome).toBe("saved");
+    // finance confirms it is a separate fill
+    const allowed = await c.adminA.call("POST", "/card-statements", { lines: [mayLine({ cardNumber: "DUPDAY01", litres: "80.00", amount: "7200.00", allowDuplicate: true })] });
+    expect(allowed.data.results[0].outcome).toBe("saved");
+    expect(await fills()).toBe(3);
+  });
+
+  it("reports a duplicate per line, never an error, when the same line is sent twice at once", async () => {
+    const card = await c.adminA.call("POST", "/cards", { type: "fuel", number: "RACE0001", vehicleId: v2.id, from: "2026-05-01" });
+    expect(card.status).toBe(201);
+    const body = { lines: [mayLine({ cardNumber: "RACE0001", date: "2026-05-20", litres: "61.00", amount: "5490.00", billNumber: "RC-1" })] };
+    const all = await Promise.all([1, 2, 3, 4].map(() => c.adminA.call("POST", "/card-statements", body)));
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(all.map((r) => r.data.results[0].outcome).sort()).toEqual(["duplicate", "duplicate", "duplicate", "saved"]);
+    const db = await world.db();
+    expect(await db.collection("card_statement_lines").countDocuments({ cardNumber: "RACE0001" } as never)).toBe(1);
+    expect(await db.collection("fuel_transactions").countDocuments({ cardNumber: "RACE0001" } as never)).toBe(1);
+  });
+
+  it("reports a duplicate per line when the unique key refuses the insert after the check passed", async () => {
+    // A fleet manager of V1 cannot see a line of V2, so the dedupe read misses and the insert hits
+    // csl_key_uq: the same path as a second request committing between the read and the insert.
+    const b = await backend();
+    const db = await world.db();
+    const role = (await db.collection("roles").findOne({ tenantId: null, key: "fleet_manager" }))!;
+    const passwordHash = (await db.collection("users").findOne({ _id: world.users.opsV1.id } as never))!.passwordHash;
+    const user = b.doc("users", { id: uuidv7(), name: "fleetV1", email: "fleetv1@example.test", passwordHash, passwordChangedAt: new Date() });
+    await db.collection("users").insertOne(user as never);
+    const membership = b.doc("memberships", { id: uuidv7(), tenantId: world.tenantA, userId: user._id, roleId: role._id, scopeType: "vendor", status: "active" });
+    await db.collection("memberships").insertOne({ ...membership, vendorIds: [world.v1] } as never);
+    await db.collection("membership_vendors").insertOne({ _id: `${membership._id}:${world.v1}`, tenantId: world.tenantA, membershipId: membership._id, vendorId: world.v1 } as never);
+    const fleetV1 = await signIn("fleetv1@example.test");
+
+    expect((await c.adminA.call("POST", "/cards", { type: "fuel", number: "UQ000001", vehicleId: v1.id, from: "2026-05-01" })).status).toBe(201);
+    const taken = mayLine({ cardNumber: "UQ000001", date: "2026-05-22", litres: "44.00", amount: "3960.00", billNumber: "UQ-1" });
+    const dedupeKey = statementKey({ ...taken, station: taken.bunk, reference: taken.billNumber as string });
+    await db.collection("card_statement_lines").insertOne({ _id: uuidv7(), tenantId: world.tenantA, vendorId: world.v2, kind: "fuel", cardNumber: "UQ000001", date: "2026-05-22", dedupeKey, createdAt: new Date() } as never);
+    const fresh = mayLine({ cardNumber: "UQ000001", date: "2026-05-23", litres: "45.00", amount: "4050.00", billNumber: "UQ-2" });
+    const r = await fleetV1.call("POST", "/card-statements", { lines: [fresh, taken] });
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    expect(r.data.results.map((x: any) => x.outcome)).toEqual(["saved", "duplicate"]);
+    expect(r.data.results[1].message).toContain("already entered");
+    // the refused line left no fuel record behind; the good one kept its record
+    expect(await db.collection("fuel_transactions").countDocuments({ cardNumber: "UQ000001" } as never)).toBe(1);
+  });
+
+  it("a retried statement submit with the same Idempotency-Key saves an allowed duplicate once", async () => {
+    expect((await c.adminA.call("POST", "/cards", { type: "toll", number: "IDEM0001", vehicleId: v2.id, from: "2026-05-01" })).status).toBe(201);
+    const body = { lines: [tollLine({ cardNumber: "IDEM0001", date: "2026-05-21", allowDuplicate: true })] };
+    const headers = { "idempotency-key": "card-statement-retry-0001" };
+    const first = await c.financeA.call("POST", "/card-statements", body, headers);
+    const retry = await c.financeA.call("POST", "/card-statements", body, headers);
+    expect(first.data.results[0].outcome).toBe("saved");
+    expect(retry.data).toEqual(first.data);
+    expect(await (await world.db()).collection("card_statement_lines").countDocuments({ cardNumber: "IDEM0001" } as never)).toBe(1);
+  });
+
+  it("an inactive card does not match lines; making it active again matches them", async () => {
+    const card = (await c.adminA.call("POST", "/cards", { type: "fuel", number: "INACT001", vehicleId: v3.id, from: "2026-05-01" })).data;
+    const off = await c.adminA.call("PATCH", `/cards/${card.id}`, { active: false, version: card.version });
+    expect(off.status).toBe(200);
+    const db = await world.db();
+    const fillsBefore = await db.collection("fuel_transactions").countDocuments({ vehicleId: v3.id } as never);
+    const r = await c.adminA.call("POST", "/card-statements", { lines: [mayLine({ cardNumber: "INACT001", date: "2026-05-15", litres: "33.00", amount: "2970.00" })] });
+    expect(r.data.results[0]).toMatchObject({ outcome: "saved", vehicle: null });
+    expect(r.data.results[0].flag).not.toBeNull();
+    expect(r.data.results[0].message).toContain("inactive");
+    expect(await db.collection("card_statement_lines").findOne({ _id: r.data.results[0].lineId } as never)).toMatchObject({ vehicleId: null, recordId: null });
+    expect(await db.collection("fuel_transactions").countDocuments({ vehicleId: v3.id } as never)).toBe(fillsBefore);
+    // moving an inactive card does not match its lines either
+    const moved = await c.adminA.call("POST", `/cards/${card.id}/assign`, { vehicleId: v2.id, from: "2026-05-02", version: off.data.version });
+    expect(moved.status, JSON.stringify(moved.data)).toBe(200);
+    expect(moved.data.rematched).toBe(0);
+    const on = await c.adminA.call("PATCH", `/cards/${card.id}`, { active: true, version: moved.data.version });
+    expect(on.status).toBe(200);
+    expect(on.data.rematched).toBe(1);
+    expect(await db.collection("card_statement_lines").findOne({ _id: r.data.results[0].lineId } as never)).toMatchObject({ vehicleId: v2.id, flag: null });
   });
 });

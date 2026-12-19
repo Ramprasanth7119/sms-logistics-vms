@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { orUndefined, useFormState } from "@/lib/forms";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 
@@ -37,6 +37,7 @@ function VehicleSelect({ value, onChange, id, describedBy }: { value: string; on
 function CardForm({ card, onClose }: { card?: CardItem; onClose: () => void }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
+  const can = useCan();
   const attempt = useAttemptKey();
   const f = useFormState({ type: "fuel", number: "", provider: "", vehicleId: card?.vehicle?.id ?? "", from: today() });
   const v = f.values;
@@ -50,6 +51,17 @@ function CardForm({ card, onClose }: { card?: CardItem; onClose: () => void }) {
       void qc.invalidateQueries({ queryKey: [tenant, "cards"] });
       toast.success(`Card ${saved.number} saved${saved.rematched ? `; ${saved.rematched} earlier line(s) now have a vehicle` : ""}`);
       onClose();
+      // Lines from the new holding on that are still unmatched could not be given the vehicle.
+      if (saved.vehicle && saved.heldSince && (saved.type === "fuel" || can("finance.read"))) {
+        api<Page<StatementLineItem>>("/card-statement-lines", { query: { unmatched: "true", kind: saved.type, cardNumber: saved.number, from: saved.heldSince, limit: 50 } }).then(
+          (left) => {
+            if (!left.items.length) return;
+            const n = `${left.items.length}${left.nextCursor ? "+" : ""}`;
+            toast.warning(saved.active ? `${n} earlier line(s) of card ${saved.number} could not be given the vehicle (for example a closed period or a fill already recorded that day). They stay under "Statement lines without a vehicle".` : `Card ${saved.number} is inactive, so its ${n} earlier line(s) stay without a vehicle until it is made active again.`);
+          },
+          () => toast.warning(`Card ${saved.number} saved, but the check for earlier lines without a vehicle failed. See "Statement lines without a vehicle".`),
+        );
+      }
     },
     onError: (err) => {
       attempt.settle(err);
@@ -99,6 +111,8 @@ function StatementForm({ onClose }: { onClose: () => void }) {
   const attempt = useAttemptKey();
   const f = useFormState({ kind: "fuel", date: today(), cardNumber: "", place: "", litres: "", amount: "", reference: "" });
   const [last, setLast] = useState<string | null>(null);
+  const [possibleDuplicate, setPossibleDuplicate] = useState(false);
+  const [separate, setSeparate] = useState(false);
   const v = f.values;
   const save = useMutation({
     mutationFn: () =>
@@ -106,17 +120,25 @@ function StatementForm({ onClose }: { onClose: () => void }) {
         method: "POST",
         idempotencyKey: attempt.get(),
         body: {
-          lines: [v.kind === "fuel" ? { kind: "fuel", date: v.date, cardNumber: v.cardNumber, bunk: v.place, litres: v.litres, amount: v.amount, billNumber: orUndefined(v.reference) } : { kind: "toll", date: v.date, cardNumber: v.cardNumber, plaza: v.place, amount: v.amount, reference: orUndefined(v.reference) }],
+          lines: [
+            {
+              ...(v.kind === "fuel" ? { kind: "fuel", date: v.date, cardNumber: v.cardNumber, bunk: v.place, litres: v.litres, amount: v.amount, billNumber: orUndefined(v.reference) } : { kind: "toll", date: v.date, cardNumber: v.cardNumber, plaza: v.place, amount: v.amount, reference: orUndefined(v.reference) }),
+              ...(possibleDuplicate && separate ? { allowDuplicate: true } : {}),
+            },
+          ],
         },
       }),
     onSuccess: (r) => {
       attempt.settle();
       const x = r.results[0]!;
       if (x.outcome !== "saved") {
+        if (x.outcome === "duplicate") setPossibleDuplicate(true);
         f.fail(new Error(x.message ?? "The line was not saved"));
         return;
       }
-      setLast(x.flag ? `Saved, but ${CARD_FLAG_LABELS[x.flag].toLowerCase()}. Add the card to match it.` : `Saved against ${x.vehicle?.registrationNumber}.`);
+      setPossibleDuplicate(false);
+      setSeparate(false);
+      setLast(x.message ? `Saved. ${x.message}` : x.flag ? `Saved, but ${CARD_FLAG_LABELS[x.flag].toLowerCase()}. Add the card to match it.` : `Saved against ${x.vehicle?.registrationNumber}.`);
       void qc.invalidateQueries({ queryKey: [tenant, "cards"] });
       f.reset({ ...v, cardNumber: "", litres: "", amount: "", reference: "" });
     },
@@ -156,6 +178,12 @@ function StatementForm({ onClose }: { onClose: () => void }) {
         <Field label={v.kind === "fuel" ? "Bill number" : "Reference"} error={f.errors.reference}>
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.reference} onChange={f.set("reference")} />}
         </Field>
+        {possibleDuplicate && (
+          <label className="tone-warning flex items-start gap-2 rounded-2xl px-4 py-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={separate} onChange={(e) => setSeparate(e.target.checked)} />
+            <span>{v.kind === "fuel" ? "Separate fill — this is not the one already recorded" : "Separate crossing — this is not the one already entered"}</span>
+          </label>
+        )}
       </div>
     </FormDialog>
   );
@@ -232,7 +260,13 @@ export default function CardsPage() {
           ))}
         </div>
       )}
-      {!!flagged.data?.items.length && (
+      {flagged.isError && !flagged.data ? (
+        <div className="mt-6">
+          <QueryError query={flagged} what="Statement lines without a vehicle" />
+        </div>
+      ) : flagged.isLoading ? (
+        <Skeleton className="mt-6 h-24" />
+      ) : flagged.data?.items.length ? (
         <Panel title="Statement lines without a vehicle" className="mt-6">
           <ul className="divide-y divide-border text-sm">
             {flagged.data.items.map((l) => (
@@ -241,13 +275,13 @@ export default function CardsPage() {
                   {formatDate(l.date)} · {l.cardNumber} · {l.station}
                 </span>
                 <span className="text-muted-foreground">
-                  ₹{l.amount} · {l.flag ? CARD_FLAG_LABELS[l.flag] : ""}
+                  {formatMoney(l.amount)} · {l.flag ? CARD_FLAG_LABELS[l.flag] : ""}
                 </span>
               </li>
             ))}
           </ul>
         </Panel>
-      )}
+      ) : null}
       {dialog === "add" && <CardForm onClose={() => setDialog(null)} />}
       {moving && <CardForm key={moving.id + moving.version} card={moving} onClose={() => setMoving(null)} />}
       {dialog === "statement" && <StatementForm onClose={() => setDialog(null)} />}

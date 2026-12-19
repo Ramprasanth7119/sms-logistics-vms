@@ -4,6 +4,7 @@ import { Loader2, LogOut } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { BrandMark } from "@/components/common/brand";
+import { CLIENT_HOME, isClientRole } from "@/components/shell/nav";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/auth/session";
 
@@ -17,13 +18,16 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   const signOut = useSession((s) => s.signOut);
   const router = useRouter();
   const pathname = usePathname();
+  const client = isClientRole(me?.membership?.roleKey);
 
   useEffect(() => {
     // The whole address, so a deep link (e.g. /trips/view?id=…) survives the sign-in.
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
-  }, [status, pathname, router]);
+    // A client login has one page only (as in AppShell): never the payee portal.
+    if (status === "authenticated" && client) router.replace(CLIENT_HOME);
+  }, [status, client, pathname, router]);
 
-  if (status !== "authenticated" || !me) {
+  if (status !== "authenticated" || !me || client) {
     return (
       <div className="grid min-h-dvh place-items-center">
         <Loader2 className="size-6 animate-spin text-muted-foreground" aria-label="Loading" />

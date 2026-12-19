@@ -1,4 +1,4 @@
-import { sumDecimals } from "./decimal";
+import { compareDecimals, sumDecimals } from "./decimal";
 import type { TripStatus } from "./trip";
 
 // ── Trip report logic (client meeting 16 Dec 2026, items 1, 2 and 6) ─────────────────────────────
@@ -181,7 +181,7 @@ export function summarizeTripAdvances(items: readonly TripAdvanceLike[]): TripAd
   const tracked = paid.filter((a) => a.balance?.tracked);
   const untracked = paid.filter((a) => !a.balance?.tracked);
   const sum = (list: readonly TripAdvanceLike[], pick: (a: TripAdvanceLike) => string) => sumDecimals(list.map(pick));
-  const pendingRows = tracked.filter((a) => Number(a.balance!.pending) > 0);
+  const pendingRows = tracked.filter((a) => compareDecimals(a.balance!.pending, "0") > 0);
   return {
     given: sum(paid, (a) => a.amount),
     settled: sum(tracked, (a) => a.balance!.settled),
@@ -193,7 +193,7 @@ export function summarizeTripAdvances(items: readonly TripAdvanceLike[]): TripAd
       (a) => a.amount,
     ),
     untracked: sum(untracked, (a) => a.amount),
-    openCount: tracked.filter((a) => Number(a.balance!.outstanding) > 0).length,
+    openCount: tracked.filter((a) => compareDecimals(a.balance!.outstanding, "0") > 0).length,
     pendingCount: pendingRows.length,
   };
 }

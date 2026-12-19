@@ -113,6 +113,17 @@ describe("LR copy of a trip", () => {
     expect((await as.adminB.call("GET", `/files?ownerType=trip&ownerId=${t.id}`)).status).toBe(404);
     expect((await as.opsA.call("GET", `/files?ownerType=vendor&ownerId=${t.id}`)).status).toBe(422);
   });
+
+  it("refuses a read without a session, an upload by a role without trip.update, and an oversize file", async () => {
+    const t = await createTrip(as.opsA);
+    const body = { ownerType: "trip", ownerId: t.id, fileName: "lr.jpg", contentType: "image/jpeg", sizeBytes: 5 };
+    const { request } = await import("./world");
+    expect((await request(null, "GET", `/files?ownerType=trip&ownerId=${t.id}`)).status).toBe(401);
+    expect((await as.viewerA.call("POST", "/files/uploads", body)).status).toBe(403);
+    expect((await as.opsA.call("POST", "/files/uploads", { ...body, sizeBytes: 4 * 1024 * 1024 + 1 })).status).toBe(422);
+    const db = await world.db();
+    expect(await db.collection("files").countDocuments({ ownerId: t.id } as never)).toBe(0);
+  });
 });
 
 describe("indent type and 3PL", () => {
@@ -192,7 +203,7 @@ describe("Actual vs additional counts", () => {
     // The existing xlsx export covers the new reports and a role without trip access cannot run them.
     const sheet = await xlsx(as.adminA, "/reports/indent_counts_weekly/export?from=2031-06-01&to=2031-06-30&format=xlsx");
     expect(sheet.rowCount).toBeGreaterThan(4);
-    expect((await as.driverA.call("GET", "/reports/indent_counts_weekly")).status).toBeGreaterThanOrEqual(401);
+    expect((await as.driverA.call("GET", "/reports/indent_counts_weekly")).status).toBe(403);
     expect((await as.adminB.call("GET", "/reports/indent_counts_weekly?from=2031-06-01&to=2031-06-30")).data.rows).toEqual([]);
   });
 });
