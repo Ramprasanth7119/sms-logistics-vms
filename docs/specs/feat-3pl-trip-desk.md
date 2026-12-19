@@ -4,7 +4,7 @@ Branch `feat/3pl-trip-desk`, on top of `feat/client-decisions` (PR #21). Asked b
 
 ## What changes
 1. **Add user, role Trip Desk**: the list shows MRF, Apollo and Apollo DC first, then the other customers under "3PL (external)".
-2. **Add a 3PL client**: a name that is not in the list can be typed. It is added as a client when the login is saved. Cancel, or a refused login, adds nothing. A name that already exists (whatever its case, spaces or dashes) is used, not added twice.
+2. **Add a 3PL client**: a name that is not in the list can be typed. It is added as a client when the login is saved. Cancel, or a refused login, adds nothing. A name that already exists (whatever its case, spaces or dashes) is used, not added twice. Another spelling of a main client ("Apollo" for APOLLO TYRES) is that main client.
 3. **What that desk sees**: the trips of its 3PL client, also those marked 3PL. Never another client's. A desk with MRF or Apollo still does not see their trips marked 3PL.
 4. **Trips it adds** for a 3PL client are stored as 3PL, so the Operations Head and the admin find them under 3PL.
 
@@ -19,6 +19,10 @@ A 3PL client is any customer that is not MRF, Apollo or Apollo DC (`lib/clients.
 ## Questions for the lead
 None. Ram decides the 3PL rule with the client.
 
+## Also fixed here
+Windows had no height limit: on a phone the Add user button was below the screen and could not be reached. Now every window stops at the screen height and scrolls (`components/ui/dialog.tsx`).
+
 ## Checks
-- [ ] Integration: 3PL client on create and edit, typed client added once, nothing left after a refusal, a 3PL desk's reach, a mixed desk
-- [ ] Browser at 1440 and 390
+- [x] Integration (`trip-desk-logins`, 50 tests): 3PL client on create and edit, typed client added once, main-client spellings, nothing left after a refusal, a 3PL desk's reach, a mixed desk
+- [x] Browser at 1440 and 390 on a local database: type a name, Add, Save; "apollo" ticks APOLLO TYRES; no sideways scroll; Add user button reachable
+- Not checked in the browser: signing in as a 3PL desk (the integration tests cover what it can see)
