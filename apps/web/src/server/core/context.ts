@@ -22,6 +22,8 @@ export interface AuthContext {
   roleKey: string | null;
   scope: ScopeType | null;
   vendorIds: string[];
+  /** Customer scope only: the customers (and their children) whose trips this login sees. Empty means nothing. */
+  customerIds: string[];
   permissions: ReadonlySet<Permission>;
   /** Background processing on behalf of the tenant (GPS engine): audited as "system", no user row. */
   system?: boolean;
@@ -76,6 +78,7 @@ export function systemAuth(tenantId: string, name: string): AuthContext {
     roleKey: null,
     scope: "tenant",
     vendorIds: [],
+    customerIds: [],
     permissions: new Set(TENANT_PERMISSIONS),
     system: true,
   };

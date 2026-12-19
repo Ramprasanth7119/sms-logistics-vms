@@ -121,6 +121,8 @@ export const customerInput = z.object({
   paymentTermsDays: z.number().int().min(0).max(365).default(30),
   notes: optionalText(2000),
   sites: z.array(customerSiteInput).max(200).default([]),
+  /** A sub-customer (such as Apollo DC under Apollo): the parent's client login also sees its trips. */
+  parentCustomerId: uuid.nullable().optional(),
   ...contact,
 });
 export type CustomerInput = z.input<typeof customerInput>;
@@ -141,6 +143,7 @@ export const customerDetail = z.object({
   paymentTermsDays: z.number().int(),
   notes: z.string().nullable(),
   status: z.enum(ENTITY_STATUSES),
+  parentCustomerId: uuid.nullable().optional(),
   sites: z.array(
     z.object({
       id: uuid,

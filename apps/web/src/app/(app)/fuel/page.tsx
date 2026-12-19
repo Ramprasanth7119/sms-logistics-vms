@@ -11,6 +11,7 @@ import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { NativeSelect } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FUEL_EVENT_STATUS, FUEL_STATUS, FuelDialog, RejectDialog, ResolveDialog, useInvalidateFuel } from "@/components/fuel/fuel-ui";
 import { formatWhen } from "@/components/trips/trip-ui";
@@ -163,7 +164,9 @@ function Transactions({ vendorId }: { vendorId: string }) {
     <Panel
       title="Fuel records"
       actions={
-        <FilterChips
+        <span className="flex flex-wrap items-center gap-2">
+          <ExportExcelButton path="/fuel/transactions/export" name="fuel" permission="fuel.read" size="sm" query={{ status: status === "all" ? undefined : status, vendorId: vendorId || undefined }} />
+          <FilterChips
           label="Status"
           value={status}
           onChange={setStatus}
@@ -173,7 +176,8 @@ function Transactions({ vendorId }: { vendorId: string }) {
             { value: "rejected", label: "Rejected" },
             { value: "all", label: "All" },
           ]}
-        />
+          />
+        </span>
       }
       bodyClassName="p-0"
     >
@@ -363,6 +367,7 @@ function FuelScreen() {
       />
       <UnderlineTabs
         variant="pill"
+        scroll
         label="Fuel sections"
         panelId="fuel-panel"
         tabs={tabs.map((t) => ({ key: t.key, label: t.label, extra: !!t.count && <span className="tone-critical num inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">{t.count}</span> }))}
@@ -403,6 +408,13 @@ function Tolls({ days, vendorId }: { days: number; vendorId: string }) {
       description={`Toll / FASTag expenses since ${new Date(`${from}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${formatMoney(String(total))}`}
       actions={
         <span className="flex flex-wrap gap-2">
+          <ExportExcelButton
+            path="/finance/entries/export"
+            name="toll"
+            permission="finance.read"
+            size="sm"
+            query={{ kind: "expense", status: "posted", categoryId: toll?.id, from, vendorId: vendorId || undefined }}
+          />
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/reports?report=toll" />}>
             Toll estimate per trip
           </Button>

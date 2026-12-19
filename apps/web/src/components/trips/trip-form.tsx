@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type CustomerDetail, type GeofenceItem, type Page, RATE_TYPE_LABELS, RATE_TYPES, type TripDetail } from "@vms/contracts";
+import { type CustomerDetail, type GeofenceItem, INDENT_TYPE_LABELS, INDENT_TYPES, type Page, RATE_TYPE_LABELS, RATE_TYPES, type TripDetail } from "@vms/contracts";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -71,6 +71,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
     lrNumber: trip?.lrNumber ?? "",
     ewayBillNumber: trip?.ewayBillNumber ?? "",
     notes: trip?.notes ?? "",
+    indentType: trip?.indentType ?? "actual",
+    account: trip?.thirdParty ? "3pl" : "own",
   });
   const [stops, setStops] = useState<StopDraft[]>(() => stopsFrom(trip));
   const [draft, setDraft] = useState(false);
@@ -131,6 +133,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         ewayBillNumber: orNull(v.ewayBillNumber),
         notes: orNull(v.notes),
         customFields,
+        indentType: v.indentType === "additional" ? "additional" : "actual",
+        thirdParty: v.account === "3pl",
         ...(planning ? { stops: stopBody } : {}),
       };
       if (trip) {
@@ -147,6 +151,8 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               rateAmount: body.rateAmount,
               notes: body.notes,
               customFields: body.customFields,
+              indentType: body.indentType,
+              thirdParty: body.thirdParty,
             };
         return api<TripDetail>(`/trips/${trip.id}`, { method: "PATCH", body: { ...editable, version: trip.version } });
       }
@@ -228,6 +234,27 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
                     {c.name}
                   </option>
                 ))}
+              </NativeSelect>
+            )}
+          </Field>
+        </FormRow>
+        <FormRow>
+          <Field label="Indent type" error={f.errors.indentType}>
+            {(id, d) => (
+              <NativeSelect id={id} aria-describedby={d} value={v.indentType} onChange={f.set("indentType")}>
+                {INDENT_TYPES.map((x) => (
+                  <option key={x} value={x}>
+                    {INDENT_TYPE_LABELS[x]}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </Field>
+          <Field label="Account" error={f.errors.thirdParty}>
+            {(id, d) => (
+              <NativeSelect id={id} aria-describedby={d} value={v.account} onChange={f.set("account")}>
+                <option value="own">Own load</option>
+                <option value="3pl">3PL (external client)</option>
               </NativeSelect>
             )}
           </Field>

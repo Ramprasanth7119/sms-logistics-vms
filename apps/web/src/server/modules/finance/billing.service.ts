@@ -12,6 +12,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { beforeCursor } from "./finance.service";
 import { assertOpenPeriod, closedUntil, postAutomatic } from "./postings";
 import { nextTenantCounter } from "@/server/core/counters";
+import { MANUALLY_SETTLED, type StoredBilling, tripBillingService } from "@/server/modules/trips/trip-billing";
 
 // Port of apps/api/src/modules/finance/billing.service.ts.
 
@@ -177,6 +178,7 @@ export class BillingService {
       const n = await nextTenantCounter(actor.tenantId!, `invoice:${fy}`);
       const number = invoiceNumber(inv.invoiceDate, n);
       await col("invoices").updateOne({ _id: id }, { $set: { status: "issued", number, issuedAt: new Date(), updatedBy: actor.userId }, $inc: bumpVersion });
+      await tripBillingService.invoiceIssued(id, { number, invoiceDate: inv.invoiceDate, dueDate: inv.dueDate });
       await auditService.record({ action: "invoice.issued", entityType: "invoice", entityId: id, after: { number, total: inv.total } });
       await eventsService.emit({ type: "invoice.issued", aggregateType: "invoice", aggregateId: id, payload: { invoiceId: id, number, total: inv.total, customerId: inv.customerId } });
     });
@@ -192,6 +194,7 @@ export class BillingService {
       if (isPositive(inv.paid)) throw Errors.conflict("Payments were received against this invoice. Issue a credit note instead (not yet available).");
       await col("invoices").updateOne({ _id: id }, { $set: { status: "cancelled", cancelledAt: new Date(), cancelReason: input.reason!, updatedBy: actor.userId }, $inc: bumpVersion });
       // A cancelled invoice frees its trips for a new one.
+      await tripBillingService.invoiceCancelled(id);
       await col("trips").updateMany({ invoiceId: id }, { $set: { invoiceId: null } });
       await auditService.record({ action: "invoice.cancelled", entityType: "invoice", entityId: id, after: { reason: input.reason } });
     });
@@ -204,9 +207,10 @@ export class BillingService {
     // Trips on a live invoice carry its id (cleared when it is cancelled), so `invoiceId: null` skips
     // them in the query; a missing field also matches, so trips from before that field still come
     // through and are checked against the invoice lines, one batch at a time, until LIMIT are found.
+    // A trip finance marked Billed or Paid by hand was billed outside VMS and is not offered.
     const cursor = await col("trips")
       .find(
-        { customerId, status: "completed", deletedAt: null, invoiceId: null, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } },
+        { customerId, status: "completed", deletedAt: null, invoiceId: null, "billing.status": { $nin: MANUALLY_SETTLED }, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } },
         { sort: { completedAt: 1, _id: 1 }, projection: { _id: 1, code: 1, completedAt: 1, incomeAmount: 1, lrNumber: 1 }, batchSize: LIMIT },
       )
       .cursor();
@@ -413,6 +417,7 @@ export class BillingService {
           const paid = addAmounts(inv.paid, a.amount);
           if (cmp(paid, inv.total) > 0) throw Errors.validation([{ path: `allocations.${i}`, message: `More than the balance of ${inv.number}` }]);
           await col("invoices").updateOne({ _id: inv._id }, { $set: { paid, status: paymentStatus(inv.total, paid) === "paid" ? "paid" : "partially_paid" }, $inc: bumpVersion });
+          if (paymentStatus(inv.total, paid) === "paid") await tripBillingService.invoicePaid(inv._id as string, input.paymentDate);
         } else {
           if (!a.billId || a.invoiceId) throw Errors.validation([{ path: `allocations.${i}`, message: "Apply payments to bills" }]);
           const b = await this.lockBill(a.billId);
@@ -496,7 +501,7 @@ export class BillingService {
     const pending = await col("finance_entries").countDocuments({ status: "submitted", deletedAt: null });
     const unbilledCandidates = (
       await col("trips")
-        .find({ status: "completed", deletedAt: null, customerId: { $ne: null }, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } }, { projection: { _id: 1 } })
+        .find({ status: "completed", deletedAt: null, customerId: { $ne: null }, "billing.status": { $nin: MANUALLY_SETTLED }, $expr: { $gt: [{ $toDecimal: "$incomeAmount" }, 0] } }, { projection: { _id: 1 } })
         .toArray()
     ).map((t) => t._id);
     const billedSet = await this.billedTrips(unbilledCandidates);
@@ -551,12 +556,19 @@ export class BillingService {
     for (const tripId of seen) {
       const res = billed.has(tripId)
         ? { matchedCount: 0 }
-        : await col("trips").updateOne({ _id: tripId, deletedAt: null, status: "completed", customerId, invoiceId: null }, { $set: { invoiceId } });
+        : await col("trips").updateOne(
+            { _id: tripId, deletedAt: null, status: "completed", customerId, invoiceId: null, "billing.status": { $nin: MANUALLY_SETTLED } },
+            { $set: { invoiceId } },
+          );
       if (res.matchedCount) continue;
-      const trip = await col("trips").findOne({ _id: tripId }, { projection: { code: 1, status: 1, customerId: 1, invoiceId: 1, deletedAt: 1 } });
+      const trip = await col("trips").findOne({ _id: tripId }, { projection: { code: 1, status: 1, customerId: 1, invoiceId: 1, deletedAt: 1, billing: 1 } });
       if (!trip || trip.deletedAt) throw Errors.validation([{ path: "lines", message: "A trip on this invoice was not found" }]);
       if (trip.status !== "completed") throw Errors.validation([{ path: "lines", message: `${trip.code} is not completed` }]);
       if (trip.customerId !== customerId) throw Errors.validation([{ path: "lines", message: `${trip.code} is for another customer` }]);
+      const manual = (trip.billing as StoredBilling | null | undefined)?.status;
+      if (!trip.invoiceId && manual && MANUALLY_SETTLED.includes(manual)) {
+        throw Errors.conflict(`${trip.code} is already marked ${manual === "paid" ? "Paid" : "Billed"} by finance, so it cannot go on a VMS invoice.`);
+      }
       const other = trip.invoiceId ? await col("invoices").findOne({ _id: trip.invoiceId }, { projection: { number: 1 } }) : null;
       throw Errors.conflict(`${trip.code} is already on ${other?.number ? `invoice ${other.number}` : "another invoice"}.`);
     }

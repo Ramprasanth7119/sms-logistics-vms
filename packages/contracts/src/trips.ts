@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, uuid } from "./common";
 import { optionalText, versioned } from "./fleet";
 import { decimalString } from "./master-data";
+import { tripBilling } from "./trip-billing";
 
 export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
 export type TripStatusValue = (typeof TRIP_STATUSES)[number];
@@ -26,6 +27,11 @@ export type TripActionName = (typeof TRIP_ACTION_NAMES)[number];
 export const STOP_KINDS = ["pickup", "waypoint", "drop"] as const;
 export const RATE_TYPES = ["fixed", "per_km", "per_tonne"] as const;
 export const RATE_TYPE_LABELS: Record<(typeof RATE_TYPES)[number], string> = { fixed: "Fixed amount", per_km: "Per km", per_tonne: "Per tonne" };
+
+/** Indent type of a trip: a planned (actual) load, or an extra one on top of the plan. Old trips count as actual. */
+export const INDENT_TYPES = ["actual", "additional"] as const;
+export type IndentType = (typeof INDENT_TYPES)[number];
+export const INDENT_TYPE_LABELS: Record<IndentType, string> = { actual: "Actual", additional: "Additional" };
 
 /** Board views: what dispatchers look at. */
 export const TRIP_VIEWS = ["active", "upcoming", "history", "all"] as const;
@@ -120,6 +126,9 @@ const tripFields = {
   rateAmount: decimalString(2).nullable().optional(),
   notes: optionalText(2000),
   customFields: tripCustomFields.optional(),
+  indentType: z.enum(INDENT_TYPES).optional(),
+  /** A 3PL load: the trip is for an external client's account (marked by whoever creates the trip). */
+  thirdParty: z.boolean().optional(),
 };
 
 function checkTrip(t: { stops?: TripStopInput[]; plannedDepartureAt?: string | null; expectedArrivalAt?: string | null; rateType?: string | null; rateAmount?: string | null }, ctx: z.RefinementCtx) {
@@ -186,7 +195,7 @@ export const swapVehicleRequest = z.object({
 });
 export type SwapVehicleRequest = z.infer<typeof swapVehicleRequest>;
 
-export const stopActionRequest = z.object({ action: z.enum(["arrive", "depart"]), at: isoDateTime.optional() });
+export const stopActionRequest = z.object({ action: z.enum(["arrive", "depart", "unload_start", "unload_end"]), at: isoDateTime.optional() });
 export type StopActionRequest = z.infer<typeof stopActionRequest>;
 
 export const tripListQuery = cursorPageQuery.extend({
@@ -200,6 +209,9 @@ export const tripListQuery = cursorPageQuery.extend({
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
   delayed: z.enum(["true", "false"]).optional(),
+  /** "true": only 3PL (external client) trips; "false": only the company's own. */
+  thirdParty: z.enum(["true", "false"]).optional(),
+  indentType: z.enum(INDENT_TYPES).optional(),
 });
 export type TripListQuery = z.infer<typeof tripListQuery>;
 
@@ -230,6 +242,10 @@ export const tripListItem = z.object({
   id: uuid,
   code: z.string(),
   lrNumber: z.string().nullable(),
+  /** A photo or PDF of the LR copy is on file (the history is on the trip page). */
+  hasLrCopy: z.boolean(),
+  indentType: z.enum(INDENT_TYPES),
+  thirdParty: z.boolean(),
   status: z.enum(TRIP_STATUSES),
   heldFromStatus: z.enum(TRIP_STATUSES).nullable(),
   vendor: ref,
@@ -243,6 +259,9 @@ export const tripListItem = z.object({
   expectedArrivalAt: isoDateTime.nullable(),
   startedAt: isoDateTime.nullable(),
   arrivedAt: isoDateTime.nullable(),
+  /** Unloading times of the destination (drop) stop. */
+  unloadStartedAt: isoDateTime.nullable().optional(),
+  unloadFinishedAt: isoDateTime.nullable().optional(),
   completedAt: isoDateTime.nullable(),
   /** Running trips with GPS: share of the route covered, estimated arrival, kilometres to go. */
   progressPct: z.number().nullable(),
@@ -259,6 +278,8 @@ export const tripListItem = z.object({
   swapped: z.boolean(),
   /** Alerts on this trip not yet resolved. */
   openAlerts: z.number().int(),
+  /** Payment status (Unbilled / Billed / Paid); absent from older offline copies. */
+  billing: tripBilling.optional(),
   version: z.number().int(),
 });
 export type TripListItem = z.infer<typeof tripListItem>;
@@ -278,6 +299,9 @@ export const tripStopItem = z.object({
   arrivedAt: isoDateTime.nullable(),
   departedAt: isoDateTime.nullable(),
   arrivalSource: z.enum(["manual", "gps"]).nullable(),
+  /** Unloading at a drop stop; absent on trips cached before these fields existed. */
+  unloadStartedAt: isoDateTime.nullable().optional(),
+  unloadFinishedAt: isoDateTime.nullable().optional(),
 });
 export type TripStopItem = z.infer<typeof tripStopItem>;
 

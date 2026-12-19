@@ -3,3 +3,4 @@ import "./collections";
 // before ./routes: /trips/history/pdf must match ahead of the /trips/:id routes
 import "./history-pdf";
 import "./routes";
+import "./report";

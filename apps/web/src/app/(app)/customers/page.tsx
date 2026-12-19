@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { TextInput } from "@/components/common/field";
 import { DataTable, EmptyState, PageHeader, Skeleton } from "@/components/common/page";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { PartyForm } from "@/components/master/party-form";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -44,11 +45,14 @@ export default function CustomersPage() {
         title="Customers"
         description="Who you deliver for: billing details and pickup / delivery sites."
         actions={
-          can("customer.manage") && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add customer
-            </Button>
-          )
+          <>
+            <ExportExcelButton path="/customers/export" name="customers" permission="customer.read" query={{ search: term || undefined }} />
+            {can("customer.manage") && (
+              <Button onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> Add customer
+              </Button>
+            )}
+          </>
         }
       />
       <div className="relative mb-4 max-w-sm">

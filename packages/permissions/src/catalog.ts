@@ -19,6 +19,9 @@ export const PERMISSIONS = {
   "file.upload": { module: "file", description: "Upload files and attachments" },
   "file.read": { module: "file", description: "Download files and attachments" },
 
+  // Client portal: a customer's own trips and payment status (no money amounts)
+  "client_trip.read": { module: "client", description: "View your own trips and their payment status (client portal)" },
+
   // Master data
   "vendor.read": { module: "vendor", description: "View vendors" },
   "vendor.create": { module: "vendor", description: "Create vendors" },

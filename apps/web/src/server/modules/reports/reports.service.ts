@@ -10,6 +10,7 @@ import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { financeService } from "@/server/modules/finance/finance.service";
 import { idsOf, isNullFlag, lookup, notEndedBefore, num, routeEnds, tripEnd, zonedMidnight } from "./shared";
 import ExcelJS from "exceljs";
+import { buildCardReport } from "./card-reports";
 import { buildFinanceReport } from "./finance-reports";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
@@ -37,6 +38,8 @@ interface Ctx {
   toTs: Date;
   tz: string;
   today: string;
+  /** Repeated inside an `$or` only so each branch can use its tenant-prefixed index (the scope still filters). */
+  tenantId: string | null;
 }
 
 /** Permission needed besides report.read, by report. */
@@ -46,10 +49,14 @@ const NEEDS: Partial<Record<ReportKey, Permission>> = {
   fleet_summary: "vehicle.read",
   vehicle_utilization: "trip.read",
   trip_history: "trip.read",
+  indent_counts_weekly: "trip.read",
+  indent_counts_monthly: "trip.read",
   trip_profitability: "finance.read",
   driver_performance: "trip.read",
   fuel_efficiency: "fuel.read",
   fuel_cost: "fuel.read",
+  fuel_by_card: "fuel.read",
+  toll_by_card: "finance.read",
   expense_summary: "finance.read",
   income_summary: "finance.read",
   vendor_pnl: "finance.read",
@@ -111,6 +118,7 @@ export class ReportsService {
       to,
       tz: settings.timezone,
       today: settings.today,
+      tenantId: actor.tenantId ?? null,
       fromTs: zonedMidnight(from, settings.timezone),
       toTs: zonedMidnight(addDays(to, 1), settings.timezone),
     };
@@ -213,6 +221,10 @@ export class ReportsService {
       case "driver_payments":
       case "monthly_finance":
         return buildFinanceReport(key, q, c.from, c.to);
+      case "fuel_by_card":
+        return buildCardReport("fuel", q, c.from, c.to, MAX_ROWS);
+      case "toll_by_card":
+        return buildCardReport("toll", q, c.from, c.to, MAX_ROWS);
       case "fuel_by_bunk": {
         // One block per bunk: a heading row with the bunk's totals, then its fills in time order.
         const found = await col("fuel_transactions")
@@ -439,6 +451,60 @@ export class ReportsService {
           rows: out,
           totals: { km: sumNum(out, "km", 1), income: sumMoney(out, "income") },
           links: rows.map((r) => `/trips/view?id=${r._id}`),
+        };
+      }
+
+      case "indent_counts_weekly":
+      case "indent_counts_monthly": {
+        const weekly = key === "indent_counts_weekly";
+        // Counted on the day the trip was planned to leave (or left), in the organization's time zone.
+        const found = await col("trips").aggregate<{ _id: { period: string; customerId: string | null }; actual: number; additional: number }>([
+          // _at is the started time when there is one, else sortAt (planned departure, else created), so this
+          // $or holds every trip in range and each branch uses an index (trips_started_idx / trips_sort_idx).
+          // The $type is what lets the planner use the partial trips_started_idx; the exact _at match follows.
+          {
+            $match: {
+              deletedAt: null,
+              status: { $ne: "cancelled" },
+              ...eqIf("vendorId", q.vendorId),
+              ...eqIf("customerId", q.customerId),
+              $or: [
+                { ...eqIf("tenantId", c.tenantId ?? undefined), startedAt: { $type: "date", ...tsRange } },
+                { ...eqIf("tenantId", c.tenantId ?? undefined), startedAt: null, sortAt: tsRange },
+              ],
+            },
+          },
+          { $addFields: { _at: { $ifNull: ["$startedAt", { $ifNull: ["$plannedDepartureAt", "$createdAt"] }] } } },
+          { $match: { _at: tsRange } },
+          {
+            $group: {
+              _id: {
+                period: weekly
+                  ? { $dateToString: { format: "%Y-%m-%d", date: { $dateTrunc: { date: "$_at", unit: "week", startOfWeek: "monday", timezone: c.tz } }, timezone: c.tz } }
+                  : { $dateToString: { format: "%Y-%m", date: "$_at", timezone: c.tz } },
+                customerId: { $ifNull: ["$customerId", null] },
+              },
+              actual: { $sum: { $cond: [{ $eq: ["$indentType", "additional"] }, 0, 1] } },
+              additional: { $sum: { $cond: [{ $eq: ["$indentType", "additional"] }, 1, 0] } },
+            },
+          },
+          { $sort: { "_id.period": 1, "_id.customerId": 1 } },
+        ]);
+        const names = await lookup("customers", idsOf(found.map((f) => ({ customerId: f._id.customerId })), "customerId"), { name: 1 });
+        const out: Row[] = found
+          .map((f) => ({
+            period: f._id.period,
+            customer: f._id.customerId ? str(names.get(f._id.customerId)?.name) : "(No customer)",
+            actual: f.actual,
+            additional: f.additional,
+            total: f.actual + f.additional,
+          }))
+          // A customer outside the caller's scope has no name: its trips are not counted for them either.
+          .filter((r) => r.customer !== null);
+        return {
+          columns: [column("period", weekly ? "Week starting" : "Month"), column("customer", "Customer"), column("actual", "Actual", "number"), column("additional", "Additional", "number"), column("total", "Total", "number")],
+          rows: out,
+          totals: { actual: sumNum(out, "actual"), additional: sumNum(out, "additional"), total: sumNum(out, "total") },
         };
       }
 

@@ -15,7 +15,12 @@ import { Errors } from "@/server/core/errors";
 /** Self-only permissions and the wider permission that already covers them (your own advances ⊂ the vendor's advances). */
 const SELF_COVERED_BY: Partial<Record<Permission, Permission>> = { "advance.own": "advance.read" };
 
+/** The Department login manages client logins and nothing else, whatever permissions its role holds. */
+export const DEPARTMENT_ROLE_KEY = "department_admin";
+export const CLIENT_ROLE_KEY = "client_viewer";
+
 export function canAssignRole(actor: AuthContext, roleKey: SystemRoleKey): boolean {
+  if (actor.roleKey === DEPARTMENT_ROLE_KEY) return roleKey === CLIENT_ROLE_KEY;
   return SYSTEM_ROLES[roleKey].permissions.every((p) => actor.permissions.has(p) || (!!SELF_COVERED_BY[p] && actor.permissions.has(SELF_COVERED_BY[p]!)));
 }
 

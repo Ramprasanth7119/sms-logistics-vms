@@ -164,14 +164,14 @@ async function runAfterCommit(session: ClientSession) {
  */
 export type Policy =
   | { kind: "tenant" }
-  | { kind: "tenantVendor" }
+  | { kind: "tenantVendor"; /** Customer-scope logins see rows whose this field is one of their customers. Without it they see nothing. */ customerField?: string }
   | { kind: "tenantVendorOrTenant" }
   | { kind: "tenantVendorOrShared" }
   | { kind: "vendorSelf" }
   | { kind: "user" }
   | { kind: "tenantUser" }
   | { kind: "global" }
-  | { kind: "custom"; read: (auth: AuthContext | null) => Filter<Document>; check?: (auth: AuthContext | null, doc: Document) => boolean };
+  | { kind: "custom"; /** Filter for customer-scope logins; without it they see nothing. */ customerRead?: (auth: AuthContext) => Filter<Document>; read: (auth: AuthContext | null) => Filter<Document>; check?: (auth: AuthContext | null, doc: Document) => boolean };
 
 /** Entity names used by the offline sync log (same as the old trigger arguments). */
 export interface SyncSpec {
@@ -307,6 +307,17 @@ const NOTHING: Filter<Document> = { _id: { $exists: false } };
 /** The read filter for a policy (the USING clause). */
 export function policyFilter(policy: Policy, auth: AuthContext | null): Filter<Document> {
   const tenantId = auth?.tenantId ?? null;
+  // Client logins fail closed: only a collection that names how it relates to customers is readable.
+  if (auth?.scope === "customer") {
+    if (!tenantId) return NOTHING;
+    if (policy.kind === "tenantVendor" && policy.customerField) {
+      return auth.customerIds.length ? { tenantId, [policy.customerField]: { $in: auth.customerIds } } : NOTHING;
+    }
+    if (policy.kind === "custom" && policy.customerRead) return policy.customerRead(auth);
+    if (policy.kind === "user") return { userId: auth.userId };
+    if (policy.kind === "tenantUser") return { tenantId, userId: auth.userId };
+    return NOTHING;
+  }
   switch (policy.kind) {
     case "tenant":
       return tenantId ? { tenantId } : NOTHING;
@@ -335,6 +346,8 @@ export function policyFilter(policy: Policy, auth: AuthContext | null): Filter<D
 
 /** The write check for a policy (the WITH CHECK clause). */
 function policyAllows(policy: Policy, auth: AuthContext | null, doc: Document): boolean {
+  // Client logins never write business data; only their own per-user rows.
+  if (auth?.scope === "customer") return (policy.kind === "user" || policy.kind === "tenantUser") && doc.userId === auth.userId;
   const tenantId = auth?.tenantId ?? null;
   const visible = (v: unknown) =>
     auth?.scope === "tenant" || ((auth?.scope === "vendor" || auth?.scope === "self") && typeof v === "string" && auth.vendorIds.includes(v));
@@ -403,6 +416,13 @@ export class ScopedCollection<T extends Document = Doc> {
   private scope(filter: Filter<T> = {}): Filter<T> {
     if (this.mode === "system") return filter;
     return and(policyFilter(this.spec().policy, this.auth()), filter as Filter<Document>) as Filter<T>;
+  }
+
+  /** A client login (customer scope) never changes business data, whatever a service tries. */
+  private denyClientWrite(): void {
+    if (this.mode === "system" || this.auth()?.scope !== "customer") return;
+    const kind = this.spec().policy.kind;
+    if (kind !== "user" && kind !== "tenantUser") throw new ScopeViolation(this.name);
   }
 
   private check(doc: Document): void {
@@ -532,6 +552,7 @@ export class ScopedCollection<T extends Document = Doc> {
   }
 
   async updateOne(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
+    this.denyClientWrite();
     const coll = await this.raw();
     const scoped = this.scope(filter);
     const sync = this.syncEnabled();
@@ -570,6 +591,7 @@ export class ScopedCollection<T extends Document = Doc> {
   }
 
   async updateMany(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
+    this.denyClientWrite();
     const coll = await this.raw();
     const scoped = this.scope(filter);
     const sync = this.syncEnabled();
@@ -588,6 +610,7 @@ export class ScopedCollection<T extends Document = Doc> {
   }
 
   async findOneAndUpdate(filter: Filter<T>, update: UpdateFilter<T> | Document[], options: FindOneAndUpdateOptions = {}) {
+    this.denyClientWrite();
     const coll = await this.raw();
     const before = await coll.findOne(this.scope(filter), this.opts({}));
     if (!before) {
@@ -609,17 +632,20 @@ export class ScopedCollection<T extends Document = Doc> {
   }
 
   async deleteOne(filter: Filter<T>, options?: DeleteOptions) {
+    this.denyClientWrite();
     if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
     return (await this.raw()).deleteOne(this.scope(filter), this.opts(options));
   }
 
   async deleteMany(filter: Filter<T>, options?: DeleteOptions) {
+    this.denyClientWrite();
     if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
     return (await this.raw()).deleteMany(this.scope(filter), this.opts(options));
   }
 
   /** Bulk writes are system-only (seeding, telemetry ingestion); they bypass sync logging. */
   async bulkWrite(ops: AnyBulkWriteOperation<T>[]) {
+    this.denyClientWrite();
     if (this.mode !== "system") throw new Error("bulkWrite is only available through sys()");
     if (!ops.length) return null;
     return (await this.raw()).bulkWrite(ops, this.opts({ ordered: false }));

@@ -5,8 +5,9 @@ import { TENANT_PERMISSIONS, type Permission } from "./catalog";
  * - tenant: all data in the tenant
  * - vendor: only data belonging to the vendors listed on the membership
  * - self:   only the user's own records (drivers)
+ * - customer: only trips of the customers listed on the membership, and their children (client logins)
  */
-export const SCOPE_TYPES = ["tenant", "vendor", "self"] as const;
+export const SCOPE_TYPES = ["tenant", "vendor", "self", "customer"] as const;
 export type ScopeType = (typeof SCOPE_TYPES)[number];
 
 export const SYSTEM_ROLE_KEYS = [
@@ -18,6 +19,8 @@ export const SYSTEM_ROLE_KEYS = [
   "vendor_operator",
   "driver",
   "viewer",
+  "department_admin",
+  "client_viewer",
 ] as const;
 export type SystemRoleKey = (typeof SYSTEM_ROLE_KEYS)[number];
 
@@ -247,6 +250,20 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
       "alert.read",
       "report.read",
     ],
+  },
+  department_admin: {
+    key: "department_admin",
+    name: "Department",
+    description: "Creates, edits and disables client logins and chooses which customers each one sees. Nothing else.",
+    allowedScopes: ["tenant"],
+    permissions: ["user.read", "user.manage", "role.read", "customer.read"],
+  },
+  client_viewer: {
+    key: "client_viewer",
+    name: "Client",
+    description: "A customer's login: read-only status and payment status of its own trips. No amounts.",
+    allowedScopes: ["customer"],
+    permissions: ["client_trip.read"],
   },
 };
 

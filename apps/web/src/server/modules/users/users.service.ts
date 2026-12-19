@@ -14,7 +14,7 @@ import { accessService } from "@/server/modules/auth/access.service";
 import { authService } from "@/server/modules/auth/auth.service";
 import { ensureCatalog } from "@/server/modules/auth/catalog";
 import { EMAIL_COLLATION, type UserRow, userDirectoryService } from "@/server/modules/auth/user-directory.service";
-import { assertCanGrant, canAssignRole } from "./grant-policy";
+import { assertCanGrant, canAssignRole, CLIENT_ROLE_KEY, DEPARTMENT_ROLE_KEY } from "./grant-policy";
 
 // Port of apps/api/src/modules/users/users.service.ts.
 
@@ -32,6 +32,7 @@ type MembershipRow = {
   lastLoginAt: Date | null;
   createdAt: Date;
   version: number;
+  customerIds?: string[];
 };
 
 /**
@@ -71,10 +72,12 @@ export class UsersService {
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
     await ensureCatalog();
+    const customerIds = input.scopeType === "customer" ? [...new Set(input.customerIds)] : [];
     const tenantId = actor.tenantId!;
 
     const outcome = await tx(async () => {
       await this.assertVendorsVisible(input.vendorIds);
+      await this.assertCustomersExist(customerIds);
       const roleId = await this.systemRoleId(input.roleKey);
 
       const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
@@ -82,6 +85,7 @@ export class UsersService {
       // Email and phone of two different people: the invitation goes to the email's owner, and the
       // clash is recorded for the administrator instead of telling the caller who owns what.
       const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
+      if ((byEmail || byPhone) && actor.roleKey === DEPARTMENT_ROLE_KEY) await this.assertClientLoginOnly(roleId, tenantId, [byEmail, byPhone]);
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -106,6 +110,7 @@ export class UsersService {
           scopeType: input.scopeType,
           status,
           vendorIds: [...input.vendorIds],
+          customerIds,
           ...(elsewhere ? { invitee: { name: input.name, email: input.email ?? null, phone: input.phone ?? null } } : {}),
           createdBy: actor.userId,
           updatedBy: actor.userId,
@@ -121,7 +126,7 @@ export class UsersService {
       }
 
       const shown = elsewhere ? { name: input.name, email: input.email ?? null, phone: input.phone ?? null } : { name: user.name, email: user.email, phone: user.phone };
-      const after = { userId: user._id, ...shown, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, status };
+      const after = { userId: user._id, ...shown, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, customerIds, status };
       await auditService.record({ action: "membership.created", entityType: "membership", entityId: membershipId, after: { ...after, createdUser } });
       if (clash) {
         await auditService.record({ action: "membership.invite_conflict", entityType: "membership", entityId: membershipId, after: { email: input.email ?? null, phone: input.phone ?? null } });
@@ -161,17 +166,22 @@ export class UsersService {
 
       const roleKey = (input.roleKey ?? current.roleKey) as SystemRoleKey;
       const scopeType = (input.scopeType ?? current.scopeType) as ScopeType;
-      const vendorIds = scopeType === "tenant" ? [] : (input.vendorIds ?? currentVendors);
-      if (scopeType !== "tenant" && vendorIds.length === 0) {
+      const vendorIds = scopeType === "tenant" || scopeType === "customer" ? [] : (input.vendorIds ?? currentVendors);
+      const customerIds = scopeType === "customer" ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
+      if (scopeType === "customer" && customerIds.length === 0) {
+        throw Errors.validation([{ path: "customerIds", message: "Select at least one customer" }]);
+      }
+      if (scopeType !== "tenant" && scopeType !== "customer" && vendorIds.length === 0) {
         throw Errors.validation([{ path: "vendorIds", message: "Select at least one vendor" }]);
       }
       if (scopeType === "self" && vendorIds.length !== 1) {
         throw Errors.validation([{ path: "vendorIds", message: "A driver belongs to exactly one vendor" }]);
       }
-      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined;
+      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined || input.customerIds !== undefined;
       if (accessChanged) {
         assertCanGrant(actor, roleKey, scopeType, vendorIds);
         await this.assertVendorsVisible(vendorIds);
+        await this.assertCustomersExist(customerIds);
       }
 
       const nextStatus = input.status ?? (current.status === "invited" ? "invited" : current.status);
@@ -181,7 +191,7 @@ export class UsersService {
       const roleId = await this.systemRoleId(roleKey);
       await sys("memberships").updateOne(
         { _id: membershipId, tenantId: actor.tenantId!, version: input.version },
-        { $set: { roleId, scopeType, status: nextStatus, updatedBy: actor.userId }, $inc: { version: 1 } },
+        { $set: { roleId, scopeType, status: nextStatus, updatedBy: actor.userId, ...(accessChanged ? { customerIds } : {}) }, $inc: { version: 1 } },
       );
       if (accessChanged) {
         await col("membership_vendors").deleteMany({ membershipId });
@@ -193,8 +203,8 @@ export class UsersService {
         await this.syncMembershipVendorIds(membershipId);
       }
 
-      const before = { roleKey: current.roleKey, scopeType: current.scopeType, vendorIds: currentVendors, status: current.status };
-      const after = { roleKey, scopeType, vendorIds, status: nextStatus };
+      const before = { roleKey: current.roleKey, scopeType: current.scopeType, vendorIds: currentVendors, customerIds: current.customerIds ?? [], status: current.status };
+      const after = { roleKey, scopeType, vendorIds, customerIds, status: nextStatus };
       await auditService.record({ action: "membership.updated", entityType: "membership", entityId: membershipId, before, after });
       await eventsService.emit({
         type: "membership.updated",
@@ -244,6 +254,19 @@ export class UsersService {
     return authService.inviteLink(target.userId, membershipId);
   }
 
+  /**
+   * The Department login sees client logins only, so an email or phone that already has an account
+   * is refused with one message whoever owns it (staff here, another organization, a driver): it
+   * must not learn that a staff account exists, nor attach one and read its details back. Only a
+   * person who is already a client login here gets the usual "already has access" answer.
+   */
+  private async assertClientLoginOnly(clientRoleId: string, tenantId: string, users: (UserRow | null)[]): Promise<void> {
+    const ids = [...new Set(users.filter((u): u is UserRow => !!u).map((u) => u._id))];
+    const asClient = await sys("memberships").countDocuments({ tenantId, userId: { $in: ids }, roleId: clientRoleId });
+    if (asClient > 0) throw Errors.conflict("This person already has access to this organization.");
+    throw Errors.conflict("This email or phone number cannot be used for a new client login. Use a different one.");
+  }
+
   /** Inviting someone is granting their role: nobody can invite a role above their own. */
   private assertCanInvite(row: MembershipRow): void {
     if (!canAssignRole(currentAuth(), row.roleKey as SystemRoleKey)) {
@@ -260,6 +283,11 @@ export class UsersService {
   private async visibility(): Promise<Filter<Doc>> {
     const auth = currentAuth();
     const tenantId = auth.tenantId!;
+    // The Department login sees client logins only, never any other user.
+    if (auth.roleKey === DEPARTMENT_ROLE_KEY) {
+      const client = await sys("roles").findOne({ key: CLIENT_ROLE_KEY, tenantId: null }, { projection: { _id: 1 } });
+      return { tenantId, roleId: client?._id ?? "none" };
+    }
     if (auth.scope === "tenant") return { tenantId };
     // membership_vendors is scoped to the caller's vendors (app_vendor_visible).
     const ids = await col("membership_vendors").distinct("membershipId", {});
@@ -296,6 +324,7 @@ export class UsersService {
           lastLoginAt: { $cond: [masked, null, "$u.lastLoginAt"] },
           createdAt: "$createdAt",
           version: "$version",
+          customerIds: "$customerIds",
         },
       },
     ];
@@ -313,6 +342,9 @@ export class UsersService {
           .toArray()
       : [];
     const vendorName = new Map(vendors.map((v) => [v._id, v.name as string]));
+    const wantedCustomers = [...new Set(rows.flatMap((r) => r.customerIds ?? []))];
+    const customers = wantedCustomers.length ? await col("customers").find({ _id: { $in: wantedCustomers } }, { projection: { name: 1 } }).toArray() : [];
+    const customerName = new Map(customers.map((c) => [c._id, c.name as string]));
     return rows.map((r) => ({
       membershipId: r.membershipId,
       userId: r.userId,
@@ -325,6 +357,7 @@ export class UsersService {
       vendors: links
         .filter((l) => l.membershipId === r.membershipId && vendorName.has(l.vendorId as string))
         .map((l) => ({ id: l.vendorId as string, name: vendorName.get(l.vendorId as string)! })),
+      customers: (r.customerIds ?? []).filter((id) => customerName.has(id)).map((id) => ({ id, name: customerName.get(id)! })),
       mfaEnabled: !!r.mfaEnabled,
       lastLoginAt: r.lastLoginAt ? new Date(r.lastLoginAt).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
@@ -343,6 +376,14 @@ export class UsersService {
     const found = await col("vendors").countDocuments({ _id: { $in: [...vendorIds] }, deletedAt: null });
     if (found !== new Set(vendorIds).size) {
       throw Errors.validation([{ path: "vendorIds", message: "One or more vendors do not exist" }]);
+    }
+  }
+
+  private async assertCustomersExist(customerIds: readonly string[]): Promise<void> {
+    if (customerIds.length === 0) return;
+    const found = await col("customers").countDocuments({ _id: { $in: [...customerIds] }, deletedAt: null });
+    if (found !== new Set(customerIds).size) {
+      throw Errors.validation([{ path: "customerIds", message: "One or more customers do not exist" }]);
     }
   }
 

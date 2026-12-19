@@ -51,6 +51,7 @@ export interface BranchRow extends Doc {
 
 export interface CustomerRow extends Doc {
   id: string;
+  parentCustomerId?: string | null;
   tenantId: string;
   code: string;
   name: string;
@@ -154,10 +155,14 @@ defineCollection("customers", {
     paymentTermsDays: 30,
     notes: null,
     status: "active",
+    parentCustomerId: null,
     ...tracked(),
   }),
   sync: { entity: "customer", vendorMode: "none", wide: true },
-  indexes: [{ key: { tenantId: 1, code: 1 }, name: "customers_tenant_code_uq", unique: true, partialFilterExpression: NOT_DELETED }],
+  indexes: [{ key: { tenantId: 1, code: 1 }, name: "customers_tenant_code_uq", unique: true, partialFilterExpression: NOT_DELETED },
+    // New name: databases that ran PR #9 hold customers_parent_idx with a $type filter, which equality and $in cannot use.
+    { key: { tenantId: 1, parentCustomerId: 1 }, name: "customers_parent_eq_idx", partialFilterExpression: { parentCustomerId: { $gt: "" } } },
+  ],
 });
 
 defineCollection("customer_sites", {
