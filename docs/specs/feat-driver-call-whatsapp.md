@@ -1,6 +1,6 @@
 # Call or WhatsApp the driver from the screen
 
-Status: approved
+Status: in review
 Branch: feat/driver-call-whatsapp (on top of feat/payment-follow-up)
 Approved-by: Ramprasanth, 2026-12-19 (asked for in chat; screen-only, short form)
 
@@ -26,3 +26,6 @@ Next to a driver, staff press **Call** and the phone's call app opens with the n
 - The "Auto-call ... answered, confirmed <place>" lines on late trips are a simulation: no call is made. Remove them, or label them "Demo"? Recommended: remove them now that staff have real buttons. Left as they are until decided.
 
 ## Checkpoints
+Checkpoint: PASS 0d836df 2026-12-19 independent review, 0 must-fix
+- Kept: a foreign number typed without its + or 00 can look like an Indian number (65 9123 4567). Drivers here have Indian numbers; type the + for any other.
+- Kept: on the trips list the row is itself a link, so Call and WhatsApp there are buttons, as Call was before.
