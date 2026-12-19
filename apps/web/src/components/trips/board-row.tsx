@@ -4,6 +4,7 @@ import type { TripListItem } from "@vms/contracts";
 import { AlertTriangle, ArrowRight, FileCheck2, MapPin, Phone, Timer, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { StatusPill, TONE, TRIP_STATUS } from "@/components/common/status";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { AutoCallNote } from "@/components/trips/journey";
 import { LrCell } from "@/components/trips/lr-cell";
 import { reachedLine } from "@/components/trips/destination";
@@ -56,26 +57,6 @@ export function Place({ name, full }: { name: string; full: string }) {
   );
 }
 
-/** The row is itself a link, so the call button is a button (an anchor inside an anchor is invalid). */
-function CallBtn({ driver }: { driver: { name: string; phone: string | null } }) {
-  if (!driver.phone) return null;
-  return (
-    <button
-      type="button"
-      aria-label={`Call driver ${driver.name}`}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.location.href = `tel:${driver.phone!.replace(/[^\d+]/g, "")}`;
-      }}
-      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-xs font-medium text-foreground hover:bg-muted"
-    >
-      <Phone className="size-3 text-primary" aria-hidden />
-      Call
-    </button>
-  );
-}
-
 /** One row of the board: departures and arrivals at a glance. */
 export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
   const near = nearDestination(t);
@@ -94,6 +75,12 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.progressPct ?? journey?.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
   const remainingKm = t.remainingKm ?? journey?.remainingKm ?? null;
   const canCall = ["assigned", "dispatched", "running"].includes(t.status);
+  const contactTrip = {
+    code: t.code,
+    origin: t.origin.short ?? t.origin.name,
+    destination: t.destination.short ?? t.destination.name,
+    truck: t.vehicle ? formatRegistration(t.vehicle.registrationNumber) : null,
+  };
   const alertsOpen = t.openAlerts ?? 0;
   return (
     <Link
@@ -247,7 +234,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               · {formatPhone(t.driver.phone)}
             </span>
           )}
-          {canCall && <CallBtn driver={t.driver} />}
+          {canCall && <ContactDriver driver={t.driver} trip={contactTrip} nested />}
         </p>
       )}
 
@@ -266,7 +253,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
                   <Phone className="size-3.5 shrink-0" aria-hidden />
                   {formatPhone(t.driver.phone)}
                 </span>
-                {canCall && <CallBtn driver={t.driver} />}
+                {canCall && <ContactDriver driver={t.driver} trip={contactTrip} nested />}
               </p>
             )}
           </>

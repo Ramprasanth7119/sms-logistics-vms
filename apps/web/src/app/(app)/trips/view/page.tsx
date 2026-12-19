@@ -17,13 +17,14 @@ import { TripForm } from "@/components/trips/trip-form";
 import { TripAdvances } from "@/components/trips/trip-advances";
 import { DestinationPanel, ReportButtons } from "@/components/trips/destination";
 import { TripFinance } from "@/components/trips/trip-finance";
-import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
+import { ContactDriver } from "@/components/common/contact-driver";
+import { AutoCallLog, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
+import { formatKm, formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
@@ -264,8 +265,14 @@ function Detail({ id }: { id: string }) {
                 </Link>
                 <p className="flex flex-wrap items-center gap-2">
                   <UserRound className="size-4 text-muted-foreground" aria-hidden /> {t.driver?.name ?? "No driver"}
-                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{t.driver.phone}</span>}
-                  {["assigned", "dispatched", "running"].includes(t.status) && <CallDriverButton driver={t.driver} className="ml-auto" />}
+                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{formatPhone(t.driver.phone)}</span>}
+                  {["assigned", "dispatched", "running"].includes(t.status) && (
+                    <ContactDriver
+                      driver={t.driver}
+                      trip={{ code: t.code, origin: t.origin.short ?? t.origin.name, destination: t.destination.short ?? t.destination.name, truck: formatRegistration(t.vehicle.registrationNumber) }}
+                      className="sm:ml-auto"
+                    />
+                  )}
                 </p>
               </div>
             ) : (
