@@ -41,7 +41,7 @@ import { auditService } from "@/server/core/audit";
 import { type AuthContext, requestContext } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, type Doc, isUniqueViolation, lockFor, tx } from "@/server/core/mongo";
+import { col, type Doc, isUniqueViolation, lockFor, sys, tx } from "@/server/core/mongo";
 import { assertVersion, bumpVersion, definedOnly, found, likeRegex } from "@/server/core/query";
 import { addDays, tenantSettings } from "@/server/core/tenant-settings";
 import { postAutomatic } from "@/server/modules/finance/postings";
@@ -49,7 +49,7 @@ import { assertBranchUsable } from "@/server/modules/fleet/vehicles.service";
 import { myDriverIds } from "@/server/modules/auth/self-scope";
 import { filesService } from "@/server/modules/files/files.service";
 import { tripProgress } from "./trip-progress";
-import { billingView, paymentFilter, type StoredBilling } from "./trip-billing";
+import { billingView, deskBillingView, paymentFilter, type StoredBilling } from "./trip-billing";
 import { type SegmentGps, sampledTrack, segmentDistanceKm } from "../tracking/distance";
 import { nextTenantCounter } from "@/server/core/counters";
 import { buildJourney, stopPoint } from "./route-estimate";
@@ -300,7 +300,7 @@ export class TripsService {
         onHold: n("on_hold"),
         delayed,
         completedToday: done.length,
-        incomeToday: fixed(sumDecimals(done.map((d) => d.incomeAmount)), 2),
+        incomeToday: actor.scope === "desk" ? null : fixed(sumDecimals(done.map((d) => d.incomeAmount)), 2),
         distanceTodayKm: fixed(sumDecimals(done.map((d) => d.actualDistanceKm)), 1),
       };
     });
@@ -342,12 +342,13 @@ export class TripsService {
     const vehicleIds = rows.map((r) => r.vehicleId).filter((v): v is string => !!v);
     const states = vehicleIds.length ? await col("vehicle_states").find({ vehicleId: { $in: vehicleIds } }).toArray() : [];
 
+    const desk = actor.scope === "desk";
     return rows.map((t, i) => {
       const state = t.vehicleId && !CLOSED.includes(t.status) ? states.find((s) => s.vehicleId === t.vehicleId) : undefined;
       let events = eventRows.filter((e) => e.tripId === t._id);
       if (options.eventLimit && events.length > options.eventLimit) events = events.slice(-options.eventLimit);
       const branch = branchRows.find((b) => b._id === t.branchId);
-      return {
+      const detail: TripDetail = {
         ...items[i]!,
         branch: branch ? { id: String(branch._id), name: String(branch.name) } : null,
         ewayBillNumber: t.ewayBillNumber,
@@ -404,6 +405,7 @@ export class TripsService {
         createdAt: t.createdAt.toISOString(),
         updatedAt: t.updatedAt.toISOString(),
       };
+      return desk ? deskDetail(detail) : detail;
     });
   }
 
@@ -425,7 +427,9 @@ export class TripsService {
   async create(actor: AuthContext, input: TripInput): Promise<TripDetail> {
     const id = input.id ?? uuidv7();
     await tx(async () => {
-      await assertVendorUsable(input.vendorId);
+      if (actor.scope === "desk") assertDeskInput(actor, input, true);
+      const vendorId = await this.vendorFor(actor, input);
+      await assertVendorUsable(vendorId);
       if (input.branchId) await assertBranchUsable(input.branchId);
       if (input.customerId) await assertCustomer(input.customerId);
       const stops = await resolveStops(input.stops);
@@ -444,7 +448,7 @@ export class TripsService {
           _id: id,
           id,
           tenantId: actor.tenantId!,
-          vendorId: input.vendorId,
+          vendorId,
           branchId: input.branchId ?? null,
           code,
           lrNumber: input.lrNumber ?? null,
@@ -489,16 +493,16 @@ export class TripsService {
         if (isUniqueViolation(err)) throw Errors.conflict(`LR number ${input.lrNumber} is already used on another trip.`);
         throw err;
       }
-      await insertStops(actor.tenantId!, input.vendorId, id, stops);
+      await insertStops(actor.tenantId!, vendorId, id, stops);
       const trip = await lockTrip(id);
       await this.timeline(trip, "created", new Date(), { code, status });
       await auditService.record({
         action: "trip.created",
         entityType: "trip",
         entityId: id,
-        after: { code, vendorId: input.vendorId, status, ...(input.customFields?.length ? { customFields: input.customFields } : {}) },
+        after: { code, vendorId, status, ...(input.customFields?.length ? { customFields: input.customFields } : {}) },
       });
-      await eventsService.emit({ type: "trip.created", aggregateType: "trip", aggregateId: id, vendorId: input.vendorId, payload: { tripId: id, code, status } });
+      await eventsService.emit({ type: "trip.created", aggregateType: "trip", aggregateId: id, vendorId, payload: { tripId: id, code, status } });
       if (input.vehicleId) await this.assignTx(actor, trip, { vehicleId: input.vehicleId, driverId: input.driverId ?? null });
     });
     return this.get(actor, id);
@@ -508,6 +512,10 @@ export class TripsService {
     await tx(async () => {
       const trip = await this.lockVisible(actor, id);
       assertVersion(trip, input.version);
+      if (actor.scope === "desk") {
+        assertDeskInput(actor, input, false);
+        if (input.vendorId !== undefined && input.vendorId !== trip.vendorId) throw Errors.validation([{ path: "vendorId", message: "The truck owner follows the truck" }]);
+      }
       const status = trip.status as TripStatus;
       if (CLOSED.includes(status)) throw Errors.conflict("A closed trip cannot be changed.");
       const planning = ["draft", "scheduled", "assigned"].includes(status) || (status === "on_hold" && ["scheduled", "assigned"].includes(trip.heldFromStatus ?? ""));
@@ -576,20 +584,20 @@ export class TripsService {
   private async assignTx(actor: AuthContext, trip: TripRow, input: { vehicleId: string; driverId: string | null }): Promise<void> {
     const status = nextOrFail(trip.status as TripStatus, "assign");
     if (!trip.plannedDepartureAt) throw Errors.validation([{ path: "plannedDepartureAt", message: "Plan the departure before assigning a vehicle" }]);
-    const vehicle = await usableVehicle(input.vehicleId, trip.vendorId);
+    // A Trip Desk picks any truck of the tenant: the trip then belongs to the truck's owner.
+    const desk = actor.scope === "desk";
+    const vehicle = await usableVehicle(input.vehicleId, desk ? null : trip.vendorId);
+    const vendorId = desk ? vehicle.vendorId : trip.vendorId;
     // One open trip per vehicle: concurrent assignments of one vehicle take turns on its lock.
     await lockFor(`vehicle:${vehicle._id}`);
-    const busy = await col("trips").findOne(
-      { _id: { $ne: trip._id }, vehicleId: vehicle._id, deletedAt: null, status: { $in: ["assigned", "dispatched", "running", "arrived"] } },
-      { projection: { code: 1 } },
-    );
-    if (busy) throw Errors.conflict(`${vehicle.registrationNumber as string} already has trip ${busy.code as string}. Finish or cancel it first.`);
+    await assertVehicleFree(vehicle._id, trip._id, vehicle.registrationNumber, "assign");
     const defaultDriver = await currentDriverOf(vehicle._id);
-    const driver = await usableDriver(input.driverId ?? defaultDriver, trip.vendorId, trip.plannedDepartureAt);
+    const driver = await usableDriver(input.driverId ?? defaultDriver, vendorId, trip.plannedDepartureAt);
     // The driver (default or a replacement for this trip) must not be out on another trip; a
     // replacement never becomes the vehicle's default driver.
     await assertDriverFree(driver._id, trip._id);
-    await setTrip(trip, { status, vehicleId: vehicle._id, driverId: driver._id, updatedBy: actor.system ? null : actor.userId });
+    await setTrip(trip, { status, vehicleId: vehicle._id, driverId: driver._id, ...(vendorId !== trip.vendorId ? { vendorId } : {}), updatedBy: actor.system ? null : actor.userId });
+    if (vendorId !== trip.vendorId) await col("trip_stops").updateMany({ tripId: trip._id }, { $set: { vendorId } });
     const payload = { tripId: trip._id, vehicleId: vehicle._id, registrationNumber: vehicle.registrationNumber, driverId: driver._id, driverName: driver.name };
     await this.timeline(trip, "assign", new Date(), payload);
     await auditService.record({ action: "trip.assigned", entityType: "trip", entityId: trip._id, before: { vehicleId: trip.vehicleId, driverId: trip.driverId }, after: payload });
@@ -875,6 +883,25 @@ export class TripsService {
     });
   }
 
+  /** The truck owner of a new trip: the one in the request, or for a desk the chosen truck's owner (else the own fleet). */
+  private async vendorFor(actor: AuthContext, input: TripInput): Promise<string> {
+    if (actor.scope !== "desk") {
+      if (!input.vendorId) throw Errors.validation([{ path: "vendorId", message: "Choose the truck owner" }]);
+      return input.vendorId;
+    }
+    let owner: string | null = null;
+    if (input.vehicleId) {
+      const v = await col("vehicles").findOne({ _id: input.vehicleId, deletedAt: null }, { projection: { vendorId: 1 } });
+      if (!v) throw Errors.validation([{ path: "vehicleId", message: "Choose a vehicle you have access to" }]);
+      owner = v.vendorId as string;
+    } else {
+      owner = ((await col("vendors").findOne({ code: "SMS", deletedAt: null }, { projection: { _id: 1 } }))?._id as string | undefined) ?? null;
+      if (!owner) throw Errors.validation([{ path: "vehicleId", message: "Choose a truck: no own fleet is set up yet" }]);
+    }
+    if (input.vendorId && input.vendorId !== owner) throw Errors.validation([{ path: "vendorId", message: "The truck owner follows the truck" }]);
+    return owner;
+  }
+
   // ── internals ──
 
   private async timeline(trip: TripRow, type: string, at: Date, payload: Record<string, unknown>, source: "user" | "gps" | "system" = "user"): Promise<void> {
@@ -987,6 +1014,7 @@ export class TripsService {
     const withLrCopy = await filesService.ownersWithFiles("trip", ids);
     const now = new Date();
     const today = (await tenantSettings()).today;
+    const desk = requestContext.get()?.auth?.scope === "desk";
     return rows.map((t) => {
       const stops = stopRows.filter((s) => s.tripId === t._id).map((s) => ({ ...s, city: cityOf(s.customerSiteId) }));
       const origin = stops[0];
@@ -1025,7 +1053,7 @@ export class TripsService {
             })
           : null;
       const place = (s: typeof origin) => ({ name: s?.name ?? "—", short: s ? shortPlaceName(s.name, s.city) : "—", latitude: s?.latitude ?? null, longitude: s?.longitude ?? null });
-      return {
+      const item: TripListItem = {
         id: t._id,
         code: t.code,
         lrNumber: t.lrNumber,
@@ -1063,6 +1091,7 @@ export class TripsService {
         billing: billingView(t.billing, today),
         version: t.version,
       };
+      return desk ? deskItem(item, deskBillingView(t.billing, today)) : item;
     });
   }
 }
@@ -1070,6 +1099,42 @@ export class TripsService {
 export const tripsService = new TripsService();
 
 // ── helpers ─────────────────────────────────────────────────────────────────
+
+/*
+ * What a Trip Desk may see of a trip. The answer is built from these lists of allowed fields; a field
+ * added to a trip later stays hidden from the desk until it is named here. Amounts are null.
+ */
+const DESK_ITEM_FIELDS = [
+  "id", "code", "lrNumber", "hasLrCopy", "indentType", "thirdParty", "status", "heldFromStatus", "vendor", "customer", "vehicle", "driver", "origin", "destination",
+  "stopCount", "plannedDepartureAt", "expectedArrivalAt", "startedAt", "arrivedAt", "unloadStartedAt", "unloadFinishedAt", "completedAt", "progressPct", "etaAt",
+  "remainingKm", "delayMinutes", "journey", "estimatedDistanceKm", "actualDistanceKm", "cargoDescription", "currency", "swapped", "openAlerts", "version",
+] as const;
+const DESK_DETAIL_FIELDS = [
+  ...DESK_ITEM_FIELDS, "branch", "customFields", "ewayBillNumber", "cargoWeightTonnes", "packages", "distanceSource", "startOdometerKm", "endOdometerKm", "closeReason",
+  "notes", "stops", "segments", "events", "live", "createdAt", "updatedAt",
+] as const;
+
+function pickFields<T extends object>(source: T, keys: readonly string[]): Record<string, unknown> {
+  const from = source as Record<string, unknown>;
+  return Object.fromEntries(keys.filter((k) => k in from).map((k) => [k, from[k]]));
+}
+
+function deskItem(item: TripListItem, billing: TripListItem["billing"]): TripListItem {
+  return { ...pickFields(item, DESK_ITEM_FIELDS), incomeAmount: null, billing } as unknown as TripListItem;
+}
+
+function deskDetail(detail: TripDetail): TripDetail {
+  return { ...pickFields(detail, DESK_DETAIL_FIELDS), incomeAmount: null, rateType: null, rateAmount: null, billing: detail.billing } as unknown as TripDetail;
+}
+
+/** A Trip Desk may not send a rate or a 3PL mark, nor put a trip on a client it does not have. Nothing sent is echoed back. */
+function assertDeskInput(actor: AuthContext, input: { rateType?: string | null; rateAmount?: string | null; thirdParty?: boolean; customerId?: string | null }, creating: boolean): void {
+  if (input.rateType != null || input.rateAmount != null) throw Errors.validation([{ path: "rateAmount", message: "Rates are not available to this login" }]);
+  if (input.thirdParty === true) throw Errors.validation([{ path: "thirdParty", message: "3PL trips are not available to this login" }]);
+  if (creating || input.customerId !== undefined) {
+    if (!input.customerId || !actor.customerIds.includes(input.customerId)) throw Errors.validation([{ path: "customerId", message: "Choose one of your clients" }]);
+  }
+}
 
 /** Approximation of "delayed" (late departure, or past the expected arrival while running). */
 function delayedFilter(now: Date = new Date()): Filter<Doc> {
@@ -1234,10 +1299,10 @@ interface VehicleDoc {
   operationalStatus: string;
 }
 
-async function usableVehicle(vehicleId: string, vendorId: string): Promise<VehicleDoc> {
+async function usableVehicle(vehicleId: string, vendorId: string | null): Promise<VehicleDoc> {
   const v = (await col("vehicles").findOne({ _id: vehicleId, deletedAt: null })) as unknown as VehicleDoc | null;
   if (!v) throw Errors.validation([{ path: "vehicleId", message: "Choose a vehicle you have access to" }]);
-  if (v.vendorId !== vendorId) throw Errors.validation([{ path: "vehicleId", message: "The vehicle must belong to the trip's vendor" }]);
+  if (vendorId && v.vendorId !== vendorId) throw Errors.validation([{ path: "vehicleId", message: "The vehicle must belong to the trip's vendor" }]);
   if (v.lifecycleStatus !== "active") throw Errors.validation([{ path: "vehicleId", message: `${v.registrationNumber} is not active` }]);
   if (v.operationalStatus === "maintenance") throw Errors.validation([{ path: "vehicleId", message: `${v.registrationNumber} is in maintenance` }]);
   return v;
@@ -1266,18 +1331,33 @@ async function usableDriver(driverId: string | null, vendorId: string, at: Date)
   return d;
 }
 
-const UNDERWAY: Filter<Doc> = {
-  $or: [{ status: { $in: UNDERWAY_STATUSES } }, { status: "on_hold", heldFromStatus: { $in: UNDERWAY_STATUSES } }],
+/** Assigned, or on the road (also while on hold): the truck or driver is taken. */
+const BUSY: Filter<Doc> = {
+  $or: [
+    { status: { $in: ["assigned", ...UNDERWAY_STATUSES] } },
+    { status: "on_hold", heldFromStatus: { $in: ["assigned", ...UNDERWAY_STATUSES] } },
+  ],
 };
 
-async function assertVehicleFree(vehicleId: string, tripId: string, reg: string): Promise<void> {
-  const other = await col("trips").findOne({ $and: [{ vehicleId, _id: { $ne: tripId }, deletedAt: null }, UNDERWAY] }, { projection: { code: 1 } });
-  if (other) throw Errors.conflict(`${reg} is already on trip ${other.code}.`);
+/** Reads every trip of the tenant, not only the caller's rows: a trip hidden from a Trip Desk still blocks the truck. */
+function otherBusyTrip(field: "vehicleId" | "driverId", id: string, tripId: string) {
+  const tenantId = requestContext.get()?.auth?.tenantId;
+  return sys("trips").findOne({ $and: [{ tenantId, [field]: id, _id: { $ne: tripId }, deletedAt: null }, BUSY] }, { projection: { code: 1 } });
+}
+
+const isDesk = () => requestContext.get()?.auth?.scope === "desk";
+
+async function assertVehicleFree(vehicleId: string, tripId: string, reg: string, style: "assign" | "claim" = "claim"): Promise<void> {
+  const other = await otherBusyTrip("vehicleId", vehicleId, tripId);
+  if (!other) return;
+  if (isDesk()) throw Errors.conflict(`${reg} is busy on another trip`);
+  throw Errors.conflict(style === "assign" ? `${reg} already has trip ${other.code}. Finish or cancel it first.` : `${reg} is already on trip ${other.code}.`);
 }
 
 async function assertDriverFree(driverId: string, tripId: string): Promise<void> {
-  const other = await col("trips").findOne({ $and: [{ driverId, _id: { $ne: tripId }, deletedAt: null }, UNDERWAY] }, { projection: { code: 1 } });
-  if (other) throw Errors.conflict(`The driver is already on trip ${other.code}.`);
+  const other = await otherBusyTrip("driverId", driverId, tripId);
+  if (!other) return;
+  throw Errors.conflict(isDesk() ? "The driver is busy on another trip" : `The driver is already on trip ${other.code}.`);
 }
 
 /** Odometer and fuel level now: from GPS when it reports them, otherwise the vehicle record. */

@@ -45,6 +45,15 @@ export function billingView(stored: StoredBilling | null | undefined, today: str
   return { ...b, daysLeft: b.status === "billed" && b.dueDate ? paymentDaysLeft(b.dueDate, today) : null };
 }
 
+/**
+ * What a Trip Desk sees of the payment: the status, why it is Unbilled (the reason, not finance's own
+ * note), the due date and the days left. No bill date, invoice number, credit days or paid date.
+ */
+export function deskBillingView(stored: StoredBilling | null | undefined, today: string): TripBilling {
+  const b = billingView(stored, today);
+  return { ...UNBILLED_STORED, status: b.status, unbilledReason: b.unbilledReason, dueDate: b.dueDate, daysLeft: b.daysLeft };
+}
+
 /** Completed trips with a payment status. A trip without the field is Unbilled. */
 export function paymentFilter(payment: TripPaymentFilter, today: string): Filter<Doc> {
   const status = "completed";

@@ -373,6 +373,81 @@ function policyAllows(policy: Policy, auth: AuthContext | null, doc: Document): 
   }
 }
 
+// ── Trip Desk (scope "desk") ─────────────────────────────────────────────────────────────────
+// The desk branch runs before every policy kind, for reads and writes. A collection that is not
+// named here returns nothing and cannot be written. Trips are limited to the ticked customers
+// (3PL trips are hidden); children of trips and files are reached only through a visible trip.
+
+type DeskRule = {
+  read: "tenant" | "trips" | "customers" | "customerOf" | { viaTrip: string; extra?: Document };
+  /** Operations a desk may do on the collection. */
+  write?: readonly ("insert" | "update" | "delete")[];
+};
+
+const DESK_RULES: Record<string, DeskRule> = {
+  trips: { read: "trips", write: ["insert", "update"] },
+  trip_stops: { read: { viaTrip: "tripId" }, write: ["insert", "update", "delete"] },
+  trip_segments: { read: { viaTrip: "tripId" }, write: ["insert", "update"] },
+  trip_events: { read: { viaTrip: "tripId" }, write: ["insert"] },
+  alerts: { read: { viaTrip: "tripId" } },
+  files: { read: { viaTrip: "ownerId", extra: { ownerType: "trip" } }, write: ["insert", "update"] },
+  vehicles: { read: "tenant", write: ["update"] },
+  drivers: { read: "tenant" },
+  vehicle_driver_assignments: { read: "tenant" },
+  vehicle_states: { read: "tenant" },
+  branches: { read: "tenant" },
+  vendors: { read: "tenant" },
+  customers: { read: "customers" },
+  customer_sites: { read: "customerOf" },
+  audit_logs: { read: "tenant", write: ["insert"] },
+};
+
+function deskTripFilter(auth: AuthContext): Filter<Document> {
+  if (!auth.tenantId || !auth.customerIds.length) return NOTHING;
+  return { tenantId: auth.tenantId, customerId: { $in: auth.customerIds }, thirdParty: { $ne: true } };
+}
+
+/** The ids a filter pins a field to (a string or $in), or null when it does not. */
+function pinnedIds(filter: Document, field: string): string[] | null {
+  const v = filter[field];
+  if (typeof v === "string") return [v];
+  if (v && typeof v === "object" && Array.isArray((v as { $in?: unknown }).$in)) return (v as { $in: unknown[] }).$in.filter((x): x is string => typeof x === "string");
+  return null;
+}
+
+async function visibleTripIds(auth: AuthContext, only: string[] | null): Promise<string[]> {
+  const f = deskTripFilter(auth);
+  if (f === NOTHING || (only && !only.length)) return [];
+  const session = ambient.getStore();
+  const filter = (only ? { $and: [f, { deletedAt: null }, { _id: { $in: only } }] } : { $and: [f, { deletedAt: null }] }) as unknown as Filter<Document>;
+  return (await (await database()).collection("trips").distinct("_id", filter as never, session ? { session } : {})) as unknown as string[];
+}
+
+async function deskReadFilter(name: string, auth: AuthContext, userFilter: Document): Promise<Filter<Document>> {
+  const rule = DESK_RULES[name];
+  const tenantId = auth.tenantId;
+  if (!rule || !tenantId) return NOTHING;
+  if (rule.read === "tenant") return { tenantId };
+  if (rule.read === "trips") return deskTripFilter(auth);
+  if (rule.read === "customers") return auth.customerIds.length ? ({ tenantId, _id: { $in: auth.customerIds } } as unknown as Filter<Document>) : NOTHING;
+  if (rule.read === "customerOf") return auth.customerIds.length ? { tenantId, customerId: { $in: auth.customerIds } } : NOTHING;
+  const ids = await visibleTripIds(auth, pinnedIds(userFilter, rule.read.viaTrip));
+  return ids.length ? { tenantId, [rule.read.viaTrip]: { $in: ids }, ...(rule.read.extra ?? {}) } : NOTHING;
+}
+
+/** Whether a desk may store this document (the WITH CHECK clause). */
+async function deskAllows(name: string, auth: AuthContext, doc: Document): Promise<boolean> {
+  const rule = DESK_RULES[name];
+  if (!rule || !auth.tenantId || doc.tenantId !== auth.tenantId) return false;
+  if (rule.read === "trips") return typeof doc.customerId === "string" && auth.customerIds.includes(doc.customerId) && doc.thirdParty !== true;
+  if (typeof rule.read === "object") {
+    if (rule.read.extra && Object.entries(rule.read.extra).some(([k, v]) => doc[k] !== v)) return false;
+    const id = doc[rule.read.viaTrip];
+    return typeof id === "string" && (await visibleTripIds(auth, [id])).length === 1;
+  }
+  return true;
+}
+
 /** Thrown when a write would put a row outside the caller's tenant/vendor scope (old SQLSTATE 42501). */
 export class ScopeViolation extends AppError {
   constructor(collection: string) {
@@ -413,9 +488,17 @@ export class ScopedCollection<T extends Document = Doc> {
     return requestContext.get()?.auth ?? null;
   }
 
-  private scope(filter: Filter<T> = {}): Filter<T> {
+  private async scope(filter: Filter<T> = {}): Promise<Filter<T>> {
     if (this.mode === "system") return filter;
-    return and(policyFilter(this.spec().policy, this.auth()), filter as Filter<Document>) as Filter<T>;
+    const auth = this.auth();
+    const read = auth?.scope === "desk" ? await deskReadFilter(this.name, auth, filter as Document) : policyFilter(this.spec().policy, auth);
+    return and(read, filter as Filter<Document>) as Filter<T>;
+  }
+
+  /** A desk login may only do the operations its rule names on a collection. */
+  private denyDeskWrite(op: "insert" | "update" | "delete"): void {
+    if (this.mode === "system" || this.auth()?.scope !== "desk") return;
+    if (!DESK_RULES[this.name]?.write?.includes(op)) throw new ScopeViolation(this.name);
   }
 
   /** A client login (customer scope) never changes business data, whatever a service tries. */
@@ -425,9 +508,11 @@ export class ScopedCollection<T extends Document = Doc> {
     if (kind !== "user" && kind !== "tenantUser") throw new ScopeViolation(this.name);
   }
 
-  private check(doc: Document): void {
+  private async check(doc: Document): Promise<void> {
     if (this.mode === "system") return;
-    if (!policyAllows(this.spec().policy, this.auth(), doc)) throw new ScopeViolation(this.name);
+    const auth = this.auth();
+    const ok = auth?.scope === "desk" ? await deskAllows(this.name, auth, doc) : policyAllows(this.spec().policy, auth, doc);
+    if (!ok) throw new ScopeViolation(this.name);
   }
 
   private opts<O extends object>(o?: O): O & { session?: ClientSession } {
@@ -435,7 +520,8 @@ export class ScopedCollection<T extends Document = Doc> {
     return { ...(o ?? ({} as O)), ...(session ? { session } : {}) };
   }
 
-  private prepareInsert(doc: Document): Document {
+  private async prepareInsert(doc: Document): Promise<Document> {
+    this.denyDeskWrite("insert");
     const spec = this.spec();
     if (spec.appendOnly === undefined || spec.appendOnly) {
       /* append-only collections still allow inserts */
@@ -448,7 +534,7 @@ export class ScopedCollection<T extends Document = Doc> {
       out.createdAt ??= now;
       out.updatedAt ??= now;
     }
-    this.check(out);
+    await this.check(out);
     return out;
   }
 
@@ -463,7 +549,7 @@ export class ScopedCollection<T extends Document = Doc> {
   }
 
   /** WITH CHECK for updates: the vendor/tenant a $set moves a row to must be inside the scope. */
-  private checkUpdate(update: UpdateFilter<T> | Document[], before: Document) {
+  private async checkUpdate(update: UpdateFilter<T> | Document[], before: Document): Promise<void> {
     if (this.mode === "system") return;
     // Removing, renaming or computing a scope field could move a row out of every scope check.
     const refuse = () => {
@@ -480,40 +566,41 @@ export class ScopedCollection<T extends Document = Doc> {
     const u = update as { $set?: Document; $unset?: Document; $rename?: Record<string, string> };
     if (u.$unset && SCOPE_FIELDS.some((f) => f in u.$unset!)) refuse();
     if (u.$rename && Object.entries(u.$rename).some(([from, to]) => SCOPE_FIELDS.includes(from) || SCOPE_FIELDS.includes(to))) refuse();
-    if (u.$set && SCOPE_FIELDS.some((f) => f in u.$set!)) this.check({ ...before, ...u.$set });
+    if (u.$set && (this.auth()?.scope === "desk" || SCOPE_FIELDS.some((f) => f in u.$set!))) await this.check({ ...before, ...u.$set });
   }
 
   // reads
 
   find(filter: Filter<T> = {}, options?: FindOptions) {
     return {
-      toArray: async () => (await this.raw()).find(this.scope(filter), this.opts(options)).toArray(),
+      toArray: async () => (await this.raw()).find(await this.scope(filter), this.opts(options)).toArray(),
       /** Async iteration without loading everything (exports). */
-      cursor: async () => (await this.raw()).find(this.scope(filter), this.opts(options)),
+      cursor: async () => (await this.raw()).find(await this.scope(filter), this.opts(options)),
     };
   }
 
   async findOne(filter: Filter<T> = {}, options?: FindOptions) {
-    return (await this.raw()).findOne(this.scope(filter), this.opts(options));
+    return (await this.raw()).findOne(await this.scope(filter), this.opts(options));
   }
 
   async countDocuments(filter: Filter<T> = {}, options?: CountDocumentsOptions) {
-    return (await this.raw()).countDocuments(this.scope(filter), this.opts(options));
+    return (await this.raw()).countDocuments(await this.scope(filter), this.opts(options));
   }
 
   async distinct(key: string, filter: Filter<T> = {}) {
-    return (await this.raw()).distinct(key, this.scope(filter), this.opts({}));
+    return (await this.raw()).distinct(key, await this.scope(filter), this.opts({}));
   }
 
   async aggregate<R extends Document = Document>(pipeline: Document[], options?: AggregateOptions): Promise<R[]> {
-    const scoped = this.mode === "system" ? pipeline : [{ $match: policyFilter(this.spec().policy, this.auth()) }, ...pipeline];
+    const auth = this.auth();
+    const scoped = this.mode === "system" ? pipeline : [{ $match: auth?.scope === "desk" ? await deskReadFilter(this.name, auth, {}) : policyFilter(this.spec().policy, auth) }, ...pipeline];
     return (await this.raw()).aggregate<R>(scoped, this.opts(options)).toArray();
   }
 
   // writes
 
   async insertOne(doc: OptionalUnlessRequiredId<T> | Document) {
-    const prepared = this.prepareInsert(doc as Document);
+    const prepared = await this.prepareInsert(doc as Document);
     const res = await (await this.raw()).insertOne(prepared as OptionalUnlessRequiredId<T>, this.opts({}));
     await refreshDerived(this.name, [prepared._id]);
     await this.logSync([], [prepared]);
@@ -522,7 +609,8 @@ export class ScopedCollection<T extends Document = Doc> {
 
   async insertMany(docs: (OptionalUnlessRequiredId<T> | Document)[]) {
     if (!docs.length) return { insertedCount: 0 };
-    const prepared = docs.map((d) => this.prepareInsert(d as Document));
+    const prepared: Document[] = [];
+    for (const d of docs) prepared.push(await this.prepareInsert(d as Document));
     const res = await (await this.raw()).insertMany(prepared as OptionalUnlessRequiredId<T>[], this.opts({}));
     await refreshDerived(this.name, prepared.map((d) => d._id));
     await this.logSync([], prepared);
@@ -553,18 +641,19 @@ export class ScopedCollection<T extends Document = Doc> {
 
   async updateOne(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
     this.denyClientWrite();
+    this.denyDeskWrite("update");
     const coll = await this.raw();
-    const scoped = this.scope(filter);
+    const scoped = await this.scope(filter);
     const sync = this.syncEnabled();
     const before = sync || this.mode === "scoped" ? await coll.findOne(scoped, this.opts({})) : null;
-    if (before) this.checkUpdate(update, before);
+    if (before) await this.checkUpdate(update, before);
     if (!before && options?.upsert) {
       const res = await coll.updateOne(scoped, this.touchUpsert(update), this.opts(options));
       if (res.upsertedId && touchesInputs(this.spec(), update)) await refreshDerived(this.name, [res.upsertedId]);
       if (res.upsertedId) {
         const after = await coll.findOne({ _id: res.upsertedId } as Filter<T>, this.opts({}));
         if (after) {
-          this.check(after);
+          await this.check(after);
           await this.logSync([], [after]);
         }
       }
@@ -592,12 +681,13 @@ export class ScopedCollection<T extends Document = Doc> {
 
   async updateMany(filter: Filter<T>, update: UpdateFilter<T> | Document[], options?: UpdateOptions) {
     this.denyClientWrite();
+    this.denyDeskWrite("update");
     const coll = await this.raw();
-    const scoped = this.scope(filter);
+    const scoped = await this.scope(filter);
     const sync = this.syncEnabled();
     const needsBefore = sync || (this.mode === "scoped" && touchesScopeFields(update));
     const before = needsBefore ? await coll.find(scoped, this.opts({})).toArray() : [];
-    for (const b of before) this.checkUpdate(update, b);
+    for (const b of before) await this.checkUpdate(update, b);
     // The rows to re-derive are fixed before the write: it may change the fields the filter matched on.
     const derive = touchesInputs(this.spec(), update) ? (needsBefore ? before.map((b) => b._id) : await coll.distinct("_id", scoped, this.opts({}))) : [];
     const res = await coll.updateMany(needsBefore ? ({ $and: [scoped, { _id: { $in: before.map((b) => b._id) } }] } as Filter<T>) : scoped, this.touch(update), this.opts(options));
@@ -611,20 +701,21 @@ export class ScopedCollection<T extends Document = Doc> {
 
   async findOneAndUpdate(filter: Filter<T>, update: UpdateFilter<T> | Document[], options: FindOneAndUpdateOptions = {}) {
     this.denyClientWrite();
+    this.denyDeskWrite("update");
     const coll = await this.raw();
-    const before = await coll.findOne(this.scope(filter), this.opts({}));
+    const before = await coll.findOne(await this.scope(filter), this.opts({}));
     if (!before) {
       if (!options.upsert) return null;
-      const res = await coll.findOneAndUpdate(this.scope(filter), this.touchUpsert(update), this.opts({ ...options, returnDocument: "after" }));
+      const res = await coll.findOneAndUpdate(await this.scope(filter), this.touchUpsert(update), this.opts({ ...options, returnDocument: "after" }));
       if (res && touchesInputs(this.spec(), update)) await refreshDerived(this.name, [res._id]);
       if (res) {
-        this.check(res);
+        await this.check(res);
         await this.logSync([], [res]);
       }
       return res;
     }
-    this.checkUpdate(update, before);
-    const after = await coll.findOneAndUpdate({ $and: [this.scope(filter), { _id: before._id }] } as Filter<T>, this.touch(update), this.opts({ ...options, returnDocument: "after" }));
+    await this.checkUpdate(update, before);
+    const after = await coll.findOneAndUpdate({ $and: [await this.scope(filter), { _id: before._id }] } as Filter<T>, this.touch(update), this.opts({ ...options, returnDocument: "after" }));
     if (!after) throw Errors.conflict("The record changed while you were saving it. Refresh and try again.");
     if (touchesInputs(this.spec(), update)) await refreshDerived(this.name, [before._id]);
     await this.logSync([before], [after]);
@@ -633,14 +724,16 @@ export class ScopedCollection<T extends Document = Doc> {
 
   async deleteOne(filter: Filter<T>, options?: DeleteOptions) {
     this.denyClientWrite();
+    this.denyDeskWrite("delete");
     if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
-    return (await this.raw()).deleteOne(this.scope(filter), this.opts(options));
+    return (await this.raw()).deleteOne(await this.scope(filter), this.opts(options));
   }
 
   async deleteMany(filter: Filter<T>, options?: DeleteOptions) {
     this.denyClientWrite();
+    this.denyDeskWrite("delete");
     if (this.spec().appendOnly) throw new Error(`${this.name} is append-only`);
-    return (await this.raw()).deleteMany(this.scope(filter), this.opts(options));
+    return (await this.raw()).deleteMany(await this.scope(filter), this.opts(options));
   }
 
   /** Bulk writes are system-only (seeding, telemetry ingestion); they bypass sync logging. */

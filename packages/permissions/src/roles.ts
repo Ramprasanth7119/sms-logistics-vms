@@ -69,7 +69,7 @@ const OPERATIONS_MANAGER_PERMISSIONS: Permission[] = [
     "notification.manage",
     "report.read",
     "report.export",
-;
+];
 
 const DESK_PERMISSIONS: Permission[] = ["trip.read", "trip.create", "trip.update", "trip.assign", "trip.start", "trip.complete", "file.upload", "file.read"];
 
@@ -87,7 +87,6 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
     description: "Runs day-to-day operations: trips, live tracking, geofences and alerts.",
     allowedScopes: ["tenant", "vendor"],
     permissions: OPERATIONS_MANAGER_PERMISSIONS,
-  },
   },
   fleet_manager: {
     key: "fleet_manager",

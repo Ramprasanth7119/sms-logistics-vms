@@ -17,7 +17,7 @@ export interface MembershipAccess {
   roleName: string;
   scope: ScopeType;
   vendorIds: string[];
-  /** Customer scope: the membership's customers plus their children (sub-logins such as Apollo DC under Apollo). */
+  /** Customer and desk scope: the membership's customers plus their children (sub-logins such as Apollo DC under Apollo). */
   customerIds: string[];
   permissions: Permission[];
   /** The membership's version when this was loaded: every role, status or vendor change raises it. */
@@ -117,7 +117,7 @@ export class AccessService {
     const links = await sys("membership_vendors").find({ membershipId }, { projection: { vendorId: 1 } }).toArray();
     const vendorIds = links.map((l) => l.vendorId as string).sort();
 
-    const customerIds = m.scopeType === "customer" ? await this.expandCustomers(m.tenantId as string, (m.customerIds as string[] | undefined) ?? []) : [];
+    const customerIds = m.scopeType === "customer" || m.scopeType === "desk" ? await this.expandCustomers(m.tenantId as string, (m.customerIds as string[] | undefined) ?? []) : [];
 
     return {
       membershipId: m._id,

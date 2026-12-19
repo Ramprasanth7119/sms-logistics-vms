@@ -32,7 +32,9 @@ export const DEFAULT_CATEGORIES: { kind: "income" | "expense"; code: string; nam
  * role (no RLS) for background consumers. Without an authenticated caller we are in the latter.
  */
 function table(name: string): ScopedCollection<Doc> {
-  return requestContext.get()?.auth ? col(name) : sys(name);
+  const auth = requestContext.get()?.auth;
+  // The automatic posting of a completed trip's freight is done by the system, also when a Trip Desk completes the trip.
+  return auth && auth.scope !== "desk" ? col(name) : sys(name);
 }
 
 /** Make sure the tenant has the default categories (new tenants get them on first use). */

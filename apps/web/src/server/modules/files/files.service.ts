@@ -24,6 +24,8 @@ export class FilesService {
     if (!SUPPORTED_OWNERS.has(input.ownerType)) {
       throw Errors.validation([{ path: "ownerType", message: `Attachments for ${input.ownerType} are not available yet` }]);
     }
+    // A Trip Desk attaches files to trips only.
+    if (actor.scope === "desk" && input.ownerType !== "trip") throw Errors.notFound("Owner");
     const tenantId = actor.tenantId!;
     const id = uuidv7();
     const storageKey = `tenant/${tenantId}/${input.ownerType}/${input.ownerId}/${id}/${sanitizeFileName(input.fileName)}`;

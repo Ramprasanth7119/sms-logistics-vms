@@ -6,6 +6,7 @@ import { Errors } from "@/server/core/errors";
 import { type AuthGuard, setAuthGuard } from "@/server/core/router";
 import { AccessService, accessService, MFA_REQUIRED_ROLES } from "./access.service";
 import { ensureCatalog } from "./catalog";
+import { deskMayCall } from "./desk-routes";
 import { sessionService } from "./session.service";
 import { tokenService } from "./token.service";
 import { userDirectoryService } from "./user-directory.service";
@@ -69,6 +70,12 @@ export const authGuard: AuthGuard = async (bearer, route) => {
   // A client login (customer scope) reaches only routes that name a permission it holds, plus its own
   // account routes. Anything merely "authenticated" (search, overview, sync, notifications) is refused.
   if (auth.scope === "customer" && route.access === "authenticated" && !route.path.startsWith("/auth/")) {
+    throw Errors.forbidden();
+  }
+
+  // A Trip Desk login reaches only the routes on its list (and its own account routes): every other
+  // route is refused whatever permission it asks for, also routes open to any signed-in user.
+  if (auth.scope === "desk" && !route.path.startsWith("/auth/") && !deskMayCall(route.method, route.path)) {
     throw Errors.forbidden();
   }
 

@@ -14,7 +14,11 @@ import { accessService } from "@/server/modules/auth/access.service";
 import { authService } from "@/server/modules/auth/auth.service";
 import { ensureCatalog } from "@/server/modules/auth/catalog";
 import { EMAIL_COLLATION, type UserRow, userDirectoryService } from "@/server/modules/auth/user-directory.service";
-import { assertCanGrant, canAssignRole, CLIENT_ROLE_KEY, DEPARTMENT_ROLE_KEY } from "./grant-policy";
+import { assertCanGrant, canAssignRole, DEPARTMENT_ROLE_KEY, DESK_ROLE_KEY } from "./grant-policy";
+
+/** Client and Trip Desk logins hold chosen clients and no vendors. */
+const hasClients = (scope: string) => scope === "customer" || scope === "desk";
+const noVendors = (scope: string) => scope === "tenant" || hasClients(scope);
 
 // Port of apps/api/src/modules/users/users.service.ts.
 
@@ -72,7 +76,7 @@ export class UsersService {
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
     await ensureCatalog();
-    const customerIds = input.scopeType === "customer" ? [...new Set(input.customerIds)] : [];
+    const customerIds = hasClients(input.scopeType) ? [...new Set(input.customerIds)] : [];
     const tenantId = actor.tenantId!;
 
     const outcome = await tx(async () => {
@@ -85,6 +89,8 @@ export class UsersService {
       // Email and phone of two different people: the invitation goes to the email's owner, and the
       // clash is recorded for the administrator instead of telling the caller who owns what.
       const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
+      // The Operations Head cannot take over an email or phone that already belongs to a user; it is not told whose.
+      if (actor.roleKey === DEPARTMENT_ROLE_KEY && (byEmail || byPhone)) throw Errors.conflict("This email or phone cannot be used for a new login.");
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -150,6 +156,7 @@ export class UsersService {
   async update(actor: AuthContext, membershipId: string, input: UpdateMembershipRequest): Promise<UserListItem> {
     await ensureCatalog();
     const result = await tx(async () => {
+      if (actor.roleKey === DEPARTMENT_ROLE_KEY && membershipId === actor.membershipId) throw Errors.forbidden("You cannot change your own access.");
       const current = (await this.baseQuery({ _id: membershipId }))[0];
       if (!current) throw Errors.notFound("User");
       if (current.userId === actor.userId) throw Errors.forbidden("You cannot change your own access.");
@@ -165,12 +172,12 @@ export class UsersService {
 
       const roleKey = (input.roleKey ?? current.roleKey) as SystemRoleKey;
       const scopeType = (input.scopeType ?? current.scopeType) as ScopeType;
-      const vendorIds = scopeType === "tenant" || scopeType === "customer" ? [] : (input.vendorIds ?? currentVendors);
-      const customerIds = scopeType === "customer" ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
-      if (scopeType === "customer" && customerIds.length === 0) {
-        throw Errors.validation([{ path: "customerIds", message: "Select at least one customer" }]);
+      const vendorIds = noVendors(scopeType) ? [] : (input.vendorIds ?? currentVendors);
+      const customerIds = hasClients(scopeType) ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
+      if (hasClients(scopeType) && customerIds.length === 0) {
+        throw Errors.validation([{ path: "customerIds", message: "Select at least one client" }]);
       }
-      if (scopeType !== "tenant" && scopeType !== "customer" && vendorIds.length === 0) {
+      if (!noVendors(scopeType) && vendorIds.length === 0) {
         throw Errors.validation([{ path: "vendorIds", message: "Select at least one vendor" }]);
       }
       if (scopeType === "self" && vendorIds.length !== 1) {
@@ -269,10 +276,10 @@ export class UsersService {
   private async visibility(): Promise<Filter<Doc>> {
     const auth = currentAuth();
     const tenantId = auth.tenantId!;
-    // The Department login sees client logins only, never any other user.
+    // The Operations Head sees Trip Desk logins only, never any other user.
     if (auth.roleKey === DEPARTMENT_ROLE_KEY) {
-      const client = await sys("roles").findOne({ key: CLIENT_ROLE_KEY, tenantId: null }, { projection: { _id: 1 } });
-      return { tenantId, roleId: client?._id ?? "none" };
+      const desk = await sys("roles").findOne({ key: DESK_ROLE_KEY, tenantId: null }, { projection: { _id: 1 } });
+      return { tenantId, roleId: desk?._id ?? "none" };
     }
     if (auth.scope === "tenant") return { tenantId };
     // membership_vendors is scoped to the caller's vendors (app_vendor_visible).
