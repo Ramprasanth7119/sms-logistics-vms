@@ -371,7 +371,7 @@ function Detail({ id }: { id: string }) {
                 </div>
                 <div>
                   <dt className="text-[13px] text-ink-3">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
-                  <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
+                  <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt ?? t.journey?.etaAt)}</dd>
                 </div>
                 <div>
                   <dt className="text-[13px] text-ink-3">Distance (planned)</dt>

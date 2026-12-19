@@ -1,0 +1,23 @@
+# Report times in IST, one arrival time, and paise in advances
+
+Branch `fix/report-times-and-eta`, cut from `fix/assign-busy-hint`. Short form: bug fixes found in testing, no new screen.
+
+## Problems
+1. Report downloads (Excel and CSV) wrote times in UTC. A fill at midnight on 19 December showed as 18 December 18:30. The other Excel lists were already right.
+2. A running trip could show three arrival times. The trip page used an assumed speed even when the truck's GPS gave a measured one.
+3. An advance of 1200.555 was accepted, shown as 1,201 on the confirm step and stored as 1200.56. An old error also stayed on the confirm step.
+
+## Changes
+1. Report times are Indian time in Excel and in CSV (`2026-12-19 00:00`).
+2. With a GPS position, the trip page uses the same arrival, speed and distance left as the trips list. Without one, the list and the details panel show the trip page's estimate instead of the plan or a dash.
+3. Advances and settlements take at most two decimals. The old error is cleared before the confirm step.
+
+## Checks
+- [ ] Unit tests for each of the three
+- [ ] Downloaded report opened and compared with the database
+- [ ] One arrival time in the list, the trip header and the details panel, with and without GPS
+
+## Checkpoints
+
+## Questions for the lead
+- A trip without GPS still gets its arrival from an assumed speed of 38 to 52 km/h, different for each trip, and the page shows it as "Average speed". It was there before and is marked "Estimated automatically", but it also decides "Running late". Keep it, use one fixed speed, or show only the plan?

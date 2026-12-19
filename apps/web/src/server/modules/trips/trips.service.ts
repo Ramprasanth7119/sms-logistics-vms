@@ -1060,6 +1060,7 @@ export class TripsService {
               originName: origin?.name,
               destinationName: destination?.name,
               gps: state ? [state.latitude as number, state.longitude as number] : null,
+              measured: progress.etaAt && progress.averageKph && progress.remainingKm !== null ? { etaAt: progress.etaAt, averageKph: progress.averageKph, remainingKm: progress.remainingKm } : null,
               now,
             })
           : null;

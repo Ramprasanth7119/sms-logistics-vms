@@ -17,6 +17,8 @@ export interface Progress {
   progressPct: number | null;
   etaAt: Date | null;
   remainingKm: number | null;
+  /** The speed the estimate uses: the truck's own so far, or 45 until there is enough of the trip to measure. */
+  averageKph: number | null;
   delayMinutes: number;
 }
 
@@ -28,6 +30,7 @@ export function tripProgress(t: ProgressInput, now: Date = new Date()): Progress
   let progressPct: number | null = null;
   let etaAt: Date | null = null;
   let remainingKm: number | null = null;
+  let averageKph: number | null = null;
   const dest = t.destination?.latitude != null && t.destination.longitude != null ? { lat: t.destination.latitude, lng: t.destination.longitude } : null;
   const origin = t.origin?.latitude != null && t.origin.longitude != null ? { lat: t.origin.latitude, lng: t.origin.longitude } : null;
 
@@ -44,10 +47,11 @@ export function tripProgress(t: ProgressInput, now: Date = new Date()): Progress
       if (hours > 0.25 && covered > 2) speed = Math.max(25, Math.min(70, covered / hours));
     }
     etaAt = estimateArrival(straightLeft, speed, now);
+    averageKph = Math.round(speed);
   } else if (t.status === "arrived" || t.status === "completed") {
     progressPct = 100;
     remainingKm = 0;
   }
   const delayMinutes = tripDelayMinutes({ ...t, etaAt }, now);
-  return { progressPct, etaAt, remainingKm, delayMinutes };
+  return { progressPct, etaAt, remainingKm, averageKph, delayMinutes };
 }

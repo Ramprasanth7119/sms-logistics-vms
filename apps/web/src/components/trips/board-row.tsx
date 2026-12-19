@@ -66,7 +66,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.arrivedAt ?? (t.status === "completed" ? t.completedAt : null);
   const eta =
     t.status === "running"
-      ? (t.etaAt ?? t.expectedArrivalAt)
+      ? (t.etaAt ?? t.journey?.etaAt ?? t.expectedArrivalAt)
       : (arrived ?? t.expectedArrivalAt);
   const journey = t.status === "running" ? t.journey : null;
   const totalKm =

@@ -11,6 +11,7 @@ import { financeService } from "@/server/modules/finance/finance.service";
 import { idsOf, isNullFlag, lookup, notEndedBefore, num, routeEnds, tripEnd, zonedMidnight } from "./shared";
 import ExcelJS from "exceljs";
 import { buildCardReport } from "./card-reports";
+import { reportCell, reportCsvValue } from "./cells";
 import { buildFinanceReport } from "./finance-reports";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
@@ -166,21 +167,14 @@ export class ReportsService {
     ws.getRow(top).values = r.columns.map((c) => c.label);
     ws.getRow(top).font = { bold: true };
     ws.getRow(top).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF3F8" } };
-    const value = (type: ReportColumn["type"], v: string | number | null | undefined) => {
-      if (v === null || v === undefined || v === "") return null;
-      if (type === "money" || type === "number" || type === "percent" || type === "km") return Number(v);
-      if (type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(`${v}T00:00:00Z`);
-      if (type === "datetime" && typeof v === "string") return new Date(v);
-      return v;
-    };
     r.rows.forEach((row, i) => {
       const xr = ws.getRow(top + 1 + i);
-      xr.values = r.columns.map((c) => value(c.type, row[c.key]));
+      xr.values = r.columns.map((c) => reportCell(c.type, row[c.key]));
       if (row._kind === "group") xr.font = { bold: true };
     });
     if (r.totals) {
       const tr = ws.getRow(top + 1 + r.rows.length);
-      tr.values = r.columns.map((c, i) => (i === 0 ? "Total" : value(c.type, r.totals![c.key])));
+      tr.values = r.columns.map((c, i) => (i === 0 ? "Total" : reportCell(c.type, r.totals![c.key])));
       tr.font = { bold: true };
       tr.border = { top: { style: "thin" } };
     }
@@ -205,7 +199,7 @@ export class ReportsService {
       ...this.heading(r).map((h) => esc(h)),
       "",
       r.columns.map((c) => esc(c.label)).join(","),
-      ...r.rows.map((row) => r.columns.map((c) => esc(row[c.key])).join(",")),
+      ...r.rows.map((row) => r.columns.map((c) => esc(reportCsvValue(c.type, row[c.key]))).join(",")),
     ];
     if (r.totals) lines.push(r.columns.map((c, i) => esc(i === 0 ? "Total" : (r.totals![c.key] ?? ""))).join(","));
     return `${BOM}${lines.join("\r\n")}\r\n`;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildJourney, stopPoint } from "./route-estimate";
+import { tripProgress } from "./trip-progress";
 
 const salem = stopPoint({ name: "SALEM", latitude: null, longitude: null })!;
 const blr = stopPoint({ name: "BANGALORE", latitude: null, longitude: null })!;
@@ -23,6 +24,18 @@ describe("buildJourney", () => {
   it("reports how far the estimate is past the plan, without alarm text", () => {
     const j = buildJourney({ tripId: "t1", origin: salem, destination: blr, startedAt: start, expectedArrivalAt: new Date(start.getTime() + 3_600_000), now: new Date(start.getTime() + 3_600_000) })!;
     expect(j.behindMinutes).toBeGreaterThan(60);
+  });
+  it("shows the arrival measured from the truck's GPS, the same as the trips list", () => {
+    const now = new Date("2026-12-16T08:00:00Z");
+    const origin = { latitude: salem[0], longitude: salem[1] };
+    const destination = { latitude: blr[0], longitude: blr[1] };
+    const position = { latitude: (salem[0] + blr[0]) / 2, longitude: (salem[1] + blr[1]) / 2 };
+    const p = tripProgress({ status: "running", plannedDepartureAt: start, expectedArrivalAt: null, startedAt: start, arrivedAt: null, origin, destination, position }, now);
+    const measured = { etaAt: p.etaAt!, averageKph: p.averageKph!, remainingKm: p.remainingKm! };
+    const j = buildJourney({ tripId: "t1", origin: salem, destination: blr, startedAt: start, expectedArrivalAt: null, gps: [position.latitude, position.longitude], measured, now })!;
+    expect(j.etaAt).toBe(p.etaAt!.toISOString());
+    expect(j.averageKph).toBe(p.averageKph);
+    expect(j.remainingKm).toBe(Math.round(p.remainingKm!));
   });
   it("returns null for unknown places", () => {
     expect(stopPoint({ name: "Nowhereville", latitude: null, longitude: null })).toBeNull();
