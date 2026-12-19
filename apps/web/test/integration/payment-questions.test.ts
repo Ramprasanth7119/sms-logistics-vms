@@ -158,6 +158,23 @@ describe("replying", () => {
     expect(await bell(as.adminA, q.id)).toHaveLength(1);
     expect(await audits(q.id)).toContain("payment_question.answered");
   });
+
+  it("closes when the trip's VMS invoice is paid in full, not when it is part paid", async () => {
+    const customerId = await put("customers", { id: uuidv7(), tenantId: world.tenantA, code: "PQC", name: "Invoice Co" });
+    const t = await trip(null, { customerId });
+    const inv = (await as.financeA.call("POST", "/finance/invoices", { customerId, invoiceDate: today, tripIds: [t], gstRate: "0" })).data;
+    const issued = (await as.financeA.call("POST", `/finance/invoices/${inv.id}/issue`, { version: inv.version })).data;
+    expect(issued.status).toBe("issued");
+    const q = (await ask(as.adminA, [t])).data;
+    const receive = (amount: string) =>
+      as.financeA.call("POST", "/finance/payments", { direction: "received", customerId, paymentDate: today, amount, mode: "bank_transfer", allocations: [{ invoiceId: inv.id, amount }] });
+    expect((await receive("40.00")).status).toBe(201);
+    expect((await stored(q.id))!.status).toBe("open");
+    expect((await receive("60.00")).status).toBe(201);
+    expect(await stored(q.id)).toMatchObject({ status: "answered", reply: "Marked as paid" });
+    expect(await bell(as.adminA, q.id)).toHaveLength(1);
+    expect((await audits(q.id)).sort()).toEqual(["payment_question.answered", "payment_question.asked"]);
+  });
 });
 
 describe("reading", () => {

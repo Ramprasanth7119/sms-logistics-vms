@@ -129,7 +129,8 @@ function PaymentSheetBody({ payment, open }: { payment: TripPaymentFilter; open:
               <li key={t.id} className="flex items-start">
                 {canAsk && (
                   <Checkbox
-                    aria-label={`Choose ${t.code}`}
+                    aria-label={t.paymentQuestion?.status === "open" ? `${t.code}: finance is already asked` : `Choose ${t.code}`}
+                    title={t.paymentQuestion?.status === "open" ? "Finance is already asked about this trip" : undefined}
                     className="mt-3.5 ml-3 shrink-0"
                     disabled={t.paymentQuestion?.status === "open"}
                     checked={picked.includes(t.id)}

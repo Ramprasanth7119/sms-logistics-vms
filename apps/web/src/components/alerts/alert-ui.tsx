@@ -187,7 +187,7 @@ export function NotificationBell() {
                     if (!n.read) read.mutate({ ids: [n.id] });
                     setOpen(false);
                     // Only a page of this app.
-                    if (n.link?.startsWith("/") && !n.link.startsWith("//")) router.push(n.link);
+                    if (n.link && new URL(n.link, location.origin).origin === location.origin) router.push(n.link);
                     else if (n.alertId) router.push(`/alerts/?id=${n.alertId}`);
                   }}
                 >
