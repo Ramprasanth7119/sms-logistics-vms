@@ -17,7 +17,9 @@ describe("report times", () => {
     expect((reportCell("date", "2026-12-19") as Date).toISOString()).toBe("2026-12-19T00:00:00.000Z");
     expect(reportCell("money", "12.50")).toBe(12.5);
     expect(reportCell("datetime", null)).toBeNull();
-    expect(reportCell("datetime", "Total")).toBe("Total");
+    // a bunk name in the time column of a heading row
+    expect(reportCell("datetime", "Station 5")).toBe("Station 5");
+    expect(reportCsvValue("datetime", "Station 5")).toBe("Station 5");
     expect(reportCsvValue("date", "2026-12-19")).toBe("2026-12-19");
     expect(reportCsvValue("datetime", null)).toBeNull();
   });

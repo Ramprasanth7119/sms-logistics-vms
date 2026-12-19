@@ -42,6 +42,13 @@ export function formatMoney(value: string | null | undefined, currency = "INR"):
   return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value));
 }
 
+/** Like formatMoney, with the paise when there are any: for an amount about to be paid or settled. */
+export function formatMoneyExact(value: string): string {
+  const n = Number(value);
+  const paise = Math.round(n * 100) % 100 !== 0;
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: paise ? 2 : 0 }).format(n);
+}
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)

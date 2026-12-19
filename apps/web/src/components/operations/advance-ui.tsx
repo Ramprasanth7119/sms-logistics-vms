@@ -27,7 +27,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { prefetchOptions, useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
 import { useCan } from "@/lib/auth/session";
-import { formatDate, formatMoney, formatPhone } from "@/lib/format";
+import { formatDate, formatMoney, formatMoneyExact, formatPhone } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useAttemptKey } from "@/lib/use-attempt-key";
@@ -199,7 +199,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
     const rows: [string, string][] = [
       ["Paid to", `${recipient}${driver ? ` · ${formatPhone(driver.phone)}` : ""}`],
       ["Type", ADVANCE_TYPE_LABELS[f.values.type as AdvanceType]],
-      ["Amount", formatMoney(String(amount))],
+      ["Amount", formatMoneyExact(String(amount))],
       ["Date", formatDate(f.values.requestDate)],
       ["Vehicle", vehicle?.registrationNumber ?? "—"],
       ["Trip", (() => {
@@ -694,7 +694,7 @@ export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; o
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            Pay {formatMoney(advance.amount)} to {payeeName(advance)}
+            Pay {formatMoneyExact(advance.amount)} to {payeeName(advance)}
           </DialogTitle>
           <DialogDescription>
             {ADVANCE_TYPE_LABELS[advance.type]} advance {advance.code}

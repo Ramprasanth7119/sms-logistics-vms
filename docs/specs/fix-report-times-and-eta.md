@@ -10,7 +10,7 @@ Branch `fix/report-times-and-eta`, cut from `fix/assign-busy-hint`. Short form: 
 ## Changes
 1. Report times are Indian time in Excel and in CSV (`2026-12-19 00:00`).
 2. With a GPS position, the trip page uses the same arrival, speed and distance left as the trips list. Without one, the list and the details panel show the trip page's estimate instead of the plan or a dash.
-3. Advances and settlements take at most two decimals. The old error is cleared before the confirm step.
+3. Advances and settlements take at most two decimals. The old error is cleared before the confirm step, which shows the paise.
 
 ## Checks
 - [ ] Unit tests for each of the three
