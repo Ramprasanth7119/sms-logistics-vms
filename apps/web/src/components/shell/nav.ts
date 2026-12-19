@@ -35,6 +35,7 @@ import {
   Download,
   PieChart,
   CreditCard,
+  Table2,
 } from "lucide-react";
 
 export interface NavItem {
@@ -181,8 +182,30 @@ export const isClientRole = (roleKey: string | null | undefined) => roleKey === 
 export const CLIENT_HOME = "/my-trips";
 export const CLIENT_NAV: NavSection[] = [{ title: "My account", items: [{ label: "My trips", href: CLIENT_HOME, icon: Route, permission: "client_trip.read" }] }];
 
+/** A Trip Desk login: the trips of its own clients, as a list and as the sheet. Nothing else. */
+export const DESK_ROLE = "trip_desk";
+export const isDeskRole = (roleKey: string | null | undefined) => roleKey === DESK_ROLE;
+export const DESK_HOME = "/trips";
+export const DESK_NAV: NavSection[] = [
+  {
+    title: "Trips",
+    items: [
+      { label: "Trips", href: DESK_HOME, icon: Route, permission: "trip.read" },
+      { label: "Sheet", href: "/trips/sheet", icon: Table2, permission: "trip.read" },
+    ],
+  },
+];
+/** Pages a desk login may open; every other address sends it back to its trips. */
+export const deskMayOpen = (pathname: string) => pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/settings/security" || pathname === "/settings/appearance";
+
+/** Is the menu entry for this address current? The desk's "Trips" is not current on its own "Sheet". */
+export function pathActive(pathname: string, href: string, roleKey?: string | null): boolean {
+  if (isDeskRole(roleKey) && href === DESK_HOME) return pathname === href || (pathname.startsWith(`${href}/`) && !pathname.startsWith("/trips/sheet"));
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null): NavSection[] {
-  return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : NAV).map((section) => ({
+  return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : isDeskRole(roleKey) ? DESK_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;

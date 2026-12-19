@@ -19,8 +19,10 @@ import { useSearchTerm } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
 import { StatusPill, USER_STATUS } from "@/components/common/status";
 
-const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected truck owners", self: "Own records (driver)", customer: "Selected customers (client login)" };
-const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : u.scopeType === "customer" ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
+const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected truck owners", self: "Own records (driver)", customer: "Selected customers (client login)", desk: "Selected clients (trip desk)" };
+const hasClients = (scope: ScopeType) => scope === "customer" || scope === "desk";
+const noVendors = (scope: ScopeType) => scope === "tenant" || hasClients(scope);
+const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : hasClients(u.scopeType) ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
 
 function useRolesAndVendors() {
   const tenant = useTenantKey();
@@ -57,7 +59,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
             onChange={(e) => {
               const next = roles.find((r) => r.key === e.target.value);
               const scope = (next?.allowedScopes ?? []).filter((s) => actorScope === "tenant" || s !== "tenant")[0] ?? "tenant";
-              onChange({ roleKey: e.target.value, scopeType: scope, vendorIds: scope === "tenant" || scope === "customer" ? [] : value.vendorIds, customerIds: scope === "customer" ? value.customerIds : [] });
+              onChange({ roleKey: e.target.value, scopeType: scope, vendorIds: noVendors(scope) ? [] : value.vendorIds, customerIds: hasClients(scope) ? value.customerIds : [] });
             }}
           >
             <option value="" disabled>
@@ -79,7 +81,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
               value={value.scopeType}
               onChange={(e) => {
                 const scopeType = e.target.value as ScopeType;
-                onChange({ ...value, scopeType, vendorIds: scopeType === "tenant" || scopeType === "customer" ? [] : value.vendorIds, customerIds: scopeType === "customer" ? value.customerIds : [] });
+                onChange({ ...value, scopeType, vendorIds: noVendors(scopeType) ? [] : value.vendorIds, customerIds: hasClients(scopeType) ? value.customerIds : [] });
               }}
             >
               {scopes.map((s) => (
@@ -91,7 +93,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </Field>
       )}
-      {value.scopeType === "customer" && (
+      {hasClients(value.scopeType) && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">Clients</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
@@ -120,7 +122,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </fieldset>
       )}
-      {value.scopeType !== "tenant" && value.scopeType !== "customer" && (
+      {!noVendors(value.scopeType) && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's truck owner" : "Truck owners"}</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">

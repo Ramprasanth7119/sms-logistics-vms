@@ -27,23 +27,35 @@ export function useVendorOptions() {
 
 type CustomerOption = { id: string; name: string; code: string };
 
-function useCustomerOptions<T>(select: (all: CustomerOption[]) => T, enabled: boolean) {
+function useCustomerOptions<T>(select: (all: CustomerOption[]) => T, enabled: boolean, deskSelect: (own: CustomerOption[]) => T) {
   const tenant = useTenantKey();
   const can = useCan();
-  return useQuery({
+  const desk = useSession((s) => s.me?.membership?.scopeType === "desk");
+  const deskClients = useSession((s) => s.me?.membership?.customers);
+  // A Trip Desk may not list customers: its dropdowns hold its own clients, which the profile carries.
+  const own = useQuery({
+    queryKey: [tenant, "customers", "own"],
+    queryFn: async () => (deskClients ?? []).map((c) => ({ id: c.id, name: c.name, code: c.name })),
+    select: deskSelect,
+    enabled: desk && enabled,
+    staleTime: 60_000,
+  });
+  const all = useQuery({
     queryKey: [tenant, "customers", "options"],
     queryFn: async () => (await api<Page<CustomerOption>>("/customers", { query: { limit: 200 } })).items,
     select,
-    enabled: enabled && can("customer.read"),
+    enabled: enabled && !desk && can("customer.read"),
     staleTime: 5 * 60_000,
   });
+  return desk ? own : all;
 }
 
 /** The clients for a client dropdown (MRF, Apollo, Apollo DC), from the shared customers list. */
-export const useClientOptions = (enabled = true) => useCustomerOptions(pickClients, enabled);
+// A Trip Desk lists exactly its own clients, under their own names.
+export const useClientOptions = (enabled = true) => useCustomerOptions(pickClients, enabled, (own) => own.map((c) => ({ id: c.id, label: c.name })));
 
 /** Every other customer: the 3PL (external) ones. */
-export const useExternalOptions = (enabled = true) => useCustomerOptions(pickExternal, enabled);
+export const useExternalOptions = (enabled = true) => useCustomerOptions(pickExternal, enabled, () => []);
 
 export function useBranches() {
   const tenant = useTenantKey();
