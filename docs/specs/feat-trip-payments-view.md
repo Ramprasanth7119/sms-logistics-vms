@@ -47,3 +47,7 @@ Admin opens Trips, Payments (or the dashboard) and sees how many completed trips
 - The amount is the trip's freight, without GST. On a VMS invoice that is partly paid, the whole freight stays in Billed until the invoice is fully paid, as decided in `feat-trip-finance-status`. Is that right for the client? Built this way for now; Ramprasanth will discuss it with SMS Logistics (2026-12-19).
 
 ## Checkpoints
+Checkpoint: PASS 9345708 2026-12-19 frontend, backend, database, api-complexity 3 must-fix fixed
+- Fixed: one query for the totals instead of four; tests that a truck owner sees only its own trucks and a client login gets 403; a test for the offline payment filter.
+- Not added: an index on the payment status. It is a live database step, and one read of the completed trips is enough at this size. The reminder index from feat-trip-finance-status covers billed and overdue.
+- The per-client split and the analytics section were added after the reviewers ran: checked by tests and in the browser at 1366, 768 and 390 px.
