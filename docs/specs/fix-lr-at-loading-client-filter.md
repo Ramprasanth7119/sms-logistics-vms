@@ -19,3 +19,12 @@ No change to sign-in, roles, money rules, the audit log, stored data or packages
 
 ## Questions for the lead
 None.
+
+## Checks
+- [x] Type check and lint (0 errors), 135 unit tests
+- [x] Integration `payment-questions` (13): the payments list returns only the chosen client's payments, and nothing for an unknown client
+- [x] Browser on a local database, admin login, 1440 and 390 px, no sideways scroll: totals, invoices and payments change with the client; "Paid" clears the client; the create form has no LR number; the trip page shows the LR button; the sheet's new row reads "At loading"
+- Not checked: a real phone
+
+## Checkpoints
+- Checkpoint: PASS c4ed960 2026-12-20, screens and server reviewers (general agents with the repo's reviewer briefs), no must-fix. Judgement: choosing a client moves "Paid" to "Received" without a message, kept as written in Limits; no index for the client filter, the payments list is small
