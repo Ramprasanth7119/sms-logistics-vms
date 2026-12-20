@@ -18,6 +18,7 @@ import { orNull } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { QueryError } from "@/components/common/query-error";
+import { ClientSelect } from "@/components/common/client-select";
 import { INVOICE_VIEWS, useParties } from "@/components/finance/billing/shared";
 
 const paise = (x: string | number) => Math.round((Number(x) || 0) * 100);
@@ -207,21 +208,37 @@ export function PaymentDialog({ onClose, prefill }: { onClose: () => void; prefi
 export function Payments() {
   const tenant = useTenantKey();
   const [direction, setDirection] = useState<"all" | "received" | "paid">("all");
-  const { list, items } = useCursorList<PaymentItem>([tenant, "finance", "payments", direction], "/finance/payments", { direction: direction === "all" ? undefined : direction });
+  const [customerId, setCustomerId] = useState("");
+  const { list, items } = useCursorList<PaymentItem>([tenant, "finance", "payments", direction, customerId], "/finance/payments", {
+    direction: direction === "all" ? undefined : direction,
+    customerId: customerId || undefined,
+  });
+  // A client only pays us: choosing one leaves "Paid" (to suppliers), and "Paid" clears the client.
+  const chooseClient = (id: string) => {
+    setCustomerId(id);
+    if (id && direction === "paid") setDirection("received");
+  };
+  const chooseDirection = (d: typeof direction) => {
+    setDirection(d);
+    if (d === "paid") setCustomerId("");
+  };
   return (
     <Panel
       title="Payments"
       actions={
-        <FilterChips
-          label="Direction"
-          value={direction}
-          onChange={setDirection}
-          options={[
-            { value: "all", label: "All" },
-            { value: "received", label: "Received" },
-            { value: "paid", label: "Paid" },
-          ]}
-        />
+        <span className="flex flex-wrap items-center gap-2">
+          <ClientSelect external aria-label="Client" value={customerId} onChange={chooseClient} className="w-44 rounded-full" />
+          <FilterChips
+            label="Direction"
+            value={direction}
+            onChange={chooseDirection}
+            options={[
+              { value: "all", label: "All" },
+              { value: "received", label: "Received" },
+              { value: "paid", label: "Paid" },
+            ]}
+          />
+        </span>
       }
       bodyClassName="p-0"
     >
@@ -230,7 +247,7 @@ export function Payments() {
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
       ) : !items.length ? (
-        <EmptyState icon={Banknote} title="No payments" text="Receipts and supplier payments appear here." />
+        <EmptyState icon={Banknote} title="No payments" text={customerId ? "No payment received from this client." : "Receipts and supplier payments appear here."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="payments">
           {items.map((p) => (

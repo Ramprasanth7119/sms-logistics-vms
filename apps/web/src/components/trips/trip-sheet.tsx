@@ -464,7 +464,7 @@ export function TripSheet() {
   );
 }
 
-const placeholder = (col: ColumnKey) => ({ date: "Date", vehicle: "Vehicle", driver: "Driver", from: "From", to: "To", customer: "Client", lr: "LR number", cargo: "Cargo", status: "" })[col];
+const placeholder = (col: ColumnKey) => ({ date: "Date", vehicle: "Vehicle", driver: "Driver", from: "From", to: "To", customer: "Client", lr: "At loading", cargo: "Cargo", status: "" })[col];
 
 function newRowValue(col: ColumnKey, d: NewRowDraft): string {
   return ({ date: d.date, vehicle: d.vehicleId, driver: d.driverId, from: d.from, to: d.to, customer: d.customerId, lr: d.lr, cargo: d.cargo, status: "" })[col];

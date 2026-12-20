@@ -377,9 +377,12 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
 
       <FormSection title="Paperwork">
         <FormRow>
-          <Field label="LR number" error={f.errors.lrNumber}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.lrNumber} onChange={f.set("lrNumber")} />}
-          </Field>
+          {/* The LR is written at loading, so a new trip does not ask for it. */}
+          {trip && (
+            <Field label="LR number" error={f.errors.lrNumber}>
+              {(id, d) => <TextInput id={id} aria-describedby={d} value={v.lrNumber} onChange={f.set("lrNumber")} />}
+            </Field>
+          )}
           <Field label="E-way bill" hint="12 digits" error={f.errors.ewayBillNumber}>
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={v.ewayBillNumber} onChange={f.set("ewayBillNumber")} />}
           </Field>

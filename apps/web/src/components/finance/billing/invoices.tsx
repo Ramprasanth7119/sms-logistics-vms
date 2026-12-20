@@ -174,8 +174,9 @@ export function Invoices() {
   const [status, setStatus] = useState<"outstanding" | "overdue" | "draft" | "paid" | "cancelled" | "all">("outstanding");
   const [cancelling, setCancelling] = useState<InvoiceItem | null>(null);
   const [paying, setPaying] = useState<InvoiceItem | null>(null);
+  const [customerId, setCustomerId] = useState("");
   const apiStatus = status === "all" ? undefined : status === "overdue" ? "outstanding" : status;
-  const { list, items: loaded } = useCursorList<InvoiceItem>([tenant, "finance", "invoices", apiStatus], "/finance/invoices", { status: apiStatus });
+  const { list, items: loaded } = useCursorList<InvoiceItem>([tenant, "finance", "invoices", apiStatus, customerId], "/finance/invoices", { status: apiStatus, customerId: customerId || undefined });
   // "Overdue" is the unpaid invoices past their due date: all pages are loaded so none is missed.
   useLoadAll(list, status === "overdue");
   const items = status === "overdue" ? loaded.filter((i) => i.overdueDays > 0) : loaded;
@@ -192,7 +193,8 @@ export function Invoices() {
       title="Invoices"
       actions={
         <span className="flex flex-wrap items-center gap-2">
-          <ExportExcelButton path="/finance/invoices/export" name="invoices" permission="finance.read" size="sm" query={{ status: apiStatus }} />
+          <ExportExcelButton path="/finance/invoices/export" name="invoices" permission="finance.read" size="sm" query={{ status: apiStatus, customerId: customerId || undefined }} />
+          <ClientSelect external aria-label="Client" value={customerId} onChange={setCustomerId} className="w-44 rounded-full" />
           <FilterChips
           label="Status"
           value={status}
@@ -217,7 +219,7 @@ export function Invoices() {
       ) : status === "overdue" && list.hasNextPage && !list.isFetchNextPageError ? (
         <Skeleton className="m-5 h-40" />
       ) : !items.length ? (
-        <EmptyState icon={FileText} title="No invoices" text={status === "outstanding" ? "Every issued invoice is paid." : status === "overdue" ? "No unpaid invoice is past its due date." : "No invoices match."} />
+        <EmptyState icon={FileText} title="No invoices" text={customerId ? "Nothing here for this client. Try another status or client." : status === "outstanding" ? "Every issued invoice is paid." : status === "overdue" ? "No unpaid invoice is past its due date." : "No invoices match."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="invoices">
           {items.map((i) => (

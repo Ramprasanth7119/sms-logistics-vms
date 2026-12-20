@@ -12,6 +12,7 @@ import { CONNECTIVITY_STATUS, StatusPill, TRIP_STATUS } from "@/components/commo
 import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
+import { LrCell } from "@/components/trips/lr-cell";
 import { LrCopyPanel } from "@/components/trips/lr-copy-panel";
 import { CreateTripDialog } from "@/components/trips/create-trip-dialog";
 import { TripForm } from "@/components/trips/trip-form";
@@ -186,7 +187,7 @@ function Detail({ id }: { id: string }) {
               {t.branch && ` · ${t.branch.name}`}
             </p>
             <p className="mt-1 text-[13px] text-ink-3">
-              LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
+              <LrCell trip={t} className="text-[13px]" /> · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
               {t.thirdParty && " · 3PL (external client)"}
             </p>
           </div>

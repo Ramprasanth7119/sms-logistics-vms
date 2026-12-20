@@ -368,9 +368,10 @@ export class BillingService {
 
   // ── payments ──
 
-  async listPayments(q: { direction?: string; from?: string; to?: string; cursor?: string; limit: number }): Promise<Page<PaymentItem>> {
+  async listPayments(q: { direction?: string; customerId?: string; from?: string; to?: string; cursor?: string; limit: number }): Promise<Page<PaymentItem>> {
     const filters: Filter<Doc>[] = [];
     if (q.direction) filters.push({ direction: q.direction });
+    if (q.customerId) filters.push({ customerId: q.customerId });
     if (q.from) filters.push({ paymentDate: { $gte: q.from } });
     if (q.to) filters.push({ paymentDate: { $lte: q.to } });
     if (q.cursor) filters.push(beforeCursor("paymentDate", q.cursor));

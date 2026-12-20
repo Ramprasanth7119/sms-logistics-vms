@@ -195,12 +195,15 @@ export function TripPayments({ initial = "billed" }: { initial?: TripPaymentFilt
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-sm text-ink-3">Client</span>
+        <ClientChoiceSelect aria-label="Client" emptyLabel="All clients" value={client} onChange={setClient} className="w-52 rounded-full" />
+      </div>
       <TripPaymentTotals filter={filter} value={payment} onPick={setPayment} />
       <OpenPaymentQuestions />
       <PaymentQuestionFromUrl />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <TextInput aria-label="Search trips" placeholder="Trip or LR number" value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-full border-transparent bg-surface-warm sm:w-60" />
-        <ClientChoiceSelect aria-label="Client" emptyLabel="All clients" value={client} onChange={setClient} className="w-44 rounded-full" />
         <div className="sm:ml-auto">
           <ExportExcelButton path="/trips/export" name={`trips-${payment}`} permission="trip.read" query={query} />
         </div>

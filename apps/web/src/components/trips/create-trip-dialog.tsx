@@ -117,7 +117,7 @@ export function CreateTripDialog({
   const [advanceAmount, setAdvanceAmount] = useState<{ lane: string; value: string } | null>(null);
   const can = useCan();
   const canAdvance = can("advance.request");
-  const f = useFormState({ loadingDate: localToday(), customerId: repeat?.customerId ?? "", lrNumber: "", freightAmount: "", start: "", indentType: repeat?.indentType ?? "actual", account: repeat?.thirdParty ? "3pl" : "own" });
+  const f = useFormState({ loadingDate: localToday(), customerId: repeat?.customerId ?? "", freightAmount: "", start: "", indentType: repeat?.indentType ?? "actual", account: repeat?.thirdParty ? "3pl" : "own" });
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   // One key per attempt: a double click or a retry after a lost response cannot create two trips.
   const attempt = useRef<string>("");
@@ -249,7 +249,7 @@ export function CreateTripDialog({
     setAdvanceAmount(null);
     setGiveAdvance(true);
     setAdvanceResult(null);
-    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: keep ? f.values.account : "own" });
+    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", freightAmount: "", start: "", indentType: "actual", account: keep ? f.values.account : "own" });
     attempt.current = "";
   };
 
@@ -325,7 +325,6 @@ export function CreateTripDialog({
       originRef: origin.ref ?? undefined,
       destinationRef: destination.ref ?? undefined,
       loadingDate: f.values.loadingDate,
-      lrNumber: f.values.lrNumber.trim() || undefined,
       // blank freight: the rate card (server), else what this lane was charged last
       freightAmount: freight ? Number(freight) : usualFreight?.source === "trips" ? Number(usualFreight.amount) : undefined,
       start: f.values.start === "yes",
@@ -335,7 +334,7 @@ export function CreateTripDialog({
     } });
   };
 
-  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.lrNumber, f.values.freightAmount, f.values.start, f.values.indentType === "additional", f.values.account === "3pl"].filter(Boolean).length + extra.length;
+  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.freightAmount, f.values.start, f.values.indentType === "additional", f.values.account === "3pl"].filter(Boolean).length + extra.length;
   const serverError = (k: string, ...alt: string[]) => errors[k] ?? alt.map((a) => errors[a]).find(Boolean);
 
   return (
@@ -522,7 +521,7 @@ export function CreateTripDialog({
                   <span>
                     Optional fields
                     <span className="ml-2 text-[13px] font-normal text-ink-3">
-                      {optionalCount ? `${optionalCount} filled` : `Client${mrf ? " (MRF)" : ""}, LR number, freight, more`}
+                      {optionalCount ? `${optionalCount} filled` : `Client${mrf ? " (MRF)" : ""}, freight, more`}
                     </span>
                   </span>
                   <ChevronDown className={cn("size-4 text-ink-3 transition-transform duration-200 ease-[var(--ease-out)]", moreOpen && "rotate-180")} aria-hidden />
@@ -546,9 +545,6 @@ export function CreateTripDialog({
                           {(id, d) => <ExternalClientSelect id={id} aria-describedby={d} value={f.values.customerId} onChange={(c) => f.setValue("customerId", c)} />}
                         </Field>
                       )}
-                      <Field label="LR number" error={serverError("lrNumber")}>
-                        {(id, d) => <TextInput id={id} aria-describedby={d} value={f.values.lrNumber} onChange={f.set("lrNumber")} maxLength={40} placeholder="e.g. 24170" />}
-                      </Field>
                       <Field
                         label="Freight ₹"
                         error={serverError("freightAmount", "rateAmount")}
@@ -688,7 +684,6 @@ function Created({
             {TRIP_STATUS_LABELS[trip.status]}
             {trip.plannedDepartureAt && ` · ${new Date(trip.plannedDepartureAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: tenantTimeZone() })}`}
             {trip.rateAmount && ` · freight ${formatMoney(trip.rateAmount)}`}
-            {trip.lrNumber && ` · LR ${trip.lrNumber}`}
           </p>
           {trip.customFields.length > 0 && <p className="text-muted-foreground">{trip.customFields.map((c) => `${c.label}: ${c.value}`).join(" · ")}</p>}
         </div>

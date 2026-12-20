@@ -174,6 +174,15 @@ describe("replying", () => {
     expect(await stored(q.id)).toMatchObject({ status: "answered", reply: "Marked as paid" });
     expect(await bell(as.adminA, q.id)).toHaveLength(1);
     expect((await audits(q.id)).sort()).toEqual(["payment_question.answered", "payment_question.asked"]);
+
+    // the payments list can show one client only
+    const otherClient = await put("customers", { id: uuidv7(), tenantId: world.tenantA, code: "PQD", name: "Other Co" });
+    const other = { direction: "received", customerId: otherClient, paymentDate: today, amount: "25.00", mode: "bank_transfer", allocations: [] };
+    expect((await as.financeA.call("POST", "/finance/payments", other)).status).toBe(201);
+    const list = async (id: string) => (await as.financeA.call("GET", `/finance/payments?customerId=${id}`)).data.items.map((p: { amount: string }) => p.amount).sort();
+    expect(await list(customerId)).toEqual(["40.00", "60.00"]);
+    expect(await list(otherClient)).toEqual(["25.00"]);
+    expect(await list(uuidv7())).toEqual([]);
   });
 });
 
