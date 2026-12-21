@@ -20,7 +20,7 @@ function NavLink({ item, collapsed, onNavigate, rail }: { item: NavItem; collaps
   const active = pathActive(pathname, item.href, roleKey);
   const Icon = item.icon;
   const base = cn(
-    "vms-nav-item relative isolate flex h-10 items-center gap-3 rounded-md px-3 text-[15/16rem] font-medium transition-colors duration-[120ms]",
+    "vms-nav-item relative isolate flex h-10 items-center gap-3 rounded-md px-3 text-[0.9375rem] font-medium transition-colors duration-[120ms]",
     collapsed && "mx-auto size-12 justify-center px-0",
   );
 

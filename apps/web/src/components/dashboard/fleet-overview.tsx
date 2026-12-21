@@ -338,7 +338,7 @@ function TruckDots({ trucks, selectedId, onSelect }: { trucks: DashboardOverview
         id: "dash-dot",
         type: "circle",
         source: "dash-trucks",
-        paint: { "circle-radius": ["case", ["==", ["get", "selected"], true], 8, 6], "circle-color": ["case", ["==", ["get", "moving"], true], brand, "#8a93a3"], "circle-stroke-width": 2, "circle-stroke-color": card },
+        paint: { "circle-radius": ["case", ["==", ["get", "selected"], true], 8, 6], "circle-color": ["case", ["==", ["get", "moving"], true], brand, token("--ink-4", "#8a93a3")], "circle-stroke-width": 2, "circle-stroke-color": card },
       });
       ensureLayer(m, {
         id: "dash-label",
@@ -370,26 +370,35 @@ function TruckDots({ trucks, selectedId, onSelect }: { trucks: DashboardOverview
   return null;
 }
 
-/** Fits the map to all trucks first; then follows the truck picked in the list. */
+/**
+ * Fits the map to all trucks when the set of trucks changes (not on every refresh, so a pan or zoom
+ * stays), and moves to a truck only when it is picked.
+ */
 function FitTrucks({ trucks, selectedId }: { trucks: DashboardOverviewLiveTruck[]; selectedId: string | null }) {
   const { map } = useMapState();
-  const fitted = React.useRef(false);
+  const latest = React.useRef(trucks);
+  React.useEffect(() => {
+    latest.current = trucks;
+  }, [trucks]);
+  const fleetKey = trucks.map((t) => t.vehicleId).join(",");
+
   React.useEffect(() => {
     if (!map) return;
-    const sel = trucks.find((t) => t.vehicleId === selectedId);
-    if (sel && fitted.current) {
-      const pts = [sel.position, sel.route?.from, sel.route?.to].filter((p): p is { lat: number; lng: number } => !!p);
-      const b = boundsOf(sel.position ? [sel.position] : pts);
-      if (sel.position) map.easeTo({ center: [sel.position.lng, sel.position.lat], zoom: Math.max(map.getZoom(), 9), duration: 800 });
-      else if (b) map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 800 });
+    const b = boundsOf(latest.current.flatMap((t) => (t.position ? [t.position] : t.route ? [t.route.from, t.route.to] : [])));
+    if (b) map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 0 });
+  }, [map, fleetKey]);
+
+  React.useEffect(() => {
+    if (!map || !selectedId) return;
+    const sel = latest.current.find((t) => t.vehicleId === selectedId);
+    if (!sel) return;
+    if (sel.position) {
+      map.easeTo({ center: [sel.position.lng, sel.position.lat], zoom: Math.max(map.getZoom(), 9), duration: 800 });
       return;
     }
-    const b = boundsOf(trucks.flatMap((t) => (t.position ? [t.position] : t.route ? [t.route.from, t.route.to] : [])));
-    if (b) {
-      map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 0 });
-      fitted.current = true;
-    }
-  }, [map, trucks, selectedId]);
+    const b = sel.route ? boundsOf([sel.route.from, sel.route.to]) : null;
+    if (b) map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 800 });
+  }, [map, selectedId]);
   return null;
 }
 
@@ -400,7 +409,7 @@ function TrackingCard({ trucks }: { trucks: DashboardOverviewLiveTruck[] }) {
 
   return (
     <article data-area="track" className="ds-card ds-track ds-hcard">
-      <div className="ds-track-map">
+      <div className="ds-track-map" role="region" aria-label="Map of trucks on a trip; pick a truck in the list">
         <MapView className="absolute inset-0" basemapSwitch>
           <TruckDots trucks={trucks} selectedId={selectedId} onSelect={select} />
           <FitTrucks trucks={trucks} selectedId={selectedId} />
