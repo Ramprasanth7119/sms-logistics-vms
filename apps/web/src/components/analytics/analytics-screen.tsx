@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { AnalyticsResponse } from "@vms/contracts";
-import { FileBarChart } from "lucide-react";
+import { FileBarChart, Gauge, IndianRupee, Route, TrendingUp } from "lucide-react";
 import * as React from "react";
 import { QueryError } from "@/components/common/query-error";
 import { LinkIcon } from "@/components/dashboard/fleet-overview";
+import { Kpi, KpiRow } from "@/components/ds/kpi";
 import { Segmented, Select } from "@/components/ds/primitives";
 import { localDay } from "@/components/finance/finance-ui";
 import { ComplianceCalendarPanel } from "@/components/fleet/compliance-calendar";
@@ -140,26 +141,26 @@ function Board({ a }: { a: AnalyticsResponse }) {
   const truck = (v: AnalyticsResponse["vehiclesTop"][number]) => ({ id: v.id, label: formatRegistration(v.name), sub: mixed ? v.vendorName : null, profit: Number(v.profit), marginPct: v.marginPct, href: `/vehicles/view?id=${v.id}&tab=finance` });
 
   return (
+    <>
+    <KpiRow label="The period in four figures">
+      <Kpi hero label="Revenue" icon={<IndianRupee />} value={short(t.revenue)} note={`Expenses ${short(t.expenses)}`} />
+      <Kpi label="Profit" icon={<TrendingUp />} value={short(t.profit)} note={t.marginPct === null ? "No revenue to compare" : `${pct(t.marginPct, 1)} margin`} />
+      <Kpi label="Trips completed" icon={<Route />} value={n0(t.trips)} unit="trips" note={`${n0(t.distanceKm)} km run`} />
+      <Kpi
+        label="Fleet utilisation"
+        icon={<Gauge />}
+        value={t.utilizationPct === null ? "—" : pct(t.utilizationPct, 0)}
+        note={t.onTimePct === null ? "On-time not recorded" : `${pct(t.onTimePct, 0)} delivered on time`}
+      />
+    </KpiRow>
     <div className="ds-an-grid">
       <Card id="an-money" className="ds-an-span-8" eyebrow="Posted income and expenses, per month" title="Money in, money out">
-        <dl className="ds-an-kpis">
-          <div>
-            <dt><i className="ds-an-key ds-an-key--in" />Revenue</dt>
-            <dd className="ds-num">{short(t.revenue)}</dd>
-          </div>
-          <div>
-            <dt><i className="ds-an-key ds-an-key--out" />Expenses</dt>
-            <dd className="ds-num">{short(t.expenses)}</dd>
-          </div>
-          <div>
-            <dt><i className="ds-an-key ds-an-key--profit" />Profit</dt>
-            <dd className="ds-num">{short(t.profit)}</dd>
-          </div>
-          <div>
-            <dt>Margin</dt>
-            <dd className="ds-num">{pct(t.marginPct, 1)}</dd>
-          </div>
-        </dl>
+        {/* The totals sit in the figures row above; this is the chart's key. */}
+        <p className="ds-an-kpis ds-an-legend">
+          <span><i className="ds-an-key ds-an-key--in" />Revenue</span>
+          <span><i className="ds-an-key ds-an-key--out" />Expenses</span>
+          <span><i className="ds-an-key ds-an-key--profit" />Profit</span>
+        </p>
         {money.length ? <MoneyRibbon months={money} partial={partial} /> : <p className="ds-card-note">Nothing was posted in this period.</p>}
       </Card>
 
@@ -209,6 +210,7 @@ function Board({ a }: { a: AnalyticsResponse }) {
         </div>
       )}
     </div>
+    </>
   );
 }
 

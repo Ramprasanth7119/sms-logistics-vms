@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { tenantTimeZone } from "@/lib/dates";
 import { SearchSelect } from "@/components/common/search-select";
 import { type FilterChip, ReportFilterBar } from "@/components/reports/filter-bar";
+import { Kpi, KpiRow } from "@/components/ds/kpi";
 import { ReportPicture } from "@/components/reports/report-picture";
 
 export type Catalog = (typeof REPORTS)[number];
@@ -501,6 +502,15 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
       <div className="mb-4">
         <PrintHeader eyebrow={`${report.group} report`} title={report.title} facts={facts} highlights={highlights} />
       </div>
+      {highlights.length > 0 && !showSample && !needsVehicle && (
+        <div className="ds ds-app print:hidden">
+          <KpiRow label={`${report.title} totals`}>
+            {highlights.map((h, i) => (
+              <Kpi key={h.label} hero={i === 0} label={h.label} value={h.value} />
+            ))}
+          </KpiRow>
+        </div>
+      )}
       {r && r.rows.length > 0 && !showSample && !needsVehicle && <ReportPicture report={report.key} r={r} tz={tz} />}
       <section className="vms-card vms-report-sheet overflow-hidden" aria-live="polite">
         {showSample && (

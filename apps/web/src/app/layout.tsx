@@ -1,14 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Urbanist } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
 import "@/styles/theme.css";
 import { Providers } from "@/components/providers";
 import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance";
 
-// Urbanist is the interface face; latin-ext carries the rupee sign. Inter stays for figures compared
-// digit by digit (.num), because Urbanist has no tabular figures.
-const urbanist = Urbanist({ subsets: ["latin", "latin-ext"], variable: "--font-urbanist", display: "swap" });
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+// Geist: one enterprise face for text and figures (it has tabular figures); latin-ext carries the rupee sign.
+const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "SMS Logistics VMS — Fleet Management System", template: "%s · SMS Logistics VMS" },
@@ -20,14 +18,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ebeae8" },
-    { media: "(prefers-color-scheme: dark)", color: "#121011" },
+    { media: "(prefers-color-scheme: light)", color: "#eef2f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#070d1a" },
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${urbanist.variable} ${inter.variable}`}>
+    <html lang="en" suppressHydrationWarning className={geist.variable}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_INIT_SCRIPT }} />
       </head>

@@ -1,6 +1,6 @@
 "use client";
 
-/** Small SVG and CSS charts in the approved style: one orange series, hatched empty space, no gridlines beyond two. */
+/** Small SVG and CSS charts in the approved style: one blue series, hatched empty space, no gridlines beyond two. */
 
 import * as React from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -14,6 +14,7 @@ export function AreaChart({
   label,
   unit,
   ticks = [380, 420, 460, 500],
+  width = 400,
 }: {
   /** `title` heads the hover readout (default "<month> 2026"); a `partial` point (a month still running) is drawn dashed and not compared. */
   data: { month: string; trips: number; title?: string; partial?: boolean }[];
@@ -21,9 +22,11 @@ export function AreaChart({
   unit: string;
   /** Axis values, low to high: the first and last bound the chart, the inner ones get a guide line. */
   ticks?: number[];
+  /** Drawing width: give a wide card a wide chart so the type keeps its size instead of scaling up. */
+  width?: number;
 }) {
   const reduce = useReducedMotion();
-  const W = 400;
+  const W = width;
   const H = 180;
   const left = 34;
   const right = 12;
@@ -303,5 +306,52 @@ export function Dial({ speed }: { speed: number }) {
       <path d="M150 8 L157 0 H143 Z" />
       <motion.rect x={149} y={12} width={2.4} height={38} rx={1.2} style={{ originX: "150px", originY: "50px" }} initial={false} animate={{ rotate: lean }} transition={{ type: "spring", stiffness: 120, damping: 14 }} />
     </svg>
+  );
+}
+
+/* ---------------------------------------------------------------- Donut with the total in the middle */
+
+export type DonutSlice = { label: string; value: number; color: string };
+
+/** Share of a whole (fleet status, revenue split). Slices with no value are left out of the ring, not of the legend. */
+export function Donut({ slices, total, unit, label }: { slices: DonutSlice[]; total: number; unit: string; label: string }) {
+  const reduce = useReducedMotion();
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const sum = slices.reduce((s, x) => s + x.value, 0);
+  let at = 0;
+  return (
+    <div className="ds-donut">
+      <svg viewBox="0 0 100 100" role="img" aria-label={label}>
+        <circle cx="50" cy="50" r={r} className="ds-donut-track" />
+        {sum > 0 &&
+          slices.filter((s) => s.value > 0).map((s) => {
+            const len = (s.value / sum) * c;
+            // A small gap between slices, never so big that a one-truck slice disappears.
+            const dash = `${Math.max(len * 0.5, len - 1.2)} ${c}`;
+            const offset = -at;
+            at += len;
+            return (
+              <motion.circle
+                key={s.label}
+                cx="50"
+                cy="50"
+                r={r}
+                stroke={s.color}
+                strokeDasharray={dash}
+                strokeDashoffset={offset}
+                initial={reduce ? false : { opacity: 0 }}
+                whileInView={{ opacity: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, ease: EASE }}
+              />
+            );
+          })}
+      </svg>
+      <p className="ds-donut-mid" aria-hidden="true">
+        <b className="ds-num">{total.toLocaleString("en-IN")}</b>
+        <small>{unit}</small>
+      </p>
+    </div>
   );
 }

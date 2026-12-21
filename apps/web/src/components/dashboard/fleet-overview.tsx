@@ -3,11 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { DashboardOverview, DashboardOverviewLiveTruck } from "@vms/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronRight, Expand, FileUp, Info, LineChart, Plus, Route, Table2, Truck, Wallet } from "lucide-react";
+import { ChevronRight, Expand, FileUp, Gauge, Info, LineChart, Navigation, Plus, Route, Table2, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import { AreaChart, Dial, Gauges, Ruler, SegBar, Spark, Ticks } from "@/components/ds/charts";
-import { CountUp, Delta, Pill, Popover, PopoverTitle, Select, Tip, type Tone } from "@/components/ds/primitives";
+import { AreaChart, Dial, Donut, Gauges, Ruler, SegBar, Spark, Ticks } from "@/components/ds/charts";
+import { Kpi, KpiRow } from "@/components/ds/kpi";
+import { CountUp, Pill, Popover, PopoverTitle, Select, Tip, type Tone } from "@/components/ds/primitives";
 import { QueryError } from "@/components/common/query-error";
 import { api } from "@/lib/api/client";
 import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
@@ -17,20 +18,20 @@ import { RevenueSplit } from "./revenue-more";
 import { place, RouteMap } from "./route-map";
 
 /**
- * Fleet overview (the home dashboard), in the design system's bento: trips per month, this month's
- * busiest lanes, live tracking of the trucks on a trip, the trucks that need watching and this
- * month's revenue. One request (/dashboard/overview), refreshed every minute.
+ * Fleet overview (the home dashboard), numbers first: four big figures for the month, then trips per
+ * month beside the fleet's status, the busiest lanes, the trucks that need watching, this month's
+ * revenue and live tracking. One request (/dashboard/overview), refreshed every minute.
  */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 type BoardStatus = DashboardOverview["board"]["rows"][number]["status"];
-const STATUS: Record<BoardStatus, { label: string; tone: Tone; cab: "orange" | "black" }> = {
-  in_transit: { label: "In transit", tone: "moving", cab: "orange" },
-  waiting_unloading: { label: "Waiting for unloading", tone: "warning", cab: "black" },
-  no_driver: { label: "No driver", tone: "critical", cab: "orange" },
-  waiting_loading: { label: "Waiting for loading", tone: "info", cab: "black" },
-  maintenance: { label: "Maintenance", tone: "neutral", cab: "black" },
-  available: { label: "Available", tone: "good", cab: "black" },
+const STATUS: Record<BoardStatus, { label: string; tone: Tone; cab: "orange" | "black"; color: string }> = {
+  in_transit: { label: "In transit", tone: "moving", cab: "orange", color: "var(--ds-o500)" },
+  waiting_unloading: { label: "Waiting for unloading", tone: "warning", cab: "black", color: "var(--ds-a500)" },
+  no_driver: { label: "No driver", tone: "critical", cab: "orange", color: "var(--ds-r500)" },
+  waiting_loading: { label: "Waiting for loading", tone: "info", cab: "black", color: "var(--ds-o300)" },
+  maintenance: { label: "Maintenance", tone: "neutral", cab: "black", color: "var(--ds-ink-4)" },
+  available: { label: "Available", tone: "good", cab: "black", color: "var(--ds-g500)" },
 };
 
 const n0 = (v: number) => Math.round(v).toLocaleString("en-IN");
@@ -134,17 +135,17 @@ export function FleetOverview() {
       ) : !d ? (
         <Loading />
       ) : (
-        <div className="ds-bento">
-          <div className="ds-bento-main">
+        <>
+          <Figures d={d} />
+          <div className="ds-dgrid">
             <TripsCard d={d} />
+            <MixCard board={d.board} />
             <LanesCard d={d} />
-            <TrackingCard trucks={d.live} />
-          </div>
-          <div className="ds-bento-side">
             <BoardCard board={d.board} canPay={can("advance.pay")} />
             {d.finance && <RevenueCard f={d.finance} day={d.thisMonth.elapsedDays} />}
+            <TrackingCard trucks={d.live} />
           </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -162,25 +163,107 @@ export function LinkIcon({ href, label, children, tone = "white", size }: { href
 
 function Loading() {
   return (
-    <div className="ds-bento" aria-busy="true" aria-label="Loading the fleet overview">
-      <div className="ds-bento-main">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="ds-card" data-area={["trips", "lanes", "track"][i]}>
-            <span className="ds-skel" style={{ width: 120, height: 14 }} />
-            <span className="ds-skel" style={{ width: 200, height: 26, marginTop: 12 }} />
-            <span className="ds-skel" style={{ height: i === 2 ? 360 : 200, marginTop: 26 }} />
+    <div aria-busy="true" aria-label="Loading the fleet overview">
+      <div className="ds-stats">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="ds-card ds-stat">
+            <span className="ds-skel" style={{ width: 110, height: 14 }} />
+            <span className="ds-skel" style={{ width: 140, height: 34 }} />
           </div>
         ))}
       </div>
-      <div className="ds-bento-side">
-        {[0, 1].map((i) => (
-          <div key={i} className="ds-card" data-area={["board", "revenue"][i]}>
-            <span className="ds-skel" style={{ width: 100, height: 14 }} />
-            <span className="ds-skel" style={{ height: 240, marginTop: 26 }} />
+      <div className="ds-dgrid">
+        {["trips", "mix", "lanes", "board", "revenue"].map((a) => (
+          <div key={a} className="ds-card" data-area={a}>
+            <span className="ds-skel" style={{ width: 120, height: 14 }} />
+            <span className="ds-skel" style={{ height: 220, marginTop: 26 }} />
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- The month in four figures */
+
+function Figures({ d }: { d: DashboardOverview }) {
+  const m = d.thisMonth;
+  const c = d.board.counts;
+  const f = d.finance;
+  const pace = m.elapsedDays ? Math.round((m.trips / m.elapsedDays) * m.daysInMonth) : null;
+  const waiting = c.waiting_loading + c.waiting_unloading;
+  return (
+    <KpiRow label={`${monthName(m.month)} at a glance`}>
+      <Kpi
+        hero
+        label="Trips this month"
+        icon={<Route />}
+        value={<CountUp value={m.trips} />}
+        unit="trips"
+        delta={d.averageChangePct}
+        deltaTitle="Average month-on-month change over the last complete months"
+        note={pace !== null ? `On pace for ${n0(pace)} by month end` : "No days run yet"}
+        href="/trips?view=history"
+      />
+      <Kpi
+        label="Distance run"
+        icon={<Gauge />}
+        value={m.km === null ? "—" : m.km >= 100_000 ? <CountUp value={m.km / 100_000} format={(v) => v.toFixed(2)} /> : <CountUp value={m.km} />}
+        unit={m.km === null ? undefined : m.km >= 100_000 ? "lakh km" : "km"}
+        note={m.km === null ? "No km recorded on this month's trips" : `Completed trips, ${m.elapsedDays} ${m.elapsedDays === 1 ? "day" : "days"}`}
+      />
+      {f ? (
+        <Kpi
+          label="Revenue so far"
+          icon={<Wallet />}
+          value={short(f.monthToDate)}
+          delta={f.changePct}
+          deltaTitle={`Against 1–${m.elapsedDays} ${monthName(f.previousMonth, "short")} (${short(f.previousSameDays)})`}
+          note={`${monthName(f.previousMonth)} in full: ${short(f.previousMonthTotal)}`}
+          href="/finance-dashboard"
+        />
+      ) : (
+        <Kpi label="Trucks available" icon={<Truck />} value={<CountUp value={c.available} />} unit={`of ${d.board.total}`} note={`${c.maintenance} in the workshop`} href="/board" />
+      )}
+      <Kpi
+        label="On the road"
+        icon={<Navigation />}
+        value={<CountUp value={c.in_transit} />}
+        unit={`of ${d.board.total} trucks`}
+        note={`${waiting} waiting to load or unload${c.no_driver ? ` · ${c.no_driver} without a driver` : ""}`}
+        href="/board"
+      />
+    </KpiRow>
+  );
+}
+
+/* ---------------------------------------------------------------- Fleet status */
+
+function MixCard({ board }: { board: DashboardOverview["board"] }) {
+  const order: BoardStatus[] = ["in_transit", "waiting_loading", "waiting_unloading", "no_driver", "maintenance", "available"];
+  const slices = order.map((k) => ({ key: k, label: STATUS[k].label, value: board.counts[k], color: STATUS[k].color }));
+  return (
+    <article data-area="mix" className="ds-card ds-hcard">
+      <header className="ds-card-head">
+        <div>
+          <p className="ds-eyebrow">Daily board</p>
+          <h2 className="ds-card-title">Fleet status</h2>
+        </div>
+        <LinkIcon href="/board" label="Open the daily board" tone="inset" size="md"><ChevronRight /></LinkIcon>
+      </header>
+      <div className="ds-mix">
+        <Donut slices={slices} total={board.total} unit="trucks" label={slices.map((s) => `${s.label} ${s.value}`).join(", ")} />
+        <ul className="ds-mix-legend">
+          {slices.map((s) => (
+            <li key={s.key} data-empty={s.value === 0 || undefined}>
+              <i style={{ background: s.color }} aria-hidden="true" />
+              <span>{s.label}</span>
+              <b className="ds-num">{s.value}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </article>
   );
 }
 
@@ -199,67 +282,28 @@ function niceTicks(values: number[]): number[] {
 
 function TripsCard({ d }: { d: DashboardOverview }) {
   const complete = d.months.slice(0, -1);
-  const m = d.thisMonth;
-  const pace = m.elapsedDays ? Math.round((m.trips / m.elapsedDays) * m.daysInMonth) : null;
   const hasTrips = complete.some((x) => x.trips > 0);
   return (
     <article data-area="trips" className="ds-card ds-hcard">
-      <div className="ds-delivery">
-        <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          <header className="ds-card-head">
-            <div>
-              <p className="ds-eyebrow">Trips completed</p>
-              <h2 className="ds-card-title">Monthly trips</h2>
-            </div>
-            {d.averageChangePct !== null && (
-              <Delta value={d.averageChangePct} title={`Average month-on-month change, ${monthName(complete[0]!.month)} to ${monthName(complete.at(-1)!.month)}`} />
-            )}
-          </header>
-          <div style={{ marginTop: "auto", paddingTop: 30 }}>
-            {hasTrips ? (
-              <AreaChart
-                data={complete.map((x) => ({ month: monthName(x.month, "short"), trips: x.trips, title: new Date(`${x.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) }))}
-                ticks={niceTicks(complete.map((x) => x.trips))}
-                label="Completed trips per month"
-                unit="trips"
-              />
-            ) : (
-              <p className="ds-card-note">No completed trips in the last six months yet.</p>
-            )}
+      <div style={{ display: "flex", flexDirection: "column", minWidth: 0, height: "100%" }}>
+        <header className="ds-card-head">
+          <div>
+            <p className="ds-eyebrow">Trips completed</p>
+            <h2 className="ds-card-title">Monthly trips</h2>
           </div>
-        </div>
-        <div className="ds-kpi-pair">
-          <Link href="/trips?view=history" className="ds-tile ds-kpi">
-            <p className="ds-label" style={{ color: "var(--ds-ink-2)", fontSize: 14 }}>Trips in {monthName(m.month)} so far</p>
-            <p className="ds-kpi-row">
-              <span className="ds-kpi-icon"><Route /></span>
-              <span className="ds-kpi-value"><CountUp value={m.trips} /></span>
-              <span className="ds-kpi-unit">trips</span>
-            </p>
-            {pace !== null && <p className="ds-label">On pace for {n0(pace)}</p>}
-          </Link>
-          <section className="ds-tile ds-kpi">
-            <p className="ds-label" style={{ color: "var(--ds-ink-2)", fontSize: 14 }}>Distance run</p>
-            {m.km === null ? (
-              <p className="ds-label">No km recorded on this month&apos;s trips</p>
-            ) : (
-              <p className="ds-kpi-row">
-                <span className="ds-kpi-icon"><Truck /></span>
-                {m.km >= 100_000 ? (
-                  <>
-                    <span className="ds-kpi-value"><CountUp value={m.km / 100_000} format={(v) => v.toFixed(2)} /></span>
-                    <span className="ds-kpi-unit">lakh km</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="ds-kpi-value"><CountUp value={m.km} /></span>
-                    <span className="ds-kpi-unit">km</span>
-                  </>
-                )}
-              </p>
-            )}
-            <p className="ds-label">Completed trips, {m.elapsedDays} {m.elapsedDays === 1 ? "day" : "days"}</p>
-          </section>
+        </header>
+        <div style={{ marginTop: "auto", paddingTop: 30 }}>
+          {hasTrips ? (
+            <AreaChart
+              data={complete.map((x) => ({ month: monthName(x.month, "short"), trips: x.trips, title: new Date(`${x.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) }))}
+              ticks={niceTicks(complete.map((x) => x.trips))}
+              label="Completed trips per month"
+              unit="trips"
+              width={640}
+            />
+          ) : (
+            <p className="ds-card-note">No completed trips in the last six months yet.</p>
+          )}
         </div>
       </div>
     </article>

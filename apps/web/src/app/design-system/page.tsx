@@ -27,7 +27,7 @@ export default function DesignSystemPage() {
               <a href="#forms" className="ds-btn ds-btn--secondary">Forms and fields</a>
             </div>
             <dl className="ds-hero-facts">
-              <div><dt>Typeface</dt><dd>Urbanist</dd></div>
+              <div><dt>Typeface</dt><dd>Geist</dd></div>
               <div><dt>Brand orange</dt><dd className="ds-num">#E8692E</dd></div>
               <div><dt>Control height</dt><dd className="ds-num">48 px</dd></div>
               <div><dt>Card radius</dt><dd className="ds-num">32 px</dd></div>

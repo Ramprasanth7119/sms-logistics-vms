@@ -12,7 +12,7 @@ Each item is must-fix when broken, unless marked (judgement).
 8. Money shown with `formatMoney` (or chart `short()`), never summed with `Number`/`parseFloat`; dates with `formatDate`/`formatDateTime`.
 9. No `dangerouslySetInnerHTML`; redirects only to in-app paths (`safeNext`).
 10. No personal data (phones, licence numbers, bank details) shown unmasked in lists or put in URLs.
-11. Styles use the Warm bento tokens: no hex colours in screens, gradients, glass or resting shadows.
+11. Styles use the blue glass tokens: no hex colours in screens, and gradients, glass and shadows only through the tokens and card classes, never added in a screen.
 12. Animations move only `transform` and `opacity`, have a reduced-motion fallback, and every framer-motion element has an `initial`.
 13. No layout redesign the task did not ask for; new non-daily pages go under "More".
 14. A grid or flex child holding a measured chart or long text has `min-width: 0`; nothing scrolls sideways at 390 px.
