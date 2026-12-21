@@ -64,8 +64,8 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="0" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} interval="equidistantPreserveStart" minTickGap={12} />
-                <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} width={60} tickFormatter={format} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} interval="equidistantPreserveStart" minTickGap={12} />
+                <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} width={60} tickFormatter={format} />
                 <Tooltip
                   cursor={{ stroke: "var(--chart-axis)", strokeWidth: 1, strokeDasharray: "3 3" }}
                   content={(props) => {

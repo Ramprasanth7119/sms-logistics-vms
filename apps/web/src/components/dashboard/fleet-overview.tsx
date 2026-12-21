@@ -563,7 +563,7 @@ function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPa
                         )}
                         {r.advance && (
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
-                            <p className="ds-row" style={{ gap: 8, fontSize: 13 }}>
+                            <p className="ds-row" style={{ gap: 8, fontSize: "0.8125rem" }}>
                               <Wallet size={18} aria-hidden="true" />
                               <b className="ds-num">{rupees(r.advance.amount)}</b>
                               <Pill tone="warning">Requested</Pill>

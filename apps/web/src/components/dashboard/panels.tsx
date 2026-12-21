@@ -329,8 +329,8 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={16} />
-              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} tickFormatter={(v: number) => compactINR(v)} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} minTickGap={16} />
+              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} tickFormatter={(v: number) => compactINR(v)} />
               <Tooltip
                 cursor={{ stroke: "var(--chart-axis)", strokeDasharray: "3 3" }}
                 content={({ active, payload, label }) =>
@@ -718,7 +718,7 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={14} />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} minTickGap={14} />
             <YAxis hide />
             <Tooltip
               cursor={{ fill: "var(--surface-sunken)" }}
