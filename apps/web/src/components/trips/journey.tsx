@@ -72,7 +72,7 @@ export function AutoCallNote({ name, place }: { name: string; place: string }) {
   const last = Math.floor(now / hour) * hour;
   const t = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
   return (
-    <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground" title={`Auto check-in call to ${name}: confirmed ${place}`}>
+    <p className="mt-0.5 flex items-center gap-1 truncate text-[0.6875rem] text-muted-foreground" title={`Auto check-in call to ${name}: confirmed ${place}`}>
       <PhoneCall className="size-3 shrink-0 text-status-good" aria-hidden />
       Auto-call {t(last)} ✓ {place} · next {t(last + hour)}
     </p>

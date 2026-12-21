@@ -2,7 +2,7 @@
 
 import type { AuthTokensResponse } from "@vms/contracts";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, ChevronDown, LogOut, Menu, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Sun } from "lucide-react";
+import { Building2, Check, ChevronDown, LogOut, Maximize, Menu, Minimize, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
@@ -26,6 +26,7 @@ import { NotificationBell } from "@/components/alerts/alert-ui";
 import { GlobalSearch } from "./global-search";
 import { SyncIndicator } from "./sync-indicator";
 import { isDeskRole, titleFor } from "./nav";
+import { type ScreenSize, setAppearance, useAppearance } from "@/lib/appearance";
 
 function RefreshButton() {
   const qc = useQueryClient();
@@ -33,6 +34,26 @@ function RefreshButton() {
   return (
     <Button variant="secondary" size="icon" className="lg:size-12" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
       <RefreshCw className={cn("size-5", fetching > 0 && "animate-spin")} aria-hidden />
+    </Button>
+  );
+}
+
+/** Full screen for an office TV or LED screen: hides the browser bars. Esc also leaves it. */
+function FullscreenButton() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const sync = () => setOn(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.().catch(() => toast.error("This browser blocked full screen."));
+  };
+  const label = on ? "Leave full screen" : "Full screen (for a TV or LED screen)";
+  return (
+    <Button variant="secondary" size="icon" className="hidden lg:inline-flex lg:size-12" aria-label={label} title={label} onClick={toggle}>
+      {on ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
     </Button>
   );
 }
@@ -67,7 +88,7 @@ function TenantSwitcher() {
   const label = (
     <>
       <Building2 className="size-4 text-ink-3" aria-hidden />
-      <span className="max-w-[180px] truncate">{me.tenant.name}</span>
+      <span className="max-w-[11.25rem] truncate">{me.tenant.name}</span>
       {!single && <ChevronDown className="size-4 text-ink-3" aria-hidden />}
     </>
   );
@@ -126,6 +147,13 @@ function ThemeMenu() {
     { key: "dark", label: "Dark", icon: Moon },
     { key: "system", label: "System", icon: Monitor },
   ] as const;
+  const appearance = useAppearance();
+  const sizes: { key: ScreenSize; label: string; cls: string }[] = [
+    { key: "auto", label: "Auto", cls: "text-sm" },
+    { key: "normal", label: "Normal", cls: "text-xs" },
+    { key: "large", label: "Large", cls: "text-base" },
+    { key: "xlarge", label: "XL", cls: "text-lg" },
+  ];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="secondary" size="icon" className="lg:size-12" aria-label="Theme" />}>
@@ -148,6 +176,28 @@ function ThemeMenu() {
                 )}
               >
                 <Icon className="size-4" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Screen size</DropdownMenuLabel>
+          <div className="grid grid-cols-4 gap-1 px-1 pb-1">
+            {sizes.map(({ key, label, cls }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setAppearance({ screen: key })}
+                aria-pressed={appearance.screen === key}
+                aria-label={`Screen size ${label}`}
+                className={cn(
+                  "flex flex-col items-center gap-1 rounded-xl py-2 text-xs text-ink-3 hover:bg-surface-inset hover:text-foreground",
+                  appearance.screen === key && "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                )}
+              >
+                <span className={cn("leading-none font-semibold", cls)} aria-hidden>Aa</span>
                 {label}
               </button>
             ))}
@@ -199,8 +249,8 @@ function UserMenu() {
             {initials(me.user.name)}
           </span>
           <span className="hidden text-left leading-tight xl:block">
-            <span className="block max-w-[140px] truncate text-sm font-medium">{me.user.name}</span>
-            <span className="block max-w-[140px] truncate text-xs text-ink-3">
+            <span className="block max-w-[8.75rem] truncate text-sm font-medium">{me.user.name}</span>
+            <span className="block max-w-[8.75rem] truncate text-xs text-ink-3">
               {me.membership?.roleName ?? (me.user.isPlatformAdmin ? "Platform admin" : "")}
             </span>
           </span>
@@ -244,7 +294,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <header data-scrolled={scrolled} className="vms-topbar sticky top-0 z-20 flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-[72px] lg:px-6">
+    <header data-scrolled={scrolled} className="vms-topbar sticky top-0 z-20 flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
       <Button variant="secondary" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>
@@ -260,6 +310,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         {/* Phones: refresh is pull-to-refresh / automatic, theme lives in the user menu. */}
         <span className="hidden sm:contents">
           <RefreshButton />
+          <FullscreenButton />
           <ThemeMenu />
         </span>
         <UserMenu />

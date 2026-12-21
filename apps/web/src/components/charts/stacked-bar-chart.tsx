@@ -146,7 +146,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
           </figcaption>
         </figure>
       ) : (
-        <div className="max-h-[320px] overflow-auto rounded-[20px] border border-border" id={tableId}>
+        <div className="max-h-[20rem] overflow-auto rounded-xl border border-border" id={tableId}>
           <table className="w-full text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">

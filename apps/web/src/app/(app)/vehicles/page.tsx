@@ -117,23 +117,23 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
     <article className="vms-card vms-interactive group relative flex flex-col p-5 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-background sm:p-6">
       <div className="flex items-start gap-2.5">
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", s.cls)}>
-          <Truck className="size-[18px]" aria-hidden />
+          <Truck className="size-[1.125rem]" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           {/* The registration link covers the whole card; the actions menu sits above it. */}
           <Link href={vehicleHref(v)} className="block text-base font-semibold whitespace-nowrap outline-none after:absolute after:inset-0 after:rounded-[inherit]">
             {formatRegistration(v.registrationNumber)}
           </Link>
-          <p className="truncate text-[13px] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</p>
+          <p className="truncate text-[0.8125rem] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</p>
         </div>
         <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} marker="none" className="shrink-0" />
       </div>
 
-      <div className="mt-4 min-w-0 rounded-[20px] bg-surface-inset px-4 py-3">
-        <p className="text-[13px] text-ink-3">Driver</p>
+      <div className="mt-4 min-w-0 rounded-xl bg-surface-inset px-4 py-3">
+        <p className="text-[0.8125rem] text-ink-3">Driver</p>
         <p className={cn("truncate font-medium", !v.driver && "text-subtle")}>{v.driver?.name ?? "Unassigned"}</p>
         {td && (
-          <p className="truncate text-[13px] text-brand-text" title="This trip is driven by someone other than the default driver">
+          <p className="truncate text-[0.8125rem] text-brand-text" title="This trip is driven by someone other than the default driver">
             Trip driver: <span className="font-medium">{td.name}</span>
           </p>
         )}
@@ -141,14 +141,14 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
 
       <div className="mt-3 flex items-center justify-between gap-2 text-sm">
         <span className="num">{formatKm(v.odometerKm)}</span>
-        {v.currentTrip ? <span className="truncate font-medium text-brand-text">{tripLabel(v.currentTrip)}</span> : <span className="text-[13px] text-ink-3">No trip</span>}
+        {v.currentTrip ? <span className="truncate font-medium text-brand-text">{tripLabel(v.currentTrip)}</span> : <span className="text-[0.8125rem] text-ink-3">No trip</span>}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
         <Indicators v={v} />
         <QuickActions v={v} className="-my-1 -mr-2" />
       </div>
-      <span className="mt-2 inline-flex items-center gap-1 text-[13px] font-medium text-ink-3 group-hover:text-foreground">
+      <span className="mt-2 inline-flex items-center gap-1 text-[0.8125rem] font-medium text-ink-3 group-hover:text-foreground">
         View vehicle <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
       </span>
     </article>
@@ -170,7 +170,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
   return (
     <div className="vms-card overflow-hidden">
       <div className="overflow-x-auto">
-        <div className="min-w-[820px]" role="table" aria-label="Vehicles">
+        <div className="min-w-[51.25rem]" role="table" aria-label="Vehicles">
           <div className={cn("grid h-10 items-center gap-3 bg-surface-inset px-4 text-xs font-medium text-ink-3", cols)} role="row">
             {["Vehicle", "Status", "Driver", "Current trip", "KM", "Documents", ""].map((h, i) => (
               <span key={i} role="columnheader" className={cn(h === "KM" && "text-right")}>
@@ -178,7 +178,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
               </span>
             ))}
           </div>
-          <div ref={parentRef} className="h-[calc(100dvh-20rem)] min-h-[360px] overflow-y-auto" role="rowgroup">
+          <div ref={parentRef} className="h-[calc(100dvh-20rem)] min-h-[22.5rem] overflow-y-auto" role="rowgroup">
             <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
               {virtualItems.map((row) => {
                 const v = items[row.index]!;
@@ -193,17 +193,17 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
                     style={{ height: row.size, transform: `translateY(${row.start}px)` }}
                   >
                     <span role="cell" className="min-w-0">
-                      <Link href={vehicleHref(v)} onClick={(e) => e.stopPropagation()} className="block text-[15px] font-semibold whitespace-nowrap hover:underline">
+                      <Link href={vehicleHref(v)} onClick={(e) => e.stopPropagation()} className="block text-[0.9375rem] font-semibold whitespace-nowrap hover:underline">
                         {formatRegistration(v.registrationNumber)}
                       </Link>
-                      <span className="block truncate text-[13px] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</span>
+                      <span className="block truncate text-[0.8125rem] text-ink-3">{TYPE_SHORT[v.vehicleType] ?? v.vehicleType}</span>
                     </span>
                     <span role="cell">
                       <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} marker="none" className="shrink-0" />
                     </span>
                     <span role="cell" className="min-w-0">
                       <span className={cn("block truncate", !v.driver && "text-subtle")}>{v.driver?.name ?? "Unassigned"}</span>
-                      {td && <span className="block truncate text-[13px] text-brand-text">Trip: {td.name}</span>}
+                      {td && <span className="block truncate text-[0.8125rem] text-brand-text">Trip: {td.name}</span>}
                     </span>
                     <span role="cell" className="truncate">
                       {v.currentTrip ? <span className="font-medium text-brand-text">{tripLabel(v.currentTrip)}</span> : <span className="text-ink-3">—</span>}
@@ -319,6 +319,7 @@ function VehiclesScreen() {
     <>
       <PageHeader
         title="Fleet"
+        description="Every truck, who owns it, and whether it is free or on a trip."
         actions={
           <>
             <ExportExcelButton path="/vehicles/export" name="vehicles" permission="vehicle.read" query={filterQuery as Record<string, string | undefined>} />
@@ -335,7 +336,7 @@ function VehiclesScreen() {
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative lg:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput
             aria-label="Search vehicles"
             placeholder="Search vehicles…"
@@ -445,7 +446,7 @@ function VehiclesScreen() {
       ) : list.isLoading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-[236px] rounded-[32px]" />
+            <Skeleton key={i} className="h-[14.75rem] rounded-2xl" />
           ))}
         </div>
       ) : items.length === 0 ? (

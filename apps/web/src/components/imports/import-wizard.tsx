@@ -58,7 +58,7 @@ const defOf = (k: ImportDataset) => IMPORT_DATASET_DEFS.find((d) => d.key === k)
 
 function Stepper({ step }: { step: Step }) {
   return (
-    <ol className="mb-4 flex gap-1 overflow-x-auto pb-1 text-[13px]" aria-label="Import steps">
+    <ol className="mb-4 flex gap-1 overflow-x-auto pb-1 text-[0.8125rem]" aria-label="Import steps">
       {STEPS.map((label, i) => (
         <li key={label} aria-current={i === step ? "step" : undefined} className="flex shrink-0 items-center gap-1.5">
           <span
@@ -230,7 +230,7 @@ export function ImportWizard() {
         <Panel title="Upload an Excel workbook" description="Today Booking, Indent sheet, truck list, diesel fills, expenses (toll, repairs…) or the freight rate card.">
           <label
             className={cn(
-              "grid cursor-pointer place-items-center gap-2 rounded-[20px] border-2 border-dashed border-line-strong bg-surface-inset px-4 py-12 text-center transition-colors duration-[120ms] hover:border-ink-3 hover:bg-surface-sunken",
+              "grid cursor-pointer place-items-center gap-2 rounded-xl border-2 border-dashed border-line-strong bg-surface-inset px-4 py-12 text-center transition-colors duration-[120ms] hover:border-ink-3 hover:bg-surface-sunken",
               read.isPending && "pointer-events-none opacity-70",
             )}
             onDragOver={(e) => e.preventDefault()}
@@ -284,7 +284,7 @@ export function ImportWizard() {
                     aria-checked={s.name === sheetName}
                     disabled={!s.rowCount}
                     onClick={() => pickSheet(s.name)}
-                    className={cn("w-full rounded-[20px] bg-surface-inset px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-sunken disabled:opacity-50", s.name === sheetName && "bg-card ring-2 ring-primary hover:bg-card")}
+                    className={cn("w-full rounded-xl bg-surface-inset px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-sunken disabled:opacity-50", s.name === sheetName && "bg-card ring-2 ring-primary hover:bg-card")}
                   >
                     <span className="flex items-center gap-1.5 text-sm font-medium">
                       <FileSpreadsheet className="size-4 text-status-good" aria-hidden /> {s.name}
@@ -322,7 +322,7 @@ export function ImportWizard() {
                   )}
                 </Field>
                 {def && (
-                  <div className="vms-tile px-4 py-3 text-[13px]">
+                  <div className="vms-tile px-4 py-3 text-[0.8125rem]">
                     <p>{def.description}</p>
                     <p className="mt-1 text-muted-foreground">After import it appears in: {def.appearsIn.join(" · ")}</p>
                   </div>
@@ -340,8 +340,8 @@ export function ImportWizard() {
                   </div>
                 )}
                 <div>
-                  <p className="mb-2 text-[13px] font-medium text-ink-3">First rows of “{sheet.name}” (header on row {sheet.headerRow})</p>
-                  <div className="max-h-72 overflow-auto rounded-[20px] bg-surface-inset">
+                  <p className="mb-2 text-[0.8125rem] font-medium text-ink-3">First rows of “{sheet.name}” (header on row {sheet.headerRow})</p>
+                  <div className="max-h-72 overflow-auto rounded-xl bg-surface-inset">
                     <table className="w-full text-xs">
                       <thead className="sticky top-0 bg-surface-sunken">
                         <tr>
@@ -416,7 +416,7 @@ export function ImportWizard() {
             {def.fields
               .filter((x) => x.required)
               .map((x) => (
-                <span key={x.key} className={cn("inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 font-semibold", x.key in mapping ? "tone-good" : "tone-critical")}>
+                <span key={x.key} className={cn("inline-flex h-[1.375rem] items-center gap-1 rounded-full px-2.5 font-semibold", x.key in mapping ? "tone-good" : "tone-critical")}>
                   {x.key in mapping ? <Check className="size-3" aria-hidden /> : <XCircle className="size-3" aria-hidden />} {x.label}
                 </span>
               ))}
@@ -463,7 +463,7 @@ export function ImportWizard() {
                   return (
                     <tr key={c.index} className="border-b border-border last:border-0">
                       <td className="px-4 py-3 font-medium">{c.header}</td>
-                      <td className="max-w-56 truncate px-3 py-3 text-[13px] text-ink-3" title={c.samples.join(" · ")}>
+                      <td className="max-w-56 truncate px-3 py-3 text-[0.8125rem] text-ink-3" title={c.samples.join(" · ")}>
                         {c.samples.join(" · ") || "—"}
                       </td>
                       <td className="px-3 py-2">
@@ -478,7 +478,7 @@ export function ImportWizard() {
                           ))}
                         </NativeSelect>
                       </td>
-                      <td className="px-3 py-3 text-[13px]">
+                      <td className="px-3 py-3 text-[0.8125rem]">
                         {field ? (
                           <span className={cn("font-medium", auto ? "text-status-good-text" : "text-brand-text")} title={field.hint}>
                             {auto ? "Mapped" : "Mapped by you"}
@@ -555,7 +555,7 @@ export function ImportWizard() {
     return (
       <>
         <Stepper step={3} />
-        <div className="tone-info mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm">
+        <div className="tone-info mb-3 flex items-start gap-2 rounded-xl px-4 py-3 text-sm">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             Preview only — nothing has been saved. {c.valid} of {c.total} rows are valid. Choose the rows to import, then confirm.
@@ -569,7 +569,7 @@ export function ImportWizard() {
           </span>
         </div>
         {review.unfinished && (
-          <div className="tone-warning mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="status">
+          <div className="tone-warning mb-3 flex items-start gap-2 rounded-xl px-4 py-3 text-sm" role="status">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="grid gap-2">
               <span>
@@ -588,7 +588,7 @@ export function ImportWizard() {
           </div>
         )}
         {review.previousImport && (
-          <div className="tone-warning mb-3 flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="status">
+          <div className="tone-warning mb-3 flex items-start gap-2 rounded-xl px-4 py-3 text-sm" role="status">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               This exact file was imported on {formatDateTime(review.previousImport.at)}
@@ -646,10 +646,10 @@ export function ImportWizard() {
               aria-selected={filter === t.key}
               tabIndex={filter === t.key ? 0 : -1}
               onClick={() => setFilter(t.key)}
-              className={cn("rounded-[20px] bg-card px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]", filter === t.key && "ring-2 ring-primary")}
+              className={cn("rounded-xl bg-card px-4 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]", filter === t.key && "ring-2 ring-primary")}
             >
-              <span className="block text-[13px] font-medium text-ink-3">{t.label}</span>
-              <span className={cn("num text-[22px] font-semibold", t.tone)}>{t.value}</span>
+              <span className="block text-[0.8125rem] font-medium text-ink-3">{t.label}</span>
+              <span className={cn("num text-[1.375rem] font-semibold", t.tone)}>{t.value}</span>
             </button>
           ))}
         </div>
@@ -660,7 +660,7 @@ export function ImportWizard() {
           </p>
         )}
         <div className="vms-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-[13px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3 text-[0.8125rem]">
             <span>
               {chosen.length} of {importable.length} importable rows selected
             </span>
@@ -695,9 +695,9 @@ export function ImportWizard() {
                       </td>
                       <td className="num px-2 py-2.5 text-ink-3">{r.row}</td>
                       <td className="px-2 py-2.5">
-                        <span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
+                        <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
                       </td>
-                      <td className="px-2 py-2.5 text-[13px]">{r.message}</td>
+                      <td className="px-2 py-2.5 text-[0.8125rem]">{r.message}</td>
                     </tr>
                   );
                 })}
@@ -789,7 +789,7 @@ export function ImportWizard() {
     return (
       <>
         <Stepper step={4} />
-        <div className={cn("mb-3 flex items-start gap-3 rounded-[20px] px-5 py-4", tone)} role="status">
+        <div className={cn("mb-3 flex items-start gap-3 rounded-xl px-5 py-4", tone)} role="status">
           <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
           <div>
             <p className="font-semibold">

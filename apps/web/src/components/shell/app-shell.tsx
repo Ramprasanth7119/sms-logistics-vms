@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/common/brand";
+import { PointerHalo } from "./pointer-halo";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
 import { startSync } from "@/lib/offline/engine";
@@ -71,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
+      <PointerHalo />
       <Sidebar
         collapsed={collapsed}
         onToggle={() => {
@@ -85,9 +87,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }}
       />
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="vms-sidebar w-[288px] gap-0 rounded-r-[28px] border-0 p-0" showCloseButton={false}>
+        <SheetContent side="left" className="vms-sidebar w-[18rem] gap-0 rounded-r-2xl border-0 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="flex h-[72px] items-center px-6">
+          <div className="flex h-16 items-center px-5">
             <BrandMark variant="sidebar" />
           </div>
           <div className="overflow-y-auto px-3 pb-6">
@@ -100,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Bottom padding on phones keeps the last row clear of the tab bar. */}
         <main id="main" className="min-w-0 flex-1 px-4 pt-4 pb-28 sm:px-5 sm:pt-5 lg:px-6 lg:pt-6 lg:pb-8">
           {/* Wide screens get the room: the cap only stops lines growing unreadably long. */}
-          <div className="mx-auto w-full max-w-[1920px]">{children}</div>
+          <div className="mx-auto w-full max-w-[120rem]">{children}</div>
         </main>
       </div>
       <BottomNav onOpenMenu={() => setMobileOpen(true)} />

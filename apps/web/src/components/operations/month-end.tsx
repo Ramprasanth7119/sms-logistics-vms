@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ADVANCE_TYPE_LABELS, ADVANCE_TYPES, type DriverMonthRow, type DriverMonthStatement, type DriverMonthSummary } from "@vms/contracts";
-import { ArrowRight, Download, Loader2, Phone, Printer, Users } from "lucide-react";
+import { ArrowRight, Download, HandCoins, Loader2, Phone, Printer, Receipt, Route, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
@@ -67,10 +67,10 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
       {s && (
         <SummaryStrip
           items={[
-            { label: "Drivers with activity", value: <span className="num">{s.rows.length}</span> },
-            { label: "Trips", value: <span className="num">{s.totals.trips}</span> },
-            { label: "Advances paid", value: <span className="num">{formatMoney(s.totals.advanceTotal)}</span> },
-            { label: "Other costs", value: <span className="num">{formatMoney(s.totals.otherExpenses)}</span> },
+            { label: "Drivers with activity", icon: Users, tone: "brand", value: <span className="num">{s.rows.length}</span> },
+            { label: "Trips", icon: Route, tone: "info", value: <span className="num">{s.totals.trips}</span> },
+            { label: "Advances paid", icon: HandCoins, tone: "good", value: <span className="num">{formatMoney(s.totals.advanceTotal)}</span> },
+            { label: "Other costs", icon: Receipt, tone: "neutral", value: <span className="num">{formatMoney(s.totals.otherExpenses)}</span> },
           ]}
         />
       )}
@@ -80,7 +80,7 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
           <EmptyState icon={Users} title="Month-end could not load" text={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>Try again</Button>} />
         </div>
       ) : q.isLoading || !s ? (
-        <Skeleton className="h-64 rounded-[28px]" />
+        <Skeleton className="h-64 rounded-2xl" />
       ) : !s.rows.length ? (
         <div className="vms-card">
           <EmptyState icon={Users} title={`Nothing in ${monthLabel(month)}`} text="Drivers appear here once they run a trip or receive an advance in the month." />
@@ -90,7 +90,7 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
           <ul className="grid gap-2 md:hidden">
             {s.rows.map((r) => (
               <li key={r.driver.id}>
-                <button type="button" onClick={() => onOpenDriver(r.driver.id)} className="vms-card vms-interactive w-full rounded-[24px] p-4 text-left">
+                <button type="button" onClick={() => onOpenDriver(r.driver.id)} className="vms-card vms-interactive w-full rounded-xl p-4 text-left">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-medium">{r.driver.name}</p>
@@ -231,7 +231,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Advances ({s.advances.length})</h3>
               {s.advances.length ? (
-                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset text-sm">
                   {s.advances.map((a) => (
                     <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2">
                       <span className="min-w-0">
@@ -252,7 +252,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             <section>
               <h3 className="mb-1.5 text-sm font-semibold">Trips ({s.trips.length})</h3>
               {s.trips.length ? (
-                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset text-sm">
                   {s.trips.map((t) => (
                     <li key={t.id}>
                       <Link href={`/trips/view?id=${t.id}`} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-[var(--row-hover)]">
@@ -274,7 +274,7 @@ function DriverStatementSheet({ driverId, month, onClose }: { driverId: string; 
             {s.expenses.length > 0 && (
               <section>
                 <h3 className="mb-1.5 text-sm font-semibold">Other costs</h3>
-                <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset text-sm">
+                <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset text-sm">
                   {s.expenses.map((e) => (
                     <li key={e.id} className="flex justify-between gap-3 px-3 py-2">
                       <span>

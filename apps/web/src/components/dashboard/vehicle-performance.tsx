@@ -56,7 +56,7 @@ export function VehiclePerformanceTab({ vehicleId }: { vehicleId: string }) {
             </option>
           ))}
         </NativeSelect>
-        <span className="text-[13px] text-ink-3">{periodLabel(range.from, range.to)}</span>
+        <span className="text-[0.8125rem] text-ink-3">{periodLabel(range.from, range.to)}</span>
         <Link href={dashHref} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-foreground hover:underline">
           Compare on the dashboard <ArrowRight className="size-3.5" aria-hidden />
         </Link>
@@ -65,10 +65,10 @@ export function VehiclePerformanceTab({ vehicleId }: { vehicleId: string }) {
         {() => (
           <dl className="vms-card grid grid-cols-2 gap-2 p-2 sm:grid-cols-4 sm:gap-3 sm:p-3">
             {facts.map((f) => (
-              <div key={f.label} className="min-w-0 rounded-[20px] bg-surface-inset px-4 py-3.5">
+              <div key={f.label} className="min-w-0 rounded-xl bg-surface-inset px-4 py-3.5">
                 <dt className="truncate text-sm text-ink-3">{f.label}</dt>
                 <dd className="mt-2 truncate text-2xl leading-none font-normal tracking-[-0.03em]">{f.value}</dd>
-                {f.note && <dd className="mt-1.5 text-[13px] text-ink-3">{f.note}</dd>}
+                {f.note && <dd className="mt-1.5 text-[0.8125rem] text-ink-3">{f.note}</dd>}
               </div>
             ))}
           </dl>

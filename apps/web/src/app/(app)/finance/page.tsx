@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type EntryItem, type FinanceSummary, type PnlResponse } from "@vms/contracts";
-import { Lock, Plus, TrendingDown, Wallet } from "lucide-react";
+import { Lock, Percent, Plus, Receipt, Route, TrendingDown, TrendingUp, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -42,12 +42,12 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
     <>
       <SummaryStrip
         items={[
-          { label: "Revenue", value: formatMoney(t.revenue) },
-          { label: "Expenses", value: formatMoney(String(totalExpenses)) },
-          { label: "Profit", value: <SignedMoney value={t.profit} /> },
-          { label: "Margin", value: pct(t.marginPct) },
-          { label: "Cost per km", value: t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}` },
-          { label: "Trips", value: t.trips },
+          { label: "Revenue", icon: TrendingUp, tone: "good", value: formatMoney(t.revenue) },
+          { label: "Expenses", icon: Receipt, tone: "warn", value: formatMoney(String(totalExpenses)) },
+          { label: "Profit", icon: Wallet, tone: "brand", value: <SignedMoney value={t.profit} /> },
+          { label: "Margin", icon: Percent, tone: "info", value: pct(t.marginPct) },
+          { label: "Cost per km", icon: Route, tone: "neutral", value: t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}` },
+          { label: "Trips", icon: Truck, tone: "brand", value: t.trips },
         ]}
       />
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -107,7 +107,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
         }
         bodyClassName="p-0"
       >
-        <div className="max-h-[560px] overflow-auto">
+        <div className="max-h-[35rem] overflow-auto">
           <table className="w-full text-sm" data-testid="pnl-table">
             <thead className="sticky top-0 z-[1] bg-surface-inset text-left text-xs text-ink-3">
               <tr>
@@ -386,7 +386,7 @@ function FinanceScreen() {
         onChange={(key) => router.replace(`/finance?tab=${key}`)}
       />
       <TabPanel id="finance-panel" value={tab}>
-        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : pnl.isError ? <QueryError query={pnl} what="Profit and loss" /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : pnl.isError ? <QueryError query={pnl} what="Profit and loss" /> : <Skeleton className="h-[26.25rem] rounded-2xl" />)}
         {tab === "entries" && <Entries vendorId={vendorId} range={range} />}
       </TabPanel>
       {adding && <EntryDialog onClose={() => setAdding(false)} />}

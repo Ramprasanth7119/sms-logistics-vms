@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentItem, DriverBankAccount, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
-import { CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
+import { CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserCheck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -49,7 +49,7 @@ function DriverProfile({ id }: { id: string }) {
 
   if (q.isError && !q.data) return <QueryError query={q} what="Driver" />;
 
-  if (q.isLoading || !q.data) return <Skeleton className="h-[520px]" />;
+  if (q.isLoading || !q.data) return <Skeleton className="h-[32.5rem]" />;
   const d = q.data;
   const daysWith = d.joiningDate ? Math.max(0, -daysBetweenToday(d.joiningDate)) : null;
   const tenure =
@@ -70,7 +70,7 @@ function DriverProfile({ id }: { id: string }) {
               <StatusPill styles={DRIVER_STATUS} value={d.status} />
               <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={`Licence ${EXPIRY_STATUS[d.licenseStatus]!.label.toLowerCase()}`} />
               {d.hasAppAccess && (
-                <span className="inline-flex items-center gap-1 tone-info h-[22px] rounded-full px-2.5 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1 tone-info h-[1.375rem] rounded-full px-2.5 text-xs font-semibold">
                   <Smartphone className="size-3.5" aria-hidden /> App access
                 </span>
               )}
@@ -98,7 +98,7 @@ function DriverProfile({ id }: { id: string }) {
             { icon: CircleDot, label: "Performance score", value: d.performanceScore ? Number(d.performanceScore).toFixed(0) : "—" },
           ].map((m) => (
             <div key={m.label} className="vms-tile px-4 py-3.5">
-              <dt className="flex items-center gap-1.5 text-[13px] text-ink-3">
+              <dt className="flex items-center gap-1.5 text-[0.8125rem] text-ink-3">
                 <m.icon className="size-3.5" aria-hidden /> {m.label}
               </dt>
               <dd className="mt-1.5 truncate text-base font-semibold">{m.value}</dd>
@@ -244,17 +244,17 @@ function DriversScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Total drivers", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
+          { label: "Total drivers", icon: Users, tone: "brand", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
           {
-            label: "Assigned to a vehicle",
+            label: "Assigned to a vehicle", icon: Truck, tone: "info",
             value: st?.assigned ?? "—",
             onClick: () => tile(assignment === "assigned" ? {} : { assignment: "assigned" }),
             active: assignment === "assigned",
           },
-          { label: "Active", value: st?.active ?? "—", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
-          { label: "On leave", value: st?.onLeave ?? "—", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
+          { label: "Active", icon: UserCheck, tone: "good", value: st?.active ?? "—", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
+          { label: "On leave", icon: CalendarClock, tone: "warn", value: st?.onLeave ?? "—", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
           {
-            label: "Licence expired / expiring",
+            label: "Licence expired / expiring", icon: IdCard, tone: "bad",
             value: st ? `${st.licenceExpired} / ${st.licenceExpiringSoon}` : "—",
             // expired → expiring in 30 days → all
             onClick: () => tile(licence === "expired" ? { licence: "expiring_soon" } : licence === "expiring_soon" ? {} : { licence: "expired" }),
@@ -263,11 +263,11 @@ function DriversScreen() {
         ]}
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(18.75rem,23.75rem)_minmax(0,1fr)]">
         <div className={cn("vms-card flex min-h-0 flex-col lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start", selected && "hidden lg:flex")}>
           <div className="grid gap-2 border-b border-border p-4">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
               <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="rounded-full border-transparent bg-surface-inset pl-11" {...searchProps} />
             </div>
             <div className="flex gap-2">
@@ -279,7 +279,7 @@ function DriversScreen() {
             </div>
           </div>
           {filterLabel && (
-            <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-inset px-4 py-2 text-[13px]">
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-inset px-4 py-2 text-[0.8125rem]">
               <span>
                 Showing drivers {filterLabel}
                 {items.length ? ` · ${items.length}${list.hasNextPage ? "+" : ""}` : ""}
@@ -289,7 +289,7 @@ function DriversScreen() {
               </button>
             </div>
           )}
-          <ul className="max-h-[60dvh] min-h-[300px] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none lg:min-h-0">
+          <ul className="max-h-[60dvh] min-h-[18.75rem] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none lg:min-h-0">
             {list.isLoading &&
               Array.from({ length: 8 }, (_, i) => (
                 <li key={i} className="p-3">

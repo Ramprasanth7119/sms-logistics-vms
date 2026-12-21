@@ -54,7 +54,7 @@ function ReportsScreen() {
       {catalog.isError && !catalog.data ? (
         <QueryError query={catalog} what="Reports" card={false} />
       ) : catalog.isLoading ? (
-        <Skeleton className="h-96 rounded-[32px]" />
+        <Skeleton className="h-96 rounded-2xl" />
       ) : !catalog.data?.length ? (
         <EmptyState icon={FileBarChart} title="No reports" text="You do not have access to reports." />
       ) : (

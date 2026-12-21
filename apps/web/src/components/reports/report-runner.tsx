@@ -198,7 +198,7 @@ export function BunkMessages({ r }: { r: ReportResult }) {
   const text = (b: (typeof blocks)[number]) => [`SMS Logistics — diesel filled at ${b.bunk}, ${period}`, ...b.lines, `Total: ${b.total}`].join("\n");
   return (
     <section className="border-t border-border px-5 py-4 sm:px-6 print:hidden" aria-label="Messages for the bunks">
-      <h3 className="mb-3 text-[15px] font-semibold">Message for each bunk</h3>
+      <h3 className="mb-3 text-[0.9375rem] font-semibold">Message for each bunk</h3>
       <ul className="grid gap-2 md:grid-cols-2">
         {blocks.map((b) => (
           <li key={b.bunk} className="vms-tile p-4">

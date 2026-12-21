@@ -283,9 +283,9 @@ export function AdvancesMonth({ row, align = "end" }: { row: BoardRow; align?: "
       <span className="num font-medium">{formatMoney(String(paid + pending))}</span>
       {/* one label: Pending while anything this month is unpaid, otherwise Paid (the split is in the tooltip) */}
       {pending ? (
-        <span className="tone-warning inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">Pending</span>
+        <span className="tone-warning inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">Pending</span>
       ) : (
-        <span className="tone-good inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">Paid</span>
+        <span className="tone-good inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">Paid</span>
       )}
     </span>
   );

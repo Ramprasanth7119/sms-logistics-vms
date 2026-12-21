@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <BrandMark variant="inverted" />
         </div>
         <div className="relative max-w-[30rem]">
-          <p data-keepout className="text-[36px] leading-[1.08] font-normal tracking-[-0.015em]">Fleet, finance and compliance in one place.</p>
+          <p data-keepout className="text-[2.25rem] leading-[1.08] font-normal tracking-[-0.015em]">Fleet, finance and compliance in one place.</p>
           <ul className="mt-10 grid max-w-md gap-6">
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title} data-keepout className="flex gap-4">

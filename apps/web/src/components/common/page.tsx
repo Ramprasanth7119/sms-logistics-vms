@@ -21,11 +21,11 @@ export function PageHeader({
   return (
     <div className={cn("mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0">
-        {eyebrow && <p className="mb-2 text-[15px] text-ink-3">{eyebrow}</p>}
-        <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{title}</h1>
+        {eyebrow && <p className="mb-2 text-[0.9375rem] text-ink-3">{eyebrow}</p>}
+        <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[1.75rem]">{title}</h1>
         {description && <p className="mt-1 text-sm text-ink-3">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{actions}</div>}
+      {actions && <div className="vms-page-actions flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{actions}</div>}
     </div>
   );
 }

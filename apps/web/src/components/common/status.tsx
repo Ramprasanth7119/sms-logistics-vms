@@ -103,7 +103,7 @@ export function StatusPill({
   const s = styles[value] ?? { label: value, icon: CircleDot, cls: TONE.neutral };
   const Icon = s.icon;
   return (
-    <span className={cn("inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", s.cls, className)}>
+    <span className={cn("inline-flex h-[1.375rem] items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", s.cls, className)}>
       {marker === "icon" && <Icon className="size-3.5" aria-hidden />}
       {marker === "dot" && <span className="size-1.5 rounded-full bg-current" aria-hidden />}
       {label ?? s.label}

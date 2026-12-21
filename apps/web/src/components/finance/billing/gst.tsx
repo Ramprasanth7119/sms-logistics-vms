@@ -73,7 +73,7 @@ export function Gst({ data }: { data: FinanceSummary }) {
             ))}
             <div className="col-span-2 vms-tile px-4 py-3">
               <dt className="text-sm text-ink-3">Net GST payable (estimate)</dt>
-              <dd className="mt-1 text-[28px] leading-none font-normal tracking-[-0.02em]">{formatMoney(g.net)}</dd>
+              <dd className="mt-1 text-[1.75rem] leading-none font-normal tracking-[-0.02em]">{formatMoney(g.net)}</dd>
             </div>
           </dl>
           {g.byRate.length > 0 && (

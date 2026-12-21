@@ -73,7 +73,7 @@ export function FormRow({ children }: { children: React.ReactNode }) {
 export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="grid gap-4">
-      <legend className="mb-1 text-[15px] font-semibold">{title}</legend>
+      <legend className="mb-1 text-[0.9375rem] font-semibold">{title}</legend>
       {children}
     </fieldset>
   );

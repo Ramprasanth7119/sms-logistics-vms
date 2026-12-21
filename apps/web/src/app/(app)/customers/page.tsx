@@ -56,7 +56,7 @@ export default function CustomersPage() {
         }
       />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
         <TextInput aria-label="Search customers" placeholder="Name or code" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
       </div>
       <div className="vms-card overflow-hidden">
@@ -82,10 +82,10 @@ export default function CustomersPage() {
               <tr key={c.id} className="hover:bg-[var(--row-hover)]">
                 <td className="px-4 py-3">
                   <p className="font-medium">{c.name}</p>
-                  <p className="text-[13px] text-ink-3">{c.code}</p>
+                  <p className="text-[0.8125rem] text-ink-3">{c.code}</p>
                 </td>
                 <td className="px-3 py-3">{c.city ?? "—"}</td>
-                <td className="num px-3 py-3 text-[13px]">{c.gstin ?? "—"}</td>
+                <td className="num px-3 py-3 text-[0.8125rem]">{c.gstin ?? "—"}</td>
                 <td className="px-3 py-3">
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="size-3.5 text-muted-foreground" aria-hidden /> <span className="num">{c.sites}</span>

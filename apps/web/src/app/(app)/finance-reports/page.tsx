@@ -126,7 +126,7 @@ export default function FinanceReportsPage() {
                   <Icon className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-[15px] font-semibold">{r.label}</h2>
+                  <h2 className="text-[0.9375rem] font-semibold">{r.label}</h2>
                   <p className="mt-1 text-sm text-ink-3">{r.def.description}</p>
                   {r.status && status && <p className="mt-1 text-xs font-medium text-foreground">Only {status} advances</p>}
                 </div>

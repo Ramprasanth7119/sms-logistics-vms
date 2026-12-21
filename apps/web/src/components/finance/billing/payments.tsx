@@ -164,7 +164,7 @@ export function PaymentDialog({ onClose, prefill }: { onClose: () => void; prefi
           </Field>
         </div>
         {partyId && (
-          <div className="rounded-[20px] bg-surface-inset">
+          <div className="rounded-xl bg-surface-inset">
             <p className="px-4 pt-3 pb-2 text-sm font-medium">Apply to {direction === "received" ? "invoices" : "bills"} (oldest first)</p>
             <ul className="max-h-56 divide-y divide-border overflow-auto text-sm">
               {docs.length === 0 && <li className="px-4 py-3 text-ink-3">Nothing is open. The payment is kept as an advance.</li>}

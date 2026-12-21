@@ -47,7 +47,7 @@ export function DelayBadge({ minutes, className }: { minutes: number; className?
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold",
+        "inline-flex h-[1.375rem] items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold",
         serious ? "tone-critical" : "tone-warning",
         className,
       )}

@@ -122,7 +122,7 @@ export function FilterBar({
           <TextInput aria-label="To" type="date" className="num h-10 w-[10rem] rounded-full text-sm" value={filters.to} min={filters.from} max={today} onChange={(e) => e.target.value && set({ preset: "custom", from: filters.from, to: e.target.value })} />
         </span>
       ) : (
-        <span className="px-1 text-[13px] text-ink-3">{periodLabel(filters.from, filters.to)}</span>
+        <span className="px-1 text-[0.8125rem] text-ink-3">{periodLabel(filters.from, filters.to)}</span>
       )}
 
       <Button variant="outline" className="h-10" onClick={() => setOpen(true)}>

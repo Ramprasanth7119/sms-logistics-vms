@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { FinanceSummary } from "@vms/contracts";
-import { Banknote, Plus, Receipt } from "lucide-react";
+import { AlertTriangle, Banknote, FileClock, IndianRupee, Percent, Plus, Receipt, Wallet } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { SummaryStrip } from "@/components/common/kpi";
@@ -64,11 +64,11 @@ function BillingScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Receivable", value: s ? formatMoney(s.receivables.total) : "—" },
-          { label: "Overdue receivable", value: s ? formatMoney(String(Number(s.receivables.total) - Number(s.receivables.current))) : "—" },
-          { label: "Payable", value: s ? formatMoney(s.payables.total) : "—" },
-          { label: "Net GST (month)", value: s ? formatMoney(s.gst.net) : "—" },
-          { label: "Trips to bill", value: s?.unbilledTrips ?? "—", onClick: can("invoice.manage") ? () => setDialog("invoice") : undefined },
+          { label: "Receivable", icon: IndianRupee, tone: "info", value: s ? formatMoney(s.receivables.total) : "—" },
+          { label: "Overdue receivable", icon: AlertTriangle, tone: "bad", value: s ? formatMoney(String(Number(s.receivables.total) - Number(s.receivables.current))) : "—" },
+          { label: "Payable", icon: Wallet, tone: "warn", value: s ? formatMoney(s.payables.total) : "—" },
+          { label: "Net GST (month)", icon: Percent, tone: "neutral", value: s ? formatMoney(s.gst.net) : "—" },
+          { label: "Trips to bill", icon: FileClock, tone: "brand", value: s?.unbilledTrips ?? "—", onClick: can("invoice.manage") ? () => setDialog("invoice") : undefined },
         ]}
       />
       <UnderlineTabs variant="pill" label="Billing sections" panelId="billing-panel" scroll tabs={tabs} value={tab} onChange={(key) => router.replace(`/billing?tab=${key}`)} />
@@ -77,7 +77,7 @@ function BillingScreen() {
         {tab === "invoices" && <Invoices />}
         {tab === "bills" && <Bills />}
         {tab === "payments" && <Payments />}
-        {tab === "gst" && (s ? <Gst data={s} /> : summary.isError ? <QueryError query={summary} what="GST and ageing" /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "gst" && (s ? <Gst data={s} /> : summary.isError ? <QueryError query={summary} what="GST and ageing" /> : <Skeleton className="h-[26.25rem] rounded-2xl" />)}
       </TabPanel>
       {dialog === "invoice" && <NewInvoiceDialog onClose={() => setDialog(null)} />}
       {dialog === "bill" && <BillDialog onClose={() => setDialog(null)} />}

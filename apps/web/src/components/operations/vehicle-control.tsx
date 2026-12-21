@@ -60,7 +60,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
   const can = useCan();
   const q = useVehicleOverview(v.id);
   const [dialog, setDialog] = useState<{ kind: "move"; move: TripMove } | { kind: "position" } | { kind: "load" } | { kind: "advance" } | { kind: "fuel" } | null>(startLoad ? { kind: "load" } : null);
-  if (q.isLoading) return <Skeleton className="h-56 rounded-[28px]" />;
+  if (q.isLoading) return <Skeleton className="h-56 rounded-2xl" />;
   if (q.isError || !q.data) return <p className="text-sm text-status-critical">Could not load the vehicle overview: {errorMessage(q.error)}</p>;
   const o = q.data;
   const r = o.board;

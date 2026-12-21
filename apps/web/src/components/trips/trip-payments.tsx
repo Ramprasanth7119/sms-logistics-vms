@@ -2,12 +2,12 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type Page, type TripListItem, type TripPaymentFilter, type TripPaymentSummary, type TripPaymentTotal, UNBILLED_REASON_LABELS } from "@vms/contracts";
-import { Loader2, ReceiptIndianRupee } from "lucide-react";
+import { AlertTriangle, BadgeCheck, FileClock, Loader2, type LucideIcon, ReceiptIndianRupee, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { TextInput } from "@/components/common/field";
-import { SummaryStrip } from "@/components/common/kpi";
+import { type KpiTone, SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { QueryError } from "@/components/common/query-error";
 import { ClientChoiceSelect } from "@/components/trips/client-choice";
@@ -23,11 +23,11 @@ import { choiceFilter } from "@/lib/sheet/client-choice";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
-const TILES: { key: TripPaymentFilter; label: string }[] = [
-  { key: "unbilled", label: "Unbilled" },
-  { key: "billed", label: "Billed, payment due" },
-  { key: "overdue", label: "Overdue (part of billed)" },
-  { key: "paid", label: "Paid" },
+const TILES: { key: TripPaymentFilter; label: string; icon: LucideIcon; tone: KpiTone }[] = [
+  { key: "unbilled", label: "Unbilled", icon: FileClock, tone: "brand" },
+  { key: "billed", label: "Billed, payment due", icon: ReceiptText, tone: "info" },
+  { key: "overdue", label: "Overdue (part of billed)", icon: AlertTriangle, tone: "bad" },
+  { key: "paid", label: "Paid", icon: BadgeCheck, tone: "good" },
 ];
 
 export function useTripPayments(filter: ReturnType<typeof choiceFilter> = {}) {
@@ -40,7 +40,7 @@ function Total({ t }: { t: TripPaymentTotal | undefined }) {
   return (
     <>
       {formatMoney(t.amount)}
-      <span className="mt-2 block whitespace-normal text-[13px] leading-snug tracking-normal opacity-80">
+      <span className="mt-2 block whitespace-normal text-[0.8125rem] leading-snug tracking-normal opacity-80">
         {t.trips} {t.trips === 1 ? "trip" : "trips"}
         {t.withoutFreight > 0 && ` · ${t.withoutFreight} without freight`}
       </span>
@@ -56,8 +56,10 @@ export function TripPaymentTotals({ filter, value, onPick }: { filter?: ReturnTy
   return (
     <>
       <SummaryStrip
-        items={TILES.map(({ key, label }) => ({
+        items={TILES.map(({ key, label, icon, tone }) => ({
           label,
+          icon,
+          tone,
           value: <Total t={q.data?.[key]} />,
           active: value === key,
           onClick: () => (onPick ?? setOpen)(key),
@@ -114,13 +116,13 @@ function PaymentSheetBody({ payment, open }: { payment: TripPaymentFilter; open:
       </SheetHeader>
       <div className="px-6 pb-3">
         <ClientChoiceSelect aria-label="Client" emptyLabel="All clients" value={client} onChange={(v) => (setClient(v), setPicked([]))} className="w-full rounded-full" />
-        {canAsk && items.length > 0 && <p className="mt-3 text-[13px] text-ink-3">Tick trips to ask finance why they are pending.</p>}
+        {canAsk && items.length > 0 && <p className="mt-3 text-[0.8125rem] text-ink-3">Tick trips to ask finance why they are pending.</p>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {list.isError && !list.data ? (
           <QueryError query={list} what="Trips" card={false} />
         ) : !list.data ? (
-          <Skeleton className="mx-3 h-60 rounded-[24px]" />
+          <Skeleton className="mx-3 h-60 rounded-xl" />
         ) : items.length === 0 ? (
           <EmptyState icon={ReceiptIndianRupee} title={payment === "overdue" ? "Nothing is overdue" : "No trips here"} text={client ? "Try another client." : payment === "overdue" ? "A billed trip shows here once its due date has passed." : "Finance sets the payment status on each completed trip."} />
         ) : (
@@ -140,9 +142,9 @@ function PaymentSheetBody({ payment, open }: { payment: TripPaymentFilter; open:
                 <Link href={`/trips/view?id=${t.id}`} className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-2xl px-3 py-3 text-sm transition-colors hover:bg-surface-inset">
                   <span className="font-medium">{t.code}</span>
                   <span className="text-right font-medium tabular-nums">{t.incomeAmount === null ? <span className="font-normal text-ink-3">No freight</span> : formatMoney(t.incomeAmount)}</span>
-                  <span className="min-w-0 break-words text-[13px] text-ink-3">{t.customer?.name ?? (t.thirdParty ? "3PL (external)" : "No client")}</span>
-                  <span className="text-right text-[13px] text-ink-3">{paymentNote(t)}</span>
-                  {sees && t.paymentQuestion && <span className="col-span-2 break-words text-[13px]">{t.paymentQuestion.status === "open" ? "Asked finance, waiting for a reply" : `Finance: ${t.paymentQuestion.reply}`}</span>}
+                  <span className="min-w-0 break-words text-[0.8125rem] text-ink-3">{t.customer?.name ?? (t.thirdParty ? "3PL (external)" : "No client")}</span>
+                  <span className="text-right text-[0.8125rem] text-ink-3">{paymentNote(t)}</span>
+                  {sees && t.paymentQuestion && <span className="col-span-2 break-words text-[0.8125rem]">{t.paymentQuestion.status === "open" ? "Asked finance, waiting for a reply" : `Finance: ${t.paymentQuestion.reply}`}</span>}
                 </Link>
               </li>
             ))}
@@ -211,7 +213,7 @@ export function TripPayments({ initial = "billed" }: { initial?: TripPaymentFilt
       {list.isError && !list.data ? (
         <QueryError query={list} what="Trips" />
       ) : list.isLoading ? (
-        <Skeleton className="h-72 rounded-[24px]" />
+        <Skeleton className="h-72 rounded-xl" />
       ) : items.length === 0 ? (
         <div className="vms-card">
           <EmptyState icon={ReceiptIndianRupee} title="No trips here" text={search || client ? "Try different filters." : "Finance sets the payment status on each completed trip."} />

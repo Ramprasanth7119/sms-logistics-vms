@@ -131,7 +131,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
       {hasClients(value.scopeType) && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">Clients</legend>
-          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
+          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-xl bg-surface-inset p-2">
             {mainRows.map(clientRow)}
             {desk && externalRows.length + value.newClients.length > 0 && <p className="px-3 pt-2 text-xs font-medium text-ink-3">3PL (external)</p>}
             {externalRows.map(clientRow)}
@@ -179,7 +179,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
       {!noVendors(value.scopeType) && (
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's truck owner" : "Truck owners"}</legend>
-          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
+          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-xl bg-surface-inset p-2">
             {vendors.map((v) => {
               const checked = value.vendorIds.includes(v.id);
               return (
@@ -386,7 +386,7 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
           )}
           <AccessFields value={access} onChange={setAccess} errors={errors} />
           {inviteUrl && (
-            <div className="grid gap-2 rounded-[20px] bg-surface-inset p-4 text-sm">
+            <div className="grid gap-2 rounded-xl bg-surface-inset p-4 text-sm">
               <span className="font-medium">Set-password link (one-time, 7 days)</span>
               <input readOnly value={inviteUrl} onFocus={(e) => e.target.select()} className="h-10 w-full truncate rounded-md bg-card px-3 font-mono text-xs" aria-label="Set-password link" />
             </div>
@@ -466,7 +466,7 @@ export default function UsersPage() {
       <Panel bodyClassName="p-0">
         <div className="flex flex-col gap-3 p-5 sm:flex-row sm:px-6">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
             <TextInput
               aria-label="Search users"
               placeholder="Search by name, email or phone"

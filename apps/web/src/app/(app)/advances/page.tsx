@@ -12,11 +12,15 @@ import {
   type Page,
 } from "@vms/contracts";
 import {
+  BadgeCheck,
+  CalendarCheck,
+  Clock,
   HandCoins,
   Inbox,
   Plus,
   Search,
   SlidersHorizontal,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -233,12 +237,14 @@ function AdvancesScreen() {
         <>
           <SummaryStrip
             items={[
-              { label: "Waiting for payment", count: s?.requested.count, amount: s?.requested.amount, go: "requested" as const },
-              { label: "Paid today", count: s?.paidToday.count, amount: s?.paidToday.amount, go: "paid" as const },
-              { label: "Paid this month", count: s?.paidThisMonth.count, amount: s?.paidThisMonth.amount, go: "paid" as const },
-              { label: "Outstanding with payees", count: s?.outstanding.count, amount: s?.outstanding.amount, go: "outstanding" as const },
+              { label: "Waiting for payment", count: s?.requested.count, amount: s?.requested.amount, go: "requested" as const, icon: Clock, tone: "warn" as const },
+              { label: "Paid today", count: s?.paidToday.count, amount: s?.paidToday.amount, go: "paid" as const, icon: BadgeCheck, tone: "good" as const },
+              { label: "Paid this month", count: s?.paidThisMonth.count, amount: s?.paidThisMonth.amount, go: "paid" as const, icon: CalendarCheck, tone: "good" as const },
+              { label: "Outstanding with payees", count: s?.outstanding.count, amount: s?.outstanding.amount, go: "outstanding" as const, icon: Wallet, tone: "info" as const },
             ].map((t) => ({
               label: t.label,
+              icon: t.icon,
+              tone: t.tone,
               onClick: () => setStatus(t.go),
               value: s ? (
                 <>
@@ -255,9 +261,9 @@ function AdvancesScreen() {
             <button
               type="button"
               onClick={() => setStatus("review")}
-              className="vms-interactive mb-3 flex w-full items-center gap-3 rounded-[20px] border-l-4 border-status-warning bg-card px-4 py-3 text-left text-sm"
+              className="vms-interactive mb-3 flex w-full items-center gap-3 rounded-xl border-l-4 border-status-warning bg-card px-4 py-3 text-left text-sm"
             >
-              <Inbox className="size-[18px] shrink-0 text-status-warning" aria-hidden />
+              <Inbox className="size-[1.125rem] shrink-0 text-status-warning" aria-hidden />
               <span>
                 <span className="font-medium">{s.toReview} to review</span> — settlements waiting for approval or questions from drivers.
               </span>
@@ -266,7 +272,7 @@ function AdvancesScreen() {
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative sm:max-w-sm sm:flex-1">
               <Search
-                className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3"
+                className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
               <TextInput
@@ -321,7 +327,7 @@ function AdvancesScreen() {
           </div>
 
           {listBehind && (
-            <div role="status" className="mb-3 flex items-center justify-between gap-2 rounded-[20px] bg-card px-4 py-2.5 text-sm">
+            <div role="status" className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-card px-4 py-2.5 text-sm">
               New or changed advances.
               <Button size="sm" variant="outline" onClick={() => void list.refetch()} disabled={list.isFetching}>
                 Refresh
@@ -340,7 +346,7 @@ function AdvancesScreen() {
               />
             </div>
           ) : list.isLoading ? (
-            <Skeleton className="h-64 rounded-[28px]" />
+            <Skeleton className="h-64 rounded-2xl" />
           ) : !items.length ? (
             <div className="vms-card">
               <EmptyState
@@ -381,7 +387,7 @@ function AdvancesScreen() {
             <>
               <ul className="grid gap-2 md:hidden">
                 {items.map((a) => (
-                  <li key={a.id} className="vms-card rounded-[24px] p-4">
+                  <li key={a.id} className="vms-card rounded-xl p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <button type="button" className="text-left font-medium hover:underline" onClick={() => setOpened(a.id)}>
@@ -463,7 +469,7 @@ function AdvancesScreen() {
                         <tr key={a.id} className="align-top">
                           <td className="px-4 py-3 whitespace-nowrap">
                             <p>{formatDate(a.requestDate)}</p>
-                            <button type="button" className="text-[13px] text-ink-3 hover:text-foreground hover:underline" onClick={() => setOpened(a.id)}>
+                            <button type="button" className="text-[0.8125rem] text-ink-3 hover:text-foreground hover:underline" onClick={() => setOpened(a.id)}>
                               {a.code}
                             </button>
                           </td>

@@ -94,7 +94,7 @@ export function BillDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </NativeSelect>
               {can("supplier.manage") && (
-                <button type="button" className="justify-self-start text-[13px] font-medium underline underline-offset-2" onClick={() => setAddingSupplier(true)}>
+                <button type="button" className="justify-self-start text-[0.8125rem] font-medium underline underline-offset-2" onClick={() => setAddingSupplier(true)}>
                   Add a new supplier
                 </button>
               )}

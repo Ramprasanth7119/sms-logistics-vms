@@ -105,7 +105,7 @@ function ImportHistory() {
   return (
     <div className="grid gap-4">
       <section aria-labelledby="status-h" className="grid gap-2">
-        <h2 id="status-h" className="text-[15px] font-semibold">
+        <h2 id="status-h" className="text-[0.9375rem] font-semibold">
           Data in VMS from Excel
         </h2>
         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -156,9 +156,9 @@ function ImportHistory() {
                       <button type="button" className="block max-w-full truncate text-left font-medium hover:underline" title={r.fileName} onClick={() => setOpen(r.id)}>
                         {r.fileName}
                       </button>
-                      <span className="block text-[13px] text-ink-3">{[r.sheetName && `Sheet ${r.sheetName}`, periodText(r.period)].filter(Boolean).join(" · ")}</span>
+                      <span className="block text-[0.8125rem] text-ink-3">{[r.sheetName && `Sheet ${r.sheetName}`, periodText(r.period)].filter(Boolean).join(" · ")}</span>
                     </td>
-                    <td className="px-3 py-3 text-[13px]">{label(r.dataset)}</td>
+                    <td className="px-3 py-3 text-[0.8125rem]">{label(r.dataset)}</td>
                     <td className="px-3 py-3">
                       <span className={cn("inline-flex items-center gap-1 text-xs font-medium", s.cls)} title={r.message ?? undefined}>
                         <s.icon className="size-3.5" aria-hidden /> {s.label}
@@ -275,16 +275,16 @@ function BatchSheet({ id, onClose }: { id: string; onClose: () => void }) {
                 <h3 className="font-semibold">Not applied — to review ({b.issues.length})</h3>
                 {b.issues.length ? (
                   <>
-                    <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
+                    <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset">
                       {b.issues.map((x) => {
                         const st = ISSUE[x.outcome as keyof typeof ISSUE] ?? ISSUE.review;
                         return (
                           <li key={`${x.row}-${x.outcome}`} className="grid gap-1 px-4 py-3">
                             <span className="flex items-center gap-2">
-                              <span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold", st.cls)}>{st.label}</span>
+                              <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold", st.cls)}>{st.label}</span>
                               <span className="text-xs text-muted-foreground">Row {x.row}</span>
                             </span>
-                            <span className="text-[13px]">{x.message}</span>
+                            <span className="text-[0.8125rem]">{x.message}</span>
                           </li>
                         );
                       })}

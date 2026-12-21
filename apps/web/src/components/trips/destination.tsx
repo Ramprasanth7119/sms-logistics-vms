@@ -51,11 +51,11 @@ export function DestinationPanel({ trip }: { trip: TripDetail }) {
         </p>
         <dl className="grid grid-cols-2 gap-3">
           <div>
-            <dt className="text-[13px] text-ink-3">Unloading started</dt>
+            <dt className="text-[0.8125rem] text-ink-3">Unloading started</dt>
             <dd className="num">{formatWhen(d.unloadStartedAt)}</dd>
           </div>
           <div>
-            <dt className="text-[13px] text-ink-3">Unloading finished</dt>
+            <dt className="text-[0.8125rem] text-ink-3">Unloading finished</dt>
             <dd className="num">{formatWhen(d.unloadFinishedAt)}</dd>
           </div>
         </dl>

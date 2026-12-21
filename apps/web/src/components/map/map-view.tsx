@@ -3,8 +3,8 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { AddLayerObject, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useTheme } from "next-themes";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { DEFAULT_VIEW, MAP_STYLES } from "@/lib/map";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Basemap, DEFAULT_VIEW, MAP_STYLES, satelliteStyle } from "@/lib/map";
 import { cn } from "@/lib/utils";
 
 interface MapState {
@@ -65,22 +65,70 @@ function addArrowImage(map: MapLibreMap): void {
 
 let workerConfigured = false;
 
-/** A MapLibre map following the app's light/dark theme. Children add sources and layers. */
+const BASEMAP_KEY = "vms.basemap";
+
+/** Kept in the browser only. If storage is unavailable, the choice still holds for this visit. */
+let basemapFallback: Basemap = "map";
+const basemapListeners = new Set<() => void>();
+
+function readBasemap(): Basemap {
+  try {
+    return window.localStorage.getItem(BASEMAP_KEY) === "satellite" ? "satellite" : "map";
+  } catch {
+    return basemapFallback;
+  }
+}
+
+function writeBasemap(b: Basemap) {
+  basemapFallback = b;
+  try {
+    window.localStorage.setItem(BASEMAP_KEY, b);
+  } catch {
+    // Storage unavailable: basemapFallback keeps the choice for this visit.
+  }
+  basemapListeners.forEach((fn) => fn());
+}
+
+function subscribeBasemap(fn: () => void) {
+  basemapListeners.add(fn);
+  // Another tab changed it: follow along.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === BASEMAP_KEY) fn();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    basemapListeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/**
+ * A MapLibre map following the app's light/dark theme. Children add sources and layers.
+ * With `basemapSwitch`, a "Map | Satellite" switch sits in the bottom-right corner; the choice is
+ * remembered on this device for every map.
+ */
 export function MapView({
   className,
   children,
   initial,
   onReady,
+  basemapSwitch = false,
 }: {
   className?: string;
   children?: React.ReactNode;
   initial?: { center: [number, number]; zoom: number };
   onReady?: (map: MapLibreMap) => void;
+  basemapSwitch?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<MapState>({ map: null, styleKey: 0, ready: false });
   const { resolvedTheme } = useTheme();
-  const styleUrl = resolvedTheme === "dark" ? MAP_STYLES.dark : MAP_STYLES.light;
+  // The server always renders the street map; the browser then uses the saved choice (no hydration mismatch).
+  const saved = useSyncExternalStore(subscribeBasemap, readBasemap, () => "map" as Basemap);
+  const basemap: Basemap = basemapSwitch ? saved : "map";
+  const setBasemap = writeBasemap;
+  // A string names the style, so a change of theme or basemap can be detected; the style itself follows.
+  const styleUrl = basemap === "satellite" ? "satellite" : resolvedTheme === "dark" ? MAP_STYLES.dark : MAP_STYLES.light;
   const appliedStyle = useRef(styleUrl);
   const readyCallback = useRef(onReady);
 
@@ -96,7 +144,7 @@ export function MapView({
       if (disposed || !container.current) return;
       const map = new maplibre.Map({
         container: container.current,
-        style: appliedStyle.current,
+        style: appliedStyle.current === "satellite" ? satelliteStyle() : appliedStyle.current,
         center: initial?.center ?? DEFAULT_VIEW.center,
         zoom: initial?.zoom ?? DEFAULT_VIEW.zoom,
         attributionControl: { compact: true },
@@ -126,14 +174,28 @@ export function MapView({
     if (!state.map || appliedStyle.current === styleUrl) return;
     appliedStyle.current = styleUrl;
     setState((s) => ({ ...s, ready: false }));
-    state.map.setStyle(styleUrl, { diff: false });
+    state.map.setStyle(styleUrl === "satellite" ? satelliteStyle() : styleUrl, { diff: false });
   }, [state.map, styleUrl]);
 
   return (
-    <div className={cn("relative overflow-hidden rounded-[24px] bg-surface-inset", className)}>
+    <div className={cn("relative overflow-hidden rounded-xl bg-surface-inset", className)}>
       {/* Full size of the wrapper: MapLibre makes its container position: relative, so it cannot be absolutely positioned. */}
       <div ref={container} className="h-full w-full" data-testid="map" data-ready={state.ready} />
       <MapContext.Provider value={state}>{children}</MapContext.Provider>
+      {basemapSwitch && (
+        <div role="radiogroup" aria-label="Map type" className="vms-seg absolute right-3 bottom-8 z-10 shadow-[var(--shadow-pop)]">
+          {(
+            [
+              { key: "map", label: "Map" },
+              { key: "satellite", label: "Satellite" },
+            ] as { key: Basemap; label: string }[]
+          ).map((o) => (
+            <button key={o.key} type="button" role="radio" aria-checked={basemap === o.key} data-active={basemap === o.key} onClick={() => setBasemap(o.key)}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -42,6 +42,23 @@ import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 const ROW_H = 40;
+
+/** Root font size / 16: rows and columns grow with the Screen size setting (big LED screens). */
+function useRootScale(): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const read = () => setScale((parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
+    read();
+    window.addEventListener("resize", read);
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-screen", "data-density"] });
+    return () => {
+      window.removeEventListener("resize", read);
+      mo.disconnect();
+    };
+  }, []);
+  return scale;
+}
 const NEW_ROW = "new";
 const VIEWS = [
   ["all", "All trips"],
@@ -219,13 +236,18 @@ export function TripSheet() {
     setRoom(el.clientWidth);
     return () => ro.disconnect();
   }, [list.isLoading]);
-  const grow = Math.max(1, room / SHEET_WIDTH);
+  const scale = useRootScale();
+  const rowH = Math.round(ROW_H * scale);
+  const grow = Math.max(1, room / (SHEET_WIDTH * scale)) * scale;
   const widthOf = (c: (typeof SHEET_COLUMNS)[number]) => Math.floor(c.width * grow);
   const stickyLeft = (ci: number) => (ci < 2 ? SHEET_COLUMNS.slice(0, ci).reduce((n, c) => n + widthOf(c), 0) : undefined);
-  const totalWidth = Math.max(SHEET_WIDTH, SHEET_COLUMNS.reduce((n, c) => n + widthOf(c), 0));
-  const scrollMargin = (canCreate ? 2 : 1) * ROW_H;
-  const virt = useVirtualizer({ count: trips.length, getScrollElement: () => scroller.current, estimateSize: () => ROW_H, overscan: 8, scrollMargin });
+  const totalWidth = Math.max(Math.round(SHEET_WIDTH * scale), SHEET_COLUMNS.reduce((n, c) => n + widthOf(c), 0));
+  const scrollMargin = (canCreate ? 2 : 1) * rowH;
+  const virt = useVirtualizer({ count: trips.length, getScrollElement: () => scroller.current, estimateSize: () => rowH, overscan: 8, scrollMargin });
   const items = virt.getVirtualItems();
+  useEffect(() => {
+    virt.measure();
+  }, [rowH, virt]);
 
   useEffect(() => {
     const last = items[items.length - 1];
@@ -350,7 +372,7 @@ export function TripSheet() {
         }}
         onDoubleClick={() => startEdit(pos)}
         className={cn(
-          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[14px]",
+          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[0.875rem]",
           block && !isActive && "text-ink-3",
           st?.status === "error" && "bg-destructive/10",
           st?.status === "saving" && "bg-surface-warm",
@@ -416,7 +438,7 @@ export function TripSheet() {
       {list.isError && !list.data ? (
         <QueryError query={list} what="Trips" />
       ) : list.isLoading ? (
-        <Skeleton className="h-72 rounded-[24px]" />
+        <Skeleton className="h-72 rounded-xl" />
       ) : (
         <div
           ref={scroller}
@@ -427,10 +449,10 @@ export function TripSheet() {
           tabIndex={0}
           onKeyDown={onGridKey}
           onFocus={(e) => e.target === e.currentTarget && setActive((a) => a)}
-          className="h-[68dvh] min-h-[320px] overflow-auto overscroll-contain rounded-[24px] border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-[68dvh] min-h-[20rem] overflow-auto overscroll-contain rounded-xl border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div style={{ width: totalWidth, minWidth: "100%" }}>
-            <div role="row" className="sticky top-0 z-20 flex bg-surface-inset text-xs font-medium text-ink-3" style={{ height: ROW_H }}>
+            <div role="row" className="sticky top-0 z-20 flex bg-surface-inset text-xs font-medium text-ink-3" style={{ height: rowH }}>
               {SHEET_COLUMNS.map((c, ci) => (
                 <div key={c.key} role="columnheader" className={cn("flex shrink-0 items-center border-r border-b border-line-strong/50 bg-surface-inset px-2", ci < 2 && "sticky z-[2]")} style={{ width: widthOf(c), left: stickyLeft(ci) }}>
                   {c.label}
@@ -438,7 +460,7 @@ export function TripSheet() {
               ))}
             </div>
             {canCreate && (
-              <div role="row" aria-label="New trip" className="sticky z-10 flex" style={{ top: ROW_H, height: ROW_H }}>
+              <div role="row" aria-label="New trip" className="sticky z-10 flex" style={{ top: rowH, height: rowH }}>
                 {SHEET_COLUMNS.map((c, ci) => renderCell({ row: 0, col: ci }, null))}
               </div>
             )}
@@ -449,7 +471,7 @@ export function TripSheet() {
                 {items.map((vi) => {
                   const t = trips[vi.index]!;
                   return (
-                    <div key={t.id} role="row" aria-rowindex={vi.index + off + 2} className="absolute left-0 flex" style={{ height: ROW_H, width: totalWidth, transform: `translateY(${vi.start - scrollMargin}px)` }}>
+                    <div key={t.id} role="row" aria-rowindex={vi.index + off + 2} className="absolute left-0 flex" style={{ height: rowH, width: totalWidth, transform: `translateY(${vi.start - scrollMargin}px)` }}>
                       {SHEET_COLUMNS.map((c, ci) => renderCell({ row: vi.index + off, col: ci }, t))}
                     </div>
                   );
@@ -555,7 +577,7 @@ function InputEditor({ type, col, initial, seeded, suggest, onDone }: { type: "d
         e.stopPropagation();
       }}
       onBlur={() => end("Stay")}
-      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[14px] outline-none"
+      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[0.875rem] outline-none"
     />
     {listId && (
       <datalist id={listId}>

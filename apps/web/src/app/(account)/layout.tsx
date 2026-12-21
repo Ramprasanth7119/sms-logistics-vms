@@ -39,7 +39,7 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
       <header className="sticky top-0 z-20 bg-background">
         <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4">
           <BrandMark hideLabel className="shrink-0" />
-          <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{me.user.name}</p>
+          <p className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold">{me.user.name}</p>
           <Button
             variant="secondary"
             size="sm"

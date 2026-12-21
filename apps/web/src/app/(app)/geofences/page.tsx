@@ -154,7 +154,7 @@ function GeofenceEditor({ existing, draft, setDraft, onDone }: { existing: Geofe
         ))}
       </div>
       {draft && (
-        <p className="rounded-[20px] bg-surface-inset px-4 py-3 text-[13px] text-ink-2" data-testid="draw-hint">
+        <p className="rounded-xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-2" data-testid="draw-hint">
           {draft.shape === "circle" ? (draft.center ? "Click the map to move the centre." : "Click the map to place the centre.") : `Click the map to add corners (${draft.points.length} so far, at least 3).`}
         </p>
       )}
@@ -278,7 +278,7 @@ export default function GeofencesPage() {
           )
         }
       />
-      <div className="grid gap-3 xl:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-3 xl:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="grid content-start gap-4">
           {editing ? (
             <Panel title={editing === "new" ? "New geofence" : `Edit ${selected?.name ?? ""}`}>
@@ -301,7 +301,7 @@ export default function GeofencesPage() {
                   <TextInput aria-label="Search geofences" placeholder="Search" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
               </div>
-              <ul className="max-h-[520px] overflow-y-auto px-2 pb-2">
+              <ul className="max-h-[32.5rem] overflow-y-auto px-2 pb-2">
                 {shown.length === 0 && <EmptyState icon={MapPinned} title="No geofences" text="Draw depots, customer sites and restricted zones on the map." />}
                 {shown.map((g) => (
                   <li key={g.id}>
@@ -309,19 +309,19 @@ export default function GeofencesPage() {
                       type="button"
                       onClick={() => setSelectedId(g.id)}
                       aria-pressed={g.id === selectedId}
-                      className={cn("flex w-full items-center gap-3 rounded-[20px] px-3 py-2.5 text-left transition-colors duration-[120ms] hover:bg-surface-inset", g.id === selectedId && "bg-surface-inset ring-1 ring-foreground/80")}
+                      className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-[120ms] hover:bg-surface-inset", g.id === selectedId && "bg-surface-inset ring-1 ring-foreground/80")}
                     >
                       <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", g.restricted ? "tone-critical" : "tone-info")}>
                         {g.shape === "circle" ? <Circle className="size-4" aria-hidden /> : <Hexagon className="size-4" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-sm font-semibold">{g.name}</span>
-                        <span className="block break-words text-[13px] text-ink-3">
+                        <span className="block break-words text-[0.8125rem] text-ink-3">
                           {GEOFENCE_KIND_LABELS[g.kind]} · {g.vendor?.name ?? "All truck owners"}
                           {g.status === "inactive" && " · inactive"}
                         </span>
                       </span>
-                      {g.vehiclesInside > 0 && <span className="num inline-flex h-[22px] shrink-0 items-center rounded-full bg-surface-warm px-2.5 text-xs font-semibold text-ink-2">{g.vehiclesInside} inside</span>}
+                      {g.vehiclesInside > 0 && <span className="num inline-flex h-[1.375rem] shrink-0 items-center rounded-full bg-surface-warm px-2.5 text-xs font-semibold text-ink-2">{g.vehiclesInside} inside</span>}
                     </button>
                   </li>
                 ))}
@@ -338,7 +338,7 @@ export default function GeofencesPage() {
         </div>
         <div className="grid gap-3">
           <section className="vms-card overflow-hidden p-2">
-            <MapView className="h-[520px]">
+            <MapView className="h-[32.5rem]" basemapSwitch>
               <GeofencesLayer geofences={items} highlightId={selectedId} onSelect={editing ? undefined : setSelectedId} />
               <DraftLayer draft={draft} onClick={onMapClick} />
               <FitOnce items={items} />

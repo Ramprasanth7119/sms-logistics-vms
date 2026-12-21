@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { INDENT_TYPE_LABELS, INDENT_TYPES, type Page, TRIP_PAYMENT_FILTERS, type TripPaymentFilter, type TripListItem, type TripStats } from "@vms/contracts";
-import { Loader2, Plus, Route, Search } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Clock, Loader2, Navigation, PauseCircle, Plus, Route, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -123,11 +123,11 @@ function TripsScreen() {
           <>
             {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
             {!payments && <ExportExcelButton path={desk ? "/desk/trips/export" : "/trips/export"} name="trips" permission="trip.read" query={query} />}
-            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
+            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline" })}>
               Sheet view
             </Link>
             {can("trip.create") && (
-              <Button size="lg" onClick={() => setAdding(can("trip.assign") && !desk ? "quick" : "full")}>
+              <Button onClick={() => setAdding(can("trip.assign") && !desk ? "quick" : "full")}>
                 <Plus aria-hidden /> Create trip
               </Button>
             )}
@@ -139,9 +139,9 @@ function TripsScreen() {
           // the day as the client reads it: no load → waiting for load → in transit (trucks, as on the daily
           // board) → completed today; then the exceptions (trips)
           // a desk login has no daily board to open
-          ...(desk ? [] : [{ label: "No load", value: board.data?.counts.available ?? "—", onClick: () => router.push("/board?status=available") }]),
+          ...(desk ? [] : [{ label: "No load", icon: PauseCircle, tone: "neutral" as const, value: board.data?.counts.available ?? "—", onClick: () => router.push("/board?status=available") }]),
           {
-            label: "Waiting for load",
+            label: "Waiting for load", icon: Clock, tone: "warn" as const,
             // trucks, counted as on the daily board (a load queued behind a running trip is not a waiting truck)
             value: board.data?.counts.waiting_loading ?? (s ? s.assigned + s.dispatched : "—"),
             onClick: () => {
@@ -151,7 +151,7 @@ function TripsScreen() {
             active: view === "upcoming" && !delayed,
           },
           {
-            label: "In transit",
+            label: "In transit", icon: Navigation, tone: "info" as const,
             value: board.data?.counts.in_transit ?? s?.running ?? "—",
             onClick: () => {
               setDelayed(false);
@@ -160,7 +160,7 @@ function TripsScreen() {
             active: view === "active" && !delayed,
           },
           {
-            label: "Completed today",
+            label: "Completed today", icon: BadgeCheck, tone: "good" as const,
             value: s?.completedToday ?? "—",
             onClick: () => {
               setDelayed(false);
@@ -169,7 +169,7 @@ function TripsScreen() {
             active: view === "history" && !delayed,
           },
           {
-            label: "Delayed",
+            label: "Delayed", icon: AlertTriangle, tone: "bad" as const,
             value: s?.delayed ?? "—",
             onClick: () => {
               // Delayed trips are on the road, so they are all under way.
@@ -180,7 +180,7 @@ function TripsScreen() {
             active: delayed,
           },
           {
-            label: "On hold",
+            label: "On hold", icon: PauseCircle, tone: "neutral" as const,
             value: s?.onHold ?? "—",
           },
         ]}
@@ -275,7 +275,7 @@ function TripsScreen() {
       ) : list.isLoading ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-[76px] rounded-[24px]" />
+            <Skeleton key={i} className="h-[4.75rem] rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (

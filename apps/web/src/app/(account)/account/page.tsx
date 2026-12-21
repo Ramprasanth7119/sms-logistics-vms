@@ -98,7 +98,7 @@ function AccountScreen() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {!own && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] bg-card px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-4 py-3 text-sm">
           <span>
             Driver&apos;s view{d ? ` — ${d.driver.name}` : ""} · read-only
           </span>
@@ -110,15 +110,15 @@ function AccountScreen() {
 
       {/* 1. What is still with them */}
       {!d || !t ? (
-        <Skeleton className="h-40 rounded-[28px]" />
+        <Skeleton className="h-40 rounded-2xl" />
       ) : (
         <section className="vms-card grid gap-5 p-5 sm:p-6" aria-labelledby="balance-h">
           <div>
-            <h1 id="balance-h" className="text-[15px] text-ink-3">
+            <h1 id="balance-h" className="text-[0.9375rem] text-ink-3">
               {Number(t.outstanding) > 0 ? "Advance money still to settle" : "Nothing to settle"}
             </h1>
-            <p className={cn("num mt-1 text-[40px] leading-none font-normal tracking-[-0.02em]", Number(t.outstanding) > 0 ? "text-status-warning" : "text-status-good")}>{formatMoney(t.outstanding)}</p>
-            <p className="mt-2 text-[13px] text-ink-3">
+            <p className={cn("num mt-1 text-[2.5rem] leading-none font-normal tracking-[-0.02em]", Number(t.outstanding) > 0 ? "text-status-warning" : "text-status-good")}>{formatMoney(t.outstanding)}</p>
+            <p className="mt-2 text-[0.8125rem] text-ink-3">
               {d.driver.name}
               {d.driver.vehicle ? ` · ${d.driver.vehicle}` : ""}
             </p>
@@ -132,8 +132,8 @@ function AccountScreen() {
                 ["No settlement needed", t.untracked, "food, salary, older"],
               ] as const
             ).map(([k, v, sub]) => (
-              <div key={k} className="rounded-[20px] bg-surface-inset px-4 py-3">
-                <dt className="text-[13px] text-ink-3">{k}</dt>
+              <div key={k} className="rounded-xl bg-surface-inset px-4 py-3">
+                <dt className="text-[0.8125rem] text-ink-3">{k}</dt>
                 <dd className="num mt-1 text-lg font-medium">{formatMoney(v)}</dd>
                 <dd className="text-xs text-muted-foreground">{sub}</dd>
               </div>
@@ -168,7 +168,7 @@ function AccountScreen() {
             Recent payments and settlements
           </h2>
           {d.movements.length ? (
-            <ul className="vms-card min-w-0 divide-y divide-border overflow-hidden rounded-[24px] p-0">
+            <ul className="vms-card min-w-0 divide-y divide-border overflow-hidden rounded-xl p-0">
               {d.movements.map((m, i) => (
                 <li key={`${m.at}-${i}`}>
                   <button type="button" onClick={() => setOpened(m.advanceId)} className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-[var(--row-hover)]">
@@ -206,7 +206,7 @@ function AccountScreen() {
           <h2 id="updates-h" className="flex items-center gap-2 px-1 text-lg font-semibold">
             <Bell className="size-4" aria-hidden /> Updates
           </h2>
-          <ul className="vms-card divide-y divide-border overflow-hidden rounded-[24px] p-0">
+          <ul className="vms-card divide-y divide-border overflow-hidden rounded-xl p-0">
             {inbox.data.items.map((n) => (
               <li key={n.id} className="px-5 py-3">
                 <p className={cn("text-sm", !n.read && "font-medium")}>{n.title}</p>
@@ -225,7 +225,7 @@ function AccountScreen() {
           All advances
         </h2>
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search advances" placeholder="Reference, vehicle, UTR" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
         <div className="-mx-4 overflow-x-auto px-4 pb-1">
@@ -244,7 +244,7 @@ function AccountScreen() {
         {history.isError && !history.data ? (
           <QueryError query={history} what="Advances" />
         ) : history.isLoading ? (
-          <Skeleton className="h-40 rounded-[28px]" />
+          <Skeleton className="h-40 rounded-2xl" />
         ) : !items.length ? (
           <div className="vms-card">
             <EmptyState icon={HandCoins} title="No advances" text={term || filter !== "all" ? "Nothing matches." : "Advances paid to you appear here."} />
@@ -272,7 +272,7 @@ function AdvanceRow({ a, onOpen, showLeft, settleFrom }: { a: AdvanceItem; onOpe
   const left = Number(a.balance?.outstanding ?? 0);
   return (
     <li>
-      <button type="button" onClick={onOpen} className="vms-card vms-interactive flex w-full items-center gap-3 rounded-[24px] p-4 text-left">
+      <button type="button" onClick={onOpen} className="vms-card vms-interactive flex w-full items-center gap-3 rounded-xl p-4 text-left">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{ADVANCE_TYPE_LABELS[a.type]} advance</span>

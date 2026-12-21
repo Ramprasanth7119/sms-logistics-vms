@@ -80,7 +80,7 @@ function ConflictFields({ item }: { item: OutboxItem }) {
   const rows = Object.entries(item.payload).filter(([k, v]) => !HIDDEN_FIELDS.has(k) && show(v) !== show(serverValue(server, k)));
   if (!rows.length) return null;
   return (
-    <table className="mt-3 w-full overflow-hidden text-[13px]">
+    <table className="mt-3 w-full overflow-hidden text-[0.8125rem]">
       <thead className={TABLE_HEAD}>
         <tr>
           <th className="h-9 px-3 font-medium">Field</th>
@@ -205,14 +205,14 @@ export default function SyncCenterPage() {
       />
       <SummaryStrip
         items={[
-          { label: "Connection", value: online ? "Online" : "Offline" },
-          { label: "Last synced", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never" },
-          { label: "Waiting to send", value: formatInt(status.pending) },
-          { label: "Need your review", value: formatInt(status.attention) },
+          { label: "Connection", icon: CloudCog, tone: "good", value: online ? "Online" : "Offline" },
+          { label: "Last synced", icon: Clock, tone: "neutral", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never" },
+          { label: "Waiting to send", icon: CloudUpload, tone: "info", value: formatInt(status.pending) },
+          { label: "Need your review", icon: AlertTriangle, tone: "warn", value: formatInt(status.attention) },
         ]}
       />
       {status.error && (
-        <p className="tone-critical mb-4 rounded-[20px] px-4 py-3 text-sm" role="alert">
+        <p className="tone-critical mb-4 rounded-xl px-4 py-3 text-sm" role="alert">
           {status.error}
         </p>
       )}

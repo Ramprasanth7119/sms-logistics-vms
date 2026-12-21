@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem } from "@vms/contracts";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Fuel, Plus, Receipt } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Fuel, Gauge, IndianRupee, Plus, Receipt, Route, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -53,12 +53,12 @@ function Overview({ data }: { data: EfficiencyResponse }) {
     <>
       <SummaryStrip
         items={[
-          { label: "Mileage (km/l)", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></> },
-          { label: "Fuel cost per km", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></> },
-          { label: "Litres", value: formatInt(Math.round(t.litres)) },
-          { label: "Fuel cost", value: formatMoney(t.cost.toFixed(2)) },
-          { label: "Litres per day", value: formatInt(Math.round(t.litresPerDay)) },
-          { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)) },
+          { label: "Mileage (km/l)", icon: Gauge, tone: "good", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></> },
+          { label: "Fuel cost per km", icon: IndianRupee, tone: "warn", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></> },
+          { label: "Litres", icon: Fuel, tone: "brand", value: formatInt(Math.round(t.litres)) },
+          { label: "Fuel cost", icon: Wallet, tone: "info", value: formatMoney(t.cost.toFixed(2)) },
+          { label: "Litres per day", icon: CalendarDays, tone: "neutral", value: formatInt(Math.round(t.litresPerDay)) },
+          { label: "Distance (km)", icon: Route, tone: "info", value: formatInt(Math.round(t.distanceKm)) },
         ]}
       />
       <div className="grid gap-3 xl:grid-cols-2">
@@ -71,7 +71,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Vehicle ranking" description="Best mileage first. Abnormal: outside half to double the usual km/l for the vehicle type." bodyClassName="p-0">
-          <div className="max-h-[520px] overflow-auto">
+          <div className="max-h-[32.5rem] overflow-auto">
             <table className="w-full text-sm" data-testid="vehicle-ranking">
               <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
@@ -114,7 +114,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
           </div>
         </Panel>
         <Panel title="Driver comparison" description="Distance driven against fuel recorded by each driver." bodyClassName="p-0">
-          <div className="max-h-[520px] overflow-auto">
+          <div className="max-h-[32.5rem] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
@@ -202,7 +202,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
                 {t.flags.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-1">
                     {t.flags.map((f) => (
-                      <span key={f} className="tone-warning inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold">
+                      <span key={f} className="tone-warning inline-flex h-[1.375rem] items-center gap-1 rounded-full px-2.5 text-xs font-semibold">
                         <AlertTriangle className="size-3" aria-hidden /> {FUEL_FLAG_LABELS[f] ?? f}
                       </span>
                     ))}
@@ -365,7 +365,7 @@ function FuelScreen() {
         onChange={(key) => router.replace(`/fuel?tab=${key}`)}
       />
       <TabPanel id="fuel-panel" value={tab}>
-        {tab === "overview" && (report.data ? <Overview data={report.data} /> : report.isError ? <QueryError query={report} what="Fuel efficiency" /> : <Skeleton className="h-[420px] rounded-[28px]" />)}
+        {tab === "overview" && (report.data ? <Overview data={report.data} /> : report.isError ? <QueryError query={report} what="Fuel efficiency" /> : <Skeleton className="h-[26.25rem] rounded-2xl" />)}
         {tab === "transactions" && <Transactions vendorId={vendorId} />}
         {tab === "anomalies" && <Anomalies />}
         {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}

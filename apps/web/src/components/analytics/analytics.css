@@ -16,7 +16,7 @@
 .ds .ds-an-card .ds-card-head { margin-bottom: 18px; }
 .ds .ds-an-actions { flex: none; }
 .ds .ds-an-head-controls { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.ds .ds-an-finding { margin-top: 12px; max-width: 70ch; color: var(--ds-ink-2); font-size: 16px; line-height: 1.5; }
+.ds .ds-an-finding { margin-top: 12px; max-width: 70ch; color: var(--ds-ink-2); font-size: 1rem; line-height: 1.5; }
 .ds .ds-an-finding strong { color: var(--ds-ink); font-weight: 600; }
 .ds .ds-an-muted { color: var(--ds-ink-3); font-weight: 400; }
 
@@ -32,27 +32,27 @@
 .ds .ds-an-svg { display: block; overflow: visible; font-family: var(--ds-font); }
 .ds .ds-an-grid line.ds-an-grid, .ds .ds-an-svg .ds-an-grid { stroke: var(--ds-grid); stroke-width: 1; }
 .ds .ds-an-zero { stroke: var(--ds-line-strong); stroke-width: 1.5; }
-.ds .ds-an-tick { fill: var(--ds-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ds .ds-an-axis-cap { fill: var(--ds-ink-3); font-size: 11px; }
-.ds .ds-an-xlab { fill: var(--ds-ink-3); font-size: 12px; transition: fill 0.15s; }
+.ds .ds-an-tick { fill: var(--ds-ink-3); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.ds .ds-an-axis-cap { fill: var(--ds-ink-3); font-size: 0.6875rem; }
+.ds .ds-an-xlab { fill: var(--ds-ink-3); font-size: 0.75rem; transition: fill 0.15s; }
 .ds .ds-an-xlab--on { fill: var(--ds-ink); font-weight: 600; }
-.ds .ds-an-xlab-html { color: var(--ds-ink-3); font-size: 12px; white-space: nowrap; }
+.ds .ds-an-xlab-html { color: var(--ds-ink-3); font-size: 0.75rem; white-space: nowrap; }
 .ds .ds-an-ref { stroke: var(--ds-ink-4); stroke-width: 1; stroke-dasharray: 4 4; }
-.ds .ds-an-ref-label { fill: var(--ds-ink-3); font-size: 11px; }
+.ds .ds-an-ref-label { fill: var(--ds-ink-3); font-size: 0.6875rem; }
 .ds .ds-an-hit { fill: transparent; outline: none; cursor: crosshair; }
 .ds .ds-an-hit:focus-visible { fill: var(--ds-sunken); fill-opacity: 0.5; stroke: var(--ds-ink); stroke-width: 1.5; }
 .ds .ds-an-dim { opacity: 0.4; transition: opacity 0.2s; }
 .ds .ds-an-band { fill: var(--ds-sunken); }
-.ds .ds-an-figure { font-size: 44px; font-weight: 300; line-height: 1; letter-spacing: -0.03em; color: var(--ds-ink); }
-.ds .ds-an-figure span { font-size: 22px; margin-left: 2px; }
+.ds .ds-an-figure { font-size: 2.75rem; font-weight: 300; line-height: 1; letter-spacing: -0.03em; color: var(--ds-ink); }
+.ds .ds-an-figure span { font-size: 1.375rem; margin-left: 2px; }
 
 /* The readout: floats over the chart, so it alone has a shadow. */
 .ds .ds-an-readout {
   position: absolute; z-index: 5; min-width: 150px; padding: 10px 12px 11px; border-radius: 14px; pointer-events: none;
-  background: var(--ds-ink); color: var(--ds-on-ink); font-size: 13px; line-height: 1.35; box-shadow: var(--ds-shadow-float); white-space: nowrap; /* taste-skill-ignore: the readout floats over the chart */
+  background: var(--ds-ink); color: var(--ds-on-ink); font-size: 0.8125rem; line-height: 1.35; box-shadow: var(--ds-shadow-float); white-space: nowrap; /* taste-skill-ignore: the readout floats over the chart */
 }
 .ds .ds-an-readout-title { font-weight: 600; margin-bottom: 6px; }
-.ds .ds-an-readout-value { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ds .ds-an-readout-value { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 .ds .ds-an-readout-grid { display: grid; grid-template-columns: auto auto; gap: 3px 16px; }
 .ds .ds-an-readout-grid dt { display: flex; align-items: center; gap: 6px; opacity: 0.75; }
 .ds .ds-an-readout-grid dd { text-align: right; font-variant-numeric: tabular-nums; }
@@ -67,9 +67,9 @@
 
 /* ---------------------------------------------------------------- money in, money out */
 .ds .ds-an-kpis { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: -4px 0 18px; }
-.ds .ds-an-kpis dt { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 13px; }
-.ds .ds-an-kpis dd { margin-top: 4px; font-size: 28px; font-weight: 400; letter-spacing: -0.02em; color: var(--ds-ink); }
-.ds .ds-an-legend span { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 13px; }
+.ds .ds-an-kpis dt { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 0.8125rem; }
+.ds .ds-an-kpis dd { margin-top: 4px; font-size: 1.75rem; font-weight: 400; letter-spacing: -0.02em; color: var(--ds-ink); }
+.ds .ds-an-legend span { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 0.8125rem; }
 .ds .ds-an-in { fill: var(--ds-ink); }
 .ds .ds-an-in--part { fill: url(#ribbon-hatch); stroke: var(--ds-ink-3); stroke-width: 1.5; }
 .ds .ds-an-out { fill: var(--ds-line-strong); }
@@ -95,7 +95,7 @@
 .ds .ds-an-rupee-list { display: grid; gap: 2px; }
 .ds .ds-an-rupee-row {
   display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 64px; align-items: center; gap: 10px; width: 100%; padding: 7px 8px;
-  border-radius: 12px; color: var(--ds-ink); font-size: 14px; text-align: left; transition: background 0.15s;
+  border-radius: 12px; color: var(--ds-ink); font-size: 0.875rem; text-align: left; transition: background 0.15s;
 }
 .ds .ds-an-rupee-row:hover, .ds .ds-an-rupee-row.is-on { background: var(--ds-sunken); }
 .ds .ds-an-rupee-row:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
@@ -119,7 +119,7 @@
 .ds .ds-an-lane-truck { fill: #fff; }
 .ds .ds-an-lane-end { fill: #0b1d45; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ds .ds-an-lane-label { pointer-events: none; paint-order: stroke; stroke: #0b1d45; stroke-width: 3px; vector-effect: non-scaling-stroke; }
-.ds .ds-an-lanekey { position: absolute; left: 16px; bottom: 14px; right: 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; color: rgb(255 255 255 / 0.78); font-size: 12px; }
+.ds .ds-an-lanekey { position: absolute; left: 16px; bottom: 14px; right: 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; color: rgb(255 255 255 / 0.78); font-size: 0.75rem; }
 .ds .ds-an-lanekey li { display: flex; align-items: center; gap: 6px; }
 .ds .ds-an-lanekey-mark { display: inline-block; flex: none; width: 16px; height: 4px; border-radius: 2px; }
 .ds .ds-an-lanekey-mark.ds-an-lane--hi { background: var(--ds-o300); }
@@ -130,7 +130,7 @@
 .ds .ds-an-lanelist { display: grid; align-content: start; gap: 2px; max-height: 400px; overflow-y: auto; }
 .ds .ds-an-lanerow {
   display: grid; grid-template-columns: minmax(0, 1fr) 32px 40px; grid-template-areas: "name trips margin" "bar bar bar"; align-items: center; gap: 5px 10px; width: 100%; padding: 8px 10px;
-  border-radius: 12px; color: var(--ds-ink); font-size: 14px; text-align: left; transition: background 0.15s;
+  border-radius: 12px; color: var(--ds-ink); font-size: 0.875rem; text-align: left; transition: background 0.15s;
 }
 .ds .ds-an-lanerow:hover, .ds .ds-an-lanerow.is-on { background: var(--ds-sunken); }
 .ds .ds-an-lanerow:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
@@ -155,13 +155,13 @@
 .ds .ds-an-spoke.is-on { fill: var(--ds-ink); }
 .ds .ds-an-spoke.is-empty { fill: var(--ds-line); }
 .ds .ds-an-spoke:focus-visible { stroke: var(--ds-ink); stroke-width: 2; }
-.ds .ds-an-clock-hour { fill: var(--ds-ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-.ds .ds-an-clock-big { fill: var(--ds-ink); font-size: 30px; font-weight: 400; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.ds .ds-an-clock-small { fill: var(--ds-ink-3); font-size: 13px; }
+.ds .ds-an-clock-hour { fill: var(--ds-ink-3); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.ds .ds-an-clock-big { fill: var(--ds-ink); font-size: 1.875rem; font-weight: 400; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ds .ds-an-clock-small { fill: var(--ds-ink-3); font-size: 0.8125rem; }
 .ds .ds-an-clock-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ds .ds-an-clock-facts dt { color: var(--ds-ink-3); font-size: 12px; }
-.ds .ds-an-clock-facts dd { margin-top: 3px; color: var(--ds-ink); font-size: 18px; }
-.ds .ds-an-clock-facts dd .ds-an-muted { display: block; font-size: 12px; }
+.ds .ds-an-clock-facts dt { color: var(--ds-ink-3); font-size: 0.75rem; }
+.ds .ds-an-clock-facts dd { margin-top: 3px; color: var(--ds-ink); font-size: 1.125rem; }
+.ds .ds-an-clock-facts dd .ds-an-muted { display: block; font-size: 0.75rem; }
 
 /* ---------------------------------------------------------------- running efficiency */
 .ds .ds-an-line { fill: none; stroke: var(--ds-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -169,17 +169,17 @@
 .ds .ds-an-dot { fill: var(--ds-surface); stroke: var(--ds-accent); stroke-width: 2.5; }
 .ds .ds-an-dot.is-best { fill: var(--ds-accent); }
 .ds .ds-an-dot.is-part { fill: var(--ds-sunken); }
-.ds .ds-an-best-label { fill: var(--ds-o700); font-size: 12px; font-weight: 600; }
+.ds .ds-an-best-label { fill: var(--ds-o700); font-size: 0.75rem; font-weight: 600; }
 .dark .ds .ds-an-best-label { fill: var(--ds-o300); }
 
 /* ---------------------------------------------------------------- utilisation calendar */
 .ds .ds-an-cal-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
-.ds .ds-an-cal-note { max-width: 44ch; color: var(--ds-ink-2); font-size: 15px; line-height: 1.45; }
+.ds .ds-an-cal-note { max-width: 44ch; color: var(--ds-ink-2); font-size: 0.9375rem; line-height: 1.45; }
 .ds .ds-an-cal-note strong { color: var(--ds-ink); font-weight: 600; }
 .ds .ds-an-cal-scroll { overflow-x: auto; padding: 2px 2px 6px; }
 .ds .ds-an-cal-grid { display: grid; gap: 4px; width: max-content; }
-.ds .ds-an-cal-month { color: var(--ds-ink-3); font-size: 11px; white-space: nowrap; }
-.ds .ds-an-cal-dow { align-self: center; color: var(--ds-ink-3); font-size: 11px; }
+.ds .ds-an-cal-month { color: var(--ds-ink-3); font-size: 0.6875rem; white-space: nowrap; }
+.ds .ds-an-cal-dow { align-self: center; color: var(--ds-ink-3); font-size: 0.6875rem; }
 .ds .ds-an-cal-cell { display: block; border-radius: 4px; outline: none; cursor: default; }
 .ds .ds-an-cal-cell.is-on, .ds .ds-an-cal-cell:focus-visible { box-shadow: 0 0 0 2px var(--ds-ink); } /* taste-skill-ignore: a focus ring */
 .ds .ds-an-l0 { background: var(--ds-sunken); }
@@ -190,13 +190,13 @@
 .ds .ds-an-l5 { background: var(--ds-o700); }
 .dark .ds .ds-an-l1 { background: #4a2a1b; }
 .dark .ds .ds-an-l2 { background: #6e381c; }
-.ds .ds-an-cal-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; color: var(--ds-ink-3); font-size: 12px; }
+.ds .ds-an-cal-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; color: var(--ds-ink-3); font-size: 0.75rem; }
 .ds .ds-an-cal-key li { display: flex; align-items: center; gap: 6px; }
 .ds .ds-an-cal-key .ds-an-cal-cell { width: 12px; height: 12px; border-radius: 3px; }
 
 /* ---------------------------------------------------------------- who drives well */
 .ds .ds-an-drivers { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 18px; align-items: start; }
-.ds .ds-an-corner { fill: var(--ds-ink-3); font-size: 11px; }
+.ds .ds-an-corner { fill: var(--ds-ink-3); font-size: 0.6875rem; }
 .ds .ds-an-driver { fill: var(--ds-ink-3); fill-opacity: 0.7; stroke: var(--ds-surface); stroke-width: 1.5; outline: none; transition: opacity 0.2s, fill 0.15s; }
 .ds .ds-an-driver.is-top { fill: var(--ds-accent); fill-opacity: 0.95; }
 .ds .ds-an-driver.is-on { fill: var(--ds-ink); fill-opacity: 1; }
@@ -210,9 +210,9 @@
 .ds .ds-an-podium li:first-child .ds-an-podium-row { background: var(--ds-o50); }
 .ds a.ds-an-podium-row:hover { background: var(--ds-sunken); }
 .ds a.ds-an-podium-row:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
-.ds .ds-an-podium-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
-.ds .ds-an-podium-meta { grid-area: meta; color: var(--ds-ink-3); font-size: 12px; }
-.ds .ds-an-podium-score { grid-area: score; font-size: 22px; font-weight: 400; }
+.ds .ds-an-podium-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 500; }
+.ds .ds-an-podium-meta { grid-area: meta; color: var(--ds-ink-3); font-size: 0.75rem; }
+.ds .ds-an-podium-score { grid-area: score; font-size: 1.375rem; font-weight: 400; }
 .dark .ds .ds-an-podium li:first-child .ds-an-podium-row { background: #3a2418; }
 
 /* ---------------------------------------------------------------- which trucks earn */
@@ -223,8 +223,8 @@
 }
 .ds .ds-an-pop:hover { background: var(--ds-sunken); }
 .ds .ds-an-pop:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
-.ds .ds-an-pop-name { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
-.ds .ds-an-pop-name small { display: block; color: var(--ds-ink-3); font-size: 11px; }
+.ds .ds-an-pop-name { overflow: hidden; font-size: 0.875rem; white-space: nowrap; text-overflow: ellipsis; }
+.ds .ds-an-pop-name small { display: block; color: var(--ds-ink-3); font-size: 0.6875rem; }
 .ds .ds-an-pop-track { position: relative; display: block; height: 18px; }
 .ds .ds-an-pop-zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ds-line-strong); }
 .ds .ds-an-pop-stem { position: absolute; top: 8px; height: 2px; border-radius: 1px; background: var(--ds-ink-3); }
@@ -232,8 +232,8 @@
 .ds .ds-an-pop-dot { position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--ds-ink); }
 .ds .ds-an-pop-dot.is-top { background: var(--ds-accent); }
 .ds .ds-an-pop-dot.is-loss { background: var(--ds-r500); }
-.ds .ds-an-pop-value { font-size: 14px; text-align: right; }
-.ds .ds-an-pop-value small { display: block; color: var(--ds-ink-3); font-size: 11px; }
+.ds .ds-an-pop-value { font-size: 0.875rem; text-align: right; }
+.ds .ds-an-pop-value small { display: block; color: var(--ds-ink-3); font-size: 0.6875rem; }
 
 /* ---------------------------------------------------------------- fuel anomalies */
 .ds .ds-an-anom-plot { display: flex; align-items: stretch; gap: 3px; height: max(calc(var(--rows) * 17px + 30px), 220px); }
@@ -247,12 +247,12 @@
 .ds .ds-an-mk-bill { background: var(--ds-accent); }
 .ds .ds-an-mk-drop { background: var(--ds-ink); }
 .ds .ds-an-mk-refill { box-sizing: border-box; border: 2px solid var(--ds-ink-3); }
-.ds .ds-an-anom-x { position: absolute; bottom: 2px; left: 0; color: var(--ds-ink-3); font-size: 11px; white-space: nowrap; }
+.ds .ds-an-anom-x { position: absolute; bottom: 2px; left: 0; color: var(--ds-ink-3); font-size: 0.6875rem; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- workshop spend */
 .ds .ds-an-spend-cols { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; height: 230px; }
 .ds .ds-an-spend-cols li { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; text-align: center; }
-.ds .ds-an-spend-val { color: var(--ds-ink-2); font-size: 12px; white-space: nowrap; }
+.ds .ds-an-spend-val { color: var(--ds-ink-2); font-size: 0.75rem; white-space: nowrap; }
 .ds .ds-an-spend-bar { display: flex; align-items: flex-end; justify-content: center; }
 .ds .ds-an-spend-bar i { display: block; width: 100%; max-width: 46px; border-radius: 8px 8px 4px 4px; background: var(--ds-ink); }
 .ds .ds-an-spend-bar i.is-part { background: var(--ds-hatch); box-shadow: inset 0 0 0 1.5px var(--ds-ink-3); } /* taste-skill-ignore: an inset ring, not a shadow */
@@ -261,8 +261,8 @@
 @media (max-width: 640px) {
   .ds .ds-an-lanes, .ds .ds-an-drivers { grid-template-columns: 1fr; }
   .ds .ds-an-kpis { gap: 10px 22px; }
-  .ds .ds-an-kpis dd { font-size: 22px; }
-  .ds .ds-an-figure { font-size: 36px; }
+  .ds .ds-an-kpis dd { font-size: 1.375rem; }
+  .ds .ds-an-figure { font-size: 2.25rem; }
   .ds .ds-an-head-controls { justify-content: flex-start; }
 }
 
@@ -277,19 +277,19 @@
 .ds .ds-rp-sharelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 2px 16px; margin-top: 18px; }
 .ds .ds-rp-sharerow {
   display: grid; grid-template-columns: 12px minmax(0, 1fr) 44px 76px; align-items: center; gap: 10px; width: 100%; padding: 8px;
-  border-radius: 12px; color: var(--ds-ink); font-size: 14px; text-align: left; transition: background 0.15s;
+  border-radius: 12px; color: var(--ds-ink); font-size: 0.875rem; text-align: left; transition: background 0.15s;
 }
 .ds .ds-rp-sharerow:hover, .ds .ds-rp-sharerow.is-on { background: var(--ds-sunken); }
 .ds .ds-rp-sharerow:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
 .ds .ds-rp-sharename { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ds .ds-rp-sharename small, .ds .ds-rp-shareamt small { display: block; color: var(--ds-ink-3); font-size: 12px; }
+.ds .ds-rp-sharename small, .ds .ds-rp-shareamt small { display: block; color: var(--ds-ink-3); font-size: 0.75rem; }
 .ds .ds-rp-sharepct { font-weight: 600; text-align: right; }
 .ds .ds-rp-shareamt { text-align: right; }
 
 /* ranked lollipops reuse the analytics rows, with room for a note */
 .ds .ds-rp-ranked .ds-an-pop { grid-template-columns: minmax(150px, 280px) minmax(0, 1fr) 76px; }
-.ds .ds-rp-ranked .ds-an-pop-name small { font-size: 12px; color: var(--ds-ink-3); }
-.ds .ds-rp-more { margin-top: 10px; padding: 8px 14px; border-radius: 999px; background: var(--ds-sunken); color: var(--ds-ink); font-size: 13px; }
+.ds .ds-rp-ranked .ds-an-pop-name small { font-size: 0.75rem; color: var(--ds-ink-3); }
+.ds .ds-rp-more { margin-top: 10px; padding: 8px 14px; border-radius: 999px; background: var(--ds-sunken); color: var(--ds-ink); font-size: 0.8125rem; }
 .ds .ds-rp-more:hover { background: var(--ds-line); }
 .ds .ds-rp-more:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 2px; }
 
@@ -303,9 +303,9 @@
 .ds .ds-rp-tile.is-dark { color: var(--ds-on-ink); }
 .ds .ds-rp-tile.is-dim { opacity: 0.35; }
 .ds .ds-rp-tile:focus-visible { box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-ink); } /* taste-skill-ignore: a focus ring */
-.ds .ds-rp-tile-name { font-size: 14px; font-weight: 500; line-height: 1.25; }
-.ds .ds-rp-tile-value { font-size: 22px; font-weight: 400; letter-spacing: -0.01em; }
-.ds .ds-rp-tile-value small { font-size: 13px; opacity: 0.75; }
+.ds .ds-rp-tile-name { font-size: 0.875rem; font-weight: 500; line-height: 1.25; }
+.ds .ds-rp-tile-value { font-size: 1.375rem; font-weight: 400; letter-spacing: -0.01em; }
+.ds .ds-rp-tile-value small { font-size: 0.8125rem; opacity: 0.75; }
 
 /* swarm */
 .ds .ds-rp-dot { cursor: pointer; outline: none; stroke: var(--ds-surface); stroke-width: 1.5; transition: opacity 0.2s; }
@@ -314,7 +314,7 @@
 .ds .ds-rp-dot--loss { fill: var(--ds-r500); }
 .ds .ds-rp-dot.is-dim { opacity: 0.3; }
 .ds .ds-rp-dot.is-on, .ds .ds-rp-dot:focus-visible { stroke: var(--ds-ink); stroke-width: 2.5; }
-.ds .ds-rp-swarmkey { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; color: var(--ds-ink-3); font-size: 12px; }
+.ds .ds-rp-swarmkey { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; color: var(--ds-ink-3); font-size: 0.75rem; }
 .ds .ds-rp-swarmkey li { display: flex; align-items: center; gap: 6px; }
 .ds .ds-rp-swarmkey i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .ds .ds-rp-swarmkey i.ds-rp-dot--base { background: var(--ds-ink-3); }
@@ -322,7 +322,7 @@
 .ds .ds-rp-swarmkey i.ds-rp-dot--loss { background: var(--ds-r500); }
 
 /* daily columns */
-.ds .ds-rp-daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 14px; color: var(--ds-ink-2); font-size: 15px; }
+.ds .ds-rp-daily-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 14px; color: var(--ds-ink-2); font-size: 0.9375rem; }
 .ds .ds-rp-daily-head strong { color: var(--ds-ink); font-weight: 600; }
 .ds .ds-rp-col { fill: var(--ds-ink-4); }
 .ds .ds-rp-col-part { fill: var(--ds-accent); }
@@ -337,7 +337,7 @@
 }
 
 /* ================================================================ dashboard revenue card: pace and spending */
-.ds-rev-sub { margin-bottom: 10px; color: var(--ds-ink-2); font-size: 14px; font-weight: 500; }
+.ds-rev-sub { margin-bottom: 10px; color: var(--ds-ink-2); font-size: 0.875rem; font-weight: 500; }
 .ds-rev-bar { display: flex; gap: 4px; height: 16px; margin-bottom: 14px; }
 .ds-rev-bar i { display: block; min-width: 3px; border-radius: 5px; transition: opacity 0.2s; }
 .ds-rev-bar i.is-dim { opacity: 0.25; }
@@ -349,7 +349,7 @@
 .ds .ds-rp-range-name { font-weight: 600; color: var(--ds-ink); }
 .ds .ds-rp-range-name + span { color: var(--ds-ink-3); }
 .ds .ds-filter-btn[data-attention="true"] { box-shadow: inset 0 0 0 1.5px var(--ds-accent); color: var(--ds-ink); } /* taste-skill-ignore: an outline on the control that needs a choice */
-.ds .ds-rp-attention { color: var(--ds-o700); font-size: 13px; font-weight: 500; }
+.ds .ds-rp-attention { color: var(--ds-o700); font-size: 0.8125rem; font-weight: 500; }
 .dark .ds .ds-rp-attention { color: var(--ds-o300); }
 /* The popover and the side panel render in a portal under .ds-pop, not inside .ds. */
 .ds-pop .ds-rp-datepop { display: grid; grid-template-columns: 170px 220px; }
@@ -363,26 +363,26 @@
   .ds-pop .ds-rp-datepop { grid-template-columns: 1fr; }
   .ds-pop .ds-rp-presets { grid-template-columns: 1fr 1fr; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 }
-.ds-rev-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; }
+.ds-rev-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.875rem; }
 .ds-rev-legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--ds-ink-2); white-space: nowrap; }
 .ds-rev-legend i { width: 9px; height: 9px; border-radius: 3px; }
 .ds-rev-legend b { color: var(--ds-ink); font-weight: 600; }
 .ds-rev-legend .is-kept { color: var(--ds-ink); }
 .ds-rev-split { width: 330px; max-width: calc(100vw - 48px); }
-.ds-rev-split .ds-rev-sub { margin-bottom: 12px; color: var(--ds-ink); font-size: 15px; }
+.ds-rev-split .ds-rev-sub { margin-bottom: 12px; color: var(--ds-ink); font-size: 0.9375rem; }
 .ds-rev-legend .is-loss { color: var(--ds-r600); }
 .ds-rev-legend .is-loss i { background: var(--ds-r500); }
 
 /* ---------------------------------------------------------------- payments from clients */
 .ds .ds-an-dues-kpis { gap: 18px 40px; }
-.ds .ds-an-dues-kpis .ds-an-dues-note { margin-top: 2px; color: var(--ds-ink-3); font-size: 13px; letter-spacing: 0; }
+.ds .ds-an-dues-kpis .ds-an-dues-note { margin-top: 2px; color: var(--ds-ink-3); font-size: 0.8125rem; letter-spacing: 0; }
 .ds .ds-an-dues-kpis button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ds-ink); text-decoration: underline; text-underline-offset: 4px; }
 .ds .ds-an-dues-kpis button:hover { text-decoration-thickness: 2px; }
 .ds .ds-an-dues-main dd.ds-num { font-weight: 600; }
 .ds .ds-an-dues-late, .ds .ds-an-kpis dd.ds-an-dues-late { color: var(--status-critical); }
-.ds .ds-an-dues { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ds .ds-an-dues { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .ds .ds-an-dues th, .ds .ds-an-dues td { padding: 12px 8px; border-top: 1px solid var(--ds-line); text-align: right; white-space: nowrap; }
-.ds .ds-an-dues thead th { border-top: 0; color: var(--ds-ink-3); font-size: 13px; font-weight: 400; }
+.ds .ds-an-dues thead th { border-top: 0; color: var(--ds-ink-3); font-size: 0.8125rem; font-weight: 400; }
 .ds .ds-an-dues th:first-child { padding-left: 0; text-align: left; font-weight: 500; }
 .ds .ds-an-dues thead th:first-child { font-weight: 400; }
 .ds .ds-an-dues td:last-child, .ds .ds-an-dues thead th:last-child { padding-right: 0; }
@@ -392,5 +392,5 @@
   .ds .ds-an-dues tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 14px 0; border-top: 1px solid var(--ds-line); }
   .ds .ds-an-dues tbody th { grid-column: 1 / -1; }
   .ds .ds-an-dues th, .ds .ds-an-dues td { padding: 0; border: 0; text-align: left; }
-  .ds .ds-an-dues td::before { content: attr(data-label); display: block; color: var(--ds-ink-3); font-size: 12px; }
+  .ds .ds-an-dues td::before { content: attr(data-label); display: block; color: var(--ds-ink-3); font-size: 0.75rem; }
 }

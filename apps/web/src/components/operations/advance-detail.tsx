@@ -125,7 +125,7 @@ function SettlementList({
 }) {
   if (!items.length) return <p className="text-sm text-muted-foreground">Nothing settled yet.</p>;
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset">
       {items.map((x) => (
         <li key={x.id} className="grid gap-1 px-3 py-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -523,7 +523,7 @@ export function AdvanceDetailSheet({ advanceId, onClose, onPay }: { advanceId: s
                 <span>{a.code}</span>
                 <AdvanceStatePill a={a} />
                 {a.driver && (
-                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
+                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                     <Eye className="size-3.5" aria-hidden /> Driver&apos;s view
                   </Link>
                 )}

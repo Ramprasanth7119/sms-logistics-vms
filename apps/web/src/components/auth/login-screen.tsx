@@ -74,7 +74,7 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
     const canContinue = !finance || hasFinanceAccess(me.permissions);
     return (
       <div>
-        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Already signed in</h1>
+        <h1 className="text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">Already signed in</h1>
         <p className="mt-1.5 text-sm text-ink-3">
           This browser is signed in as <span className="font-medium text-foreground">{me.user.email ?? me.user.name}</span>. To use a different account,
           sign out first. To keep both open, use a private window for one of them.
@@ -95,7 +95,7 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
 
   return (
     <div>
-      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">
+      <h1 className="text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">
         {step.kind === "mfa" ? "Two-factor verification" : step.kind === "otp-code" ? "Enter your code" : finance ? "Finance sign in" : "Sign in"}
       </h1>
       <p className="mt-1.5 text-sm text-ink-3">
