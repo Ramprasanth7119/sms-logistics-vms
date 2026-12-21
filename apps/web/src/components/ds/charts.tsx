@@ -327,7 +327,8 @@ export function Donut({ slices, total, unit, label }: { slices: DonutSlice[]; to
         {sum > 0 &&
           slices.filter((s) => s.value > 0).map((s) => {
             const len = (s.value / sum) * c;
-            const dash = `${Math.max(0, len - 1.2)} ${c}`;
+            // A small gap between slices, never so big that a one-truck slice disappears.
+            const dash = `${Math.max(len * 0.5, len - 1.2)} ${c}`;
             const offset = -at;
             at += len;
             return (
@@ -347,7 +348,7 @@ export function Donut({ slices, total, unit, label }: { slices: DonutSlice[]; to
             );
           })}
       </svg>
-      <p className="ds-donut-mid">
+      <p className="ds-donut-mid" aria-hidden="true">
         <b className="ds-num">{total.toLocaleString("en-IN")}</b>
         <small>{unit}</small>
       </p>

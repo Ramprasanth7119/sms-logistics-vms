@@ -23,3 +23,4 @@ The client asked for a clear, number-first, modern glassy dashboard in blue, clo
 - No new dependency (Geist comes from `next/font/google`, the fonts already load that way).
 
 ## Checkpoints
+- 2026-12-21 (lead session): typecheck clean; lint 0 errors (1 warning, already there); unit 102/102. Browser: dashboard, analytics, reports at 1440 and 390, light and dark, no sideways scroll, no page errors; trips and vehicles keep their layout. A 13-character exact total ("₹12,34,56,789") fits the narrowest report card. Frontend reviewer: must-fix items fixed (hero gradient now ends on #0369a1 for white text; dark-mode blue fills carry navy text because white on #3b82f6 is 3.7:1; empty legend rows use ink-3; cards no longer blur the canvas behind them, and the canvas is a fixed layer instead of a fixed background, for scroll speed). Not checked: the dashboard as a user without finance access (grid logic read, not seen).

@@ -56,7 +56,7 @@
   --glass: rgb(255 255 255 / 0.72);
   --glass-edge: rgb(255 255 255 / 0.85);
   --glass-blur: blur(18px) saturate(160%);
-  --glass-hero: linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #0ea5e9 100%);
+  --glass-hero: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #0369a1 100%);
   --sidebar-glow: linear-gradient(180deg, #0b1d45 0%, #102a63 100%);
 
   /* Brand blue: data marks, the active nav item, primary actions. White text on it (5.2:1). */
@@ -121,7 +121,7 @@
   --popover: #111a2e;
   --popover-foreground: #e6ecf6;
   --primary: #3b82f6;
-  --primary-foreground: #ffffff;
+  --primary-foreground: #0b1220;
   --primary-hover: #60a5fa;
   --secondary: #16213a;
   --secondary-foreground: #e6ecf6;
@@ -159,7 +159,7 @@
   --sidebar-glow: linear-gradient(180deg, #060c1a 0%, #0b1a3d 100%);
 
   --brand: #3b82f6;
-  --brand-foreground: #ffffff;
+  --brand-foreground: #0b1220;
   --brand-hover: #60a5fa;
   --brand-text: #93c5fd;
   --brand-soft: color-mix(in srgb, #3b82f6 18%, #0f172a);
@@ -197,7 +197,8 @@
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 @layer base {
-  body { font-feature-settings: "lnum" 1; background-image: var(--canvas-glow); background-attachment: fixed; }
+  body { font-feature-settings: "lnum" 1; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--canvas-glow); pointer-events: none; }
   ::selection { background: #bfdbfe; color: #0b1220; }
   /* One focus ring everywhere: a surface-coloured gap, then 2px of brand blue. */
   :where(a, button, summary, [role="button"], [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
@@ -211,11 +212,10 @@
   /* Figures compared digit by digit (table amounts, km, dates). */
   .num { font-variant-numeric: tabular-nums; }
 
-  /* Card: glass over the blue canvas: translucent, blurred, a light edge and a soft blue shadow. */
+  /* Card: glass over the blue canvas: translucent, a light edge and a soft blue shadow. No backdrop blur:
+     the canvas is a smooth gradient, and blurring cards that hold long tables makes scrolling slow. */
   .vms-card {
     background: var(--glass);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
     color: var(--card-foreground);
     border: 1px solid var(--glass-edge);
     border-radius: 28px;
