@@ -37,7 +37,7 @@ export function RouteField() {
     let h = 0;
     let dpr = 1;
     let ink = "#fff";
-    let brand = "#e8692e";
+    let brand = "#2563eb";
     // Projection from latitude/longitude to panel pixels ("contain" fit, centred).
     let scale = 1;
     let ox = 0;

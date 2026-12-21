@@ -23,7 +23,7 @@ Next 16 App Router, React 19, TanStack Query 5, react-hook-form with zod, Tailwi
 
 ## Design system
 - New screens use the Warm bento kit: `components/ds/*` (primitives, charts) and the tokens in `app/design-system/ds.css`. Reuse a primitive before writing a new one; fix a primitive in place rather than restyling it in one screen.
-- Colours, radii and motion come from the tokens. No hex values in screens, no gradients, no glass, no shadows at rest.
+- Colours, radii, glass and motion come from the tokens. The look is blue glass (client brief, 2026-12-21): the gradient canvas, glass cards, the navy sidebar and the blue hero figure live in the tokens and the `.ds-card`, `.vms-card` and `.ds-stat--hero` classes. No hex values, new gradients or extra shadows in screens.
 - Animate only `transform` and `opacity`. Every framer-motion element has an `initial` that matches its `animate`. Respect reduced motion.
 - Lay out by the room the container really has (the dashboard uses an inline-size container); a grid child that holds a measured chart needs `min-width: 0`.
 

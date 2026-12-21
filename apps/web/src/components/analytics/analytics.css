@@ -69,6 +69,7 @@
 .ds .ds-an-kpis { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: -4px 0 18px; }
 .ds .ds-an-kpis dt { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 13px; }
 .ds .ds-an-kpis dd { margin-top: 4px; font-size: 28px; font-weight: 400; letter-spacing: -0.02em; color: var(--ds-ink); }
+.ds .ds-an-legend span { display: flex; align-items: center; gap: 7px; color: var(--ds-ink-3); font-size: 13px; }
 .ds .ds-an-in { fill: var(--ds-ink); }
 .ds .ds-an-in--part { fill: url(#ribbon-hatch); stroke: var(--ds-ink-3); stroke-width: 1.5; }
 .ds .ds-an-out { fill: var(--ds-line-strong); }
@@ -105,7 +106,7 @@
 
 /* ---------------------------------------------------------------- lanes */
 .ds .ds-an-lanes { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.ds .ds-an-lanemap { position: relative; overflow: hidden; border-radius: var(--ds-r-xl); background: #151213; }
+.ds .ds-an-lanemap { position: relative; overflow: hidden; border-radius: var(--ds-r-xl); background: #0b1d45; }
 .ds .ds-an-lanemap svg { display: block; }
 .ds .ds-an-lanemap .ds-map-land, .ds .ds-an-lanemap .ds-map-sea { vector-effect: non-scaling-stroke; }
 .ds .ds-an-lane { fill: none; stroke-linecap: round; cursor: pointer; transition: opacity 0.2s; }
@@ -116,8 +117,8 @@
 .ds .ds-an-lane--loss { stroke: var(--ds-r500); }
 .ds .ds-an-lane--none { stroke: rgb(255 255 255 / 0.4); }
 .ds .ds-an-lane-truck { fill: #fff; }
-.ds .ds-an-lane-end { fill: #151213; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ds .ds-an-lane-label { pointer-events: none; paint-order: stroke; stroke: #151213; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.ds .ds-an-lane-end { fill: #0b1d45; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ds .ds-an-lane-label { pointer-events: none; paint-order: stroke; stroke: #0b1d45; stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .ds .ds-an-lanekey { position: absolute; left: 16px; bottom: 14px; right: 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; color: rgb(255 255 255 / 0.78); font-size: 12px; }
 .ds .ds-an-lanekey li { display: flex; align-items: center; gap: 6px; }
 .ds .ds-an-lanekey-mark { display: inline-block; flex: none; width: 16px; height: 4px; border-radius: 2px; }

@@ -2,174 +2,194 @@
    VMS theme: the "Warm bento" design system (~/Desktop/logistics/vms-design-system/DESIGN-SYSTEM.md)
    - Mode:     light / dark / system      (class "dark" on <html>, via next-themes)
    - Density:  data-density="comfortable|compact"
-   Warm grey canvas, flat white cards with 32px corners, ink for action, orange only on data,
-   the active navigation item and at most one control per card. No shadows at rest, no gradients,
-   glass or glow. Chart series use the fixed data palette below so a series keeps its meaning.
+   Blue glass (client brief, 2026-12-21): a soft blue gradient canvas, translucent glass cards with
+   32px corners, the navy gradient sidebar, blue for action and data. Layouts are the Warm bento's.
+   Chart series use the fixed data palette below so a series keeps its meaning.
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* ── Light ────────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
-  --background: #ebeae8;
-  --foreground: #151213;
+  --background: #eef2f9;
+  --foreground: #0b1220;
   --card: #ffffff;
-  --card-foreground: #151213;
+  --card-foreground: #0b1220;
   --popover: #ffffff;
-  --popover-foreground: #151213;
-  --primary: #151213;
+  --popover-foreground: #0b1220;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --primary-hover: #2d2829;
-  --secondary: #f7f7f6;
-  --secondary-foreground: #151213;
-  --muted: #f7f7f6;
-  --muted-foreground: #66625f;
-  --accent: #f1f0ee;
-  --accent-foreground: #151213;
-  --destructive: #b93a3f;
-  --border: #e7e5e2;
-  --input: #d6d3cf;
-  --ring: #d65d22;
+  --primary-hover: #1d4ed8;
+  --secondary: #f3f6fb;
+  --secondary-foreground: #0b1220;
+  --muted: #f3f6fb;
+  --muted-foreground: #52607a;
+  --accent: #eaf0fb;
+  --accent-foreground: #0b1220;
+  --destructive: #c62f3a;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #2563eb;
   --radius: 1.25rem;
 
   --surface-raised: #ffffff;
-  --surface-inset: #f7f7f6;
-  --surface-warm: #fdfaf7;
-  --surface-sunken: #f1f0ee;
-  --line-strong: #d6d3cf;
-  --ink-2: #3b3838;
-  --ink-3: #66625f;
-  --ink-4: #9a9693;
-  --text-subtle: #75716e;
-  --row-hover: #fbfaf9;
-  --shadow-card: none;
-  --shadow-pop: 0 12px 32px -12px rgb(21 18 19 / 0.22), 0 2px 6px rgb(21 18 19 / 0.06);
+  --surface-inset: #f4f7fc;
+  --surface-warm: #f7f9fd;
+  --surface-sunken: #edf1f8;
+  --line-strong: #cbd5e1;
+  --ink-2: #1e293b;
+  --ink-3: #52607a;
+  --ink-4: #8a96ab;
+  --text-subtle: #64748b;
+  --row-hover: #f5f8ff;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 30px -14px rgb(30 64 175 / 0.18);
+  --shadow-pop: 0 12px 32px -12px rgb(15 23 42 / 0.25), 0 2px 6px rgb(15 23 42 / 0.06);
   /* An edge only the dark theme needs (popups, the segmented indicator): transparent in light. */
   --edge: transparent;
-  --backdrop: rgb(21 18 19 / 0.32);
-  --hatch: repeating-linear-gradient(-45deg, #ececeb 0 4px, #f6f6f5 4px 9px);
+  --backdrop: rgb(11 18 32 / 0.36);
+  --hatch: repeating-linear-gradient(-45deg, #e8edf5 0 4px, #f4f7fb 4px 9px);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Brand orange: data marks, the active nav item, one control per card. Ink text on it (5.8:1). */
-  --brand: #e8692e;
-  --brand-foreground: #151213;
-  --brand-hover: #f1854d;
-  --brand-text: #b04a17;
-  --brand-soft: #fef3ec;
-  --brand-soft-foreground: #8a3a14;
-  --brand-glow: 232 105 46;
+  /* Glass: cards over the blue canvas (client brief, 2026-12-21). */
+  --canvas-glow: radial-gradient(1100px 620px at 88% -8%, rgb(37 99 235 / 0.16), transparent 62%),
+    radial-gradient(900px 560px at -8% 28%, rgb(14 165 233 / 0.10), transparent 60%),
+    linear-gradient(180deg, #f3f6fc 0%, #e9eff9 100%);
+  --glass: rgb(255 255 255 / 0.72);
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-blur: blur(18px) saturate(160%);
+  --glass-hero: linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #0ea5e9 100%);
+  --sidebar-glow: linear-gradient(180deg, #0b1d45 0%, #102a63 100%);
+
+  /* Brand blue: data marks, the active nav item, primary actions. White text on it (5.2:1). */
+  --brand: #2563eb;
+  --brand-foreground: #ffffff;
+  --brand-hover: #1d4ed8;
+  --brand-text: #1d4ed8;
+  --brand-soft: #e8efff;
+  --brand-soft-foreground: #1e3a8a;
+  --brand-glow: 37 99 235;
 
   /* Status marks (graphics) and status text. Always paired with an icon and a label. */
-  --status-good: #5fa860;
-  --status-good-text: #2c7330; /* 4.8:1 on the canvas, so green text passes on every light surface */
-  --status-warning: #e0a127;
+  --status-good: #16a34a;
+  --status-good-text: #15803d;
+  --status-warning: #f59e0b;
   --status-warning-text: #8a5a00;
-  --status-serious: #c4572a;
-  --status-serious-text: #9a3f15;
-  --status-critical: #d9575b;
-  --status-critical-text: #b93a3f;
-  /* Red behind white text (Live chip, count badge): the same in both themes, 5.6:1. */
-  --red-fill: #b93a3f;
+  --status-serious: #ea580c;
+  --status-serious-text: #9a3412;
+  --status-critical: #dc2626;
+  --status-critical-text: #b91c1c;
+  /* Red behind white text (Live chip, count badge): the same in both themes. */
+  --red-fill: #b91c1c;
 
   /* Pill tones (DESIGN-SYSTEM.md 3.8): fill / text. */
-  --tone-good-bg: #e9f4e8;     --tone-good-fg: #2f7a33;
-  --tone-moving-bg: #fef3ec;   --tone-moving-fg: #8a3a14;
-  --tone-info-bg: #e8eefa;     --tone-info-fg: #2c5aa8;
-  --tone-warning-bg: #fcf3df;  --tone-warning-fg: #8a5a00;
-  --tone-serious-bg: #fbe6dc;  --tone-serious-fg: #9a3f15;
-  --tone-critical-bg: #fbe9e9; --tone-critical-fg: #b93a3f;
-  --tone-neutral-bg: #f1f0ee;  --tone-neutral-fg: #3b3838;
+  --tone-good-bg: #e7f6ec;     --tone-good-fg: #15803d;
+  --tone-moving-bg: #e8efff;   --tone-moving-fg: #1d4ed8;
+  --tone-info-bg: #e0f2fe;     --tone-info-fg: #0369a1;
+  --tone-warning-bg: #fef3d7;  --tone-warning-fg: #8a5a00;
+  --tone-serious-bg: #ffedd5;  --tone-serious-fg: #9a3412;
+  --tone-critical-bg: #fde8e8; --tone-critical-fg: #b91c1c;
+  --tone-neutral-bg: #edf1f8;  --tone-neutral-fg: #1e293b;
 
-  /* Data palette: one orange main series, ink comparison, status hues where the series is a status. */
-  --series-1: #e8692e;
-  --series-2: #3b3838;
-  --series-3: #3f8a42;
-  --series-4: #e0a127;
-  --series-5: #b04a17;
-  --series-6: #a29c97;
-  --series-7: #4f7fd1;
-  --series-8: #d9575b;
+  /* Data palette: one blue main series, navy comparison, status hues where the series is a status. */
+  --series-1: #2563eb;
+  --series-2: #1e293b;
+  --series-3: #16a34a;
+  --series-4: #f59e0b;
+  --series-5: #1e40af;
+  --series-6: #94a3b8;
+  --series-7: #0ea5e9;
+  --series-8: #dc2626;
   --chart-surface: var(--card);
-  --chart-grid: #f1f0ef;
-  --chart-axis: #66625f;
+  --chart-grid: #e8edf5;
+  --chart-axis: #52607a;
 
   /* shadcn names no component reads today; set so future additions match. */
-  --chart-1: #e8692e; --chart-2: #3b3838; --chart-3: #3f8a42; --chart-4: #e0a127; --chart-5: #4f7fd1;
-  --sidebar: #ebeae8; --sidebar-foreground: #3b3838;
-  --sidebar-primary: #e8692e; --sidebar-primary-foreground: #151213;
-  --sidebar-accent: #fdfaf7; --sidebar-accent-foreground: #151213;
-  --sidebar-border: transparent; --sidebar-ring: #d65d22;
+  --chart-1: #2563eb; --chart-2: #1e293b; --chart-3: #16a34a; --chart-4: #f59e0b; --chart-5: #0ea5e9;
+  --sidebar: #0b1d45; --sidebar-foreground: #dbe4f5;
+  --sidebar-primary: #2563eb; --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(255 255 255 / 0.12); --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: transparent; --sidebar-ring: #60a5fa;
 }
 
-/* ── Dark: warm neutrals, never navy or slate (DESIGN-SYSTEM.md 2.2) ─────── */
+/* ── Dark: deep navy with blue light ─────────────────────────────────────── */
 .dark {
   color-scheme: dark;
-  --background: #121011;
-  --foreground: #f4f1ee;
-  --card: #1c1a1a;
-  --card-foreground: #f4f1ee;
-  /* Popups take the card colour with a 1px edge, so inset tiles (#242121) still show inside them. */
-  --popover: #1c1a1a;
-  --popover-foreground: #f4f1ee;
-  /* Ink flips: the primary button becomes light with dark text. */
-  --primary: #f4f1ee;
-  --primary-foreground: #151213;
-  --primary-hover: #ffffff;
-  --secondary: #242121;
-  --secondary-foreground: #f4f1ee;
-  --muted: #242121;
-  --muted-foreground: #a29c97;
-  --accent: #2c2928;
-  --accent-foreground: #f4f1ee;
-  --destructive: #f08a8d;
-  --border: #2f2c2b;
-  --input: #3d3938;
+  --background: #070d1a;
+  --foreground: #e6ecf6;
+  --card: #0f172a;
+  --card-foreground: #e6ecf6;
+  /* Popups take the card colour with a 1px edge, so inset tiles still show inside them. */
+  --popover: #111a2e;
+  --popover-foreground: #e6ecf6;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --primary-hover: #60a5fa;
+  --secondary: #16213a;
+  --secondary-foreground: #e6ecf6;
+  --muted: #16213a;
+  --muted-foreground: #94a3b8;
+  --accent: #1b2742;
+  --accent-foreground: #e6ecf6;
+  --destructive: #f87171;
+  --border: rgb(148 163 184 / 0.16);
+  --input: rgb(148 163 184 / 0.28);
+  --ring: #60a5fa;
 
-  --surface-raised: #242121;
-  --surface-inset: #242121;
-  --surface-warm: #262323;
-  --surface-sunken: #2c2928;
-  --line-strong: #3d3938;
-  --ink-2: #d6d1cd;
-  --ink-3: #a29c97;
-  --ink-4: #77716c;
-  --text-subtle: #8f8984;
-  --row-hover: #211f1f;
+  --surface-raised: #131d33;
+  --surface-inset: #131d33;
+  --surface-warm: #152038;
+  --surface-sunken: #182540;
+  --line-strong: #2b3a57;
+  --ink-2: #cbd5e1;
+  --ink-3: #94a3b8;
+  --ink-4: #64748b;
+  --text-subtle: #7d8aa3;
+  --row-hover: #111c33;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 36px -18px rgb(0 0 0 / 0.7);
   --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6);
-  --edge: #2f2c2b;
+  --edge: rgb(148 163 184 / 0.16);
   --backdrop: rgb(0 0 0 / 0.6);
-  --hatch: repeating-linear-gradient(-45deg, #2d2a29 0 4px, #222020 4px 9px);
+  --hatch: repeating-linear-gradient(-45deg, #182540 0 4px, #111a2e 4px 9px);
 
-  --brand: #ed7339;
-  --brand-hover: #f1854d;
-  --brand-text: #f5a173;
-  --brand-soft: color-mix(in srgb, #ed7339 16%, #1c1a1a);
-  --brand-soft-foreground: #f5a173;
+  --canvas-glow: radial-gradient(1100px 620px at 88% -8%, rgb(37 99 235 / 0.28), transparent 62%),
+    radial-gradient(900px 560px at -8% 28%, rgb(14 165 233 / 0.14), transparent 60%),
+    linear-gradient(180deg, #08101f 0%, #070d1a 100%);
+  --glass: rgb(15 23 42 / 0.62);
+  --glass-edge: rgb(148 163 184 / 0.16);
+  --glass-hero: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #0369a1 100%);
+  --sidebar-glow: linear-gradient(180deg, #060c1a 0%, #0b1a3d 100%);
 
-  --status-good-text: #7cc77e;
-  --status-warning-text: #f0c062;
-  --status-serious-text: #f19a76;
-  --status-critical-text: #f08a8d;
+  --brand: #3b82f6;
+  --brand-foreground: #ffffff;
+  --brand-hover: #60a5fa;
+  --brand-text: #93c5fd;
+  --brand-soft: color-mix(in srgb, #3b82f6 18%, #0f172a);
+  --brand-soft-foreground: #93c5fd;
 
-  --tone-good-bg: color-mix(in srgb, #5fa860 16%, #1c1a1a);     --tone-good-fg: #7cc77e;
-  --tone-moving-bg: color-mix(in srgb, #ed7339 16%, #1c1a1a);   --tone-moving-fg: #f5a173;
-  --tone-info-bg: color-mix(in srgb, #4f7fd1 16%, #1c1a1a);     --tone-info-fg: #8db0ee;
-  --tone-warning-bg: color-mix(in srgb, #e0a127 16%, #1c1a1a);  --tone-warning-fg: #f0c062;
-  --tone-serious-bg: color-mix(in srgb, #c4572a 18%, #1c1a1a);  --tone-serious-fg: #f19a76;
-  --tone-critical-bg: color-mix(in srgb, #d9575b 16%, #1c1a1a); --tone-critical-fg: #f08a8d;
-  --tone-neutral-bg: #2c2928;                                   --tone-neutral-fg: #d6d1cd;
+  --status-good-text: #4ade80;
+  --status-warning-text: #fbbf24;
+  --status-serious-text: #fb923c;
+  --status-critical-text: #f87171;
 
-  --series-1: #ed7339;
-  --series-2: #d6d1cd;
-  --series-3: #6bb56d;
-  --series-5: #f5a173;
-  --series-6: #77716c;
-  --series-7: #8db0ee;
-  --series-8: #f08a8d;
-  --chart-grid: #2a2726;
-  --chart-axis: #a29c97;
+  --tone-good-bg: color-mix(in srgb, #16a34a 18%, #0f172a);     --tone-good-fg: #4ade80;
+  --tone-moving-bg: color-mix(in srgb, #3b82f6 20%, #0f172a);   --tone-moving-fg: #93c5fd;
+  --tone-info-bg: color-mix(in srgb, #0ea5e9 18%, #0f172a);     --tone-info-fg: #7dd3fc;
+  --tone-warning-bg: color-mix(in srgb, #f59e0b 16%, #0f172a);  --tone-warning-fg: #fbbf24;
+  --tone-serious-bg: color-mix(in srgb, #ea580c 18%, #0f172a);  --tone-serious-fg: #fb923c;
+  --tone-critical-bg: color-mix(in srgb, #dc2626 18%, #0f172a); --tone-critical-fg: #f87171;
+  --tone-neutral-bg: #1b2742;                                   --tone-neutral-fg: #cbd5e1;
 
-  --sidebar: #121011; --sidebar-foreground: #d6d1cd;
-  --sidebar-accent: #262323; --sidebar-accent-foreground: #f4f1ee;
+  --series-1: #3b82f6;
+  --series-2: #cbd5e1;
+  --series-3: #4ade80;
+  --series-5: #93c5fd;
+  --series-6: #64748b;
+  --series-7: #38bdf8;
+  --series-8: #f87171;
+  --chart-grid: rgb(148 163 184 / 0.12);
+  --chart-axis: #94a3b8;
+
+  --sidebar: #060c1a; --sidebar-foreground: #cbd5e1;
+  --sidebar-accent: rgb(255 255 255 / 0.08); --sidebar-accent-foreground: #ffffff;
 }
 
 /* ── Density ──────────────────────────────────────────────────────────────── */
@@ -177,9 +197,9 @@
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 @layer base {
-  body { font-feature-settings: "lnum" 1; }
-  ::selection { background: #f9c6a6; color: #151213; }
-  /* One focus ring everywhere: a surface-coloured gap, then 2px of orange-600 (3.9:1 on white). */
+  body { font-feature-settings: "lnum" 1; background-image: var(--canvas-glow); background-attachment: fixed; }
+  ::selection { background: #bfdbfe; color: #0b1220; }
+  /* One focus ring everywhere: a surface-coloured gap, then 2px of brand blue. */
   :where(a, button, summary, [role="button"], [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -188,16 +208,18 @@
 
 /* ── Components ───────────────────────────────────────────────────────────── */
 @layer components {
-  /* Figures compared digit by digit (table amounts, km, dates): Urbanist has no tabular figures. */
-  .num { font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  /* Figures compared digit by digit (table amounts, km, dates). */
+  .num { font-variant-numeric: tabular-nums; }
 
-  /* Card: flat white, no border, no shadow; separation is a step in tone. */
+  /* Card: glass over the blue canvas: translucent, blurred, a light edge and a soft blue shadow. */
   .vms-card {
-    background: var(--card);
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     color: var(--card-foreground);
-    border: 0;
+    border: 1px solid var(--glass-edge);
     border-radius: 28px;
-    box-shadow: none;
+    box-shadow: var(--shadow-card);
   }
   @media (min-width: 640px) { .vms-card { border-radius: 32px; } }
   /* A whole card that links somewhere: a quiet tone step on hover, no lift. */
@@ -233,21 +255,24 @@
   .vms-hatch { background: var(--hatch); }
 }
 
-/* ── Sidebar: on the canvas, no gradient, no edge ─────────────────────────── */
+/* ── Sidebar: the old UI's navy gradient, with glass pills ─────────────────── */
 .vms-sidebar {
-  --sb-fg: var(--ink-2);
-  --sb-fg-strong: var(--foreground);
-  --sb-muted: var(--ink-3);
-  --sb-hover: var(--surface-warm);
-  --sb-border: var(--border);
-  background: var(--background);
+  --sb-fg: rgb(226 234 248 / 0.82);
+  --sb-fg-strong: #ffffff;
+  --sb-muted: rgb(203 213 225 / 0.62);
+  --sb-hover: rgb(255 255 255 / 0.08);
+  --sb-border: rgb(255 255 255 / 0.1);
+  background: var(--sidebar-glow);
   color: var(--sb-fg);
 }
-/* The active page: ink text on a white pill (the pill is a sliding element in the sidebar). */
+/* The sliding active pill, the organization card and count badges: white glass on the navy. */
+.vms-sidebar .bg-card { background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
+.vms-sidebar .bg-surface-sunken { background: rgb(255 255 255 / 0.12); }
+/* The active page: white text on the glass pill (the pill is a sliding element in the sidebar). */
 .vms-nav-item[data-active="true"] { color: var(--sb-fg-strong); font-weight: 600; }
 
 /* ── Top bar: the canvas, opaque; a line appears once the page scrolls ─────── */
-.vms-topbar { background: var(--background); border-bottom: 1px solid transparent; transition: border-color 180ms var(--ease-out); }
+.vms-topbar { background: color-mix(in srgb, var(--background) 72%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-bottom: 1px solid transparent; transition: border-color 180ms var(--ease-out); }
 .vms-topbar[data-scrolled="true"] { border-bottom-color: var(--border); }
 
 /* ── Status text helpers (icon + label always accompany the colour) ───────── */
@@ -348,8 +373,8 @@
 
 /* ── Toasts: drawn for the page, not the theme (an ink toast on a light page, a paper toast on a
    dark one), so fixed values rather than theme tokens. Status shows in the icon colour. ── */
-html [data-sonner-toaster][data-sonner-theme="light"] { --normal-bg: #151213; --normal-text: #ffffff; --normal-border: transparent; }
-html [data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: #f4f1ee; --normal-text: #151213; --normal-border: transparent; }
+html [data-sonner-toaster][data-sonner-theme="light"] { --normal-bg: #0b1220; --normal-text: #ffffff; --normal-border: transparent; }
+html [data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: #e6ecf6; --normal-text: #0b1220; --normal-border: transparent; }
 html [data-sonner-toaster] [data-sonner-toast] { box-shadow: 0 12px 32px -12px rgb(21 18 19 / 0.35); }
 html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="success"] [data-icon] { color: #7cc77e; }
 html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="error"] [data-icon] { color: #f08a8d; }

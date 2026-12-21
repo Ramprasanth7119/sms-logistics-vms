@@ -23,7 +23,7 @@ description: How screens are built in apps/web (Next 16 App Router, React 19, Ta
 - States: loading (skeleton the size of the content), error with retry, empty with the next action, offline where writes are possible.
 - Forms: react-hook-form with the zod schema from contracts; labels on every input; errors linked by `aria-describedby`; Save disabled while pending.
 - Permissions: hide what the role cannot do with `useCan()`; never rely on it for safety.
-- Look: Warm bento tokens (`app/design-system/ds.css`); no hex colours, gradients, glass or resting shadows; transform and opacity animation only, with reduced-motion fallback. Keep the existing UI unless the task asks for a change.
+- Look: Warm bento tokens (`app/design-system/ds.css`); no hex colours in screens, and gradients, glass and shadows only through the tokens and card classes (blue glass, 2026-12-21); transform and opacity animation only, with reduced-motion fallback. Keep the existing UI unless the task asks for a change.
 
 ## Checking
 Unit tests for logic in `lib/` (`*.test.ts`, vitest). For a screen, open it with agent-browser on the local dev server and the local database, at 1440 and 390 px, light and dark; check the console for errors.

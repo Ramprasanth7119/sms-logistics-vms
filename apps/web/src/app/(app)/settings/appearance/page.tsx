@@ -30,15 +30,15 @@ function OptionCard({ selected, onSelect, children, label }: { selected: boolean
   );
 }
 
-/** A small picture of the app in light or dark: canvas, sidebar with the orange active item, cards. */
+/** A small picture of the app in light or dark: canvas, sidebar with the blue active item, cards. */
 function MiniPreview({ dark }: { dark: boolean }) {
-  const canvas = dark ? "#121011" : "#ebeae8";
-  const card = dark ? "#1c1a1a" : "#ffffff";
-  const ink = dark ? "#3d3938" : "#d6d3cf";
+  const canvas = dark ? "#070d1a" : "#eef2f9";
+  const card = dark ? "#0f172a" : "#ffffff";
+  const ink = dark ? "#2b3a57" : "#cbd5e1";
   return (
     <div className="flex h-20 gap-1.5 overflow-hidden rounded-[14px] p-1.5" style={{ background: canvas }} aria-hidden>
       <div className="grid w-1/4 content-start gap-1.5 pt-1">
-        <div className="h-2 rounded-full" style={{ background: "#e8692e" }} />
+        <div className="h-2 rounded-full" style={{ background: "#2563eb" }} />
         <div className="h-1.5 rounded-full" style={{ background: ink }} />
         <div className="h-1.5 rounded-full" style={{ background: ink }} />
       </div>

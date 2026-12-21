@@ -472,7 +472,7 @@ const TYPE = [
 export function TypeSection() {
   return (
     <div className="ds-card">
-      <p className="ds-spec-label">Urbanist, one family, self-hosted with the ₹ sign · figures are tabular everywhere</p>
+      <p className="ds-spec-label">Geist, one family, with the ₹ sign · figures are tabular everywhere</p>
       {TYPE.map((t) => (
         <div key={t.name} className="ds-type-row">
           <div className="ds-type-meta"><b>{t.name}</b><small>{t.spec}</small></div>
