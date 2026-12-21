@@ -10,7 +10,8 @@ import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
-import { useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
+import { useBusyTrips, useDeskVehicles, useDriverOptions, useIsDesk, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
+import { localDay, tenantTimeZone } from "@/lib/dates";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +19,9 @@ import { cn } from "@/lib/utils";
 export function formatWhen(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString("en-IN", today ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  const timeZone = tenantTimeZone();
+  const today = localDay() === localDay(d);
+  return d.toLocaleString("en-IN", today ? { hour: "2-digit", minute: "2-digit", hour12: false, timeZone } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
 }
 
 /** "2 h 05 min" */
@@ -239,8 +241,11 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
   const [reason, setReason] = useState("");
   const [maintenance, setMaintenance] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const vehicles = useVehicleOptions({ vendorId: trip.vendor.id, lifecycle: "active" });
-  const drivers = useDriverOptions({ vendorId: trip.vendor.id, status: "active" }, { selectedId: driverId || null });
+  const desk = useIsDesk();
+  const deskVehicles = useDeskVehicles(trip.id, desk);
+  const vehicles = useVehicleOptions({ vendorId: trip.vendor.id, lifecycle: "active" }, { enabled: !desk });
+  const drivers = useDriverOptions({ vendorId: trip.vendor.id, status: "active" }, { selectedId: driverId || null, enabled: !desk });
+  const busy = useBusyTrips(trip.id, !desk);
   const options = vehicles.items.filter((v) => v.id !== trip.vehicle?.id && v.operationalStatus !== "maintenance" && (mode === "assign" || v.operationalStatus !== "on_trip"));
   const chosen = options.find((v) => v.id === vehicleId);
   const m = useMutation({
@@ -262,7 +267,9 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
           <DialogTitle>{mode === "assign" ? `Assign a vehicle to ${trip.code}` : `Swap the vehicle on ${trip.code}`}</DialogTitle>
           <DialogDescription>
             {mode === "assign"
-              ? `Vehicles of ${trip.vendor.name}. The driver defaults to the vehicle's driver.`
+              ? desk
+                ? "Free trucks that have a driver. Busy trucks, and trucks without a driver, cannot be chosen."
+                : `Vehicles of ${trip.vendor.name}. The driver defaults to the vehicle's driver.`
               : "The current vehicle's part of the trip ends now; the replacement continues. The history keeps both."}
           </DialogDescription>
         </DialogHeader>
@@ -275,6 +282,27 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
             m.mutate();
           }}
         >
+          {desk ? (
+            <Field label="Vehicle" hint="The truck's usual driver goes with it. If a truck has no driver, ask the Operations Head.">
+              {(id, d) => (
+                <SearchSelect
+                  id={id}
+                  aria-describedby={d}
+                  value={vehicleId}
+                  onChange={setVehicleId}
+                  loading={deskVehicles.isLoading}
+                  placeholder="Choose…"
+                  searchPlaceholder="Vehicle number"
+                  options={(deskVehicles.data ?? []).map((v) => ({
+                    value: v.id,
+                    label: formatRegistration(v.registrationNumber),
+                    hint: [v.busy ? "Busy" : "Free", v.defaultDriverName ?? "no driver"].join(" · "),
+                    disabled: v.busy || !v.defaultDriverId,
+                  }))}
+                />
+              )}
+            </Field>
+          ) : (
           <Field label={mode === "assign" ? "Vehicle" : "Replacement vehicle"}>
             {(id, d) => (
               <SearchSelect
@@ -290,12 +318,14 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
                 options={options.map((v) => ({
                   value: v.id,
                   label: formatRegistration(v.registrationNumber),
-                  hint: [v.driver?.name ?? "no driver", v.operationalStatus === "on_trip" ? "on a trip" : null].filter(Boolean).join(" · "),
+                  hint: [v.driver?.name ?? "no driver", busy.vehicles.has(v.id) ? `on ${busy.vehicles.get(v.id)}` : v.operationalStatus === "on_trip" ? "on a trip" : null].filter(Boolean).join(" · "),
+                  disabled: busy.vehicles.has(v.id),
                 }))}
               />
             )}
           </Field>
-          <Field
+          )}
+          {!desk && <Field
             label="Driver"
             hint={chosen?.driver ? `Default: ${chosen.driver.name}` : mode === "swap" ? `Default: keep ${trip.driver?.name ?? "the current driver"}` : "Required: the vehicle has no driver"}
           >
@@ -311,10 +341,15 @@ export function VehicleDialog({ trip, mode, onClose }: { trip: TripDetail; mode:
                 searchPlaceholder="Name, ID or phone"
                 onSearch={drivers.setSearch}
                 footnote={drivers.footnote}
-                options={drivers.items.map((dr) => ({ value: dr.id, label: `${dr.name} (${dr.code})`, hint: dr.vehicle ? formatRegistration(dr.vehicle.registrationNumber) : undefined }))}
+                options={drivers.items.map((dr) => ({
+                  value: dr.id,
+                  label: `${dr.name} (${dr.code})`,
+                  hint: [dr.vehicle ? formatRegistration(dr.vehicle.registrationNumber) : null, busy.drivers.has(dr.id) ? `on ${busy.drivers.get(dr.id)}` : null].filter(Boolean).join(" · ") || undefined,
+                  disabled: busy.drivers.has(dr.id),
+                }))}
               />
             )}
-          </Field>
+          </Field>}
           {mode === "swap" && (
             <>
               <Field label="Reason">

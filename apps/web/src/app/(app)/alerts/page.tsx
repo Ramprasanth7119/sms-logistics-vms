@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ALERT_TYPE_LABELS, ALERT_TYPES, type AlertItem, type AlertSummary, type Page } from "@vms/contracts";
 import { BellRing, CheckCheck, Settings2 } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +16,7 @@ import { FilterChips, StatusPill } from "@/components/common/status";
 import { ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -89,16 +89,24 @@ function AlertsScreen() {
   const params = useSearchParams();
   const openId = params.get("id");
   const invalidate = useInvalidateAlerts();
-  const vendors = useVendorOptions();
-  const [status, setStatus] = useState<StatusFilter>("active");
-  const [severity, setSeverity] = useState("");
-  const [type, setType] = useState("");
-  const [vendorId, setVendorId] = useState("");
+  const [status, pickStatus] = useState<StatusFilter>("active");
+  const [severity, pickSeverity] = useState("");
+  const [type, pickType] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Another filter shows other alerts: nothing that is out of sight stays ticked.
+  const filter = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setPicked(new Set());
+  };
+  const setStatus = filter(pickStatus);
+  const setSeverity = filter(pickSeverity);
+  const setType = filter(pickType);
   const summary = useQuery({ queryKey: [tenant, "alerts", "summary"], queryFn: () => api<AlertSummary>("/alerts/summary"), refetchInterval: 60_000 });
-  const list = useQuery({
-    queryKey: [tenant, "alerts", "list", status, severity, type, vendorId],
-    queryFn: () => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, vendorId: vendorId || undefined, limit: 100 } }),
+  const list = useInfiniteQuery({
+    queryKey: [tenant, "alerts", "list", status, severity, type],
+    queryFn: ({ pageParam }) => api<Page<AlertItem>>("/alerts", { query: { status: status === "all" ? undefined : status, severity: severity || undefined, type: type || undefined, limit: 100, ...(pageParam ? { cursor: pageParam } : {}) } }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 60_000,
   });
   const bulk = useMutation({
@@ -116,7 +124,7 @@ function AlertsScreen() {
     onError: (err) => toast.error(errorMessage(err)),
   });
   const s = summary.data;
-  const items = list.data?.items ?? [];
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const selectable = items.filter((a) => a.status !== "resolved");
   return (
     <>
@@ -173,16 +181,6 @@ function AlertsScreen() {
                 </option>
               ))}
             </NativeSelect>
-            {(vendors.data?.length ?? 0) > 1 && (
-              <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="w-40">
-                <option value="">All vendors</option>
-                {vendors.data!.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
           </div>
         }
         bodyClassName="p-0"
@@ -264,6 +262,13 @@ function AlertsScreen() {
                 </div>
               </li>
             ))}
+            {list.hasNextPage && (
+              <li className="flex justify-center p-4">
+                <Button variant="outline" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+                  {list.isFetchingNextPage ? "Loading…" : "Show more"}
+                </Button>
+              </li>
+            )}
           </ul>
         )}
       </Panel>

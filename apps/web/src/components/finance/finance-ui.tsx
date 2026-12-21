@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CategoryItem, type EntryItem, type Page, type PnlResponse } from "@vms/contracts";
 import { Ban, CheckCircle2, CircleDashed, Clock, Loader2, Send, Wallet, XCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
@@ -91,6 +91,38 @@ export function useInvalidateFinance(also: readonly string[] = []) {
   };
 }
 
+/** A list that loads 100 rows at a time: `items` so far and the query, for {@link ShowMore}. */
+export function useCursorList<T>(key: readonly unknown[], path: string, query: Record<string, string | number | undefined | null>, enabled = true) {
+  const list = useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam, signal }) => api<Page<T>>(path, { query: { ...query, limit: 100, ...(pageParam ? { cursor: pageParam } : {}) }, signal }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
+  });
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  return { list, items };
+}
+
+/** Keeps loading pages until the list is complete (for a total or a filter that must see every row). */
+export function useLoadAll(list: { hasNextPage: boolean; isFetchingNextPage: boolean; isError?: boolean; fetchNextPage: () => unknown }, on = true) {
+  useEffect(() => {
+    if (on && list.hasNextPage && !list.isFetchingNextPage && !list.isError) void list.fetchNextPage();
+  });
+}
+
+/** "Show more" under a list that has another page. */
+export function ShowMore({ list }: { list: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown } }) {
+  if (!list.hasNextPage) return null;
+  return (
+    <div className="flex justify-center border-t border-border p-3">
+      <Button variant="outline" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+        {list.isFetchingNextPage ? "Loading…" : "Show more"}
+      </Button>
+    </div>
+  );
+}
+
 export function useCategories() {
   const tenant = useTenantKey();
   const can = useCan();
@@ -98,11 +130,11 @@ export function useCategories() {
 }
 
 /** Record income or an expense against a vendor, optionally a vehicle. */
-export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vendorId: string }; onClose: () => void }) {
+export function EntryDialog({ vehicle, categoryId, onClose }: { vehicle?: { id: string; vendorId: string }; /** An expense category already chosen (e.g. Toll). */ categoryId?: string; onClose: () => void }) {
   const invalidate = useInvalidateFinance();
   const vendors = useVendorOptions();
   const cats = useCategories();
-  const f = useFormState({ kind: "expense", categoryId: "", vendorId: vehicle?.vendorId ?? "", vehicleId: vehicle?.id ?? "", entryDate: localDay(), amount: "", taxAmount: "", reference: "", description: "" });
+  const f = useFormState({ kind: "expense", categoryId: categoryId ?? "", vendorId: vehicle?.vendorId ?? "", vehicleId: vehicle?.id ?? "", entryDate: localDay(), amount: "", taxAmount: "", reference: "", description: "" });
   const { values: v, errors, set } = f;
   const vehicles = useVehicleOptions({ vendorId: v.vendorId }, { selectedId: v.vehicleId || null, enabled: !vehicle && !!v.vendorId });
   const options = (cats.data ?? []).filter((c) => c.kind === v.kind && c.status === "active");
@@ -182,7 +214,7 @@ export function EntryDialog({ vehicle, onClose }: { vehicle?: { id: string; vend
           </Field>
           {!vehicle && (
             <>
-              <Field label="Vendor" error={errors.vendorId}>
+              <Field label="Truck owner" error={errors.vendorId}>
                 {(id) => (
                   <NativeSelect id={id} value={v.vendorId} onChange={(e) => {
                       f.setValue("vendorId", e.target.value);

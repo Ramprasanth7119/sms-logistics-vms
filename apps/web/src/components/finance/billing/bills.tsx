@@ -1,14 +1,14 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import type { BillItem, Page } from "@vms/contracts";
+import { useMutation } from "@tanstack/react-query";
+import type { BillItem } from "@vms/contracts";
 import { Loader2, Receipt } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
-import { BILL_STATUS, localDay, useCategories, useInvalidateFinance } from "@/components/finance/finance-ui";
+import { BILL_STATUS, localDay, ShowMore, useCategories, useCursorList, useInvalidateFinance } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -17,11 +17,14 @@ import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney, formatRegistration } from "@/lib/format";
 import { orNull, useFormState } from "@/lib/forms";
 import { useAttemptKey } from "@/lib/use-attempt-key";
+import { PartyForm } from "@/components/master/party-form";
 import { SearchSelect } from "@/components/common/search-select";
 import { QueryError } from "@/components/common/query-error";
 import { INVOICE_VIEWS, Overdue, useParties } from "@/components/finance/billing/shared";
 
 export function BillDialog({ onClose }: { onClose: () => void }) {
+  const can = useCan();
+  const [addingSupplier, setAddingSupplier] = useState(false);
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
   const suppliers = useParties("suppliers");
   const vendors = useVendorOptions();
@@ -75,9 +78,14 @@ export function BillDialog({ onClose }: { onClose: () => void }) {
             save.mutate();
           }}
         >
-          <Field label="Supplier" error={errors.supplierId}>
-            {(id) => (
-              <NativeSelect id={id} value={v.supplierId} onChange={set("supplierId")} required>
+          <Field
+            label="Supplier"
+            error={errors.supplierId}
+            hint={suppliers.data && !can("supplier.manage") ? (suppliers.data.length ? "Not in the list? Ask the admin to add it." : "No suppliers yet. Ask the admin to add one under Suppliers.") : undefined}
+          >
+            {(id, d) => (
+              <>
+              <NativeSelect id={id} aria-describedby={d} value={v.supplierId} onChange={set("supplierId")} required>
                 <option value="">Choose…</option>
                 {(suppliers.data ?? []).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -85,6 +93,12 @@ export function BillDialog({ onClose }: { onClose: () => void }) {
                   </option>
                 ))}
               </NativeSelect>
+              {can("supplier.manage") && (
+                <button type="button" className="justify-self-start text-[13px] font-medium underline underline-offset-2" onClick={() => setAddingSupplier(true)}>
+                  Add a new supplier
+                </button>
+              )}
+              </>
             )}
           </Field>
           <Field label="Category" error={errors.categoryId}>
@@ -101,7 +115,7 @@ export function BillDialog({ onClose }: { onClose: () => void }) {
               </NativeSelect>
             )}
           </Field>
-          <Field label="Vendor" error={errors.vendorId}>
+          <Field label="Truck owner" error={errors.vendorId}>
             {(id) => (
               <NativeSelect id={id} value={v.vendorId} onChange={(e) => {
                   f.setValue("vendorId", e.target.value);
@@ -166,6 +180,7 @@ export function BillDialog({ onClose }: { onClose: () => void }) {
             </Button>
           </DialogFooter>
         </form>
+        {addingSupplier && <PartyForm kind="supplier" open onOpenChange={setAddingSupplier} onSaved={(s) => f.setValue("supplierId", s.id)} />}
       </DialogContent>
     </Dialog>
   );
@@ -176,14 +191,13 @@ export function Bills() {
   const can = useCan();
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
   const [status, setStatus] = useState<"draft" | "outstanding" | "paid" | "all">(can("finance.approve") ? "draft" : "outstanding");
-  const list = useQuery({
-    queryKey: [tenant, "finance", "bills", status],
-    queryFn: () => api<Page<BillItem>>("/finance/bills", { query: { status: status === "all" ? undefined : status, limit: 100 } }),
-  });
+  const [cancelling, setCancelling] = useState<BillItem | null>(null);
+  const { list, items } = useCursorList<BillItem>([tenant, "finance", "bills", status], "/finance/bills", { status: status === "all" ? undefined : status });
   const act = useMutation({
     mutationFn: ({ b, action }: { b: BillItem; action: "approve" | "cancel" }) => api<BillItem>(`/finance/bills/${b.id}/${action}`, { method: "POST", body: { version: b.version } }),
     onSuccess: (b) => {
       invalidate();
+      setCancelling(null);
       toast.success(b.status === "cancelled" ? "Bill cancelled" : "Bill approved and expense posted");
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -210,18 +224,19 @@ export function Bills() {
         <QueryError query={list} what="Records" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : !list.data?.items.length ? (
+      ) : !items.length ? (
         <EmptyState icon={Receipt} title="No bills" text="No supplier bills match." />
       ) : (
         <ul className="divide-y divide-border" data-testid="bills">
-          {list.data.items.map((b) => (
+          {items.map((b) => (
             <li key={b.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
                   {b.supplier.name} · {b.billNumber} · <span className="num">{formatMoney(b.total)}</span>
                 </p>
                 <p className="text-xs text-ink-3">
-                  {formatDate(b.billDate)} · {b.category.name} · {b.vendor.name}
+                  {formatDate(b.billDate)}
+                  {b.status !== "paid" && b.status !== "cancelled" && ` · due ${formatDate(b.dueDate)}`} · {b.category.name} · {b.vendor.name}
                   {b.vehicle && ` · ${formatRegistration(b.vehicle.registrationNumber)}`}
                   {b.description && ` · ${b.description}`}
                   {Number(b.paid) > 0 && b.status !== "paid" && ` · balance ${formatMoney(b.balance)}`}
@@ -236,7 +251,7 @@ export function Bills() {
                   </Button>
                 )}
                 {(b.status === "draft" || b.status === "approved") && Number(b.paid) === 0 && can("finance.approve") && (
-                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ b, action: "cancel" })} disabled={act.isPending}>
+                  <Button size="sm" variant="ghost" onClick={() => setCancelling(b)} disabled={act.isPending}>
                     Cancel
                   </Button>
                 )}
@@ -244,6 +259,29 @@ export function Bills() {
             </li>
           ))}
         </ul>
+      )}
+      <ShowMore list={list} />
+      {cancelling && (
+        <Dialog open onOpenChange={(o) => !o && setCancelling(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Cancel bill {cancelling.billNumber}?</DialogTitle>
+              <DialogDescription>
+                {cancelling.status === "approved" ? "The expense posted for this bill is reversed. " : ""}
+                The bill stays on record as cancelled. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCancelling(null)}>
+                Keep bill
+              </Button>
+              <Button variant="destructive" onClick={() => act.mutate({ b: cancelling, action: "cancel" })} disabled={act.isPending}>
+                {act.isPending && <Loader2 className="animate-spin" aria-hidden />}
+                Cancel bill
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </Panel>
   );

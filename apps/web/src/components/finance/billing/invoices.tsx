@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { InvoiceDetail, InvoiceItem, Page } from "@vms/contracts";
+import type { InvoiceDetail, InvoiceItem } from "@vms/contracts";
 import { FileText, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +11,7 @@ import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { FilterChips, StatusPill } from "@/components/common/status";
-import { INVOICE_STATUS, localDay, ReasonDialog, useInvalidateFinance } from "@/components/finance/finance-ui";
+import { INVOICE_STATUS, localDay, ReasonDialog, ShowMore, useCursorList, useInvalidateFinance, useLoadAll } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -19,26 +19,29 @@ import { useBranches, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useAttemptKey } from "@/lib/use-attempt-key";
+import { ClientSelect } from "@/components/common/client-select";
 import { QueryError } from "@/components/common/query-error";
-import { fieldErrors, INVOICE_VIEWS, MAX_LINES, Overdue, useParties } from "@/components/finance/billing/shared";
+import { fieldErrors, INVOICE_VIEWS, MAX_LINES, Overdue } from "@/components/finance/billing/shared";
+import { PaymentDialog } from "@/components/finance/billing/payments";
 
 export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
   const tenant = useTenantKey();
   const router = useRouter();
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
-  const customers = useParties("customers");
   const branches = useBranches();
   const [customerId, setCustomerId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(localDay());
   const [gstRate, setGstRate] = useState("12");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Until the user ticks or clears something, every unbilled trip of the customer (up to the invoice limit) is ticked.
+  const [manual, setPicked] = useState<Set<string> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const trips = useQuery({
     queryKey: [tenant, "finance", "unbilled", customerId],
     queryFn: () => api<{ id: string; code: string; completedAt: string | null; incomeAmount: string | null; lrNumber: string | null }[]>(`/finance/customers/${customerId}/unbilled-trips`),
     enabled: !!customerId,
   });
+  const picked = manual ?? new Set((trips.data ?? []).slice(0, MAX_LINES).map((t) => t.id));
   const total = (trips.data ?? []).filter((t) => picked.has(t.id)).reduce((s, t) => s + Number(t.incomeAmount ?? 0), 0);
   const attempt = useAttemptKey();
   const save = useMutation({
@@ -65,21 +68,15 @@ export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Customer">
             {(id) => (
-              <NativeSelect
+              <ClientSelect external
                 id={id}
                 value={customerId}
-                onChange={(e) => {
-                  setCustomerId(e.target.value);
-                  setPicked(new Set());
+                emptyLabel="Choose…"
+                onChange={(v) => {
+                  setCustomerId(v);
+                  setPicked(null);
                 }}
-              >
-                <option value="">Choose…</option>
-                {(customers.data ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              />
             )}
           </Field>
           <Field label="Billing branch" hint="Its GSTIN is printed as the supplier's">
@@ -137,7 +134,7 @@ export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
                     <span className="flex-1">
                       {t.code}
                       <span className="block text-xs text-ink-3">
-                        {t.completedAt ? formatDate(t.completedAt.slice(0, 10)) : ""}
+                        {t.completedAt ? formatDate(localDay(new Date(t.completedAt))) : ""}
                         {t.lrNumber && ` · LR ${t.lrNumber}`}
                       </span>
                     </span>
@@ -174,12 +171,15 @@ export function Invoices() {
   const tenant = useTenantKey();
   const can = useCan();
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
-  const [status, setStatus] = useState<"outstanding" | "draft" | "paid" | "cancelled" | "all">("outstanding");
+  const [status, setStatus] = useState<"outstanding" | "overdue" | "draft" | "paid" | "cancelled" | "all">("outstanding");
   const [cancelling, setCancelling] = useState<InvoiceItem | null>(null);
-  const list = useQuery({
-    queryKey: [tenant, "finance", "invoices", status],
-    queryFn: () => api<Page<InvoiceItem>>("/finance/invoices", { query: { status: status === "all" ? undefined : status, limit: 100 } }),
-  });
+  const [paying, setPaying] = useState<InvoiceItem | null>(null);
+  const [customerId, setCustomerId] = useState("");
+  const apiStatus = status === "all" ? undefined : status === "overdue" ? "outstanding" : status;
+  const { list, items: loaded } = useCursorList<InvoiceItem>([tenant, "finance", "invoices", apiStatus, customerId], "/finance/invoices", { status: apiStatus, customerId: customerId || undefined });
+  // "Overdue" is the unpaid invoices past their due date: all pages are loaded so none is missed.
+  useLoadAll(list, status === "overdue");
+  const items = status === "overdue" ? loaded.filter((i) => i.overdueDays > 0) : loaded;
   const issue = useMutation({
     mutationFn: (i: InvoiceItem) => api<InvoiceDetail>(`/finance/invoices/${i.id}/issue`, { method: "POST", body: { version: i.version } }),
     onSuccess: (i) => {
@@ -193,13 +193,15 @@ export function Invoices() {
       title="Invoices"
       actions={
         <span className="flex flex-wrap items-center gap-2">
-          <ExportExcelButton path="/finance/invoices/export" name="invoices" permission="finance.read" size="sm" query={{ status: status === "all" ? undefined : status }} />
+          <ExportExcelButton path="/finance/invoices/export" name="invoices" permission="finance.read" size="sm" query={{ status: apiStatus, customerId: customerId || undefined }} />
+          <ClientSelect external aria-label="Client" value={customerId} onChange={setCustomerId} className="w-44 rounded-full" />
           <FilterChips
           label="Status"
           value={status}
           onChange={setStatus}
           options={[
             { value: "outstanding", label: "Unpaid" },
+            { value: "overdue", label: "Overdue" },
             { value: "draft", label: "Drafts" },
             { value: "paid", label: "Paid" },
             { value: "cancelled", label: "Cancelled" },
@@ -214,11 +216,13 @@ export function Invoices() {
         <QueryError query={list} what="Records" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : !list.data?.items.length ? (
-        <EmptyState icon={FileText} title="No invoices" text={status === "outstanding" ? "Every issued invoice is paid." : "No invoices match."} />
+      ) : status === "overdue" && list.hasNextPage && !list.isFetchNextPageError ? (
+        <Skeleton className="m-5 h-40" />
+      ) : !items.length ? (
+        <EmptyState icon={FileText} title="No invoices" text={customerId ? "Nothing here for this client. Try another status or client." : status === "outstanding" ? "Every issued invoice is paid." : status === "overdue" ? "No unpaid invoice is past its due date." : "No invoices match."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="invoices">
-          {list.data.items.map((i) => (
+          {items.map((i) => (
             <li key={i.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">
@@ -240,6 +244,11 @@ export function Invoices() {
                     Issue
                   </Button>
                 )}
+                {(i.status === "issued" || i.status === "partially_paid") && can("payment.manage") && (
+                  <Button size="sm" variant="outline" onClick={() => setPaying(i)}>
+                    Record payment
+                  </Button>
+                )}
                 {(i.status === "draft" || i.status === "issued") && Number(i.paid) === 0 && can("invoice.manage") && (
                   <Button size="sm" variant="ghost" onClick={() => setCancelling(i)}>
                     Cancel
@@ -250,6 +259,8 @@ export function Invoices() {
           ))}
         </ul>
       )}
+      {(status !== "overdue" || list.isFetchNextPageError) && <ShowMore list={list} />}
+      {paying && <PaymentDialog prefill={{ customerId: paying.customer.id, invoiceId: paying.id, balance: paying.balance }} onClose={() => setPaying(null)} />}
       {cancelling && (
         <ReasonDialog
           title={`Cancel ${cancelling.number ?? "draft invoice"}`}

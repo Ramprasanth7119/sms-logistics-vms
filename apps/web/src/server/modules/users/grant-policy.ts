@@ -15,12 +15,15 @@ import { Errors } from "@/server/core/errors";
 /** Self-only permissions and the wider permission that already covers them (your own advances ⊂ the vendor's advances). */
 const SELF_COVERED_BY: Partial<Record<Permission, Permission>> = { "advance.own": "advance.read" };
 
-/** The Department login manages client logins and nothing else, whatever permissions its role holds. */
+/** The Operations Head manages Trip Desk logins and nothing else, whatever permissions its role holds. */
 export const DEPARTMENT_ROLE_KEY = "department_admin";
 export const CLIENT_ROLE_KEY = "client_viewer";
+export const DESK_ROLE_KEY = "trip_desk";
 
+/** Roles tied to chosen clients: only the Tenant Admin grants Client logins; the Operations Head grants Trip Desk logins. */
 export function canAssignRole(actor: AuthContext, roleKey: SystemRoleKey): boolean {
-  if (actor.roleKey === DEPARTMENT_ROLE_KEY) return roleKey === CLIENT_ROLE_KEY;
+  if (actor.roleKey === DEPARTMENT_ROLE_KEY) return roleKey === DESK_ROLE_KEY;
+  if ((roleKey === CLIENT_ROLE_KEY || roleKey === DESK_ROLE_KEY) && actor.roleKey !== "tenant_admin") return false;
   return SYSTEM_ROLES[roleKey].permissions.every((p) => actor.permissions.has(p) || (!!SELF_COVERED_BY[p] && actor.permissions.has(SELF_COVERED_BY[p]!)));
 }
 
@@ -33,6 +36,7 @@ export function assertCanGrant(actor: AuthContext, roleKey: SystemRoleKey, scope
     throw Errors.forbidden("You cannot grant a role with more access than your own.");
   }
   if (actor.scope !== "tenant") {
+    if (scopeType === "customer" || scopeType === "desk") throw Errors.forbidden("You cannot grant access to clients.");
     if (scopeType === "tenant") throw Errors.forbidden("You can only grant access to your own vendors.");
     const own = new Set(actor.vendorIds);
     if (vendorIds.some((v) => !own.has(v))) throw Errors.forbidden("You can only grant access to your own vendors.");

@@ -25,7 +25,7 @@ import { useSyncStatus } from "@/lib/offline/engine";
 import { NotificationBell } from "@/components/alerts/alert-ui";
 import { GlobalSearch } from "./global-search";
 import { SyncIndicator } from "./sync-indicator";
-import { titleFor } from "./nav";
+import { isDeskRole, titleFor } from "./nav";
 
 function RefreshButton() {
   const qc = useQueryClient();
@@ -234,6 +234,7 @@ function UserMenu() {
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
+  const desk = useSession((s) => isDeskRole(s.me?.membership?.roleKey));
   // A line under the bar only once the page has scrolled under it.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -247,14 +248,15 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       <Button variant="secondary" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>
-      <p className="min-w-0 truncate text-xl font-semibold tracking-[-0.01em] lg:hidden">{titleFor(pathname)}</p>
+      <p className="min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.01em] sm:text-xl lg:hidden">{titleFor(pathname)}</p>
       <TenantSwitcher />
-      <div className="mx-auto flex min-w-0 justify-end px-1 lg:w-full lg:max-w-md lg:justify-center lg:px-2">
-        <GlobalSearch />
+      <div className="flex min-w-0 justify-end px-0 sm:mx-auto sm:px-1 lg:w-full lg:max-w-md lg:justify-center lg:px-2">
+        {!desk && <GlobalSearch />}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <SyncIndicator />
-        <NotificationBell />
+        {/* A Trip Desk is online only and has no search, sync or alerts. */}
+        {!desk && <SyncIndicator />}
+        {!desk && <NotificationBell />}
         {/* Phones: refresh is pull-to-refresh / automatic, theme lives in the user menu. */}
         <span className="hidden sm:contents">
           <RefreshButton />

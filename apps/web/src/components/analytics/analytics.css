@@ -33,7 +33,7 @@
 .ds .ds-an-grid line.ds-an-grid, .ds .ds-an-svg .ds-an-grid { stroke: var(--ds-grid); stroke-width: 1; }
 .ds .ds-an-zero { stroke: var(--ds-line-strong); stroke-width: 1.5; }
 .ds .ds-an-tick { fill: var(--ds-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ds .ds-an-axis-cap { fill: var(--ds-ink-4); font-size: 11px; }
+.ds .ds-an-axis-cap { fill: var(--ds-ink-3); font-size: 11px; }
 .ds .ds-an-xlab { fill: var(--ds-ink-3); font-size: 12px; transition: fill 0.15s; }
 .ds .ds-an-xlab--on { fill: var(--ds-ink); font-weight: 600; }
 .ds .ds-an-xlab-html { color: var(--ds-ink-3); font-size: 12px; white-space: nowrap; }
@@ -134,7 +134,7 @@
 }
 .ds .ds-an-lanerow:hover, .ds .ds-an-lanerow.is-on { background: var(--ds-sunken); }
 .ds .ds-an-lanerow:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
-.ds .ds-an-lanerow-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds .ds-an-lanerow-name { grid-area: name; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .ds .ds-an-lanerow-trips { grid-area: trips; }
 .ds .ds-an-lanerow-margin { grid-area: margin; }
 .ds .ds-an-lanerow-name .ds-an-lanekey-mark { margin-right: 8px; vertical-align: middle; }
@@ -179,7 +179,7 @@
 .ds .ds-an-cal-scroll { overflow-x: auto; padding: 2px 2px 6px; }
 .ds .ds-an-cal-grid { display: grid; gap: 4px; width: max-content; }
 .ds .ds-an-cal-month { color: var(--ds-ink-3); font-size: 11px; white-space: nowrap; }
-.ds .ds-an-cal-dow { align-self: center; color: var(--ds-ink-4); font-size: 11px; }
+.ds .ds-an-cal-dow { align-self: center; color: var(--ds-ink-3); font-size: 11px; }
 .ds .ds-an-cal-cell { display: block; border-radius: 4px; outline: none; cursor: default; }
 .ds .ds-an-cal-cell.is-on, .ds .ds-an-cal-cell:focus-visible { box-shadow: 0 0 0 2px var(--ds-ink); } /* taste-skill-ignore: a focus ring */
 .ds .ds-an-l0 { background: var(--ds-sunken); }
@@ -196,7 +196,7 @@
 
 /* ---------------------------------------------------------------- who drives well */
 .ds .ds-an-drivers { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 18px; align-items: start; }
-.ds .ds-an-corner { fill: var(--ds-ink-4); font-size: 11px; }
+.ds .ds-an-corner { fill: var(--ds-ink-3); font-size: 11px; }
 .ds .ds-an-driver { fill: var(--ds-ink-3); fill-opacity: 0.7; stroke: var(--ds-surface); stroke-width: 1.5; outline: none; transition: opacity 0.2s, fill 0.15s; }
 .ds .ds-an-driver.is-top { fill: var(--ds-accent); fill-opacity: 0.95; }
 .ds .ds-an-driver.is-on { fill: var(--ds-ink); fill-opacity: 1; }
@@ -224,7 +224,7 @@
 .ds .ds-an-pop:hover { background: var(--ds-sunken); }
 .ds .ds-an-pop:focus-visible { outline: 2px solid var(--ds-ink); outline-offset: 1px; }
 .ds .ds-an-pop-name { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
-.ds .ds-an-pop-name small { display: block; color: var(--ds-ink-4); font-size: 11px; }
+.ds .ds-an-pop-name small { display: block; color: var(--ds-ink-3); font-size: 11px; }
 .ds .ds-an-pop-track { position: relative; display: block; height: 18px; }
 .ds .ds-an-pop-zero { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ds-line-strong); }
 .ds .ds-an-pop-stem { position: absolute; top: 8px; height: 2px; border-radius: 1px; background: var(--ds-ink-3); }
@@ -372,3 +372,25 @@
 .ds-rev-split .ds-rev-sub { margin-bottom: 12px; color: var(--ds-ink); font-size: 15px; }
 .ds-rev-legend .is-loss { color: var(--ds-r600); }
 .ds-rev-legend .is-loss i { background: var(--ds-r500); }
+
+/* ---------------------------------------------------------------- payments from clients */
+.ds .ds-an-dues-kpis { gap: 18px 40px; }
+.ds .ds-an-dues-kpis .ds-an-dues-note { margin-top: 2px; color: var(--ds-ink-3); font-size: 13px; letter-spacing: 0; }
+.ds .ds-an-dues-kpis button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--ds-ink); text-decoration: underline; text-underline-offset: 4px; }
+.ds .ds-an-dues-kpis button:hover { text-decoration-thickness: 2px; }
+.ds .ds-an-dues-main dd.ds-num { font-weight: 600; }
+.ds .ds-an-dues-late, .ds .ds-an-kpis dd.ds-an-dues-late { color: var(--status-critical); }
+.ds .ds-an-dues { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ds .ds-an-dues th, .ds .ds-an-dues td { padding: 12px 8px; border-top: 1px solid var(--ds-line); text-align: right; white-space: nowrap; }
+.ds .ds-an-dues thead th { border-top: 0; color: var(--ds-ink-3); font-size: 13px; font-weight: 400; }
+.ds .ds-an-dues th:first-child { padding-left: 0; text-align: left; font-weight: 500; }
+.ds .ds-an-dues thead th:first-child { font-weight: 400; }
+.ds .ds-an-dues td:last-child, .ds .ds-an-dues thead th:last-child { padding-right: 0; }
+.ds .ds-an-dues strong { font-weight: 600; }
+@media (max-width: 640px) {
+  .ds .ds-an-dues thead { display: none; }
+  .ds .ds-an-dues tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 14px 0; border-top: 1px solid var(--ds-line); }
+  .ds .ds-an-dues tbody th { grid-column: 1 / -1; }
+  .ds .ds-an-dues th, .ds .ds-an-dues td { padding: 0; border: 0; text-align: left; }
+  .ds .ds-an-dues td::before { content: attr(data-label); display: block; color: var(--ds-ink-3); font-size: 12px; }
+}

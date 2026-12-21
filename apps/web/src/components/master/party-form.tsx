@@ -35,7 +35,7 @@ interface SiteDraft {
 }
 
 /** Shared create/edit form for vendors, customers and suppliers (same profile shape). */
-export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; open: boolean; onOpenChange: (o: boolean) => void; party?: Party }) {
+export function PartyForm({ kind, open, onOpenChange, onSaved, party }: { kind: Kind; open: boolean; onOpenChange: (o: boolean) => void; onSaved?: (saved: Party) => void; party?: Party }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
   const address = party ? ("billingAddress" in party ? party.billingAddress : party.address) : null;
@@ -104,6 +104,7 @@ export function PartyForm({ kind, open, onOpenChange, party }: { kind: Kind; ope
       attempt.settle();
       void qc.invalidateQueries({ queryKey: [tenant, `${noun}s`] });
       toast.success(party ? `${saved.name} updated` : `${saved.name} added`);
+      onSaved?.(saved);
       onOpenChange(false);
       if (!party) f.reset();
     },

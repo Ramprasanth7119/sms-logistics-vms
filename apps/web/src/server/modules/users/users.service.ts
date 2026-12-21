@@ -4,17 +4,23 @@ import { uuidv7 } from "@vms/domain";
 import type { ScopeType, SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
+import { findClient, mainClientLabel } from "@/lib/clients";
 import { auditService } from "@/server/core/audit";
 import { type AuthContext, currentAuth } from "@/server/core/context";
 import { Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
-import { col, isUniqueViolation, sys, tx } from "@/server/core/mongo";
+import { col, isUniqueViolation, lockFor, sys, tx } from "@/server/core/mongo";
 import { likeRegex } from "@/server/core/query";
 import { accessService } from "@/server/modules/auth/access.service";
 import { authService } from "@/server/modules/auth/auth.service";
 import { ensureCatalog } from "@/server/modules/auth/catalog";
 import { EMAIL_COLLATION, type UserRow, userDirectoryService } from "@/server/modules/auth/user-directory.service";
-import { assertCanGrant, canAssignRole, CLIENT_ROLE_KEY, DEPARTMENT_ROLE_KEY } from "./grant-policy";
+import { customersService } from "@/server/modules/master-data/customers.service";
+import { assertCanGrant, canAssignRole, DEPARTMENT_ROLE_KEY, DESK_ROLE_KEY } from "./grant-policy";
+
+/** Client and Trip Desk logins hold chosen clients and no vendors. */
+const hasClients = (scope: string) => scope === "customer" || scope === "desk";
+const noVendors = (scope: string) => scope === "tenant" || hasClients(scope);
 
 // Port of apps/api/src/modules/users/users.service.ts.
 
@@ -72,12 +78,13 @@ export class UsersService {
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
     await ensureCatalog();
-    const customerIds = input.scopeType === "customer" ? [...new Set(input.customerIds)] : [];
     const tenantId = actor.tenantId!;
 
     const outcome = await tx(async () => {
       await this.assertVendorsVisible(input.vendorIds);
-      await this.assertCustomersExist(customerIds);
+      await this.assertCustomersExist(input.customerIds);
+      const added = input.scopeType === "desk" ? await this.clientsByName(actor, input.newClients) : [];
+      const customerIds = hasClients(input.scopeType) ? [...new Set([...input.customerIds, ...added])] : [];
       const roleId = await this.systemRoleId(input.roleKey);
 
       const byEmail = input.email ? ((await sys("users").findOne({ email: input.email }, { collation: EMAIL_COLLATION })) as UserRow | null) : null;
@@ -85,7 +92,7 @@ export class UsersService {
       // Email and phone of two different people: the invitation goes to the email's owner, and the
       // clash is recorded for the administrator instead of telling the caller who owns what.
       const clash = !!(byEmail && byPhone && byEmail._id !== byPhone._id);
-      if ((byEmail || byPhone) && actor.roleKey === DEPARTMENT_ROLE_KEY) await this.assertClientLoginOnly(roleId, tenantId, [byEmail, byPhone]);
+      if ((byEmail || byPhone) && actor.roleKey === DEPARTMENT_ROLE_KEY) await this.assertNewLoginOnly(roleId, tenantId, [byEmail, byPhone]);
       let user = byEmail ?? byPhone;
       let createdUser = false;
       if (!user) {
@@ -151,6 +158,7 @@ export class UsersService {
   async update(actor: AuthContext, membershipId: string, input: UpdateMembershipRequest): Promise<UserListItem> {
     await ensureCatalog();
     const result = await tx(async () => {
+      if (actor.roleKey === DEPARTMENT_ROLE_KEY && membershipId === actor.membershipId) throw Errors.forbidden("You cannot change your own access.");
       const current = (await this.baseQuery({ _id: membershipId }))[0];
       if (!current) throw Errors.notFound("User");
       if (current.userId === actor.userId) throw Errors.forbidden("You cannot change your own access.");
@@ -166,22 +174,24 @@ export class UsersService {
 
       const roleKey = (input.roleKey ?? current.roleKey) as SystemRoleKey;
       const scopeType = (input.scopeType ?? current.scopeType) as ScopeType;
-      const vendorIds = scopeType === "tenant" || scopeType === "customer" ? [] : (input.vendorIds ?? currentVendors);
-      const customerIds = scopeType === "customer" ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
-      if (scopeType === "customer" && customerIds.length === 0) {
-        throw Errors.validation([{ path: "customerIds", message: "Select at least one customer" }]);
+      const vendorIds = noVendors(scopeType) ? [] : (input.vendorIds ?? currentVendors);
+      const newClients = scopeType === "desk" ? (input.newClients ?? []) : [];
+      let customerIds = hasClients(scopeType) ? [...new Set(input.customerIds ?? current.customerIds ?? [])] : [];
+      if (hasClients(scopeType) && customerIds.length + newClients.length === 0) {
+        throw Errors.validation([{ path: "customerIds", message: "Select at least one client" }]);
       }
-      if (scopeType !== "tenant" && scopeType !== "customer" && vendorIds.length === 0) {
+      if (!noVendors(scopeType) && vendorIds.length === 0) {
         throw Errors.validation([{ path: "vendorIds", message: "Select at least one vendor" }]);
       }
       if (scopeType === "self" && vendorIds.length !== 1) {
         throw Errors.validation([{ path: "vendorIds", message: "A driver belongs to exactly one vendor" }]);
       }
-      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined || input.customerIds !== undefined;
+      const accessChanged = input.roleKey !== undefined || input.scopeType !== undefined || input.vendorIds !== undefined || input.customerIds !== undefined || newClients.length > 0;
       if (accessChanged) {
         assertCanGrant(actor, roleKey, scopeType, vendorIds);
         await this.assertVendorsVisible(vendorIds);
         await this.assertCustomersExist(customerIds);
+        customerIds = [...new Set([...customerIds, ...(await this.clientsByName(actor, newClients))])];
       }
 
       const nextStatus = input.status ?? (current.status === "invited" ? "invited" : current.status);
@@ -255,16 +265,16 @@ export class UsersService {
   }
 
   /**
-   * The Department login sees client logins only, so an email or phone that already has an account
+   * The Operations Head sees Trip Desk logins only, so an email or phone that already has an account
    * is refused with one message whoever owns it (staff here, another organization, a driver): it
    * must not learn that a staff account exists, nor attach one and read its details back. Only a
-   * person who is already a client login here gets the usual "already has access" answer.
+   * person who already has that login here gets the usual "already has access" answer.
    */
-  private async assertClientLoginOnly(clientRoleId: string, tenantId: string, users: (UserRow | null)[]): Promise<void> {
+  private async assertNewLoginOnly(roleId: string, tenantId: string, users: (UserRow | null)[]): Promise<void> {
     const ids = [...new Set(users.filter((u): u is UserRow => !!u).map((u) => u._id))];
-    const asClient = await sys("memberships").countDocuments({ tenantId, userId: { $in: ids }, roleId: clientRoleId });
-    if (asClient > 0) throw Errors.conflict("This person already has access to this organization.");
-    throw Errors.conflict("This email or phone number cannot be used for a new client login. Use a different one.");
+    const sameRole = await sys("memberships").countDocuments({ tenantId, userId: { $in: ids }, roleId });
+    if (sameRole > 0) throw Errors.conflict("This person already has access to this organization.");
+    throw Errors.conflict("This email or phone number cannot be used for a new login. Use a different one.");
   }
 
   /** Inviting someone is granting their role: nobody can invite a role above their own. */
@@ -283,10 +293,10 @@ export class UsersService {
   private async visibility(): Promise<Filter<Doc>> {
     const auth = currentAuth();
     const tenantId = auth.tenantId!;
-    // The Department login sees client logins only, never any other user.
+    // The Operations Head sees Trip Desk logins only, never any other user.
     if (auth.roleKey === DEPARTMENT_ROLE_KEY) {
-      const client = await sys("roles").findOne({ key: CLIENT_ROLE_KEY, tenantId: null }, { projection: { _id: 1 } });
-      return { tenantId, roleId: client?._id ?? "none" };
+      const desk = await sys("roles").findOne({ key: DESK_ROLE_KEY, tenantId: null }, { projection: { _id: 1 } });
+      return { tenantId, roleId: desk?._id ?? "none" };
     }
     if (auth.scope === "tenant") return { tenantId };
     // membership_vendors is scoped to the caller's vendors (app_vendor_visible).
@@ -385,6 +395,34 @@ export class UsersService {
     if (found !== new Set(customerIds).size) {
       throw Errors.validation([{ path: "customerIds", message: "One or more customers do not exist" }]);
     }
+  }
+
+  /**
+   * The 3PL clients typed into the login form, by name. A name that is already a customer is that
+   * customer; any other is added with the next free code. Runs in the login's transaction, so a
+   * refused login leaves no client behind.
+   */
+  private async clientsByName(actor: AuthContext, names: readonly string[]): Promise<string[]> {
+    if (names.length === 0) return [];
+    await lockFor(`customer-codes:${actor.tenantId}`);
+    const all = await col("customers").find({ deletedAt: null }, { projection: { name: 1, code: 1, status: 1 } }).toArray();
+    const customers = all.map((c) => ({ id: String(c._id), name: String(c.name), status: String(c.status) }));
+    let last = Math.max(0, ...all.map((c) => Number(/^CUST(\d{1,6})$/.exec(String(c.code))?.[1] ?? 0)));
+    const ids: string[] = [];
+    for (const name of names) {
+      const known = findClient(customers, name);
+      if (known && known.status !== "active") throw Errors.validation([{ path: "newClients", message: `${name} is an inactive client. Ask the admin to make it active.` }]);
+      if (known) {
+        ids.push(known.id);
+        continue;
+      }
+      // Another spelling of a main client must not become a second customer that takes its place.
+      if (mainClientLabel(name)) throw Errors.validation([{ path: "newClients", message: `${name} is a main client and is not set up yet. Ask the admin to add it under Clients.` }]);
+      const made = await customersService.create(actor, { code: `CUST${String(++last).padStart(3, "0")}`, name });
+      customers.push({ id: made.id, name, status: "active" });
+      ids.push(made.id);
+    }
+    return ids;
   }
 
   private async systemRoleId(key: SystemRoleKey): Promise<string> {

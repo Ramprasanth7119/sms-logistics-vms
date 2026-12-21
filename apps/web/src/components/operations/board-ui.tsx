@@ -170,10 +170,10 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
           {spec.km && (
             <Field
               label={`${spec.km === "start" ? "Opening" : "Closing"} KM (optional)`}
-              error={kmInvalid ? (lastKm !== null && Number(km) < lastKm ? `Last reading was ${formatInt(lastKm)} km` : "Enter whole kilometres") : undefined}
+              error={kmInvalid ? (lastKm !== null && Number(km) < lastKm ? `Last reading was ${formatInt(lastKm)} km` : "Enter kilometres, like 120450 or 120450.5") : undefined}
               hint={lastKm !== null ? `Last reading ${formatInt(lastKm)} km` : "Odometer reading, if the driver gave it"}
             >
-              {(id, describedBy) => <TextInput id={id} aria-describedby={describedBy} inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value)} autoFocus />}
+              {(id, describedBy) => <TextInput id={id} aria-describedby={describedBy} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} autoFocus />}
             </Field>
           )}
           {spec.reason && (

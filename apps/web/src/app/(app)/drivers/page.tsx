@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
@@ -17,7 +18,7 @@ import { DriverForm } from "@/components/fleet/driver-form";
 import { DriverBankEditor } from "@/components/operations/advance-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { daysBetweenToday } from "@/lib/dates";
 import { formatDate, formatDateTime, formatPhone, formatRegistration, initials } from "@/lib/format";
@@ -75,7 +76,8 @@ function DriverProfile({ id }: { id: string }) {
               )}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ContactDriver driver={d} />
             {can("advance.read") && (
               <Button variant="outline" nativeButton={false} render={<Link href={`/advances?tab=month&driver=${d.id}`} />}>
                 Month statement
@@ -194,12 +196,11 @@ function DriversScreen() {
   const params = useSearchParams();
   const selected = params.get("id");
   const { term: q, inputProps: searchProps } = useSearchTerm();
-  const [vendorId, setVendorId] = useState("");
+  const [vendorId] = useState("");
   const [licence, setLicence] = useState<LicenceFilter>("");
   const [status, setStatus] = useState("");
   const [assignment, setAssignment] = useState<"" | "assigned" | "unassigned">("");
   const [adding, setAdding] = useState(false);
-  const vendors = useVendorOptions();
 
   const stats = useQuery({ queryKey: [tenant, "drivers", "stats"], queryFn: () => api<DriverStats>("/drivers/stats") });
   const filters = { search: q, vendorId, licence, status, assignment };
@@ -229,7 +230,7 @@ function DriversScreen() {
     <>
       <PageHeader
         title="Drivers"
-        description={st ? `${st.total} drivers registered` : "Drivers across your vendors"}
+        description={st ? `${st.total} drivers registered` : "Drivers across your fleet"}
         actions={
           <>
             <ExportExcelButton path="/drivers/export" name="drivers" permission="driver.read" query={filters} />
@@ -270,16 +271,6 @@ function DriversScreen() {
               <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="rounded-full border-transparent bg-surface-inset pl-11" {...searchProps} />
             </div>
             <div className="flex gap-2">
-              {(vendors.data?.length ?? 0) > 1 && (
-                <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                  <option value="">All vendors</option>
-                  {vendors.data!.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
               <NativeSelect aria-label="Licence" value={licence} onChange={(e) => setLicence(e.target.value as LicenceFilter)}>
                 <option value="">Any licence</option>
                 <option value="expired">Licence expired</option>

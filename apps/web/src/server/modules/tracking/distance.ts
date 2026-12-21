@@ -1,6 +1,7 @@
 import "server-only";
 import { type DrivenDistance, extendDrivenDistance } from "@vms/domain";
 import type { TrackResponse } from "@vms/contracts";
+import { requestContext } from "@/server/core/context";
 import { col, currentSession, sys } from "@/server/core/mongo";
 
 /**
@@ -31,8 +32,10 @@ type Counted = { state: DrivenDistance; points: number };
  * continuing `base`), never the whole track in memory.
  */
 async function storedDistance(vehicleId: string, from: Date, to: Date, base?: Counted & { after: Date }): Promise<Counted> {
-  const cursor = await col("telemetry_points")
-    .find({ vehicleId, quality: "ok", ts: { ...(base ? { $gt: base.after } : { $gte: from }), $lt: to } }, { sort: { ts: 1 }, projection: { _id: 0, ts: 1, latitude: 1, longitude: 1, speedKph: 1 } })
+  // The driven distance of a trip is worked out for whoever closes it, also a Trip Desk (which cannot read GPS itself).
+  const auth = requestContext.get()?.auth;
+  const cursor = await (auth?.scope === "desk" ? sys("telemetry_points") : col("telemetry_points"))
+    .find({ ...(auth?.scope === "desk" ? { tenantId: auth.tenantId } : {}), vehicleId, quality: "ok", ts: { ...(base ? { $gt: base.after } : { $gte: from }), $lt: to } }, { sort: { ts: 1 }, projection: { _id: 0, ts: 1, latitude: 1, longitude: 1, speedKph: 1 } })
     .cursor();
   let state: DrivenDistance = base?.state ?? { km: 0, last: null };
   let points = base?.points ?? 0;

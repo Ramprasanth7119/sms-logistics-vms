@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import type { CreateUserRequest, Page, RoleItem, UserListItem, VendorSummary } from "@vms/contracts";
 import type { ScopeType } from "@vms/permissions";
 import { formatDistanceToNow } from "date-fns";
-import { Link2, Loader2, MailPlus, Pencil, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Link2, Loader2, MailPlus, Pencil, Plus, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, PageHeader, Panel, Skeleton, TABLE_HEAD } from "@/components/common/page";
@@ -12,15 +12,18 @@ import { Field, FormError, NativeSelect, TextInput } from "@/components/common/f
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useClientOptions, useTenantKey } from "@/lib/api/queries";
+import { findClient, sameName } from "@/lib/clients";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { useSearchTerm } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
 import { StatusPill, USER_STATUS } from "@/components/common/status";
 
-const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected vendors", self: "Own records (driver)", customer: "Selected customers (client login)" };
-const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : u.scopeType === "customer" ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
+const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected truck owners", self: "Own records (driver)", customer: "Selected customers (client login)", desk: "Selected clients (trip desk)" };
+const hasClients = (scope: ScopeType) => scope === "customer" || scope === "desk";
+const noVendors = (scope: ScopeType) => scope === "tenant" || hasClients(scope);
+const accessText = (u: UserListItem) => (u.scopeType === "tenant" ? "Whole organization" : hasClients(u.scopeType) ? u.customers.map((c) => c.name).join(", ") : u.vendors.map((v) => v.name).join(", "));
 
 function useRolesAndVendors() {
   const tenant = useTenantKey();
@@ -36,10 +39,45 @@ interface AccessFormValue {
   scopeType: ScopeType;
   vendorIds: string[];
   customerIds: string[];
+  /** 3PL clients typed by hand; they are added when the login is saved. */
+  newClients: string[];
+  /** Typed but not added yet: saved too, so it is never lost silently. */
+  newClient: string;
 }
+
+const typedClients = (v: AccessFormValue) => (v.scopeType === "desk" ? [...v.newClients, ...(v.newClient.trim() ? [v.newClient.trim()] : [])] : []);
 
 function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onChange: (v: AccessFormValue) => void; errors: Record<string, string> }) {
   const { roles, vendors, customers } = useRolesAndVendors();
+  const clientIds = new Set((useClientOptions().data ?? []).map((c) => c.id));
+  const desk = value.scopeType === "desk";
+  const shown = customers.filter((c) => clientIds.has(c.id) || value.customerIds.includes(c.id));
+  const mainRows = desk ? customers.filter((c) => clientIds.has(c.id)) : shown;
+  const externalRows = desk ? customers.filter((c) => !clientIds.has(c.id)) : [];
+  const addClient = () => {
+    const name = value.newClient.trim();
+    if (!name) return;
+    // A name that is already in the list is ticked instead of added twice.
+    const known = findClient(customers, name);
+    if (known) onChange({ ...value, newClient: "", customerIds: [...new Set([...value.customerIds, known.id])] });
+    else onChange({ ...value, newClient: "", newClients: value.newClients.some((n) => sameName(n) === sameName(name)) ? value.newClients : [...value.newClients, name] });
+  };
+  const clientRow = (c: { id: string; name: string; code: string }) => {
+    const checked = value.customerIds.includes(c.id);
+    return (
+      <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
+        <input
+          type="checkbox"
+          name="customer"
+          className="size-4 accent-primary"
+          checked={checked}
+          onChange={() => onChange({ ...value, customerIds: checked ? value.customerIds.filter((x) => x !== c.id) : [...value.customerIds, c.id] })}
+        />
+        <span className="min-w-0 flex-1 break-words">{c.name}</span>
+        <span className="text-xs text-ink-3">{c.code}</span>
+      </label>
+    );
+  };
   const actorScope = useSession((s) => s.me?.membership?.scopeType);
   const assignable = roles.filter((r) => r.assignable);
   const role = roles.find((r) => r.key === value.roleKey);
@@ -56,7 +94,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
             onChange={(e) => {
               const next = roles.find((r) => r.key === e.target.value);
               const scope = (next?.allowedScopes ?? []).filter((s) => actorScope === "tenant" || s !== "tenant")[0] ?? "tenant";
-              onChange({ roleKey: e.target.value, scopeType: scope, vendorIds: scope === "tenant" || scope === "customer" ? [] : value.vendorIds, customerIds: scope === "customer" ? value.customerIds : [] });
+              onChange({ ...value, roleKey: e.target.value, scopeType: scope, vendorIds: noVendors(scope) ? [] : value.vendorIds, customerIds: hasClients(scope) ? value.customerIds : [] });
             }}
           >
             <option value="" disabled>
@@ -78,7 +116,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
               value={value.scopeType}
               onChange={(e) => {
                 const scopeType = e.target.value as ScopeType;
-                onChange({ ...value, scopeType, vendorIds: scopeType === "tenant" || scopeType === "customer" ? [] : value.vendorIds, customerIds: scopeType === "customer" ? value.customerIds : [] });
+                onChange({ ...value, scopeType, vendorIds: noVendors(scopeType) ? [] : value.vendorIds, customerIds: hasClients(scopeType) ? value.customerIds : [] });
               }}
             >
               {scopes.map((s) => (
@@ -90,28 +128,47 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </Field>
       )}
-      {value.scopeType === "customer" && (
+      {hasClients(value.scopeType) && (
         <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">Customers</legend>
-          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
-            {customers.map((c) => {
-              const checked = value.customerIds.includes(c.id);
-              return (
-                <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
-                  <input
-                    type="checkbox"
-                    name="customer"
-                    className="size-4 accent-primary"
-                    checked={checked}
-                    onChange={() => onChange({ ...value, customerIds: checked ? value.customerIds.filter((x) => x !== c.id) : [...value.customerIds, c.id] })}
-                  />
-                  <span className="flex-1">{c.name}</span>
-                  <span className="text-xs text-ink-3">{c.code}</span>
+          <legend className="mb-1.5 text-sm font-medium">Clients</legend>
+          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
+            {mainRows.map(clientRow)}
+            {desk && externalRows.length + value.newClients.length > 0 && <p className="px-3 pt-2 text-xs font-medium text-ink-3">3PL (external)</p>}
+            {externalRows.map(clientRow)}
+            {desk &&
+              value.newClients.map((name) => (
+                <label key={name} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-surface-sunken">
+                  <input type="checkbox" className="size-4 accent-primary" checked onChange={() => onChange({ ...value, newClients: value.newClients.filter((n) => n !== name) })} />
+                  <span className="min-w-0 flex-1 break-words">{name}</span>
+                  <span className="text-xs text-ink-3">New</span>
                 </label>
-              );
-            })}
+              ))}
           </div>
           <p className="text-xs text-ink-3">A sub-customer (such as Apollo DC under Apollo) is seen automatically by its parent&apos;s login.</p>
+          {desk && (
+            <Field label="Add a 3PL client" error={errors.newClients ?? Object.entries(errors).find(([k]) => k.startsWith("newClients."))?.[1]} hint="Not in the list? Type the name and click Add.">
+              {(id, d) => (
+                <div className="flex gap-2">
+                  <TextInput
+                    id={id}
+                    aria-describedby={d}
+                    className="min-w-0 flex-1"
+                    maxLength={160}
+                    value={value.newClient}
+                    onChange={(e) => onChange({ ...value, newClient: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      addClient();
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={addClient} disabled={!value.newClient.trim()}>
+                    <Plus aria-hidden /> Add
+                  </Button>
+                </div>
+              )}
+            </Field>
+          )}
           {errors.customerIds && (
             <p role="alert" className="text-xs text-status-critical">
               {errors.customerIds}
@@ -119,9 +176,9 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </fieldset>
       )}
-      {value.scopeType !== "tenant" && value.scopeType !== "customer" && (
+      {!noVendors(value.scopeType) && (
         <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's vendor" : "Vendors"}</legend>
+          <legend className="mb-1.5 text-sm font-medium">{value.scopeType === "self" ? "Driver's truck owner" : "Truck owners"}</legend>
           <div className="grid max-h-44 gap-1 overflow-y-auto rounded-[20px] bg-surface-inset p-2">
             {vendors.map((v) => {
               const checked = value.vendorIds.includes(v.id);
@@ -162,13 +219,13 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [] });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const reset = () => {
     setName("");
     setEmail("");
     setPhone("");
-    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [] });
+    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "" });
     setErrors({});
   };
   const attempt = useAttemptKey();
@@ -177,6 +234,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     onSuccess: (user) => {
       attempt.settle();
       void qc.invalidateQueries({ queryKey: [tenant, "users"] });
+      void qc.invalidateQueries({ queryKey: [tenant, "customers"] });
       toast.success(user.status === "invited" ? `Invitation sent to ${user.email}` : `${user.name} can now sign in`);
       reset();
       onOpenChange(false);
@@ -214,6 +272,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               scopeType: access.scopeType,
               vendorIds: access.vendorIds,
               customerIds: access.customerIds,
+              newClients: typedClients(access),
             });
           }}
         >
@@ -252,7 +311,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id), customerIds: user.customers.map((c) => c.id) });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id), customerIds: user.customers.map((c) => c.id), newClients: [], newClient: "" });
   const [status, setStatus] = useState<"active" | "disabled" | "invited">(user.status);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const mutation = useMutation({
@@ -261,18 +320,20 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
         access.roleKey !== user.role.key ||
         access.scopeType !== user.scopeType ||
         access.vendorIds.slice().sort().join() !== user.vendors.map((v) => v.id).sort().join() ||
-        access.customerIds.slice().sort().join() !== user.customers.map((c) => c.id).sort().join();
+        access.customerIds.slice().sort().join() !== user.customers.map((c) => c.id).sort().join() ||
+        typedClients(access).length > 0;
       return api<UserListItem>(`/users/${user.membershipId}`, {
         method: "PATCH",
         body: {
           version: user.version,
-          ...(changedAccess ? { roleKey: access.roleKey, scopeType: access.scopeType, vendorIds: access.vendorIds, customerIds: access.customerIds } : {}),
+          ...(changedAccess ? { roleKey: access.roleKey, scopeType: access.scopeType, vendorIds: access.vendorIds, customerIds: access.customerIds, newClients: typedClients(access) } : {}),
           ...(status !== user.status && status !== "invited" ? { status } : {}),
         },
       });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [tenant, "users"] });
+      void qc.invalidateQueries({ queryKey: [tenant, "customers"] });
       toast.success("Access updated");
       onClose();
     },
@@ -392,7 +453,7 @@ export default function UsersPage() {
     <>
       <PageHeader
         title="Users & access"
-        description="Who can sign in, what they can do, and which vendors they can see."
+        description="Who can sign in, what they can do, and which truck owners they can see."
         actions={
           canManage && (
             <Button onClick={() => setInviteOpen(true)}>

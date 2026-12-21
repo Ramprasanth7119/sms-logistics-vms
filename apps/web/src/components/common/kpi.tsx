@@ -37,7 +37,7 @@ export function KpiCard({
       )}
     >
       <span className="flex items-start justify-between gap-3">
-        <span className={cn("truncate text-sm", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
+        <span className={cn("min-w-0 text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
         {Icon && <Icon className={cn("size-[18px] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
       </span>
       <span className="mt-3 block truncate text-[28px] leading-none font-normal tracking-[-0.03em] sm:text-[32px]">{value}</span>
@@ -58,7 +58,13 @@ export function KpiCard({
  */
 export function SummaryStrip({ items }: { items: { label: string; value: React.ReactNode; onClick?: () => void; active?: boolean }[] }) {
   return (
-    <div className="vms-card mb-4 grid grid-cols-2 gap-2 p-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-3 sm:p-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
+    <div
+      className={cn(
+        "vms-card mb-4 grid grid-cols-2 gap-2 p-2 sm:gap-3 sm:p-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2",
+        // Six cards go 3 + 3 or all in one row, never five and a lone one.
+        items.length === 6 ? "sm:grid-cols-3 2xl:grid-cols-6" : "sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]",
+      )}
+    >
       {items.map(({ label, value, onClick, active }) => {
         const Comp = onClick ? "button" : "div";
         return (
@@ -68,12 +74,12 @@ export function SummaryStrip({ items }: { items: { label: string; value: React.R
             onClick={onClick}
             aria-pressed={onClick ? active : undefined}
             className={cn(
-              "flex min-w-0 flex-col gap-2 rounded-[20px] bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms]",
+              "flex min-w-0 flex-col justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms]",
               onClick && "hover:bg-surface-sunken",
               active && "bg-brand-soft text-brand-soft-foreground hover:bg-brand-soft",
             )}
           >
-            <span className={cn("block truncate text-sm", active ? "text-brand-soft-foreground" : "text-ink-3")} title={label}>{label}</span>
+            <span className={cn("block text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
             <span className="block truncate text-2xl leading-none font-normal tracking-[-0.02em]">{value}</span>
           </Comp>
         );

@@ -24,6 +24,8 @@ export interface AuthContext {
   vendorIds: string[];
   /** Customer scope only: the customers (and their children) whose trips this login sees. Empty means nothing. */
   customerIds: string[];
+  /** Desk scope only: those of `customerIds` that are 3PL clients, not under MRF, Apollo or Apollo DC. Their 3PL trips are this login's work. */
+  externalCustomerIds?: string[];
   permissions: ReadonlySet<Permission>;
   /** Background processing on behalf of the tenant (GPS engine): audited as "system", no user row. */
   system?: boolean;

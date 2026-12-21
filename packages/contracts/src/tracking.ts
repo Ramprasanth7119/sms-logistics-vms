@@ -85,7 +85,7 @@ export const liveStreamMessage = z.discriminatedUnion("type", [
   /** An alert was raised or changed (alert screens refresh). */
   z.object({ type: z.literal("alert"), alertId: uuid, severity: z.string(), status: z.string() }),
   /** An in-app notification for the signed-in user (bell). */
-  z.object({ type: z.literal("notification"), id: uuid, alertId: uuid.nullable(), title: z.string(), severity: z.string() }),
+  z.object({ type: z.literal("notification"), id: uuid, alertId: uuid.nullable(), link: z.string().nullable().optional(), body: z.string().optional(), title: z.string(), severity: z.string() }),
 ]);
 export type LiveStreamMessage = z.infer<typeof liveStreamMessage>;
 

@@ -272,7 +272,7 @@ export const paymentItem = z.object({
 });
 export type PaymentItem = z.infer<typeof paymentItem>;
 
-export const paymentListQuery = cursorPageQuery.extend({ direction: z.enum(["received", "paid"]).optional(), from: isoDate.optional(), to: isoDate.optional() });
+export const paymentListQuery = cursorPageQuery.extend({ direction: z.enum(["received", "paid"]).optional(), customerId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional() });
 
 // ── reports ──
 

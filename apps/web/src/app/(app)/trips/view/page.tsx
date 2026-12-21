@@ -12,26 +12,35 @@ import { CONNECTIVITY_STATUS, StatusPill, TRIP_STATUS } from "@/components/commo
 import { TripLayer, VehiclesLayer } from "@/components/map/layers";
 import { MapView, useMapEffect } from "@/components/map/map-view";
 import { CustomFieldsList } from "@/components/trips/custom-fields";
+import { LrCell } from "@/components/trips/lr-cell";
 import { LrCopyPanel } from "@/components/trips/lr-copy-panel";
+import { CreateTripDialog } from "@/components/trips/create-trip-dialog";
 import { TripForm } from "@/components/trips/trip-form";
 import { TripAdvances } from "@/components/trips/trip-advances";
 import { DestinationPanel, ReportButtons } from "@/components/trips/destination";
 import { TripFinance } from "@/components/trips/trip-finance";
-import { AutoCallLog, CallDriverButton, EtaText, JourneyTrail } from "@/components/trips/journey";
+import { ContactDriver } from "@/components/common/contact-driver";
+import { AutoCallLog, EtaText, JourneyTrail } from "@/components/trips/journey";
 import { formatWhen, OdometerDialog, ProgressBar, ReasonDialog, timeAgo, useTripAction, VehicleDialog } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useIsDesk, useTenantKey } from "@/lib/api/queries";
+import { DeskBilling } from "@/components/trips/desk-billing";
 import { useCan } from "@/lib/auth/session";
-import { formatKm, formatMoney, formatRegistration } from "@/lib/format";
+import { tenantTimeZone } from "@/lib/dates";
+import { formatKm, formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { boundsOf } from "@/lib/map";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
 
-type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | null;
+type Dialog = { kind: "reason"; action: "cancel" | "abort" | "hold" } | { kind: "odometer"; action: "start" | "complete" } | { kind: "vehicle"; mode: "assign" | "swap" } | { kind: "edit" } | { kind: "repeat" } | null;
+
+/** A stop as the Create trip form's place: customer sites and geofences keep their link (arrival detection). */
+const stopPlace = (s: TripDetail["stops"][number]) => ({ name: s.name, ref: s.customerSiteId ? `site:${s.customerSiteId}` : s.geofenceId ? `fence:${s.geofenceId}` : null });
 
 function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }) {
   const can = useCan();
+  const desk = useIsDesk();
   const act = useTripAction(trip);
   const allowed = new Set(allowedTripActions(trip.status as TripStatus));
   const busy = act.isPending;
@@ -62,6 +71,11 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
       {can("trip.update") && !["completed", "cancelled", "aborted"].includes(trip.status) && (
         <Button size="sm" variant="secondary" onClick={() => open({ kind: "edit" })}>
           <Pencil aria-hidden /> Edit
+        </Button>
+      )}
+      {can("trip.create") && can("trip.assign") && !desk && trip.stops.length >= 2 && (
+        <Button size="sm" variant="secondary" onClick={() => open({ kind: "repeat" })}>
+          <Repeat2 aria-hidden /> Repeat trip
         </Button>
       )}
       <ReportButtons trip={trip} />
@@ -96,6 +110,7 @@ function FitTrip({ trip, track }: { trip: TripDetail; track: TrackResponse | und
 
 function Detail({ id }: { id: string }) {
   const tenant = useTenantKey();
+  const desk = useIsDesk();
   const [dialog, setDialog] = useState<Dialog>(null);
   const trip = useQuery({
     queryKey: [tenant, "trip", id],
@@ -106,7 +121,7 @@ function Detail({ id }: { id: string }) {
   const track = useQuery({
     queryKey: [tenant, "trip", id, "track"],
     queryFn: () => api<TrackResponse>(`/trips/${id}/track`),
-    enabled: !!t && !!t.startedAt,
+    enabled: !!t && !!t.startedAt && !desk,
     refetchInterval: t?.status === "running" ? 60_000 : false,
     retry: false,
   });
@@ -172,7 +187,7 @@ function Detail({ id }: { id: string }) {
               {t.branch && ` · ${t.branch.name}`}
             </p>
             <p className="mt-1 text-[13px] text-ink-3">
-              LR {t.lrNumber ?? "—"} · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
+              <LrCell trip={t} className="text-[13px]" /> · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
               {t.thirdParty && " · 3PL (external client)"}
             </p>
           </div>
@@ -264,8 +279,14 @@ function Detail({ id }: { id: string }) {
                 </Link>
                 <p className="flex flex-wrap items-center gap-2">
                   <UserRound className="size-4 text-muted-foreground" aria-hidden /> {t.driver?.name ?? "No driver"}
-                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{t.driver.phone}</span>}
-                  {["assigned", "dispatched", "running"].includes(t.status) && <CallDriverButton driver={t.driver} className="ml-auto" />}
+                  {t.driver?.phone && <span className="text-muted-foreground tabular-nums">{formatPhone(t.driver.phone)}</span>}
+                  {["assigned", "dispatched", "running"].includes(t.status) && (
+                    <ContactDriver
+                      driver={t.driver}
+                      trip={{ code: t.code, origin: t.origin.short ?? t.origin.name, destination: t.destination.short ?? t.destination.name, truck: formatRegistration(t.vehicle.registrationNumber) }}
+                      className="sm:ml-auto"
+                    />
+                  )}
                 </p>
               </div>
             ) : (
@@ -313,10 +334,10 @@ function Detail({ id }: { id: string }) {
                   {[
                     ["Left pickup", formatWhen(t.startedAt)],
                     ["Planned arrival", t.expectedArrivalAt ? formatWhen(t.expectedArrivalAt) : "—"],
-                    ["Estimated arrival", formatWhen(t.journey.etaAt)],
-                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : "On time"],
-                    ["Average speed", `${t.journey.averageKph} km/h`],
-                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"],
+                    ...(t.journey.etaAt ? [["Estimated arrival", formatWhen(t.journey.etaAt)]] : []),
+                    ["Pace", t.journey.behindMinutes > 0 ? `Running late by ${Math.floor(t.journey.behindMinutes / 60)} h ${t.journey.behindMinutes % 60} min` : !t.expectedArrivalAt ? "—" : t.journey.etaAt && t.journey.etaAt > t.expectedArrivalAt ? "May arrive late" : "On time"],
+                    ...(t.journey.averageKph !== null ? [["Average speed", `${t.journey.averageKph} km/h`]] : []),
+                    ["Last updated", trip.dataUpdatedAt ? new Date(trip.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: tenantTimeZone() }) : "—"],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-muted-foreground">{k}</dt>
@@ -332,9 +353,9 @@ function Detail({ id }: { id: string }) {
 
           <DestinationPanel trip={t} />
 
-          {!["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
+          {!desk && !["cancelled"].includes(t.status) && <TripAdvances trip={t} />}
 
-          <TripFinance trip={t} />
+          {desk ? <DeskBilling trip={t} /> : <TripFinance trip={t} />}
 
           <Panel title="Progress">
             <div className="grid gap-3 text-sm">
@@ -390,14 +411,18 @@ function Detail({ id }: { id: string }) {
                 <dt className="text-[13px] text-ink-3">Packages</dt>
                 <dd className="num">{t.packages ?? "—"}</dd>
               </div>
-              <div>
-                <dt className="text-[13px] text-ink-3">Rate</dt>
-                <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
-                <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
-              </div>
+              {!desk && (
+                <>
+                  <div>
+                    <dt className="text-[13px] text-ink-3">Rate</dt>
+                    <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
+                    <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             {t.notes && <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{t.notes}</p>}
           </Panel>
@@ -415,6 +440,19 @@ function Detail({ id }: { id: string }) {
       {dialog?.kind === "odometer" && <OdometerDialog trip={t} action={dialog.action} onClose={() => setDialog(null)} />}
       {dialog?.kind === "vehicle" && <VehicleDialog trip={t} mode={dialog.mode} onClose={() => setDialog(null)} />}
       {dialog?.kind === "edit" && <TripForm open onOpenChange={(o) => !o && setDialog(null)} trip={t} />}
+      {dialog?.kind === "repeat" && (
+        <CreateTripDialog
+          open
+          onClose={() => setDialog(null)}
+          repeat={{
+            customerId: t.customer?.id ?? "",
+            thirdParty: !!t.thirdParty,
+            indentType: t.indentType ?? "actual",
+            origin: stopPlace(t.stops[0]!),
+            destination: stopPlace(t.stops[t.stops.length - 1]!),
+          }}
+        />
+      )}
     </>
   );
 }

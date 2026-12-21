@@ -21,8 +21,8 @@ export type Editing = Parameters<typeof RuleEditor>[0]["mode"] | null;
 
 export function scopeLabel(r: { vendor: { name: string } | null; vehicle: { registrationNumber: string } | null }): string {
   if (r.vehicle) return `Vehicle ${formatRegistration(r.vehicle.registrationNumber)}`;
-  if (r.vendor) return `Vendor ${r.vendor.name}`;
-  return "All vendors";
+  if (r.vendor) return `Truck owner ${r.vendor.name}`;
+  return "All truck owners";
 }
 
 export function ChannelIcons({ channels }: { channels: RuleItem["channels"] }) {
@@ -134,7 +134,7 @@ export function Rules() {
   );
   return (
     <>
-      {section("Built-in alerts", bases.filter((r) => r.type !== "custom"), "Organization-wide settings. Use an override to change a rule for one vendor or vehicle.")}
+      {section("Built-in alerts", bases.filter((r) => r.type !== "custom"), "Organization-wide settings. Use an override to change a rule for one truck owner or vehicle.")}
       {section(
         "Custom rules",
         bases.filter((r) => r.type === "custom"),

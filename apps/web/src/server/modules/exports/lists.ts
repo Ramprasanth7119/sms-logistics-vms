@@ -4,6 +4,7 @@
 import "server-only";
 import {
   ADVANCE_TYPE_LABELS,
+  UNBILLED_REASON_LABELS,
   advanceListQuery,
   entryListQuery,
   fuelListQuery,
@@ -64,6 +65,13 @@ registerListExport<TripListItem, Parameters<typeof tripsService.list>[1]>({
     { header: "Estimated km", type: "number", value: (t) => t.estimatedDistanceKm },
     { header: "Actual km", type: "number", value: (t) => t.actualDistanceKm },
     { header: "Income", type: "money", value: (t) => t.incomeAmount },
+    { header: "Payment status", value: (t) => (t.status === "completed" && t.billing ? label(t.billing.status) : null) },
+    { header: "Unbilled reason", value: (t) => (t.billing?.unbilledReason ? UNBILLED_REASON_LABELS[t.billing.unbilledReason] : null), width: 22 },
+    { header: "Bill date", type: "date", value: (t) => t.billing?.billDate },
+    { header: "Invoice no.", value: (t) => t.billing?.invoiceNumber, width: 18 },
+    { header: "Due date", type: "date", value: (t) => t.billing?.dueDate },
+    { header: "Days left", type: "number", value: (t) => t.billing?.daysLeft },
+    { header: "Paid date", type: "date", value: (t) => t.billing?.paidDate },
     { header: "Open alerts", type: "number", value: (t) => t.openAlerts },
   ],
 });

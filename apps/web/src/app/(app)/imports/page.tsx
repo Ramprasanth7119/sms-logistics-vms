@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
+import { formatDate as fmtDay, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
 import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
@@ -82,7 +83,6 @@ const STATUS = {
   running: { label: "Stopped part-way", icon: AlertTriangle, cls: "text-status-warning-text" },
 };
 const label = (k: string) => IMPORT_DATASET_DEFS.find((d) => d.key === k)?.label ?? k;
-const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const periodText = (p: { from: string; to: string } | null) => (p ? (p.from === p.to ? fmtDay(p.from) : `${fmtDay(p.from)} – ${fmtDay(p.to)}`) : null);
 
 function ImportHistory() {
@@ -113,7 +113,7 @@ function ImportHistory() {
             <li key={r.dataset} className="vms-card grid gap-1 p-5 text-sm">
               <p className="font-medium">{label(r.dataset)}</p>
               <p className="text-xs text-muted-foreground">
-                Last imported {new Date(r.importedAt).toLocaleString("en-IN")} from <span className="font-medium text-foreground">{r.fileName}</span>
+                Last imported {formatDateTime(r.importedAt)} from <span className="font-medium text-foreground">{r.fileName}</span>
                 {r.importedBy ? ` by ${r.importedBy}` : ""}
               </p>
               {periodText(r.period) && <p className="text-xs text-muted-foreground">Rows dated {periodText(r.period)}</p>}
@@ -233,7 +233,7 @@ function BatchSheet({ id, onClose }: { id: string; onClose: () => void }) {
         <SheetHeader className="px-6 pt-6 pb-2">
           <SheetTitle className="truncate">{b?.fileName ?? "Import"}</SheetTitle>
           <SheetDescription>
-            {b ? `${label(b.dataset)}${b.sheetName ? ` · sheet ${b.sheetName}` : ""} · ${new Date(b.importedAt).toLocaleString("en-IN")}${b.importedBy ? ` · ${b.importedBy}` : ""}` : ""}
+            {b ? `${label(b.dataset)}${b.sheetName ? ` · sheet ${b.sheetName}` : ""} · ${formatDateTime(b.importedAt)}${b.importedBy ? ` · ${b.importedBy}` : ""}` : ""}
           </SheetDescription>
         </SheetHeader>
         <div className="grid flex-1 content-start gap-5 overflow-y-auto px-6 py-5 text-sm">
@@ -266,7 +266,7 @@ function BatchSheet({ id, onClose }: { id: string; onClose: () => void }) {
               </p>
               {b.reversedAt && (
                 <p className="vms-tile px-4 py-3">
-                  Undone {new Date(b.reversedAt).toLocaleString("en-IN")}
+                  Undone {formatDateTime(b.reversedAt)}
                   {b.reversedBy ? ` by ${b.reversedBy}` : ""}: {b.reverseReason}
                 </p>
               )}

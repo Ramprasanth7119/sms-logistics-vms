@@ -109,7 +109,9 @@ export class CustomersService {
       if (sites) await this.replaceSites(actor, id, sites);
       const parentBefore = (current.parentCustomerId as string | null | undefined) ?? null;
       const parentChanged = patch.parentCustomerId !== undefined && (patch.parentCustomerId ?? null) !== parentBefore;
-      if (parentChanged || (patch.status !== undefined && patch.status !== current.status)) await accessService.refreshCustomerScopes(actor.tenantId!);
+      // The name decides which customers are main clients (lib/clients.ts), so it changes what a desk sees too.
+      const renamed = patch.name !== undefined && patch.name !== current.name;
+      if (parentChanged || renamed || (patch.status !== undefined && patch.status !== current.status)) await accessService.refreshCustomerScopes(actor.tenantId!);
       // changes() keeps the old and new parent (null for none) whenever the parent moves.
       await auditService.record({
         action: "customer.updated",

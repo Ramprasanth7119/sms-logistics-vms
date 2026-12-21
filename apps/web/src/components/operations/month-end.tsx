@@ -50,8 +50,8 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <TextInput aria-label="Month" type="month" className="sm:w-48" value={month} max={localToday().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {(vendors.data?.length ?? 0) > 1 && (
-          <NativeSelect aria-label="Fleet" className="sm:w-48" value={vendorId} onChange={(e) => setFleet(e.target.value)}>
-            <option value="">All fleets</option>
+          <NativeSelect aria-label="Truck owner" className="sm:w-48" value={vendorId} onChange={(e) => setFleet(e.target.value)}>
+            <option value="">All truck owners</option>
             {vendors.data?.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}

@@ -10,13 +10,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useCan, useSession } from "@/lib/auth/session";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
-import { type NavItem, visibleNav } from "./nav";
+import { type NavItem, pathActive, visibleNav } from "./nav";
 
 /** The rail of the design system: text links, and a white pill that slides to the page you are on. */
 function NavLink({ item, collapsed, onNavigate, rail }: { item: NavItem; collapsed: boolean; onNavigate?: () => void; rail: string }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
-  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const roleKey = useSession((s) => s.me?.membership?.roleKey);
+  const active = pathActive(pathname, item.href, roleKey);
   const Icon = item.icon;
   const base = cn(
     "vms-nav-item relative isolate flex h-9 items-center gap-3 rounded-[12px] px-3 text-sm transition-colors duration-[120ms]",
@@ -75,7 +76,7 @@ export function SidebarNav({ collapsed = false, onNavigate, rail = "sidebar" }: 
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = usePersistentState("sidebar.more", false);
   const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant, me?.membership?.roleKey);
-  const isActive = (item: NavItem) => pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const isActive = (item: NavItem) => pathActive(pathname, item.href, me?.membership?.roleKey);
   return (
     <nav aria-label="Main" className="grid gap-[22px]">
       {sections.map((section) => {

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { cursorPageQuery, isoDateTime, uuid } from "./common";
 import { optionalText, versioned } from "./fleet";
 import { decimalString } from "./master-data";
-import { tripBilling } from "./trip-billing";
+import { tripPaymentQuestion } from "./payment-questions";
+import { TRIP_PAYMENT_FILTERS, tripBilling } from "./trip-billing";
 
 export const TRIP_STATUSES = ["draft", "scheduled", "assigned", "dispatched", "running", "arrived", "completed", "cancelled", "aborted", "on_hold"] as const;
 export type TripStatusValue = (typeof TRIP_STATUSES)[number];
@@ -151,6 +152,8 @@ export const tripInput = z
     /** Client-generated id (trips created offline). */
     id: uuid.optional(),
     ...tripFields,
+    /** The truck owner. A Trip Desk login does not send it: the server takes it from the chosen truck. */
+    vendorId: uuid.optional(),
     vehicleId: uuid.nullable().optional(),
     driverId: uuid.nullable().optional(),
     /** Keep as a draft instead of scheduling (scheduling needs a planned departure). */
@@ -212,8 +215,12 @@ export const tripListQuery = cursorPageQuery.extend({
   /** "true": only 3PL (external client) trips; "false": only the company's own. */
   thirdParty: z.enum(["true", "false"]).optional(),
   indentType: z.enum(INDENT_TYPES).optional(),
+  /** Completed trips with this payment status. */
+  payment: z.enum(TRIP_PAYMENT_FILTERS).optional(),
 });
 export type TripListQuery = z.infer<typeof tripListQuery>;
+export const tripPaymentsQuery = tripListQuery.pick({ customerId: true, thirdParty: true });
+export type TripPaymentsQuery = z.infer<typeof tripPaymentsQuery>;
 
 const ref = z.object({ id: uuid, name: z.string() });
 /** `short`: the city or locality for boards ("Pune"); `name` is the full site name. */
@@ -232,9 +239,12 @@ export const tripJourney = z.object({
   progressPct: z.number(),
   remainingKm: z.number(),
   totalKm: z.number(),
-  etaAt: isoDateTime,
+  /** From the truck's GPS only: without a position there is no estimate, just the planned arrival. */
+  etaAt: isoDateTime.nullable(),
+  /** Minutes past the planned arrival (0 until it passes, or without a plan). */
   behindMinutes: z.number().int(),
-  averageKph: z.number(),
+  /** Measured by GPS; null without a position. */
+  averageKph: z.number().nullable(),
 });
 export type TripJourney = z.infer<typeof tripJourney>;
 
@@ -280,6 +290,8 @@ export const tripListItem = z.object({
   openAlerts: z.number().int(),
   /** Payment status (Unbilled / Billed / Paid); absent from older offline copies. */
   billing: tripBilling.optional(),
+  /** Latest question to finance about this trip: only on the payment lists, for the office and finance. */
+  paymentQuestion: tripPaymentQuestion.optional(),
   version: z.number().int(),
 });
 export type TripListItem = z.infer<typeof tripListItem>;
@@ -370,8 +382,8 @@ export const tripStats = z.object({
   onHold: z.number().int(),
   delayed: z.number().int(),
   completedToday: z.number().int(),
-  /** Completed today: total income and distance. */
-  incomeToday: z.string(),
+  /** Completed today: total income (null for a Trip Desk login) and distance. */
+  incomeToday: z.string().nullable(),
   distanceTodayKm: z.string(),
 });
 export type TripStats = z.infer<typeof tripStats>;

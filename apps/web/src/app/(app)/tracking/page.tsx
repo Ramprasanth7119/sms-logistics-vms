@@ -2,12 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AlertSummary, GeofenceItem, Page, TrackingDemoAction, TrackingDemoStatus, TrackResponse, VehicleLive } from "@vms/contracts";
-import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Phone, Radio, Search, Truck, X, Zap } from "lucide-react";
+import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Radio, Search, Truck, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { NativeSelect, TextInput } from "@/components/common/field";
+import { TextInput } from "@/components/common/field";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { EmptyState } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layers";
@@ -16,7 +17,7 @@ import { formatWhen, ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
 import { useLiveFleet } from "@/lib/live";
@@ -175,7 +176,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
     <div
       role="radiogroup"
       aria-label="Vehicle status"
-      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
+      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 sm:flex-wrap sm:rounded-[22px] text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
     >
       {FILTERS.map((f) => (
         <button
@@ -185,7 +186,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
           aria-checked={filter === f.key}
           onClick={() => setFilter(f.key)}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
             filter === f.key && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground",
           )}
         >
@@ -294,11 +295,12 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
           </Link>
         )}
         {v.driver && (
-          <div className="flex items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
-            <span className="font-medium">{v.driver.name}</span>
-            <a href={`tel:${v.driver.phone}`} className="num inline-flex min-h-9 items-center gap-1.5 rounded-full font-medium text-foreground underline-offset-2 hover:underline">
-              <Phone className="size-3.5" aria-hidden /> {formatPhone(v.driver.phone)}
-            </a>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{v.driver.name}</p>
+              <p className="num text-[13px] text-ink-3">{formatPhone(v.driver.phone)}</p>
+            </div>
+            <ContactDriver driver={v.driver} trip={v.trip && { code: v.trip.code, truck: formatRegistration(v.registrationNumber) }} />
           </div>
         )}
         <dl className="grid gap-2">
@@ -337,9 +339,7 @@ function TrackingScreen() {
   const can = useCan();
   const params = useSearchParams();
   const live = useLiveFleet();
-  const vendors = useVendorOptions();
   const [filter, setFilter] = useState<Filter>("all");
-  const [vendorId, setVendorId] = useState("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(params.get("vehicle"));
   const [follow, setFollow] = useState(false);
@@ -356,7 +356,6 @@ function TrackingScreen() {
   const shown = all.filter(
     (v) =>
       FILTERS.find((f) => f.key === filter)!.test(v) &&
-      (!vendorId || v.vendor.id === vendorId) &&
       (!term || v.registrationNumber.toLowerCase().includes(term) || v.driver?.name.toLowerCase().includes(term) || v.trip?.code.toLowerCase().includes(term)),
   );
   const selected = all.find((v) => v.vehicleId === selectedId) ?? null;
@@ -405,16 +404,6 @@ function TrackingScreen() {
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-10 rounded-full">
-              <option value="">All vendors</option>
-              {vendors.data!.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-2">
           {live.isError && !live.data ? (

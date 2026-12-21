@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type CSSProperties, Fragment, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { NativeSelect, TextInput } from "@/components/common/field";
+import { TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
@@ -32,8 +32,8 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api/client";
 import { keys } from "@/lib/api/keys";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
-import { useCan, useSession } from "@/lib/auth/session";
+import { useTenantKey } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
 import { formatInt, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
@@ -80,13 +80,6 @@ function BoardScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const can = useCan();
-  const vendors = useVendorOptions();
-  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  const userId = useSession((st) => st.me?.user.id ?? "none");
-  // Per organization and person: another account on this browser keeps its own choice.
-  const [savedFleet, setFleet] = usePersistentState<string>(`${tenant}:${userId}:board.fleet`, "default");
-  // A saved fleet that no longer exists (or is not visible to this person) falls back to the default.
-  const fleet = savedFleet !== "default" && vendors.data && !vendors.data.some((v) => v.id === savedFleet) ? "default" : savedFleet;
   const [savedStatus, saveStatus] = usePersistentState<BoardStatus | "all">("board.status", "all");
   // A link such as /board?status=no_driver (from the dashboard) wins over the remembered filter.
   const urlStatus = params.get("status") as BoardStatus | null;
@@ -96,12 +89,12 @@ function BoardScreen() {
     if (urlStatus) router.replace("/board");
   };
   const [search, setSearch] = useState("");
-  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
+  // Every truck is shown: the board has no client filter, and a fleet pick would hide trucks.
+  const vendorId = "";
 
   const q = useQuery({
     queryKey: keys.board(tenant, vendorId || null),
     queryFn: () => api<BoardResponse>("/board", { query: vendorId ? { vendorId } : {} }),
-    enabled: fleet !== "default" || !vendors.isLoading,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
@@ -231,7 +224,7 @@ function BoardScreen() {
     );
   };
 
-  const fleetName = vendorId ? (vendors.data?.find((v) => v.id === vendorId)?.name ?? "Fleet") : "All fleets";
+  const fleetName = "All fleets";
 
   return (
     <>
@@ -262,16 +255,6 @@ function BoardScreen() {
           <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="rounded-full border-transparent bg-surface-warm pl-11" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        {(vendors.data?.length ?? 0) > 1 && (
-          <NativeSelect aria-label="Fleet" className="rounded-full sm:w-56" value={fleet === "default" ? (mrfId ?? "") : fleet} onChange={(e) => setFleet(e.target.value)}>
-            <option value="">All fleets</option>
-            {vendors.data?.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
       </div>
       <div className="-mx-3 mb-4 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
         <FilterChips

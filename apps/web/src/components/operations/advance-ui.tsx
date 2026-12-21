@@ -27,7 +27,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { prefetchOptions, useDriverOptions, useTenantKey, useVehicleOptions } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
 import { useCan } from "@/lib/auth/session";
-import { formatDate, formatMoney, formatPhone } from "@/lib/format";
+import { formatDate, formatMoney, formatMoneyExact, formatPhone } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useAttemptKey } from "@/lib/use-attempt-key";
@@ -165,6 +165,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
 
   const limit = limits.data?.[f.values.type as AdvanceType];
   const amount = Number(f.values.amount);
+  const tooFine = Math.round(amount * 100) / 100 !== amount && !Number.isNaN(amount);
   const outOfRange = !!limit && !!f.values.amount && (amount < limit.min || amount > limit.max);
   const driver = drivers.items.find((d) => d.id === f.values.driverId);
   const vehicle = vehicles.items.find((v) => v.id === f.values.vehicleId);
@@ -192,13 +193,13 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneAmount, amountTyped]);
   const recipient = payeeMode === "driver" ? driver?.name : f.values.payeeName.trim();
-  const readyToReview = !!recipient && amount > 0 && !outOfRange && (!paidNow || f.values.paymentReference.trim().length >= 4);
+  const readyToReview = !!recipient && amount > 0 && !outOfRange && !tooFine && (!paidNow || f.values.paymentReference.trim().length >= 4);
 
   if (reviewing) {
     const rows: [string, string][] = [
       ["Paid to", `${recipient}${driver ? ` · ${formatPhone(driver.phone)}` : ""}`],
       ["Type", ADVANCE_TYPE_LABELS[f.values.type as AdvanceType]],
-      ["Amount", formatMoney(String(amount))],
+      ["Amount", formatMoneyExact(String(amount))],
       ["Date", formatDate(f.values.requestDate)],
       ["Vehicle", vehicle?.registrationNumber ?? "—"],
       ["Trip", (() => {
@@ -249,8 +250,10 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
       busy={save.isPending}
       error={f.formError}
       onSubmit={() => {
-        if (readyToReview) setReviewing(true);
-        else f.fail(new Error(!recipient ? "Choose who is paid." : !amount ? "Enter an amount." : outOfRange ? "The amount is outside the allowed range." : "Enter the UTR / payment reference."));
+        if (readyToReview) {
+          f.clearErrors();
+          setReviewing(true);
+        } else f.fail(new Error(!recipient ? "Choose who is paid." : !amount ? "Enter an amount." : outOfRange ? "The amount is outside the allowed range." : tooFine ? "Enter an amount with up to 2 decimals." : "Enter the UTR / payment reference."));
       }}
     >
       <Segmented
@@ -691,7 +694,7 @@ export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; o
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            Pay {formatMoney(advance.amount)} to {payeeName(advance)}
+            Pay {formatMoneyExact(advance.amount)} to {payeeName(advance)}
           </DialogTitle>
           <DialogDescription>
             {ADVANCE_TYPE_LABELS[advance.type]} advance {advance.code}

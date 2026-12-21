@@ -38,7 +38,7 @@ export function FormDialog({
       <DialogContent
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
           "sm:max-h-[min(92dvh,52rem)] sm:max-w-2xl sm:rounded-[28px]",
           className,
         )}

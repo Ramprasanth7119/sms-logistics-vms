@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { FilterChips, Segmented } from "@/components/common/status";
-import { localDay, useInvalidateFinance } from "@/components/finance/finance-ui";
+import { localDay, ShowMore, useCursorList, useInvalidateFinance } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -18,17 +18,22 @@ import { orNull } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { QueryError } from "@/components/common/query-error";
+import { ClientSelect } from "@/components/common/client-select";
 import { INVOICE_VIEWS, useParties } from "@/components/finance/billing/shared";
 
-export function PaymentDialog({ onClose }: { onClose: () => void }) {
+const paise = (x: string | number) => Math.round((Number(x) || 0) * 100);
+
+/** Money received or paid. `prefill` opens it for one unpaid invoice: customer, invoice and full balance filled in. */
+export function PaymentDialog({ onClose, prefill }: { onClose: () => void; prefill?: { customerId: string; invoiceId: string; balance: string } }) {
   const tenant = useTenantKey();
   const invalidate = useInvalidateFinance(INVOICE_VIEWS);
   const [direction, setDirection] = useState<"received" | "paid">("received");
   const customers = useParties("customers");
   const suppliers = useParties("suppliers");
-  const [partyId, setPartyId] = useState("");
-  const [v, setV] = useState({ amount: "", paymentDate: localDay(), mode: "bank_transfer", reference: "" });
-  const [apply, setApply] = useState<Record<string, string>>({});
+  const [partyId, setPartyId] = useState(prefill?.customerId ?? "");
+  const [v, setV] = useState({ amount: prefill?.balance ?? "", paymentDate: localDay(), mode: "bank_transfer", reference: "" });
+  // Set once a split is typed by hand; until then the split follows the amount, the party and the open documents.
+  const [manual, setManual] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = useQuery({
     queryKey: [tenant, "finance", "open-docs", direction, partyId],
@@ -38,20 +43,26 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
         : (await api<Page<BillItem>>("/finance/bills", { query: { supplierId: partyId, status: "outstanding", limit: 100 } })).items.map((b) => ({ id: b.id, label: b.billNumber, date: b.billDate, balance: b.balance })),
     enabled: !!partyId,
   });
-  const docs = useMemo(() => [...(open.data ?? [])].sort((a, b) => a.date.localeCompare(b.date)), [open.data]);
-  const applied = Object.values(apply).reduce((s, x) => s + (Number(x) || 0), 0);
-  /** Oldest first, up to the amount. */
-  const autoApply = (amount: string) => {
-    let left = Number(amount) || 0;
+  /** Oldest first; the invoice the dialog was opened for goes first. */
+  const docs = useMemo(
+    () => [...(open.data ?? [])].sort((a, b) => Number(b.id === prefill?.invoiceId) - Number(a.id === prefill?.invoiceId) || a.date.localeCompare(b.date)),
+    [open.data, prefill?.invoiceId],
+  );
+  const amountPaise = paise(v.amount);
+  const auto = useMemo(() => {
+    let left = amountPaise;
     const next: Record<string, string> = {};
     for (const d of docs) {
       if (left <= 0) break;
-      const take = Math.min(left, Number(d.balance));
-      next[d.id] = take.toFixed(2);
-      left = Math.round((left - take) * 100) / 100;
+      const take = Math.min(left, paise(d.balance));
+      next[d.id] = (take / 100).toFixed(2);
+      left -= take;
     }
-    setApply(next);
-  };
+    return next;
+  }, [docs, amountPaise]);
+  const apply = manual ?? auto;
+  const appliedPaise = Object.values(apply).reduce((sum, x) => sum + paise(x), 0);
+  const applied = appliedPaise / 100;
   const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: () =>
@@ -95,8 +106,8 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
           value={direction}
           onChange={(k) => {
             setDirection(k);
-            setPartyId("");
-            setApply({});
+            setPartyId(k === "received" ? (prefill?.customerId ?? "") : "");
+            setManual(null);
           }}
           options={[
             { value: "received", label: "Received from customer" },
@@ -111,7 +122,7 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
                 value={partyId}
                 onChange={(e) => {
                   setPartyId(e.target.value);
-                  setApply({});
+                  setManual(null);
                 }}
               >
                 <option value="">Choose…</option>
@@ -131,7 +142,7 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
                 value={v.amount}
                 onChange={(e) => {
                   setV((x) => ({ ...x, amount: e.target.value }));
-                  autoApply(e.target.value);
+                  setManual(null);
                 }}
               />
             )}
@@ -165,7 +176,7 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
                       {formatDate(d.date)} · balance {formatMoney(d.balance)}
                     </span>
                   </span>
-                  <TextInput aria-label={`Apply to ${d.label}`} inputMode="decimal" className="num w-28 text-right" value={apply[d.id] ?? ""} onChange={(e) => setApply((a) => ({ ...a, [d.id]: e.target.value }))} />
+                  <TextInput aria-label={`Apply to ${d.label}`} inputMode="decimal" className="num w-28 text-right" value={apply[d.id] ?? ""} onChange={(e) => setManual({ ...apply, [d.id]: e.target.value })} />
                 </li>
               ))}
             </ul>
@@ -177,14 +188,14 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <DialogFooter>
-          <span className={cn("mr-auto self-center text-sm text-ink-3", applied > Number(v.amount || 0) && "text-status-critical")}>
+          <span className={cn("mr-auto self-center text-sm text-ink-3", appliedPaise > amountPaise && "text-status-critical")}>
             Applied {formatMoney(applied.toFixed(2))}
-            {Number(v.amount) > applied && ` · advance ${formatMoney((Number(v.amount) - applied).toFixed(2))}`}
+            {amountPaise > appliedPaise && ` · advance ${formatMoney(((amountPaise - appliedPaise) / 100).toFixed(2))}`}
           </span>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => save.mutate()} disabled={!partyId || !(Number(v.amount) > 0) || applied > Number(v.amount) || save.isPending}>
+          <Button onClick={() => save.mutate()} disabled={!partyId || !(amountPaise > 0) || appliedPaise > amountPaise || save.isPending}>
             {save.isPending && <Loader2 className="animate-spin" aria-hidden />}
             Save
           </Button>
@@ -197,24 +208,37 @@ export function PaymentDialog({ onClose }: { onClose: () => void }) {
 export function Payments() {
   const tenant = useTenantKey();
   const [direction, setDirection] = useState<"all" | "received" | "paid">("all");
-  const list = useQuery({
-    queryKey: [tenant, "finance", "payments", direction],
-    queryFn: () => api<Page<PaymentItem>>("/finance/payments", { query: { direction: direction === "all" ? undefined : direction, limit: 100 } }),
+  const [customerId, setCustomerId] = useState("");
+  const { list, items } = useCursorList<PaymentItem>([tenant, "finance", "payments", direction, customerId], "/finance/payments", {
+    direction: direction === "all" ? undefined : direction,
+    customerId: customerId || undefined,
   });
+  // A client only pays us: choosing one leaves "Paid" (to suppliers), and "Paid" clears the client.
+  const chooseClient = (id: string) => {
+    setCustomerId(id);
+    if (id && direction === "paid") setDirection("received");
+  };
+  const chooseDirection = (d: typeof direction) => {
+    setDirection(d);
+    if (d === "paid") setCustomerId("");
+  };
   return (
     <Panel
       title="Payments"
       actions={
-        <FilterChips
-          label="Direction"
-          value={direction}
-          onChange={setDirection}
-          options={[
-            { value: "all", label: "All" },
-            { value: "received", label: "Received" },
-            { value: "paid", label: "Paid" },
-          ]}
-        />
+        <span className="flex flex-wrap items-center gap-2">
+          <ClientSelect external aria-label="Client" value={customerId} onChange={chooseClient} className="w-44 rounded-full" />
+          <FilterChips
+            label="Direction"
+            value={direction}
+            onChange={chooseDirection}
+            options={[
+              { value: "all", label: "All" },
+              { value: "received", label: "Received" },
+              { value: "paid", label: "Paid" },
+            ]}
+          />
+        </span>
       }
       bodyClassName="p-0"
     >
@@ -222,11 +246,11 @@ export function Payments() {
         <QueryError query={list} what="Records" card={false} />
       ) : list.isLoading ? (
         <Skeleton className="m-5 h-40" />
-      ) : !list.data?.items.length ? (
-        <EmptyState icon={Banknote} title="No payments" text="Receipts and supplier payments appear here." />
+      ) : !items.length ? (
+        <EmptyState icon={Banknote} title="No payments" text={customerId ? "No payment received from this client." : "Receipts and supplier payments appear here."} />
       ) : (
         <ul className="divide-y divide-border" data-testid="payments">
-          {list.data.items.map((p) => (
+          {items.map((p) => (
             <li key={p.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0 text-sm">
                 <p className="flex items-center gap-1.5 font-medium">
@@ -244,6 +268,7 @@ export function Payments() {
           ))}
         </ul>
       )}
+      <ShowMore list={list} />
     </Panel>
   );
 }

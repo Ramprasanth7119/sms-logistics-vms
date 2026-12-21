@@ -256,6 +256,13 @@ const advancePaymentInput = z.object({
   paidOn: day.optional(),
 });
 
+/** Rupees and paise: 1200.555 is refused instead of being rounded after the user confirmed it. */
+const rupees = z
+  .number()
+  .positive("Enter an amount")
+  .max(1_000_000)
+  .refine((v) => Math.round(v * 100) / 100 === v, "Enter an amount with up to 2 decimals");
+
 export const advanceInput = z
   .object({
     driverId: uuid.optional(),
@@ -264,7 +271,7 @@ export const advanceInput = z
     vehicleId: uuid.optional(),
     tripId: uuid.optional(),
     type: z.enum(ADVANCE_TYPES),
-    amount: z.number().positive("Enter an amount").max(1_000_000),
+    amount: rupees,
     requestDate: day.optional(),
     narration: z.string().trim().max(300).optional(),
     /** Accounts only: the money was already sent; record the payment in the same step. */
@@ -352,7 +359,7 @@ export interface AdvanceItem {
 export const settlementInput = z
   .object({
     kind: z.enum(["expense", "recovery"]),
-    amount: z.number().positive("Enter an amount").max(1_000_000),
+    amount: rupees,
     category: z.enum(SETTLEMENT_CATEGORIES).optional(),
     mode: z.enum(RECOVERY_MODES).optional(),
     reference: z.string().trim().max(60).optional(),

@@ -1,4 +1,5 @@
 import type { TripListItem, TripStatusValue } from "@vms/contracts";
+import { choiceFields, choiceOf, EXTERNAL } from "./client-choice";
 import { dayOf, zonedMidnight } from "@vms/domain";
 
 /**
@@ -8,15 +9,15 @@ import { dayOf, zonedMidnight } from "@vms/domain";
  */
 
 export const SHEET_COLUMNS = [
-  { key: "date", label: "Date", width: 132, kind: "date" },
-  { key: "vehicle", label: "Vehicle", width: 168, kind: "vehicle" },
-  { key: "driver", label: "Driver", width: 176, kind: "driver" },
-  { key: "from", label: "From", width: 160, kind: "text" },
-  { key: "to", label: "To", width: 160, kind: "text" },
-  { key: "customer", label: "Customer", width: 176, kind: "customer" },
-  { key: "lr", label: "LR number", width: 128, kind: "text" },
-  { key: "cargo", label: "Cargo", width: 176, kind: "text" },
-  { key: "status", label: "Status", width: 124, kind: "readonly" },
+  { key: "date", label: "Date", width: 112, kind: "date" },
+  { key: "vehicle", label: "Vehicle", width: 140, kind: "vehicle" },
+  { key: "driver", label: "Driver", width: 152, kind: "driver" },
+  { key: "from", label: "From", width: 144, kind: "text" },
+  { key: "to", label: "To", width: 144, kind: "text" },
+  { key: "customer", label: "Client", width: 116, kind: "customer" },
+  { key: "lr", label: "LR number", width: 112, kind: "text" },
+  { key: "cargo", label: "Cargo", width: 152, kind: "text" },
+  { key: "status", label: "Status", width: 112, kind: "readonly" },
 ] as const;
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];
 export type ColumnKey = SheetColumn["key"];
@@ -36,6 +37,8 @@ export interface SheetPermissions {
   update: boolean;
   assign: boolean;
   customerRead: boolean;
+  /** A Trip Desk login: the driver is the vehicle's usual driver and cannot be picked. */
+  desk?: boolean;
 }
 
 export const ROUTE_ON_TRIP_PAGE = "Change the route from the trip page";
@@ -50,6 +53,7 @@ export function editBlock(col: ColumnKey, trip: EditableTrip, perms: SheetPermis
   if (col === "vehicle" || col === "driver") {
     if (!perms.assign) return "You cannot assign vehicles";
     if (!ASSIGNABLE.has(trip.status)) return "Use Swap vehicle on the trip page";
+    if (col === "driver" && perms.desk) return "The driver is the vehicle's usual driver";
     if (col === "driver" && !trip.vehicle) return "Pick the vehicle first";
     return null;
   }
@@ -89,7 +93,7 @@ export function cellText(col: ColumnKey, t: TripListItem, tz: string): string {
 export function cellValue(col: ColumnKey, t: TripListItem, tz: string): string {
   if (col === "vehicle") return t.vehicle?.id ?? "";
   if (col === "driver") return t.driver?.id ?? "";
-  if (col === "customer") return t.customer?.id ?? "";
+  if (col === "customer") return choiceOf(t);
   return cellText(col, t, tz);
 }
 
@@ -133,7 +137,9 @@ export function buildCommit(col: ColumnKey, input: string, t: TripListItem, tz: 
       if (value.length > 300) return { op: "invalid", message: "Keep the cargo under 300 characters" };
       return { op: "patch", body: { cargoDescription: value || null } };
     case "customer":
-      return { op: "patch", body: { customerId: value || null } };
+      // 3PL only flags the trip (its customer, if any, stays); a client sets the customer and clears the flag.
+      if (value === EXTERNAL) return { op: "patch", body: { thirdParty: true } };
+      return { op: "patch", body: value ? { customerId: value, thirdParty: false } : { customerId: null, thirdParty: false } };
     case "from":
     case "to": {
       if (value.length < 2 || value.length > 120) return { op: "invalid", message: "Enter the place (2 to 120 characters)" };
@@ -169,10 +175,30 @@ export interface NewRowDraft {
 
 export const emptyDraft = (today: string, vendorId = ""): NewRowDraft => ({ date: today, vehicleId: "", driverId: "", from: "", to: "", customerId: "", lr: "", cargo: "", vendorId });
 
+/** The draft with one cell changed. A different vehicle clears the driver. */
+export function patchDraft(d: NewRowDraft, col: ColumnKey, value: string): NewRowDraft {
+  switch (col) {
+    case "date":
+    case "from":
+    case "to":
+    case "lr":
+    case "cargo":
+      return { ...d, [col]: value };
+    case "vehicle":
+      return { ...d, vehicleId: value, driverId: value === d.vehicleId ? d.driverId : "" };
+    case "driver":
+      return { ...d, driverId: value };
+    case "customer":
+      return { ...d, customerId: value };
+    default:
+      return d;
+  }
+}
+
 /** What is still missing before the new row can be created (empty when it can). */
-export function draftIssues(d: NewRowDraft): string[] {
+export function draftIssues(d: NewRowDraft, desk = false): string[] {
   const issues: string[] = [];
-  if (!d.vendorId) issues.push("vendor");
+  if (!d.vendorId && !desk) issues.push("vendor");
   if (!DAY.test(d.date)) issues.push("date");
   if (d.from.trim().length < 2) issues.push("from");
   if (d.to.trim().length < 2) issues.push("to");
@@ -185,8 +211,9 @@ export function draftIssues(d: NewRowDraft): string[] {
 export function draftToInput(d: NewRowDraft, tz: string): Record<string, unknown> {
   const lr = cleanLr(d.lr);
   return {
-    vendorId: d.vendorId,
-    customerId: d.customerId || null,
+    // The server picks the owner for a Trip Desk (the chosen truck's owner).
+    vendorId: d.vendorId || undefined,
+    ...choiceFields(d.customerId),
     plannedDepartureAt: departureFor(d.date, null, tz),
     lrNumber: lr || null,
     cargoDescription: d.cargo.trim() || null,

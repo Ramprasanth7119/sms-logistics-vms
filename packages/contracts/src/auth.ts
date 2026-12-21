@@ -81,6 +81,8 @@ export const meResponse = z.object({
       roleName: z.string(),
       scopeType: z.enum(SCOPE_TYPES),
       vendorIds: z.array(uuid),
+      /** Trip Desk logins: the clients it works for (empty for every other login). */
+      customers: z.array(z.object({ id: uuid, name: z.string() })).default([]),
     })
     .nullable(),
   permissions: z.array(z.string()),

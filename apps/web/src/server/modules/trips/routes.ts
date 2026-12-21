@@ -3,6 +3,9 @@ import {
   assignTripRequest,
   cursorPageQuery,
   laneCostsQuery,
+  paymentQuestionInput,
+  paymentQuestionReply,
+  paymentQuestionsQuery,
   stopActionRequest,
   swapVehicleRequest,
   type TripActionName,
@@ -11,10 +14,12 @@ import {
   tripBillingUpdate,
   tripInput,
   tripListQuery,
+  tripPaymentsQuery,
   tripUpdate,
 } from "@vms/contracts";
 import { route } from "@/server/core/router";
 import { laneCosts } from "./lane-costs";
+import { paymentQuestionsService } from "./payment-questions.service";
 import { tripPlaces } from "./places";
 import { tripBillingService } from "./trip-billing";
 import { tripsService } from "./trips.service";
@@ -53,6 +58,16 @@ route({
   path: "/trips/stats",
   access: { permissions: ["trip.read"] },
   handler: ({ auth }) => tripsService.stats(auth!),
+});
+
+/** Completed trips and their freight by payment status (Unbilled / Billed / Overdue / Paid). */
+route({
+  method: "GET",
+  path: "/trips/payments",
+  access: { permissions: ["finance.read"] },
+  denySelf: true,
+  query: tripPaymentsQuery,
+  handler: ({ query }) => tripBillingService.summary(query),
 });
 
 route({
@@ -166,4 +181,41 @@ route({
   status: 200,
   body: tripBillingUpdate,
   handler: ({ auth, params, body }) => tripBillingService.update(auth!, params.id!, body),
+});
+
+// ── Payment questions: the office asks finance why trips are not paid yet; finance replies once ──
+// The service also refuses truck-owner logins, which hold finance.read for their own trucks.
+
+route({
+  method: "POST",
+  path: "/payment-questions",
+  access: { permissions: ["finance.read"] },
+  body: paymentQuestionInput,
+  handler: ({ auth, body }) => paymentQuestionsService.ask(auth!, body),
+});
+
+route({
+  method: "GET",
+  path: "/payment-questions",
+  access: { permissions: ["finance.read"] },
+  query: paymentQuestionsQuery,
+  handler: ({ auth, query }) => paymentQuestionsService.list(auth!, query),
+});
+
+route({
+  method: "GET",
+  path: "/payment-questions/:id",
+  access: { permissions: ["finance.read"] },
+  uuidParams: ["id"],
+  handler: ({ auth, params }) => paymentQuestionsService.get(auth!, params.id!),
+});
+
+route({
+  method: "POST",
+  path: "/payment-questions/:id/reply",
+  access: { permissions: ["invoice.manage"] },
+  uuidParams: ["id"],
+  status: 200,
+  body: paymentQuestionReply,
+  handler: ({ auth, params, body }) => paymentQuestionsService.reply(auth!, params.id!, body.reply),
 });

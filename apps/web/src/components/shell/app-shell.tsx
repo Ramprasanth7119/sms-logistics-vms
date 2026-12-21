@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/common/brand";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
 import { startSync } from "@/lib/offline/engine";
-import { CLIENT_HOME, isClientRole, isFinanceRole } from "./nav";
+import { CLIENT_HOME, DESK_HOME, deskMayOpen, isClientRole, isDeskRole, isFinanceRole } from "./nav";
 import { ClientShell } from "./client-shell";
 import { BottomNav } from "./bottom-nav";
 import { Sidebar, SidebarNav } from "./sidebar";
@@ -35,7 +35,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Offline copy and sync for the signed-in user and organization (stopped on sign-out).
   const client = isClientRole(me?.membership?.roleKey);
-  const syncKey = status === "authenticated" && me?.tenant && !me.mfaSetupRequired && !client ? `${me.tenant.id}:${me.user.id}` : null;
+  const desk = isDeskRole(me?.membership?.roleKey);
+  const syncKey = status === "authenticated" && me?.tenant && !me.mfaSetupRequired && !client && !desk ? `${me.tenant.id}:${me.user.id}` : null;
   useEffect(() => {
     if (syncKey && me) void startSync(me, queryClient);
     // me is read when the key changes; other profile updates do not restart sync.
@@ -52,6 +53,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (status === "authenticated" && me?.membership?.scopeType === "self" && pathname === "/dashboard") router.replace("/account");
     // A client login sees one page only: anything else goes back to it.
     if (status === "authenticated" && isClientRole(me?.membership?.roleKey) && pathname !== CLIENT_HOME) router.replace(CLIENT_HOME);
+    // A Trip Desk login works on its trips only: anything else goes back to them.
+    if (status === "authenticated" && isDeskRole(me?.membership?.roleKey) && !deskMayOpen(pathname)) router.replace(DESK_HOME);
     // The finance team lands on the finance dashboard.
     if (status === "authenticated" && isFinanceRole(me?.membership?.roleKey) && pathname === "/dashboard") router.replace("/finance-dashboard");
   }, [status, me?.mfaSetupRequired, me?.membership?.scopeType, me?.membership?.roleKey, pathname, router]);

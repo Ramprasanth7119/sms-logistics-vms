@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCan, useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
-import { canOpen, isFinanceRole, type NavItem } from "./nav";
+import { canOpen, isDeskRole, isFinanceRole, type NavItem, pathActive } from "./nav";
 
 /**
  * Phones: the daily screens one thumb-tap away at the bottom of the screen; "Menu" opens the full
@@ -27,17 +27,24 @@ const FINANCE_TABS: NavItem[] = [
   { label: "Billing", href: "/billing", icon: Receipt, permission: "finance.read" },
 ];
 
+/** Trip Desk: its two screens. */
+const DESK_TABS: NavItem[] = [
+  { label: "Trips", href: "/trips", icon: Route, permission: "trip.read" },
+  { label: "Sheet", href: "/trips/sheet", icon: ClipboardList, permission: "trip.read" },
+];
+
 export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const can = useCan();
-  const finance = isFinanceRole(useSession((s) => s.me?.membership?.roleKey));
-  const tabs = (finance ? FINANCE_TABS : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
+  const roleKey = useSession((s) => s.me?.membership?.roleKey);
+  const finance = isFinanceRole(roleKey);
+  const tabs = (finance ? FINANCE_TABS : isDeskRole(roleKey) ? DESK_TABS : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
   const item = "mx-0.5 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium transition-colors duration-[120ms]";
   return (
     <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
       <ul className="flex h-14">
         {tabs.map((t) => {
-          const active = pathname === t.href || pathname.startsWith(`${t.href}/`);
+          const active = pathActive(pathname, t.href, roleKey);
           return (
             <li key={t.href} className="flex flex-1">
               <Link href={t.href} aria-current={active ? "page" : undefined} className={cn(item, active ? "bg-brand-soft font-semibold text-brand-soft-foreground" : "text-ink-3 hover:text-foreground")}>

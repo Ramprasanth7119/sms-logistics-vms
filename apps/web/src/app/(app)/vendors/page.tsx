@@ -57,7 +57,7 @@ export default function VendorsPage() {
         </div>
       ) : !q.data?.items.length ? (
         <div className="vms-card">
-          <EmptyState icon={Handshake} title="No vendors" text="Add the fleet partners whose vehicles you manage." />
+          <EmptyState icon={Handshake} title="No vendors" text={term ? "No vendor matches this search." : "Add the fleet partners whose vehicles you manage."} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

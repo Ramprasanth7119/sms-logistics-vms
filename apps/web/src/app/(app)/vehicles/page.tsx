@@ -15,7 +15,7 @@ import { VehicleForm } from "@/components/fleet/vehicle-form";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api/client";
-import { useBranches, useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useBranches, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -77,7 +77,7 @@ function Indicators({ v }: { v: VehicleListItem }) {
 function QuickActions({ v, className }: { v: VehicleListItem; className?: string }) {
   const can = useCan();
   const active = v.lifecycleStatus === "active";
-  const canLoad = active && can("trip.create") && v.operationalStatus === "available" && !!v.driver && !v.currentTrip;
+  const canLoad = active && can("trip.create") && (v.operationalStatus === "available" || v.operationalStatus === "assigned") && !v.currentTrip;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -284,7 +284,6 @@ function VehiclesScreen() {
   });
   const [adding, setAdding] = useState(false);
   const q = useDebounced(search.trim(), 250);
-  const vendors = useVendorOptions();
   const branches = useBranches();
   const moreCount = Object.values(more).filter(Boolean).length;
   const setFilter = (key: keyof MoreFilters, value: string) => setMore((m) => ({ ...m, [key]: value }));
@@ -399,16 +398,6 @@ function VehiclesScreen() {
 
       {showMore && (
         <div id="vehicle-more-filters" className="vms-card mb-3 grid grid-cols-2 gap-2 p-4 sm:grid-cols-3 xl:grid-cols-6">
-          {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={more.vendorId} onChange={(e) => setFilter("vendorId", e.target.value)}>
-              <option value="">All vendors</option>
-              {vendors.data!.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
           <NativeSelect aria-label="Branch" value={more.branchId} onChange={(e) => setFilter("branchId", e.target.value)}>
             <option value="">All branches</option>
             {branches.data?.map((b) => (

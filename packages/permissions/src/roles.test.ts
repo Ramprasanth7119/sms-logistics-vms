@@ -50,6 +50,25 @@ describe("system roles", () => {
     for (const k of others) expect(SYSTEM_ROLES[k].permissions).not.toContain("client_trip.read");
   });
 
+  it("gives the Trip Desk only trip work and files, in the desk scope", () => {
+    expect(SYSTEM_ROLES.trip_desk.allowedScopes).toEqual(["desk"]);
+    expect([...SYSTEM_ROLES.trip_desk.permissions].sort()).toEqual(
+      ["file.read", "file.upload", "trip.assign", "trip.complete", "trip.create", "trip.read", "trip.start", "trip.update"],
+    );
+    for (const k of SYSTEM_ROLE_KEYS.filter((k) => k !== "trip_desk")) expect(SYSTEM_ROLES[k].allowedScopes).not.toContain("desk");
+  });
+
+  it("makes the Operations Head an Operations Manager that manages users, without rate or finance writes", () => {
+    const head = SYSTEM_ROLES.department_admin;
+    expect(head.name).toBe("Operations Head");
+    for (const p of SYSTEM_ROLES.operations_manager.permissions.filter((p) => p !== "rate.manage")) expect(head.permissions).toContain(p);
+    expect(head.permissions).toContain("user.manage");
+    expect(head.permissions).toContain("role.read");
+    expect(head.permissions).not.toContain("rate.manage");
+    expect(head.permissions).not.toContain("invoice.manage");
+    expect(head.permissions).not.toContain("finance.create");
+  });
+
   it("keeps finance posting away from vendor and driver roles", () => {
     for (const key of ["vendor_admin", "vendor_operator", "driver", "viewer"] as const) {
       expect(SYSTEM_ROLES[key].permissions).not.toContain("finance.post");

@@ -5,7 +5,7 @@ import { CLIENT_PAYMENT_LABELS, CLIENT_PAYMENT_STATUSES, type ClientPaymentStatu
 import { Download, Route, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { TextInput } from "@/components/common/field";
+import { NativeSelect, TextInput } from "@/components/common/field";
 import { DataTable, EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { QueryError } from "@/components/common/query-error";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { useTenantKey } from "@/lib/api/queries";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useSearchTerm } from "@/lib/use-debounced";
 
-const SELECT = "h-10 rounded-full border-0 bg-surface-warm px-4 text-sm";
+const SELECT = "w-44 rounded-full";
 const PAYMENT_TONE: Record<ClientPaymentStatus, string> = { unbilled: "text-ink-3", billed: "text-foreground", paid: "text-foreground font-medium" };
 
 /** A client login's one page: its own trips, their status and payment status. No amounts. */
@@ -54,22 +54,22 @@ export default function MyTripsPage() {
           <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search by trip no" placeholder="Trip no" className="rounded-full border-transparent bg-surface-warm pl-11" {...inputProps} />
         </div>
-        <select aria-label="Trip status" className={SELECT} value={status} onChange={(e) => setStatus(e.target.value)}>
+        <NativeSelect aria-label="Trip status" className={SELECT} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {TRIP_STATUSES.map((s) => (
             <option key={s} value={s}>
               {TRIP_STATUS_LABELS[s]}
             </option>
           ))}
-        </select>
-        <select aria-label="Payment status" className={SELECT} value={payment} onChange={(e) => setPayment(e.target.value)}>
+        </NativeSelect>
+        <NativeSelect aria-label="Payment status" className={SELECT} value={payment} onChange={(e) => setPayment(e.target.value)}>
           <option value="">All payments</option>
           {CLIENT_PAYMENT_STATUSES.map((s) => (
             <option key={s} value={s}>
               {CLIENT_PAYMENT_LABELS[s]}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <TextInput type="date" aria-label="From date" className="w-auto rounded-full border-transparent bg-surface-warm" value={from} onChange={(e) => setFrom(e.target.value)} />
         <TextInput type="date" aria-label="To date" className="w-auto rounded-full border-transparent bg-surface-warm" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>

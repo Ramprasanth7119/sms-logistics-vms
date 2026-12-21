@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
@@ -93,7 +93,8 @@ function AdvancesScreen() {
   usePrefetchAdvanceForm(can("advance.request"));
   const [editingLimits, setEditingLimits] = useState(false);
   const [paying, setPaying] = useState<AdvanceItem | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
+  // The advances report links here with ?advance=<id>: open that advance.
+  const [opened, setOpened] = useState<string | null>(() => params.get("advance"));
   const [closing, setClosing] = useState<{
     advance: AdvanceItem;
     mode: "reject" | "cancel";
@@ -128,6 +129,15 @@ function AdvancesScreen() {
     placeholderData: keepPreviousData,
   });
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  // Accounts open on "To pay" when something waits for payment (once, and not when a link says what to show).
+  const openedOnToPay = useRef(false);
+  const waiting = summary.data?.requested.count;
+  const linked = !!params.get("advance") || !!params.get("status");
+  useEffect(() => {
+    if (openedOnToPay.current || waiting === undefined) return;
+    openedOnToPay.current = true;
+    if (payer && waiting > 0 && !linked) setStatus("requested");
+  }, [waiting, payer, linked, setStatus]);
   const s = summary.data;
   // The summary as it was when the list last loaded: a change means new or changed advances.
   const summaryNow = JSON.stringify(summary.data ?? null);
@@ -467,12 +477,12 @@ function AdvancesScreen() {
                                 : "Not a fleet driver"}
                             </p>
                             {a.narration && (
-                              <p className="max-w-56 truncate text-xs text-muted-foreground">
+                              <p className="line-clamp-2 max-w-56 text-xs text-muted-foreground" title={a.narration}>
                                 {a.narration}
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-xs">
+                          <td className="px-3 py-3 text-xs whitespace-nowrap">
                             {a.vehicle ? (
                               <Link
                                 href={`/vehicles/view?id=${a.vehicle.id}`}
@@ -486,7 +496,7 @@ function AdvancesScreen() {
                             {a.trip && (
                               <Link
                                 href={`/trips/view?id=${a.trip.id}`}
-                                className="block text-muted-foreground hover:underline"
+                                className="block whitespace-nowrap text-muted-foreground hover:underline"
                               >
                                 {a.trip.code}
                               </Link>
