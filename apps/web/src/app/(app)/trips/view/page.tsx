@@ -243,7 +243,7 @@ function Detail({ id }: { id: string }) {
             )}
             <ol className="grid gap-3">
               {buildTripTimeline(t.events).map((e) => (
-                <li key={e.id} className="grid grid-cols-[px_minmax(0,1fr)] gap-3 text-sm">
+                <li key={e.id} className="grid grid-cols-[6.875rem_minmax(0,1fr)] gap-3 text-sm">
                   <span className="num text-[0.8125rem] text-ink-3">{formatWhen(e.at)}</span>
                   <span>
                     {e.status && (

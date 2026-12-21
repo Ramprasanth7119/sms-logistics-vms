@@ -97,7 +97,7 @@ function TwoFactor() {
 
   if (setup) {
     return (
-      <div className="grid gap-5 sm:grid-cols-[px_1fr]">
+      <div className="grid gap-5 sm:grid-cols-[12.5rem_1fr]">
         {/* eslint-disable-next-line @next/next/no-img-element -- data URL generated locally */}
         <img src={setup.qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-xl bg-white p-3" />
         <div className="grid content-start gap-3 text-sm">

@@ -91,8 +91,14 @@ function writeBasemap(b: Basemap) {
 
 function subscribeBasemap(fn: () => void) {
   basemapListeners.add(fn);
+  // Another tab changed it: follow along.
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === BASEMAP_KEY) fn();
+  };
+  window.addEventListener("storage", onStorage);
   return () => {
     basemapListeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
   };
 }
 
