@@ -211,6 +211,13 @@ describe("a trip marked Billed or Paid by hand stays out of VMS invoices", () =>
     expect(good.status, JSON.stringify(good.data)).toBe(201);
     expect((await stored(ok)).invoiceId).toBe(good.data.id);
   });
+
+  it("dates the invoice line by the company's day: a trip completed at 01:30 IST belongs to that day, not the UTC one", async () => {
+    const late = await newTrip("TB-H8", { customerId, incomeAmount: "1500.00", completedAt: new Date("2026-12-01T20:00:00Z") });
+    const res = await as.financeA.call("POST", "/finance/invoices", { customerId, invoiceDate: "2026-12-10", tripIds: [late] });
+    expect(res.status, JSON.stringify(res.data)).toBe(201);
+    expect(res.data.lines[0].description).toContain(", 2026-12-02");
+  });
 });
 
 describe("payment due reminder (daily scan)", () => {
@@ -232,6 +239,11 @@ describe("payment due reminder (daily scan)", () => {
     expect((await alertOf(overdue))[0]!.title).toContain("overdue by 2 days");
     expect(await alertOf(later)).toHaveLength(0);
     expect(await alertOf(paid)).toHaveLength(0);
+    // The bell opens the trip: finance gets the reminder but has no access to the Alerts page.
+    const bell = await db.collection("notification_deliveries").find({ alertId: a[0]!._id, channel: "in_app" } as never).toArray();
+    expect(bell.map((d) => d.userId)).toContain(world.users.financeA.id);
+    expect(bell.every((d) => d.link === `/trips/view?id=${soon}`)).toBe(true);
+    expect((await as.financeA.call("GET", `/trips/${soon}`)).status).toBe(200);
   });
 });
 

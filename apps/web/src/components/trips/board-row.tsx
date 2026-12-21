@@ -4,6 +4,7 @@ import type { TripListItem } from "@vms/contracts";
 import { AlertTriangle, ArrowRight, FileCheck2, MapPin, Phone, Timer, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { StatusPill, TONE, TRIP_STATUS } from "@/components/common/status";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { AutoCallNote } from "@/components/trips/journey";
 import { LrCell } from "@/components/trips/lr-cell";
 import { reachedLine } from "@/components/trips/destination";
@@ -16,7 +17,7 @@ export type View = "active" | "upcoming" | "history";
 
 /** Board columns (shared by the header and every row). Under 1440 px, departure folds into the ETA cell. */
 export const BOARD_COLS =
-  "lg:max-[1439px]:grid-cols-[10.5rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(8.5rem,10rem)] min-[1440px]:grid-cols-[10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(8.5rem,10.5rem)]";
+  "xl:max-[1439px]:grid-cols-[10.5rem_minmax(8rem,1fr)_5.5rem_minmax(8rem,11rem)_minmax(8.5rem,10rem)] min-[1440px]:grid-cols-[10.5rem_minmax(0,1fr)_4.5rem_5rem_minmax(9rem,12rem)_minmax(8.5rem,11.75rem)]";
 
 export const WIDE = "hidden min-[1440px]:block";
 
@@ -56,26 +57,6 @@ export function Place({ name, full }: { name: string; full: string }) {
   );
 }
 
-/** The row is itself a link, so the call button is a button (an anchor inside an anchor is invalid). */
-function CallBtn({ driver }: { driver: { name: string; phone: string | null } }) {
-  if (!driver.phone) return null;
-  return (
-    <button
-      type="button"
-      aria-label={`Call driver ${driver.name}`}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.location.href = `tel:${driver.phone!.replace(/[^\d+]/g, "")}`;
-      }}
-      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-1.5 text-xs font-medium text-foreground hover:bg-muted"
-    >
-      <Phone className="size-3 text-primary" aria-hidden />
-      Call
-    </button>
-  );
-}
-
 /** One row of the board: departures and arrivals at a glance. */
 export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
   const near = nearDestination(t);
@@ -94,13 +75,19 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     t.progressPct ?? journey?.progressPct ?? (arrived ? 100 : t.status === "running" ? null : 0);
   const remainingKm = t.remainingKm ?? journey?.remainingKm ?? null;
   const canCall = ["assigned", "dispatched", "running"].includes(t.status);
+  const contactTrip = {
+    code: t.code,
+    origin: t.origin.short ?? t.origin.name,
+    destination: t.destination.short ?? t.destination.name,
+    truck: t.vehicle ? formatRegistration(t.vehicle.registrationNumber) : null,
+  };
   const alertsOpen = t.openAlerts ?? 0;
   return (
     <Link
       href={`/trips/view?id=${t.id}`}
       data-testid="trip-row"
       className={cn(
-        "vms-card vms-interactive relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-[24px] py-3.5 pr-4 pl-6",
+        "vms-card vms-interactive relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl py-3.5 pr-4 pl-6",
         "before:absolute before:inset-y-4 before:left-2 before:w-1 before:rounded-full",
         BOARD_COLS,
         rowTone(t),
@@ -108,7 +95,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     >
       {/* Vehicle, then the LR (the trip number is on the trip page) */}
       <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
+        <p className="flex min-w-0 items-center gap-1.5 text-[0.9375rem] font-semibold">
           <Truck className="size-4 shrink-0 text-ink-3" aria-hidden />
           <span className="truncate">
             {t.vehicle ? (
@@ -118,7 +105,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             )}
           </span>
         </p>
-        <p className="truncate text-[13px] text-ink-3">
+        <p className="truncate text-[0.8125rem] text-ink-3">
           {t.vendor.name}
           {t.swapped && " · swapped"}
         </p>
@@ -130,7 +117,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             </span>
           )}
           {t.indentType === "additional" && <span className="text-xs font-medium text-ink-3">Additional</span>}
-          {t.thirdParty && <span className="text-xs font-medium text-ink-3">3PL</span>}
+          {t.thirdParty === true && <span className="text-xs font-medium text-ink-3">3PL</span>}
         </div>
         {alertsOpen > 0 && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-status-warning">
@@ -141,11 +128,11 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Status first on phones */}
-      <div className="flex items-center justify-end lg:hidden">{pill}</div>
+      <div className="flex items-center justify-end xl:hidden">{pill}</div>
 
       {/* Route: short names, full ones on hover */}
-      <div className="min-w-0 max-lg:col-span-2">
-        <p className="flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground">
+      <div className="min-w-0 max-xl:col-span-2">
+        <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold text-foreground">
           <Place name={t.origin.short ?? t.origin.name} full={t.origin.name} />
           <ArrowRight
             className="size-3.5 shrink-0 text-ink-3"
@@ -156,7 +143,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             full={t.destination.name}
           />
         </p>
-        <p className="mt-0.5 truncate text-[13px] text-ink-3">
+        <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3">
           {[
             t.customer?.name,
             t.stopCount > 2
@@ -170,22 +157,22 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Departure */}
-      <div className={cn("num text-[13px] lg:text-center", WIDE)}>
+      <div className={cn("num text-[0.8125rem] xl:text-center", WIDE)}>
         <p className="font-medium">
           {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
         </p>
       </div>
 
       {/* ETA / arrival */}
-      <div className="num text-[13px] max-lg:text-right lg:text-center">
+      <div className="num text-[0.8125rem] max-xl:text-right xl:text-center">
         <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
-        {journey && t.expectedArrivalAt && journey.behindMinutes > 0 ? (
+        {journey && t.etaAt && t.expectedArrivalAt && t.etaAt > t.expectedArrivalAt ? (
           <p className="text-xs text-muted-foreground">plan {formatWhen(t.expectedArrivalAt)}</p>
         ) : (
-          <p className="text-xs text-muted-foreground lg:hidden">
-            {arrived ? "Arrived" : "ETA"}
+          <p className={cn("text-xs text-muted-foreground", (arrived || t.etaAt || !journey || !t.expectedArrivalAt) && "xl:hidden")}>
+            {arrived ? "Arrived" : t.etaAt ? "ETA" : "Planned"}
           </p>
         )}
         <p className={cn("text-xs text-muted-foreground", COMPACT)}>
@@ -195,16 +182,18 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Progress / history figures */}
-      <div className="min-w-0 max-lg:col-span-2">
+      <div className="min-w-0 max-xl:col-span-2">
         {view === "history" ? (
-          <p className="num text-[13px]">
+          <p className="num text-[0.8125rem]">
             {t.actualDistanceKm
               ? `${Number(t.actualDistanceKm).toFixed(0)} km`
               : "—"}
-            <span className="text-muted-foreground">
-              {" "}
-              · {formatMoney(t.incomeAmount)}
-            </span>
+            {t.incomeAmount !== null && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {formatMoney(t.incomeAmount)}
+              </span>
+            )}
             {t.status === "completed" && <PaymentPill billing={t.billing} className="mt-1 flex w-fit" />}
           </p>
         ) : (
@@ -239,7 +228,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Phones: driver under the progress (the status column is hidden there). */}
       {t.driver && (
-        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+        <p className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground xl:hidden">
           <UserRound className="size-3.5 shrink-0" aria-hidden />
           <span>{t.driver.name}</span>
           {t.driver.phone && (
@@ -247,12 +236,12 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               · {formatPhone(t.driver.phone)}
             </span>
           )}
-          {canCall && <CallBtn driver={t.driver} />}
+          {canCall && <ContactDriver driver={t.driver} trip={contactTrip} nested />}
         </p>
       )}
 
       {/* Status, then the driver: name and phone */}
-      <div className="hidden min-w-0 lg:block">
+      <div className="hidden min-w-0 xl:block">
         {pill}
         {t.driver ? (
           <>
@@ -261,10 +250,12 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
               <span className="truncate">{t.driver.name}</span>
             </p>
             {t.driver.phone && (
-              <p className="num flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Phone className="size-3.5 shrink-0" aria-hidden />
-                {formatPhone(t.driver.phone)}
-                {canCall && <CallBtn driver={t.driver} />}
+              <p className="num flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Phone className="size-3.5 shrink-0" aria-hidden />
+                  {formatPhone(t.driver.phone)}
+                </span>
+                {canCall && <ContactDriver driver={t.driver} trip={contactTrip} nested />}
               </p>
             )}
           </>

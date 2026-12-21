@@ -49,7 +49,7 @@ export function Overview({ v, startLoad }: { v: VehicleDetail; startLoad?: boole
       </Panel>
       <Panel title="Ownership & assignment">
         <dl>
-          <Detail label="Vendor" value={<Link className="text-primary hover:underline" href={`/vendors/view?id=${v.vendor.id}`}>{v.vendor.name}</Link>} />
+          <Detail label="Truck owner" value={<Link className="text-primary hover:underline" href={`/vendors/view?id=${v.vendor.id}`}>{v.vendor.name}</Link>} />
           <Detail label="Home branch" value={v.branch?.name} />
           <Detail label="Ownership" value={OWNERSHIP_LABELS[v.ownership]} />
           <Detail label="Purchased" value={v.purchaseDate ? `${formatDate(v.purchaseDate)} · ${formatMoney(v.purchasePrice)}` : "—"} />
@@ -130,8 +130,8 @@ export function DriverTab({ v, canAssign, onAssign }: { v: VehicleDetail; canAss
               {history.data.map((a) => (
                 <tr key={a.id}>
                   <td className="px-4 py-3 font-medium">{a.driver.name}</td>
-                  <td className="num px-3 py-3 text-[13px]">{formatDateTime(a.startsAt)}</td>
-                  <td className="num px-3 py-3 text-[13px]">{a.endsAt ? formatDateTime(a.endsAt) : <span className="text-status-good">Current</span>}</td>
+                  <td className="num px-3 py-3 text-[0.8125rem]">{formatDateTime(a.startsAt)}</td>
+                  <td className="num px-3 py-3 text-[0.8125rem]">{a.endsAt ? formatDateTime(a.endsAt) : <span className="text-status-good">Current</span>}</td>
                   <td className="px-4 py-3 text-ink-3">{a.reason ?? "—"}</td>
                 </tr>
               ))}
@@ -189,7 +189,7 @@ export function FuelTab({ v }: { v: VehicleDetail }) {
             { k: "Tank now", v: live.data?.fuelLevelPct != null ? `${Math.round(live.data.fuelLevelPct)}%` : v.fuelSensor ? "—" : "No sensor" },
           ].map((m) => (
             <div key={m.k} className="vms-tile px-4 py-3">
-              <dt className="text-[13px] text-ink-3">{m.k}</dt>
+              <dt className="text-[0.8125rem] text-ink-3">{m.k}</dt>
               <dd className="mt-1 text-base font-semibold tabular-nums">{m.v}</dd>
             </div>
           ))}
@@ -243,7 +243,7 @@ export function TripsTab({ v }: { v: VehicleDetail }) {
   const tenant = useTenantKey();
   const trips = useQuery({ queryKey: [tenant, "trips", "vehicle", v.id], queryFn: () => api<Page<TripListItem>>(`/vehicles/${v.id}/trips`, { query: { limit: 50 } }) });
   if (trips.isError && !trips.data) return <QueryError query={trips} what="Trips" />;
-  if (trips.isLoading) return <Skeleton className="h-40 rounded-[32px]" />;
+  if (trips.isLoading) return <Skeleton className="h-40 rounded-2xl" />;
   const items = trips.data?.items ?? [];
   if (!items.length)
     return (
@@ -272,12 +272,12 @@ export function TripsTab({ v }: { v: VehicleDetail }) {
                   <Link href={`/trips/view?id=${t.id}`} className="font-medium hover:underline">
                     {t.code}
                   </Link>
-                  <span className="block text-[13px] text-ink-3">{t.driver?.name ?? "—"}</span>
+                  <span className="block text-[0.8125rem] text-ink-3">{t.driver?.name ?? "—"}</span>
                 </td>
                 <td className="px-3 py-3">
                   {t.origin.name} → {t.destination.name}
                 </td>
-                <td className="num px-3 py-3 text-[13px] whitespace-nowrap">{formatWhen(t.startedAt ?? t.plannedDepartureAt)}</td>
+                <td className="num px-3 py-3 text-[0.8125rem] whitespace-nowrap">{formatWhen(t.startedAt ?? t.plannedDepartureAt)}</td>
                 <td className="px-3 py-3">
                   <span className="inline-flex flex-wrap gap-1">
                     <StatusPill styles={TRIP_STATUS} value={t.status} />

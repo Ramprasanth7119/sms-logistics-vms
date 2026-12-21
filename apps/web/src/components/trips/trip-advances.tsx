@@ -102,7 +102,7 @@ function TripSettlement({ trip, summary }: { trip: TripDetail; summary: TripAdva
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
         {cells.map(([k, v, strong]) => (
           <div key={k}>
-            <dt className="text-[13px] text-ink-3">{k}</dt>
+            <dt className="text-[0.8125rem] text-ink-3">{k}</dt>
             <dd className={cn("num", strong && "font-semibold")}>{formatMoney(v)}</dd>
           </div>
         ))}

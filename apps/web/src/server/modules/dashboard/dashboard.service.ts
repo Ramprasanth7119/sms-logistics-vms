@@ -356,7 +356,7 @@ export class DashboardService {
     const open = trips.filter((t) => OPEN.includes(String(t.status)));
     const withEta = open.filter((t) => t.expectedArrivalAt);
     const now = new Date();
-    const delayed = withEta.length ? withEta.filter((t) => ["dispatched", "running"].includes(String(t.status)) && (t.expectedArrivalAt as Date) < now).length : null;
+    const delayed = withEta.length ? withEta.filter((t) => t.status === "running" && (t.expectedArrivalAt as Date) < now).length : null;
     const activeRows = open
       .filter((t) => ["running", "arrived", "dispatched"].includes(String(t.status)))
       .sort((a, b) => ((b.startedAt ?? b.dispatchedAt ?? 0) as Date).valueOf() - ((a.startedAt ?? a.dispatchedAt ?? 0) as Date).valueOf())

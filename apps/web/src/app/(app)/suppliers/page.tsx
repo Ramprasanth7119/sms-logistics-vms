@@ -46,7 +46,7 @@ export default function SuppliersPage() {
         <Skeleton className="h-40" />
       ) : !q.data?.items.length ? (
         <div className="vms-card">
-          <EmptyState icon={Store} title="No suppliers" text="Suppliers are linked to fuel entries, bills and work orders in later phases." />
+          <EmptyState icon={Store} title="No suppliers" text="Add a supplier once, then pick it on bills, fuel entries and work orders." />
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3">
@@ -58,7 +58,7 @@ export default function SuppliersPage() {
               </p>
               <div className="mt-3 flex flex-wrap gap-1">
                 {s.types.map((t) => (
-                  <span key={t} className="tone-neutral inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">
+                  <span key={t} className="tone-neutral inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">
                     {SUPPLIER_LABELS[t]}
                   </span>
                 ))}

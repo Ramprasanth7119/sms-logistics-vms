@@ -35,6 +35,7 @@ import {
   Download,
   PieChart,
   CreditCard,
+  Table2,
 } from "lucide-react";
 
 export interface NavItem {
@@ -98,7 +99,7 @@ export const NAV: NavSection[] = [
     title: "Analytics",
     items: [
       { label: "Reports", href: "/reports", icon: BarChart3, permission: "report.read" },
-      { label: "Fleet & financial analytics", href: "/analytics", icon: LineChart, permission: ["report.read"] },
+      { label: "Fleet & financial analytics", href: "/analytics", icon: LineChart, permission: "finance.read" },
     ],
   },
   {
@@ -116,18 +117,19 @@ export const NAV: NavSection[] = [
   {
     title: "More",
     secondary: true,
+    // Hidden from the menu for now (not needed day to day); the pages still open from search or their address.
     items: [
-      { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read" },
-      { label: "Fuel & FASTag cards", href: "/cards", icon: CreditCard, permission: "fuel.read" },
-      { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read" },
-      { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read" },
-      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read" },
-      { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read" },
-      { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read" },
-      { label: "GPS devices", href: "/devices", icon: Cpu, permission: "device.read" },
-      { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"] },
-      { label: "Alert rules", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"] },
-      { label: "Branches", href: "/settings/branches", icon: Building, permission: ["tenant.settings.update", "vehicle.read"] },
+      { label: "Documents & compliance", href: "/documents", icon: FileText, permission: "document.read", hidden: true },
+      { label: "Fuel & FASTag cards", href: "/cards", icon: CreditCard, permission: "fuel.read", hidden: true },
+      { label: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.read", hidden: true },
+      { label: "Rate card", href: "/rates", icon: BadgeIndianRupee, permission: "trip.read", hidden: true },
+      { label: "Customers", href: "/customers", icon: Building2, permission: "customer.read", hidden: true },
+      { label: "Vendors / fleets", href: "/vendors", icon: Handshake, permission: "vendor.read", hidden: true },
+      { label: "Suppliers", href: "/suppliers", icon: Store, permission: "supplier.read", hidden: true },
+      { label: "GPS devices", href: "/devices", icon: Cpu, permission: "device.read", hidden: true },
+      { label: "GPS & integrations", href: "/settings/gps", icon: Satellite, permission: ["tracking.read", "device.read"], hidden: true },
+      { label: "Alert rules", href: "/settings/alerts", icon: BellRing, permission: ["alert.manage", "notification.manage"], hidden: true },
+      { label: "Branches", href: "/settings/branches", icon: Building, permission: ["tenant.settings.update", "vehicle.read"], hidden: true },
     ],
   },
   {
@@ -169,7 +171,7 @@ export const FINANCE_NAV: NavSection[] = [
     title: "Insights",
     items: [
       { label: "Reports & downloads", href: "/finance-reports", icon: Download, permission: ["finance.read", "advance.read"] },
-      { label: "Analytics", href: "/analytics", icon: LineChart, permission: "report.read" },
+      { label: "Analytics", href: "/analytics", icon: LineChart, permission: "finance.read" },
       { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
@@ -181,8 +183,30 @@ export const isClientRole = (roleKey: string | null | undefined) => roleKey === 
 export const CLIENT_HOME = "/my-trips";
 export const CLIENT_NAV: NavSection[] = [{ title: "My account", items: [{ label: "My trips", href: CLIENT_HOME, icon: Route, permission: "client_trip.read" }] }];
 
+/** A Trip Desk login: the trips of its own clients, as a list and as the sheet. Nothing else. */
+export const DESK_ROLE = "trip_desk";
+export const isDeskRole = (roleKey: string | null | undefined) => roleKey === DESK_ROLE;
+export const DESK_HOME = "/trips";
+export const DESK_NAV: NavSection[] = [
+  {
+    title: "Trips",
+    items: [
+      { label: "Trips", href: DESK_HOME, icon: Route, permission: "trip.read" },
+      { label: "Sheet", href: "/trips/sheet", icon: Table2, permission: "trip.read" },
+    ],
+  },
+];
+/** Pages a desk login may open; every other address sends it back to its trips. */
+export const deskMayOpen = (pathname: string) => pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/settings/security" || pathname === "/settings/appearance";
+
+/** Is the menu entry for this address current? The desk's "Trips" is not current on its own "Sheet". */
+export function pathActive(pathname: string, href: string, roleKey?: string | null): boolean {
+  if (isDeskRole(roleKey) && href === DESK_HOME) return pathname === href || (pathname.startsWith(`${href}/`) && !pathname.startsWith("/trips/sheet"));
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null): NavSection[] {
-  return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : NAV).map((section) => ({
+  return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : isDeskRole(roleKey) ? DESK_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;
@@ -195,10 +219,25 @@ export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPla
   })).filter((s) => s.items.length > 0);
 }
 
+/** Shorter titles for the phone top bar, where the full menu label does not fit. */
+const SHORT_TITLES: Record<string, string> = {
+  "/advances": "Advances",
+  "/analytics": "Analytics",
+  "/billing": "Billing",
+  "/cards": "Cards",
+  "/documents": "Documents",
+  "/finance": "Expenses",
+  "/finance-dashboard": "Finance",
+  "/finance-reports": "Reports",
+  "/settings/gps": "GPS setup",
+  "/sync": "Offline data",
+  "/vendors": "Vendors",
+};
+
 export function titleFor(pathname: string): string {
   for (const section of NAV) {
     for (const item of section.items) {
-      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return item.label;
+      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return SHORT_TITLES[item.href] ?? item.label;
     }
   }
   return "SMS Logistics VMS";

@@ -2,8 +2,8 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TripListItem } from "@vms/contracts";
-import { Loader2, Pencil, Plus } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Paperclip, Pencil, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, TextInput } from "@/components/common/field";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
+import { uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
 /**
@@ -61,22 +62,53 @@ export function LrCell({ trip, className }: { trip: Pick<TripListItem, "id" | "c
   );
 }
 
+/** The LR number saved but its copy did not upload (or neither saved): said apart from other errors. */
+class CopyFailed extends Error {
+  constructor(
+    message: string,
+    readonly saved: boolean,
+  ) {
+    super(message);
+  }
+}
+
 function LrDialog({ trip, onClose }: { trip: Pick<TripListItem, "id" | "code" | "lrNumber" | "version">; onClose: () => void }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
   const [value, setValue] = useState(trip.lrNumber ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [copy, setCopy] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // Once the number is saved, a retry after a failed upload must not save it again (its version moved on).
+  const numberSaved = useRef(false);
   const clean = value.trim().toUpperCase();
+  const refresh = () => {
+    for (const k of ["trips", "trip", "board", "vehicles", "vehicle"]) void qc.invalidateQueries({ queryKey: [tenant, k] });
+  };
   const m = useMutation({
-    mutationFn: () => api(`/trips/${trip.id}`, { method: "PATCH", body: { lrNumber: clean || null, version: trip.version } }),
+    mutationFn: async () => {
+      if (!numberSaved.current && clean !== (trip.lrNumber ?? "")) {
+        await api(`/trips/${trip.id}`, { method: "PATCH", body: { lrNumber: clean || null, version: trip.version } });
+        numberSaved.current = true;
+        refresh();
+      }
+      if (copy) {
+        try {
+          await uploadFile("trip", trip.id, copy);
+        } catch (e) {
+          throw new CopyFailed(errorMessage(e), numberSaved.current);
+        }
+        void qc.invalidateQueries({ queryKey: [tenant, "trip", trip.id, "lr-copies"] });
+      }
+    },
     onSuccess: () => {
-      for (const k of ["trips", "trip", "board", "vehicles", "vehicle"]) void qc.invalidateQueries({ queryKey: [tenant, k] });
-      toast.success(clean ? `LR ${clean} saved on ${trip.code}` : `LR removed from ${trip.code}`);
+      refresh();
+      toast.success(copy ? `LR ${clean || "copy"} saved on ${trip.code}, with the copy` : clean ? `LR ${clean} saved on ${trip.code}` : `LR removed from ${trip.code}`);
       onClose();
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e instanceof CopyFailed ? `${e.saved ? `LR ${clean} was saved, but` : "The"} copy was not uploaded: ${e.message}. Choose the file and press Save again.` : errorMessage(e)),
   });
-  const unchanged = clean === (trip.lrNumber ?? "");
+  const unchanged = clean === (trip.lrNumber ?? "") && !copy;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
@@ -112,6 +144,23 @@ function LrDialog({ trip, onClose }: { trip: Pick<TripListItem, "id" | "code" | 
               />
             )}
           </Field>
+          <div className="grid gap-1.5">
+            <input
+              ref={fileInput}
+              type="file"
+              className="sr-only"
+              aria-label="LR copy file"
+              accept="application/pdf,image/jpeg,image/png,image/webp,image/heic"
+              onChange={(e) => {
+                setCopy(e.target.files?.[0] ?? null);
+                setError(null);
+              }}
+            />
+            <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
+              <Paperclip aria-hidden /> {copy ? "Change LR copy" : "Attach LR copy"} <span className="font-normal text-muted-foreground">(optional)</span>
+            </Button>
+            {copy && <p className="truncate text-xs text-ink-3">{copy.name}</p>}
+          </div>
           <DialogFooter className="gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

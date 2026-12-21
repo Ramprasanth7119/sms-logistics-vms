@@ -17,11 +17,13 @@ import { useTenantKey } from "@/lib/api/queries";
 import { cn } from "@/lib/utils";
 import { QueryError } from "@/components/common/query-error";
 import { Catalog, Filters, ReportRunner } from "@/components/reports/report-runner";
+import { useCan } from "@/lib/auth/session";
 
 function ReportsScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const tenant = useTenantKey();
+  const can = useCan();
   const catalog = useQuery({ queryKey: [tenant, "reports", "catalog"], queryFn: () => api<Catalog[]>("/reports"), staleTime: 10 * 60_000 });
   const key = (params.get("report") as ReportKey | null) ?? catalog.data?.[0]?.key ?? null;
   const report = catalog.data?.find((r) => r.key === key) ?? null;
@@ -40,9 +42,11 @@ function ReportsScreen() {
           actions={
             <div className="flex flex-wrap gap-2">
               <SheetExportsMenu />
-              <Button variant="outline" nativeButton={false} render={<Link href="/analytics" />}>
-                Analytics dashboard
-              </Button>
+              {can("finance.read") && (
+                <Button variant="outline" nativeButton={false} render={<Link href="/analytics" />}>
+                  Analytics dashboard
+                </Button>
+              )}
             </div>
           }
         />
@@ -50,7 +54,7 @@ function ReportsScreen() {
       {catalog.isError && !catalog.data ? (
         <QueryError query={catalog} what="Reports" card={false} />
       ) : catalog.isLoading ? (
-        <Skeleton className="h-96 rounded-[32px]" />
+        <Skeleton className="h-96 rounded-2xl" />
       ) : !catalog.data?.length ? (
         <EmptyState icon={FileBarChart} title="No reports" text="You do not have access to reports." />
       ) : (

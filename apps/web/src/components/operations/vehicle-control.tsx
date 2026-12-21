@@ -13,7 +13,6 @@ import {
   History,
   Info,
   MapPin,
-  Phone,
   Route,
   Truck,
   UserRound,
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { formatInt, formatMoney, formatPhone } from "@/lib/format";
+import { formatInt, formatMoney, formatPhone, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -60,7 +60,7 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
   const can = useCan();
   const q = useVehicleOverview(v.id);
   const [dialog, setDialog] = useState<{ kind: "move"; move: TripMove } | { kind: "position" } | { kind: "load" } | { kind: "advance" } | { kind: "fuel" } | null>(startLoad ? { kind: "load" } : null);
-  if (q.isLoading) return <Skeleton className="h-56 rounded-[28px]" />;
+  if (q.isLoading) return <Skeleton className="h-56 rounded-2xl" />;
   if (q.isError || !q.data) return <p className="text-sm text-status-critical">Could not load the vehicle overview: {errorMessage(q.error)}</p>;
   const o = q.data;
   const r = o.board;
@@ -112,16 +112,17 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 <div>
                   {/* The board shows the trip's driver; say so when it is not the vehicle's default driver. */}
                   <dt className="text-xs text-muted-foreground">{r.trip && r.driver && r.driver.id !== v.driver?.id ? "Trip driver" : "Driver"}</dt>
-                  <dd className="font-medium">
-                    {r.driver ? (
-                      <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 hover:underline">
-                        <Phone className="size-3.5" aria-hidden /> {r.driver.name}
-                      </a>
-                    ) : (
-                      "Not assigned"
-                    )}
-                  </dd>
-                  {r.driver && <dd className="text-xs text-muted-foreground">{formatPhone(r.driver.phone)}</dd>}
+                  <dd className="font-medium">{r.driver?.name ?? "Not assigned"}</dd>
+                  {r.driver && (
+                    <dd className="text-xs text-muted-foreground">
+                      {formatPhone(r.driver.phone)}
+                      <ContactDriver
+                        driver={r.driver}
+                        trip={r.trip && { code: r.trip.code, origin: r.trip.origin, destination: r.trip.destination, truck: formatRegistration(v.registrationNumber) }}
+                        className="mt-1.5 flex"
+                      />
+                    </dd>
+                  )}
                   {r.trip && r.driver && r.driver.id !== v.driver?.id && <dd className="text-xs text-muted-foreground">Default: {v.driver?.name ?? "none"}</dd>}
                 </div>
                 <div>

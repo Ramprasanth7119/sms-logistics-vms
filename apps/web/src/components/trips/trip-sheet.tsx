@@ -1,18 +1,21 @@
 "use client";
 
 import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Page, type TripDetail, type TripListItem, TRIP_STATUS_LABELS } from "@vms/contracts";
+import { type Page, type TripDetail, type TripListItem, type TripPlace, TRIP_STATUS_LABELS } from "@vms/contracts";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertCircle, Check, Loader2, Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ClientChoiceSelect } from "@/components/trips/client-choice";
+import { choiceFilter, EXTERNAL } from "@/lib/sheet/client-choice";
 import { NativeSelect, TextInput } from "@/components/common/field";
+import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { QueryError } from "@/components/common/query-error";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { SearchSelect } from "@/components/common/search-select";
 import { StatusPill, TRIP_STATUS } from "@/components/common/status";
 import { api, errorMessage } from "@/lib/api/client";
-import { useDriverOptions, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
+import { useClientOptions, useDeskVehicles, useDriverOptions, useIsDesk, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { localToday, tenantTimeZone } from "@/lib/dates";
@@ -28,7 +31,7 @@ import {
   draftToInput,
   editBlock,
   emptyDraft,
-  move,
+  move, patchDraft,
   type NavKey,
   type NewRowDraft,
   type Pos,
@@ -39,6 +42,23 @@ import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 const ROW_H = 40;
+
+/** Root font size / 16: rows and columns grow with the Screen size setting (big LED screens). */
+function useRootScale(): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const read = () => setScale((parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
+    read();
+    window.addEventListener("resize", read);
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-screen", "data-density"] });
+    return () => {
+      window.removeEventListener("resize", read);
+      mo.disconnect();
+    };
+  }, []);
+  return scale;
+}
 const NEW_ROW = "new";
 const VIEWS = [
   ["all", "All trips"],
@@ -49,17 +69,6 @@ const VIEWS = [
 
 type Exit = "Enter" | "Tab" | "ShiftTab" | "Stay" | "Cancel";
 
-/** Customers for the picker (same cache entry as the Create trip dialog). */
-function useCustomerOptions(enabled: boolean) {
-  const tenant = useTenantKey();
-  return useQuery({
-    queryKey: [tenant, "customers", "options"],
-    queryFn: async () => (await api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } })).items,
-    enabled,
-    staleTime: 5 * 60_000,
-  });
-}
-
 /**
  * The trips as a sheet: one row per trip, click or arrow to a cell, type or Enter to edit, Enter
  * to save and go down, Tab to go right, Esc to undo. The row at the top adds a trip on Enter.
@@ -69,15 +78,17 @@ export function TripSheet() {
   const qc = useQueryClient();
   const can = useCan();
   const tz = tenantTimeZone();
-  const perms = { update: can("trip.update"), assign: can("trip.assign"), customerRead: can("customer.read") };
+  const desk = useIsDesk();
+  const perms = { update: can("trip.update"), assign: can("trip.assign"), customerRead: can("customer.read") || desk, desk };
   const canCreate = can("trip.create");
   const [view, setView] = useState<(typeof VIEWS)[number][0]>("all");
   const [search, setSearch] = useState("");
+  const [client, setClient] = useState("");
   const q = useDebounced(search.trim());
 
   const list = useInfiniteQuery({
-    queryKey: [tenant, "trips", "list", { sheet: true, view, search: q }],
-    queryFn: ({ pageParam, signal }) => api<Page<TripListItem>>("/trips", { query: { view, search: q, limit: 60, cursor: pageParam }, signal }),
+    queryKey: [tenant, "trips", "list", { sheet: true, view, search: q, client }],
+    queryFn: ({ pageParam, signal }) => api<Page<TripListItem>>("/trips", { query: { view, search: q, ...choiceFilter(client), limit: 60, cursor: pageParam }, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -88,18 +99,24 @@ export function TripSheet() {
     byId.current = new Map(trips.map((t) => [t.id, t]));
   }, [trips]);
 
-  // ── vendor for new trips ──
+  // ── truck owner of a new trip: the chosen vehicle's owner, else the only vendor, else SMS, else MRF ──
   const myVendors = useSession((s) => s.me?.membership?.vendorIds ?? []);
   const vendors = useVendorOptions();
-  const [vendorChoice, setVendorChoice] = useState("");
-  const vendorId = vendorChoice || (myVendors.length === 1 ? myVendors[0]! : vendors.data?.length === 1 ? vendors.data[0]!.id : "");
+  const clients = useClientOptions(canCreate).data ?? [];
+  const [vehicleOwner, setVehicleOwner] = useState("");
+  const byCode = (code: string) => vendors.data?.find((v) => v.code.toUpperCase() === code || v.name.toUpperCase() === code)?.id;
+  const fallbackVendor = myVendors.length === 1 ? myVendors[0]! : vendors.data?.length === 1 ? vendors.data[0]!.id : (byCode("SMS") ?? byCode("MRF") ?? "");
 
   // ── new row draft ──
   const [draft, setDraft] = useState<NewRowDraft>(() => emptyDraft(localToday()));
+  const vendorId = draft.vehicleId ? vehicleOwner || fallbackVendor : fallbackVendor;
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
-  const draftNow = useMemo(() => ({ ...draft, vendorId }), [draft, vendorId]);
-  const missing = draftIssues(draftNow);
+  // The client of a new row starts as the one filtered on, or as the only client a desk has.
+  const newClient = client || (desk && clients.length === 1 ? clients[0]!.id : "");
+  const draftNow = useMemo(() => ({ ...draft, vendorId, customerId: draft.customerId || newClient }), [draft, vendorId, newClient]);
+  const newLabels = { ...labels, customer: labels.customer || (newClient === EXTERNAL ? "3PL (external)" : (clients.find((c) => c.id === newClient)?.label ?? "")) };
+  const missing = draftIssues(draftNow, desk);
 
   // ── cell saving ──
   const [states, dispatch] = useReducer(cellReducer, {});
@@ -175,9 +192,10 @@ export function TripSheet() {
   // One Idempotency-Key per pending new row: a double Enter or a retry after a timeout sends the
   // same key and body, so the server creates the trip once. A changed draft is a new request.
   const pendingCreate = useRef<{ body: string; key: string } | null>(null);
+  const goToRef = useRef<((p: Pos) => void) | null>(null);
   const create = useCallback(
     async (d: NewRowDraft) => {
-      if (creating || draftIssues(d).length) return;
+      if (creating || draftIssues(d, desk).length) return;
       setCreating(true);
       try {
         const body = draftToInput(d, tz);
@@ -186,8 +204,12 @@ export function TripSheet() {
         const t = await api<TripListItem>("/trips", { method: "POST", body, idempotencyKey: pendingCreate.current.key, online: true });
         pendingCreate.current = null;
         toast.success(`Trip ${t.code} created`);
-        setDraft(emptyDraft(d.date));
-        setLabels({});
+        setDraft({ ...emptyDraft(d.date), customerId: d.customerId });
+        setVehicleOwner("");
+        // The client stays on the next row, so its name must stay visible with it.
+        setLabels((l): Record<string, string> => (l.customer ? { customer: l.customer } : {}));
+        // Ready for the next trip: back to the first cell that needs typing.
+        goToRef.current?.({ row: 0, col: 1 });
         await refresh();
       } catch (err) {
         toast.error(errorMessage(err));
@@ -195,7 +217,7 @@ export function TripSheet() {
         setCreating(false);
       }
     },
-    [creating, refresh, tz],
+    [creating, desk, refresh, tz],
   );
 
   // ── keyboard and focus ──
@@ -204,9 +226,28 @@ export function TripSheet() {
   const [active, setActive] = useState<Pos>({ row: off, col: 0 });
   const [editing, setEditing] = useState<{ pos: Pos; seed?: string; retry?: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const scrollMargin = (canCreate ? 2 : 1) * ROW_H;
-  const virt = useVirtualizer({ count: trips.length, getScrollElement: () => scroller.current, estimateSize: () => ROW_H, overscan: 8, scrollMargin });
+  // Columns grow to use the room when the sheet is wider than its columns; Date and Vehicle stay put while it scrolls.
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoom(el.clientWidth));
+    ro.observe(el);
+    setRoom(el.clientWidth);
+    return () => ro.disconnect();
+  }, [list.isLoading]);
+  const scale = useRootScale();
+  const rowH = Math.round(ROW_H * scale);
+  const grow = Math.max(1, room / (SHEET_WIDTH * scale)) * scale;
+  const widthOf = (c: (typeof SHEET_COLUMNS)[number]) => Math.floor(c.width * grow);
+  const stickyLeft = (ci: number) => (ci < 2 ? SHEET_COLUMNS.slice(0, ci).reduce((n, c) => n + widthOf(c), 0) : undefined);
+  const totalWidth = Math.max(Math.round(SHEET_WIDTH * scale), SHEET_COLUMNS.reduce((n, c) => n + widthOf(c), 0));
+  const scrollMargin = (canCreate ? 2 : 1) * rowH;
+  const virt = useVirtualizer({ count: trips.length, getScrollElement: () => scroller.current, estimateSize: () => rowH, overscan: 8, scrollMargin });
   const items = virt.getVirtualItems();
+  useEffect(() => {
+    virt.measure();
+  }, [rowH, virt]);
 
   useEffect(() => {
     const last = items[items.length - 1];
@@ -221,6 +262,9 @@ export function TripSheet() {
     },
     [off, virt],
   );
+  useEffect(() => {
+    goToRef.current = goTo;
+  }, [goTo]);
 
   const blockOf = (pos: Pos): string | null => {
     const col = SHEET_COLUMNS[pos.col]!.key;
@@ -238,37 +282,39 @@ export function TripSheet() {
     setEditing({ pos, seed, retry: failed?.status === "error" ? failed.typed : undefined });
   };
 
-  const commitCell = (pos: Pos, value: string, label?: string) => {
+  const commitCell = (pos: Pos, value: string, label?: string, owner?: string) => {
     const col = SHEET_COLUMNS[pos.col]!.key;
     if (pos.row < off) {
-      setDraft((d) => {
-        const patch: Partial<NewRowDraft> =
-          col === "date" ? { date: value } : col === "vehicle" ? { vehicleId: value, driverId: value === d.vehicleId ? d.driverId : "" } : col === "driver" ? { driverId: value } : col === "customer" ? { customerId: value } : col === "from" ? { from: value } : col === "to" ? { to: value } : col === "lr" ? { lr: value } : col === "cargo" ? { cargo: value } : {};
-        return { ...d, ...patch };
-      });
+      setDraft((d) => patchDraft(d, col, value));
       if (label !== undefined) setLabels((l) => ({ ...l, [col]: label }));
+      if (col === "vehicle") setVehicleOwner(value ? (owner ?? "") : "");
+      if (col === "vehicle" && value !== draft.vehicleId) setLabels((l) => ({ ...l, driver: "" }));
       return;
     }
     const t = trips[pos.row - off];
     if (t) save(t.id, col, value, label);
   };
 
-  const finish = (pos: Pos, exit: Exit, value?: string, label?: string) => {
+  const finish = (pos: Pos, exit: Exit, value?: string, label?: string, owner?: string) => {
     setEditing(null);
     scroller.current?.focus({ preventScroll: true });
     if (exit === "Cancel") return;
-    if (value !== undefined) commitCell(pos, value, label);
+    if (value !== undefined) commitCell(pos, value, label, owner);
     // Enter in the new row adds the trip as soon as it has what it needs.
     if (exit === "Enter" && pos.row < off) {
-      const col = SHEET_COLUMNS[pos.col]!.key;
-      const next = { ...draftNow, ...(col === "from" ? { from: value ?? "" } : col === "to" ? { to: value ?? "" } : {}) };
-      if (value !== undefined && !draftIssues(next).length && !creating) {
+      const next = patchDraft(draftNow, SHEET_COLUMNS[pos.col]!.key, value ?? "");
+      if (value !== undefined && !draftIssues(next, desk).length && !creating) {
         setDraft(next);
         void create(next);
         return;
       }
     }
-    if (exit === "Enter") goTo(move(pos, "Enter", false, totalRows, COLUMN_COUNT));
+    // Enter in a new row that is not ready yet goes to its next empty cell, never down into a trip.
+    if (exit === "Enter" && pos.row < off) {
+      const filled = patchDraft(draftNow, SHEET_COLUMNS[pos.col]!.key, value ?? "");
+      const nextEmpty = SHEET_COLUMNS.findIndex((c, ci) => ci > pos.col && c.key !== "status" && !newRowValue(c.key, filled) && !(c.key === "driver" && !filled.vehicleId));
+      goTo(nextEmpty >= 0 ? { row: pos.row, col: nextEmpty } : pos);
+    } else if (exit === "Enter") goTo(move(pos, "Enter", false, totalRows, COLUMN_COUNT));
     else if (exit === "Tab") goTo(move(pos, "Tab", false, totalRows, COLUMN_COUNT));
     else if (exit === "ShiftTab") goTo(move(pos, "Tab", true, totalRows, COLUMN_COUNT));
   };
@@ -291,9 +337,10 @@ export function TripSheet() {
       if (!blockOf(active) && SHEET_COLUMNS[active.col]!.kind !== "date") commitCell(active, "");
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const kind = SHEET_COLUMNS[active.col]!.kind;
-      if (kind === "text") {
+      if (kind === "text" || kind === "vehicle" || kind === "driver" || kind === "customer" || kind === "date") {
         e.preventDefault();
-        startEdit(active, e.key);
+        // A date has no text to seed, and a space is no search: the editor just opens.
+        startEdit(active, kind === "date" || (kind !== "text" && e.key === " ") ? undefined : e.key);
       }
     }
   };
@@ -305,8 +352,8 @@ export function TripSheet() {
     const block = blockOf(pos);
     const isActive = active.row === pos.row && active.col === pos.col;
     const isEditing = editing?.pos.row === pos.row && editing.pos.col === pos.col;
-    const vendor = trip ? trip.vendor.id : vendorId;
-    const shown = st?.status === "saving" || st?.status === "error" ? st.shown : trip ? cellText(col.key, trip, tz) : newRowText(col.key, draftNow, labels);
+    const vendor = trip ? trip.vendor.id : col.key === "driver" ? vendorId : "";
+    const shown = st?.status === "saving" || st?.status === "error" ? st.shown : trip ? cellText(col.key, trip, tz) : newRowText(col.key, draftNow, newLabels);
     return (
       <div
         key={col.key}
@@ -325,14 +372,15 @@ export function TripSheet() {
         }}
         onDoubleClick={() => startEdit(pos)}
         className={cn(
-          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[14px]",
+          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[0.875rem]",
           block && !isActive && "text-ink-3",
           st?.status === "error" && "bg-destructive/10",
           st?.status === "saving" && "bg-surface-warm",
-          pos.row < off && "bg-surface-warm",
-          isActive && "z-[1] outline-2 -outline-offset-2 outline-primary",
+          pos.col < 2 && "sticky z-[2]",
+          trip ? "bg-card" : "bg-surface-warm",
+          isActive && "z-[3] outline-2 -outline-offset-2 outline-primary",
         )}
-        style={{ width: col.width }}
+        style={{ width: widthOf(col), left: stickyLeft(pos.col) }}
       >
         {isEditing ? (
           <Editor
@@ -340,10 +388,12 @@ export function TripSheet() {
             kind={col.kind}
             initial={editing?.seed ?? editing?.retry ?? (trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow))}
             seeded={editing?.seed !== undefined}
+            seed={editing?.seed}
             vendorId={vendor}
             selectedId={editing?.retry ?? (trip ? cellValue(col.key, trip, tz) : newRowValue(col.key, draftNow))}
             enabled={perms.customerRead || col.kind !== "customer"}
-            onDone={(exit, value, label) => finish(pos, exit, value, label)}
+            currentLabel={shown}
+            onDone={(exit, value, label, owner) => finish(pos, exit, value, label, owner)}
           />
         ) : col.key === "status" && trip ? (
           <StatusPill styles={TRIP_STATUS} value={trip.status} label={TRIP_STATUS_LABELS[trip.status]} />
@@ -377,17 +427,9 @@ export function TripSheet() {
             </option>
           ))}
         </NativeSelect>
-        <TextInput aria-label="Search trips" placeholder="Trip or LR number" value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-full border-transparent bg-surface-warm sm:w-64" />
-        {canCreate && !myVendors.length && (vendors.data?.length ?? 0) > 1 && (
-          <NativeSelect aria-label="Vendor for new trips" value={vendorId} onChange={(e) => setVendorChoice(e.target.value)} className="w-full rounded-full sm:w-52">
-            <option value="">Vendor for new trips…</option>
-            {vendors.data!.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
+        <TextInput aria-label="Search trips" placeholder="Trip, LR or vehicle no" value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-full border-transparent bg-surface-warm sm:w-64" />
+        <ClientChoiceSelect aria-label="Client" emptyLabel="All clients" value={client} onChange={setClient} className="w-full rounded-full sm:w-44" />
+        <ExportExcelButton path={desk ? "/desk/trips/export" : "/trips/export"} name="trips" permission="trip.read" query={{ view, search: q || undefined, ...choiceFilter(client) }} />
         <p className="text-xs text-ink-3 sm:ml-auto" aria-live="polite">
           {errorCount ? `${errorCount} cell${errorCount > 1 ? "s" : ""} not saved` : "Arrows move · Enter edits and saves · Tab goes right · Esc undoes"}
         </p>
@@ -396,7 +438,7 @@ export function TripSheet() {
       {list.isError && !list.data ? (
         <QueryError query={list} what="Trips" />
       ) : list.isLoading ? (
-        <Skeleton className="h-72 rounded-[24px]" />
+        <Skeleton className="h-72 rounded-xl" />
       ) : (
         <div
           ref={scroller}
@@ -407,18 +449,18 @@ export function TripSheet() {
           tabIndex={0}
           onKeyDown={onGridKey}
           onFocus={(e) => e.target === e.currentTarget && setActive((a) => a)}
-          className="h-[68dvh] min-h-[320px] overflow-auto overscroll-contain rounded-[24px] border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-[68dvh] min-h-[20rem] overflow-auto overscroll-contain rounded-xl border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div style={{ width: SHEET_WIDTH, minWidth: "100%" }}>
-            <div role="row" className="sticky top-0 z-20 flex bg-surface-inset text-xs font-medium text-ink-3" style={{ height: ROW_H }}>
-              {SHEET_COLUMNS.map((c) => (
-                <div key={c.key} role="columnheader" className="flex shrink-0 items-center border-r border-b border-line-strong/50 px-2" style={{ width: c.width }}>
+          <div style={{ width: totalWidth, minWidth: "100%" }}>
+            <div role="row" className="sticky top-0 z-20 flex bg-surface-inset text-xs font-medium text-ink-3" style={{ height: rowH }}>
+              {SHEET_COLUMNS.map((c, ci) => (
+                <div key={c.key} role="columnheader" className={cn("flex shrink-0 items-center border-r border-b border-line-strong/50 bg-surface-inset px-2", ci < 2 && "sticky z-[2]")} style={{ width: widthOf(c), left: stickyLeft(ci) }}>
                   {c.label}
                 </div>
               ))}
             </div>
             {canCreate && (
-              <div role="row" aria-label="New trip" className="sticky z-10 flex" style={{ top: ROW_H, height: ROW_H }}>
+              <div role="row" aria-label="New trip" className="sticky z-10 flex" style={{ top: rowH, height: rowH }}>
                 {SHEET_COLUMNS.map((c, ci) => renderCell({ row: 0, col: ci }, null))}
               </div>
             )}
@@ -429,7 +471,7 @@ export function TripSheet() {
                 {items.map((vi) => {
                   const t = trips[vi.index]!;
                   return (
-                    <div key={t.id} role="row" aria-rowindex={vi.index + off + 2} className="absolute left-0 flex" style={{ height: ROW_H, width: SHEET_WIDTH, transform: `translateY(${vi.start - scrollMargin}px)` }}>
+                    <div key={t.id} role="row" aria-rowindex={vi.index + off + 2} className="absolute left-0 flex" style={{ height: rowH, width: totalWidth, transform: `translateY(${vi.start - scrollMargin}px)` }}>
                       {SHEET_COLUMNS.map((c, ci) => renderCell({ row: vi.index + off, col: ci }, t))}
                     </div>
                   );
@@ -444,7 +486,7 @@ export function TripSheet() {
   );
 }
 
-const placeholder = (col: ColumnKey) => ({ date: "Date", vehicle: "Vehicle", driver: "Driver", from: "From", to: "To", customer: "Customer", lr: "LR number", cargo: "Cargo", status: "" })[col];
+const placeholder = (col: ColumnKey) => ({ date: "Date", vehicle: "Vehicle", driver: "Driver", from: "From", to: "To", customer: "Client", lr: "At loading", cargo: "Cargo", status: "" })[col];
 
 function newRowValue(col: ColumnKey, d: NewRowDraft): string {
   return ({ date: d.date, vehicle: d.vehicleId, driver: d.driverId, from: d.from, to: d.to, customer: d.customerId, lr: d.lr, cargo: d.cargo, status: "" })[col];
@@ -459,26 +501,34 @@ function Editor({
   kind,
   initial,
   seeded,
+  seed,
   vendorId,
   selectedId,
   enabled,
+  currentLabel,
   onDone,
 }: {
   col: ColumnKey;
   kind: string;
   initial: string;
   seeded: boolean;
+  seed?: string;
   vendorId: string;
   selectedId: string;
   enabled: boolean;
-  onDone: (exit: Exit, value?: string, label?: string) => void;
+  currentLabel: string;
+  onDone: (exit: Exit, value?: string, label?: string, owner?: string) => void;
 }) {
-  if (kind === "vehicle" || kind === "driver" || kind === "customer") return <PickerEditor kind={kind} vendorId={vendorId} selectedId={selectedId} enabled={enabled} onDone={onDone} />;
-  return <InputEditor type={kind === "date" ? "date" : "text"} col={col} initial={initial} seeded={seeded} onDone={onDone} />;
+  if (kind === "vehicle" || kind === "driver" || kind === "customer") return <PickerEditor kind={kind} vendorId={vendorId} selectedId={selectedId} enabled={enabled} currentLabel={currentLabel} seed={seed} onDone={onDone} />;
+  return <InputEditor type={kind === "date" ? "date" : "text"} col={col} initial={initial} seeded={seeded} suggest={col === "from" || col === "to"} onDone={onDone} />;
 }
 
-function InputEditor({ type, col, initial, seeded, onDone }: { type: "date" | "text"; col: ColumnKey; initial: string; seeded: boolean; onDone: (exit: Exit, value?: string) => void }) {
+function InputEditor({ type, col, initial, seeded, suggest, onDone }: { type: "date" | "text"; col: ColumnKey; initial: string; seeded: boolean; suggest: boolean; onDone: (exit: Exit, value?: string) => void }) {
   const [value, setValue] = useState(initial);
+  // From and To suggest the places used before (the same list the Create trip form loads).
+  const tenant = useTenantKey();
+  const places = useQuery({ queryKey: [tenant, "trips", "places"], queryFn: () => api<TripPlace[]>("/trips/places"), enabled: suggest, staleTime: 5 * 60_000 });
+  const listId = suggest ? `sheet-places-${col}` : undefined;
   const done = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const latest = useRef({ value, onDone });
@@ -503,10 +553,12 @@ function InputEditor({ type, col, initial, seeded, onDone }: { type: "date" | "t
     };
   }, []);
   return (
+    <>
     <input
       ref={input}
       autoFocus
       type={type}
+      list={listId}
       aria-label={placeholder(col)}
       value={value}
       maxLength={col === "lr" ? 40 : col === "cargo" ? 300 : 120}
@@ -525,27 +577,42 @@ function InputEditor({ type, col, initial, seeded, onDone }: { type: "date" | "t
         e.stopPropagation();
       }}
       onBlur={() => end("Stay")}
-      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[14px] outline-none"
+      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[0.875rem] outline-none"
     />
+    {listId && (
+      <datalist id={listId}>
+        {(places.data ?? []).slice(0, 300).map((p) => (
+          <option key={p.name} value={p.name} />
+        ))}
+      </datalist>
+    )}
+    </>
   );
 }
 
-function PickerEditor({ kind, vendorId, selectedId, enabled, onDone }: { kind: "vehicle" | "driver" | "customer"; vendorId: string; selectedId: string; enabled: boolean; onDone: (exit: Exit, value?: string, label?: string) => void }) {
+function PickerEditor({ kind, seed, vendorId, selectedId, enabled, currentLabel, onDone }: { kind: "vehicle" | "driver" | "customer"; seed?: string; vendorId: string; selectedId: string; enabled: boolean; currentLabel: string; onDone: (exit: Exit, value?: string, label?: string, owner?: string) => void }) {
   const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => wrap.current?.querySelector("button")?.focus(), []);
+  useEffect(() => {
+    if (!seed) wrap.current?.querySelector("button")?.focus();
+  }, [seed]);
   const filter = { vendorId: vendorId || undefined };
-  const vehicles = useVehicleOptions({ ...filter, lifecycle: "active" }, { selectedId, enabled: kind === "vehicle" });
-  const drivers = useDriverOptions({ ...filter, status: "active" }, { selectedId, enabled: kind === "driver" });
-  const customers = useCustomerOptions(kind === "customer" && enabled);
+  const vehicleFilter = { lifecycle: "active" as const, vendorId: kind === "vehicle" && vendorId ? vendorId : undefined };
+  const desk = useIsDesk();
+  const deskVehicles = useDeskVehicles(null, desk && kind === "vehicle");
+  const vehicles = useVehicleOptions(vehicleFilter, { selectedId, enabled: kind === "vehicle" && !desk });
+  const drivers = useDriverOptions({ ...filter, status: "active" }, { selectedId, enabled: kind === "driver" && !desk });
+  const customers = useClientOptions(kind === "customer" && enabled);
   const source = kind === "vehicle" ? vehicles : kind === "driver" ? drivers : null;
   const options = useMemo(
     () =>
-      kind === "vehicle"
+      kind === "vehicle" && desk
+        ? (deskVehicles.data ?? []).map((v) => ({ value: v.id, label: v.registrationNumber, hint: [v.busy ? "Busy" : "Free", v.defaultDriverName ?? "no driver"].join(" · "), disabled: v.busy || !v.defaultDriverId }))
+        : kind === "vehicle"
         ? vehicles.items.map((v) => ({ value: v.id, label: v.registrationNumber, hint: v.driver?.name }))
         : kind === "driver"
           ? drivers.items.map((d) => ({ value: d.id, label: d.name, hint: d.code }))
-          : (customers.data ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code })),
-    [kind, vehicles.items, drivers.items, customers.data],
+          : [...(customers.data ?? []).map((c) => ({ value: c.id, label: c.label })), ...(desk ? [] : [{ value: EXTERNAL, label: "3PL (external)" }]), ...(selectedId !== EXTERNAL && selectedId && currentLabel && !(customers.data ?? []).some((c) => c.id === selectedId) ? [{ value: selectedId, label: currentLabel }] : [])],
+    [kind, desk, deskVehicles.data, vehicles.items, drivers.items, customers.data, selectedId, currentLabel],
   );
   return (
     <div
@@ -564,10 +631,11 @@ function PickerEditor({ kind, vendorId, selectedId, enabled, onDone }: { kind: "
         clearable={kind === "customer"}
         loading={source ? source.isLoading : customers.isLoading}
         onSearch={source?.setSearch}
+        initialSearch={seed}
         footnote={source?.footnote}
         placeholder={`Pick ${kind}`}
         className="h-8 min-h-8"
-        onChange={(v) => onDone("Stay", v, options.find((o) => o.value === v)?.label ?? "")}
+        onChange={(v) => onDone("Stay", v, options.find((o) => o.value === v)?.label ?? "", kind === "vehicle" ? vehicles.items.find((x) => x.id === v)?.vendor.id : undefined)}
       />
     </div>
   );

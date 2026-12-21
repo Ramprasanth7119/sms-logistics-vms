@@ -1,21 +1,25 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { DashboardOverview, DashboardOverviewLiveTruck } from "@vms/contracts";
+import type { DashboardOverview, DashboardOverviewLiveTruck, TripStats } from "@vms/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, Expand, FileUp, Gauge, Info, LineChart, Navigation, Plus, Route, Table2, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import { AreaChart, Dial, Donut, Gauges, Ruler, SegBar, Spark, Ticks } from "@/components/ds/charts";
+import { AreaChart, Donut, SegBar, Ticks } from "@/components/ds/charts";
 import { Kpi, KpiRow } from "@/components/ds/kpi";
-import { CountUp, Pill, Popover, PopoverTitle, Select, Tip, type Tone } from "@/components/ds/primitives";
+import { CountUp, Pill, Popover, PopoverTitle, Tip, type Tone } from "@/components/ds/primitives";
 import { QueryError } from "@/components/common/query-error";
+import { TripPaymentTotals } from "@/components/trips/trip-payments";
 import { api } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
-import { usePersistentState } from "@/lib/persist";
+import { tenantTimeZone } from "@/lib/dates";
 import { RevenueSplit } from "./revenue-more";
-import { place, RouteMap } from "./route-map";
+import { place } from "./route-map";
+import { MapView, ensureLayer, ensureSource, useMapEffect, useMapState } from "@/components/map/map-view";
+import { boundsOf, token } from "@/lib/map";
+import type { MapLayerMouseEvent } from "maplibre-gl";
 
 /**
  * Fleet overview (the home dashboard), numbers first: four big figures for the month, then trips per
@@ -45,15 +49,7 @@ function short(v: number | string): string {
 }
 const monthName = (m: string, style: "short" | "long" = "long") => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: style, timeZone: "UTC" });
 const lane = (o: string | null, d: string | null) => (o || d ? `${place(o)} → ${place(d)}` : "No route yet");
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter((w) => /[a-z]/i.test(w))
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: tenantTimeZone() });
 function ago(iso: string): string {
   const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   if (min < 1) return "just now";
@@ -65,22 +61,20 @@ function ago(iso: string): string {
 export function FleetOverview() {
   const tenant = useTenantKey();
   const can = useCan();
-  const vendors = useVendorOptions();
-  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  // Shared with the daily board: the MRF fleet unless someone picks another.
-  const [fleet, setFleet] = usePersistentState<string>("board.fleet", "default");
-  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
-  const ready = fleet !== "default" || !vendors.isLoading;
+  // Every truck of the organization (the overview API has no client filter, so no selector).
+  const ready = true;
   const ops = can("trip.read") && can("vehicle.read");
 
   const q = useQuery({
-    queryKey: [tenant, "dashboard", "overview", vendorId],
-    queryFn: () => api<DashboardOverview>("/dashboard/overview", { query: vendorId ? { vendorId } : {} }),
+    queryKey: [tenant, "dashboard", "overview"],
+    queryFn: () => api<DashboardOverview>("/dashboard/overview"),
     enabled: ops && ready,
     refetchInterval: 60_000,
   });
   const d = q.data;
-  const fleets = vendors.data ?? [];
+  // Same numbers and key as the trips page: the late trips are one click away.
+  const stats = useQuery({ queryKey: [tenant, "trips", "stats"], queryFn: () => api<TripStats>("/trips/stats"), enabled: ops, refetchInterval: 60_000 });
+  const delayed = stats.data?.delayed ?? 0;
 
   if (!ops) {
     return (
@@ -106,16 +100,10 @@ export function FleetOverview() {
         <div className="ds-app-actions">
           <p className="ds-dash-meta">{d ? `Updated ${clock(d.generatedAt)}` : " "}</p>
           <div className="ds-row" style={{ gap: 8 }}>
-            {fleets.length > 1 && (
-              <div className="ds-app-fleet">
-                <Select
-                  id="overview-fleet"
-                  value={vendorId || "all"}
-                  onChange={(v) => setFleet(v === "all" ? "" : v)}
-                  placeholder="Fleet"
-                  items={[{ value: "all", label: "All fleets" }, ...fleets.map((v) => ({ value: v.id, label: v.name }))]}
-                />
-              </div>
+            {delayed > 0 && (
+              <Link href="/trips?view=active&delayed=1" className="ds-pill ds-pill--warning" title="Show the delayed trips">
+                Delayed {delayed}
+              </Link>
             )}
             {can("advance.read") && <LinkIcon href="/advances" label="Advances"><Wallet /></LinkIcon>}
             {can("data.import") && <LinkIcon href="/imports" label="Import Excel"><FileUp /></LinkIcon>}
@@ -129,6 +117,12 @@ export function FleetOverview() {
           </div>
         </div>
       </section>
+
+      {can("finance.read") && can("trip.read") && (
+        <section aria-label="Trip payments">
+          <TripPaymentTotals />
+        </section>
+      )}
 
       {q.isError && !d ? (
         <QueryError query={q} what="The fleet overview" />
@@ -350,163 +344,156 @@ function LanesCard({ d }: { d: DashboardOverview }) {
 
 /* ---------------------------------------------------------------- Live tracking */
 
+function truckNote(t: DashboardOverviewLiveTruck): { text: string; tone: Tone } {
+  if (t.trip.status === "arrived") return { text: "Unloading", tone: "warning" };
+  if (t.trip.status === "dispatched") return { text: "Going to load", tone: "info" };
+  if (!t.position) return { text: "No GPS", tone: "neutral" };
+  if (!t.position.live) return { text: `Seen ${ago(t.position.at)}`, tone: "neutral" };
+  return t.position.moving ? { text: `${t.position.speedKph ?? 0} km/h`, tone: "moving" } : { text: "Stopped", tone: "warning" };
+}
+
+/** The on-trip trucks as dots (blue when moving), and the chosen truck's route as a dashed line. */
+function TruckDots({ trucks, selectedId, onSelect }: { trucks: DashboardOverviewLiveTruck[]; selectedId: string | null; onSelect: (id: string) => void }) {
+  const { map } = useMapState();
+  useMapEffect(
+    (m) => {
+      const sel = trucks.find((t) => t.vehicleId === selectedId);
+      ensureSource(m, "dash-route", {
+        type: "FeatureCollection",
+        features: sel?.route
+          ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[sel.route.from.lng, sel.route.from.lat], ...(sel.position ? [[sel.position.lng, sel.position.lat]] : []), [sel.route.to.lng, sel.route.to.lat]] } }]
+          : [],
+      });
+      ensureSource(m, "dash-trucks", {
+        type: "FeatureCollection",
+        features: trucks
+          .filter((t) => t.position)
+          .map((t) => ({
+            type: "Feature",
+            properties: { id: t.vehicleId, reg: t.registrationNumber, moving: !!(t.position!.live && t.position!.moving), selected: t.vehicleId === selectedId },
+            geometry: { type: "Point", coordinates: [t.position!.lng, t.position!.lat] },
+          })),
+      });
+      const card = token("--card", "#ffffff");
+      const brand = token("--series-1", "#2453c4");
+      ensureLayer(m, { id: "dash-route", type: "line", source: "dash-route", paint: { "line-color": brand, "line-width": 3, "line-dasharray": [2, 1.5], "line-opacity": 0.85 } });
+      ensureLayer(m, { id: "dash-halo", type: "circle", source: "dash-trucks", filter: ["==", ["get", "selected"], true], paint: { "circle-radius": 16, "circle-color": brand, "circle-opacity": 0.25 } });
+      ensureLayer(m, {
+        id: "dash-dot",
+        type: "circle",
+        source: "dash-trucks",
+        paint: { "circle-radius": ["case", ["==", ["get", "selected"], true], 8, 6], "circle-color": ["case", ["==", ["get", "moving"], true], brand, token("--ink-4", "#8a93a3")], "circle-stroke-width": 2, "circle-stroke-color": card },
+      });
+      ensureLayer(m, {
+        id: "dash-label",
+        type: "symbol",
+        source: "dash-trucks",
+        layout: { "text-field": ["get", "reg"], "text-size": 11, "text-offset": [0, 1.3], "text-anchor": "top", "text-optional": true },
+        paint: { "text-color": token("--foreground", "#111"), "text-halo-color": card, "text-halo-width": 1.5 },
+      });
+    },
+    [trucks, selectedId],
+  );
+  React.useEffect(() => {
+    if (!map) return;
+    const click = (e: MapLayerMouseEvent) => {
+      const id = e.features?.[0]?.properties?.id;
+      if (typeof id === "string") onSelect(id);
+    };
+    const enter = () => (map.getCanvas().style.cursor = "pointer");
+    const leave = () => (map.getCanvas().style.cursor = "");
+    map.on("click", "dash-dot", click);
+    map.on("mouseenter", "dash-dot", enter);
+    map.on("mouseleave", "dash-dot", leave);
+    return () => {
+      map.off("click", "dash-dot", click);
+      map.off("mouseenter", "dash-dot", enter);
+      map.off("mouseleave", "dash-dot", leave);
+    };
+  }, [map, onSelect]);
+  return null;
+}
+
+/**
+ * Fits the map to all trucks when the set of trucks changes (not on every refresh, so a pan or zoom
+ * stays), and moves to a truck only when it is picked.
+ */
+function FitTrucks({ trucks, selectedId }: { trucks: DashboardOverviewLiveTruck[]; selectedId: string | null }) {
+  const { map } = useMapState();
+  const latest = React.useRef(trucks);
+  React.useEffect(() => {
+    latest.current = trucks;
+  }, [trucks]);
+  const fleetKey = trucks.map((t) => t.vehicleId).join(",");
+
+  React.useEffect(() => {
+    if (!map) return;
+    const b = boundsOf(latest.current.flatMap((t) => (t.position ? [t.position] : t.route ? [t.route.from, t.route.to] : [])));
+    if (b) map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 0 });
+  }, [map, fleetKey]);
+
+  React.useEffect(() => {
+    if (!map || !selectedId) return;
+    const sel = latest.current.find((t) => t.vehicleId === selectedId);
+    if (!sel) return;
+    if (sel.position) {
+      map.easeTo({ center: [sel.position.lng, sel.position.lat], zoom: Math.max(map.getZoom(), 9), duration: 800 });
+      return;
+    }
+    const b = sel.route ? boundsOf([sel.route.from, sel.route.to]) : null;
+    if (b) map.fitBounds(b, { padding: 60, maxZoom: 9, duration: 800 });
+  }, [map, selectedId]);
+  return null;
+}
+
 function TrackingCard({ trucks }: { trucks: DashboardOverviewLiveTruck[] }) {
-  const [vehicleId, setVehicleId] = React.useState<string | null>(null);
-  const t = trucks.find((x) => x.vehicleId === vehicleId) ?? trucks[0];
-  const [bar, setBar] = React.useState<number | null>(null);
-
-  if (!t) {
-    return (
-      <article data-area="track" className="ds-card ds-hcard">
-        <p className="ds-eyebrow">Live tracking</p>
-        <h2 className="ds-card-title">No truck is on a trip right now</h2>
-        <p className="ds-card-note">
-          Trucks appear here once a trip starts. <Link href="/board" style={{ textDecoration: "underline" }}>Open the daily board</Link>
-        </p>
-      </article>
-    );
-  }
-
-  const speed = t.position?.speedKph ?? 0;
-  const status = t.trip.status === "arrived" ? "Waiting to unload" : t.trip.status === "dispatched" ? "Going to load" : null;
-  const papers = t.papers?.filter((p) => p.daysLeft !== null) ?? null;
-  const worst = papers?.length ? [...papers].sort((a, b) => a.daysLeft! - b.daysLeft!)[0]! : null;
-  const papersPill: { tone: Tone; text: string } | null = !worst
-    ? null
-    : worst.daysLeft! < 0
-      ? { tone: "critical", text: `${worst.label} expired` }
-      : worst.daysLeft! <= 30
-        ? { tone: "warning", text: `${worst.label} in ${worst.daysLeft} d` }
-        : { tone: "good", text: "All current" };
-  const floor = t.mileage.length ? Math.min(...t.mileage) - 0.6 : 0;
-  const kmpl = bar === null ? t.kmPerLitre : (t.mileage[bar] ?? null);
-  const payloadPct = t.payload ? Math.round((t.payload.tonnes / t.payload.capacityTonnes) * 100) : null;
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const select = React.useCallback((id: string) => setSelectedId((cur) => (cur === id ? null : id)), []);
+  const liveCount = trucks.filter((t) => t.position?.live).length;
 
   return (
     <article data-area="track" className="ds-card ds-track ds-hcard">
-      <figure className="ds-live ds-live--map">
-        {t.route ? (
-          <RouteMap from={t.route.from} to={t.route.to} at={t.position} fromName={t.trip.origin} toName={t.trip.destination} />
-        ) : (
-          <p className="ds-live-empty">The trip&apos;s stops have no map position</p>
-        )}
-        {t.position?.live ? (
-          <span className="ds-pill ds-pill--live"><i aria-hidden="true" />Live</span>
-        ) : (
-          <span className="ds-pill ds-pill--neutral ds-live-pill">{t.position ? `Last seen ${ago(t.position.at)}` : "No GPS"}</span>
-        )}
-        <div className="ds-live-tools">
-          <LinkIcon href={`/tracking?vehicle=${t.vehicleId}`} label="Open in Live tracking" size="md"><Expand /></LinkIcon>
-        </div>
-        {t.position && <Dial speed={speed} />}
-        <figcaption className="ds-live-read">
-          <span>{t.position ? clock(t.position.at) : "—"}</span>
-          <b className="ds-num">{t.position ? `${speed} KM/H` : status ?? "No GPS"}</b>
-          <span>{t.kmLeft !== null ? `${t.kmLeft} km left` : t.trip.status === "arrived" ? "Reached" : "—"}</span>
-        </figcaption>
-      </figure>
+      <div className="ds-track-map" role="region" aria-label="Map of trucks on a trip; pick a truck in the list">
+        <MapView className="absolute inset-0" basemapSwitch>
+          <TruckDots trucks={trucks} selectedId={selectedId} onSelect={select} />
+          <FitTrucks trucks={trucks} selectedId={selectedId} />
+        </MapView>
+      </div>
 
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <header className="ds-card-head">
+      <div className="ds-track-side">
+        <header className="ds-card-head" style={{ marginBottom: 12 }}>
           <div>
-            <p className="ds-eyebrow">Live tracking · {t.registrationNumber}</p>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.h2
-                key={t.vehicleId}
-                className="ds-card-title"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.22, ease: EASE }}
-              >
-                {lane(t.trip.origin, t.trip.destination)}
-              </motion.h2>
-            </AnimatePresence>
+            <p className="ds-eyebrow">Live tracking</p>
+            <h2 className="ds-card-title">{trucks.length ? `${trucks.length} on trip` : "No trucks on trip"}</h2>
+            <p className="ds-label" style={{ marginTop: 4 }}>{liveCount} sending GPS now</p>
           </div>
-          {trucks.length > 1 && (
-            <div className="ds-track-select">
-              <Select
-                id="track-vehicle"
-                value={t.vehicleId}
-                onChange={(v) => { setVehicleId(v); setBar(null); }}
-                placeholder="Choose a truck"
-                items={trucks.map((x) => ({
-                  value: x.vehicleId,
-                  label: x.registrationNumber,
-                  note: x.trip.status === "arrived" ? "Unloading" : x.trip.status === "dispatched" ? "Loading" : x.position?.live ? `${x.position.speedKph ?? 0} km/h` : "No live GPS",
-                }))}
-              />
-            </div>
-          )}
+          <LinkIcon href="/tracking" label="Open Live tracking" size="md"><Expand /></LinkIcon>
         </header>
 
-        <div className="ds-track-grid">
-          <div style={{ display: "grid", gap: 12 }}>
-            <section className="ds-tile">
-              <div className="ds-person">
-                <span className="ds-avatar ds-avatar--soft" aria-hidden="true">{t.driver ? initials(t.driver.name) : "—"}</span>
-                <div>
-                  <b>{t.driver ? place(t.driver.name) : "No driver on the trip"}</b>
-                  <small>{t.model ?? "Model not recorded"}</small>
-                </div>
-              </div>
-              <div className="ds-prog-head"><span>Driving today</span><b className="ds-num">{t.drivingMinutesToday === null ? "No GPS today" : hm(t.drivingMinutesToday)}</b></div>
-              <Ruler value={Math.min(100, ((t.drivingMinutesToday ?? 0) / 600) * 100)} label={t.drivingMinutesToday === null ? "No GPS track today" : `${hm(t.drivingMinutesToday)} of a 10 hour day`} />
-              <div className="ds-ruler-scale"><span>0 h</span><span>10 h</span></div>
-            </section>
-            <section className="ds-tile" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}>
-              <div className="ds-prog-head" style={{ margin: 0 }}>
-                <span>Payload</span>
-                <b className="ds-num">{t.payload ? `${t.payload.tonnes} T` : "Not recorded"}</b>
-              </div>
-              {t.payload && payloadPct !== null && (
-                <>
-                  <div>
-                    <p className="ds-big"><CountUp value={payloadPct} duration={0.6} /><small>%</small></p>
-                    <p className="ds-label" style={{ marginTop: 8 }}>of {t.payload.capacityTonnes} T capacity</p>
-                  </div>
-                  <Ticks value={payloadPct} count={18} label={`${t.payload.tonnes} of ${t.payload.capacityTonnes} tonnes`} />
-                </>
-              )}
-            </section>
-          </div>
-
-          <section className="ds-tile" style={{ display: "flex", flexDirection: "column" }}>
-            {papers && (
-              <>
-                <div className="ds-prog-head" style={{ marginTop: 0 }}>
-                  <span>Papers and service</span>
-                  {papersPill ? <Pill tone={papersPill.tone}>{papersPill.text}</Pill> : <Pill tone="neutral">None recorded</Pill>}
-                </div>
-                {papers.length > 0 && (
-                  <Gauges
-                    values={Object.fromEntries(papers.map((p) => [p.label, p.pct ?? 0]))}
-                    display={Object.fromEntries(papers.map((p) => [p.label, p.daysLeft! < 0 ? "Expired" : `${p.daysLeft} d`]))}
-                    low={(_, name) => (papers.find((p) => p.label === name)?.daysLeft ?? 99) <= 30}
-                  />
-                )}
-              </>
-            )}
-            <div className="ds-prog-head" style={{ marginTop: papers ? 18 : 0 }}>
-              <span>{bar !== null ? `Fill ${bar + 1} of ${t.mileage.length}` : t.mileage.length ? `Mileage, last ${t.mileage.length} fills` : "Mileage"}</span>
-              <b className="ds-num">{t.litresThisMonth !== null ? `${n0(t.litresThisMonth)} L this month` : ""}</b>
-            </div>
-            {t.mileage.length > 1 ? (
-              <Spark
-                values={t.mileage.map((v) => v - floor)}
-                label="Kilometres per litre between full tanks"
-                onHover={setBar}
-                barLabel={(_, i) => `Fill ${i + 1}: ${t.mileage[i]!.toFixed(1)} km per litre`}
-              />
-            ) : (
-              <p className="ds-label">Two full-tank fills with odometer readings are needed.</p>
-            )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", paddingTop: 12 }}>
-              <p className="ds-big ds-num">{kmpl !== null ? kmpl.toFixed(1) : "—"}<small>km/L</small></p>
-              <Link href={`/trips/view?id=${t.trip.id}`} className="ds-label" style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{t.trip.code}</Link>
-            </div>
-          </section>
-        </div>
+        {trucks.length === 0 ? (
+          <p className="ds-card-note">
+            Trucks appear here once a trip starts. <Link href="/board" style={{ textDecoration: "underline" }}>Open the daily board</Link>
+          </p>
+        ) : (
+          <ul className="ds-track-list">
+            {trucks.map((t) => {
+              const note = truckNote(t);
+              const on = t.vehicleId === selectedId;
+              return (
+                <li key={t.vehicleId}>
+                  <button type="button" data-active={on} aria-pressed={on} onClick={() => select(t.vehicleId)}>
+                    <span className="ds-track-ic" data-moving={!!(t.position?.live && t.position.moving)} aria-hidden="true"><Truck /></span>
+                    <span style={{ minWidth: 0, flex: 1 }}>
+                      <b className="ds-num">{t.registrationNumber}</b>
+                      <small>{lane(t.trip.origin, t.trip.destination)}{t.kmLeft !== null ? ` · ${t.kmLeft} km left` : ""}</small>
+                    </span>
+                    <Pill tone={note.tone}>{note.text}</Pill>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </article>
   );
@@ -568,7 +555,7 @@ function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPa
                         {r.trip && (
                           <>
                             <div className="ds-prog-head" style={{ marginTop: 4 }}>
-                              <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{r.trip.code}</Link>
+                              <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap", flexShrink: 0 }}>{r.trip.code}</Link>
                               <b className="ds-num">{pct !== null ? `${r.trip.tonnes} / ${r.trip.capacityTonnes} T · ${pct}%` : "Load not recorded"}</b>
                             </div>
                             {pct !== null && <Ticks value={pct} label={`${r.trip.tonnes} of ${r.trip.capacityTonnes} tonnes loaded`} />}
@@ -576,7 +563,7 @@ function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPa
                         )}
                         {r.advance && (
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
-                            <p className="ds-row" style={{ gap: 8, fontSize: 13 }}>
+                            <p className="ds-row" style={{ gap: 8, fontSize: "0.8125rem" }}>
                               <Wallet size={18} aria-hidden="true" />
                               <b className="ds-num">{rupees(r.advance.amount)}</b>
                               <Pill tone="warning">Requested</Pill>

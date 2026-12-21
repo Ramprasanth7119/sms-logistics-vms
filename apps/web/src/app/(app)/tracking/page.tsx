@@ -2,12 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AlertSummary, GeofenceItem, Page, TrackingDemoAction, TrackingDemoStatus, TrackResponse, VehicleLive } from "@vms/contracts";
-import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Phone, Radio, Search, Truck, X, Zap } from "lucide-react";
+import { ArrowRight, Crosshair, Fuel, Gauge, History, Loader2, MapPinned, Navigation, Radio, Search, Truck, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { NativeSelect, TextInput } from "@/components/common/field";
+import { TextInput } from "@/components/common/field";
+import { ContactDriver } from "@/components/common/contact-driver";
 import { EmptyState } from "@/components/common/page";
 import { CONNECTIVITY_STATUS, StatusPill, VEHICLE_STATUS } from "@/components/common/status";
 import { GeofencesLayer, TripLayer, VehiclesLayer } from "@/components/map/layers";
@@ -16,7 +17,7 @@ import { formatWhen, ProgressBar, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatKm, formatPhone, formatRegistration } from "@/lib/format";
 import { useLiveFleet } from "@/lib/live";
@@ -39,7 +40,7 @@ const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; tes
 
 /** A position from the Demo simulation: never presented as live GPS. */
 function SimulatedTag() {
-  return <span className="tone-info inline-flex h-[22px] shrink-0 items-center rounded-full px-2.5 text-xs font-semibold">Simulated</span>;
+  return <span className="tone-info inline-flex h-[1.375rem] shrink-0 items-center rounded-full px-2.5 text-xs font-semibold">Simulated</span>;
 }
 
 /**
@@ -100,7 +101,7 @@ function DemoBar({ empty }: { empty: boolean }) {
   const loading = demo.data.loading;
   const link = "min-h-8 rounded-full font-semibold text-foreground underline underline-offset-2 hover:text-ink-2 disabled:opacity-50";
   return (
-    <div className="vms-hatch rounded-[20px] px-4 py-3 text-[13px]" data-testid="demo-bar">
+    <div className="vms-hatch rounded-xl px-4 py-3 text-[0.8125rem]" data-testid="demo-bar">
       {demo.data.present ? (
         <>
           <div className="flex items-center justify-between gap-2">
@@ -175,7 +176,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
     <div
       role="radiogroup"
       aria-label="Vehicle status"
-      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 text-[13px] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
+      className="absolute top-4 left-4 z-10 flex w-fit max-w-[calc(100%-5rem)] flex-nowrap items-center gap-1 overflow-x-auto rounded-full bg-card p-1 sm:flex-wrap sm:rounded-xl text-[0.8125rem] shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)] [scrollbar-width:none]"
     >
       {FILTERS.map((f) => (
         <button
@@ -185,7 +186,7 @@ function StatusLegend({ counts, filter, setFilter }: { counts: Record<Filter, nu
           aria-checked={filter === f.key}
           onClick={() => setFilter(f.key)}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium whitespace-nowrap text-ink-2 transition-colors duration-[180ms] hover:bg-surface-inset hover:text-foreground",
             filter === f.key && "bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground",
           )}
         >
@@ -233,15 +234,15 @@ function VehicleRow({ v, active, onClick }: { v: VehicleLive; active: boolean; o
       onClick={onClick}
       aria-pressed={active}
       data-testid="live-vehicle"
-      className={cn("flex w-full items-start gap-3 rounded-[20px] px-3.5 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-inset", active && "bg-surface-inset ring-1 ring-foreground/80 hover:bg-surface-inset")}
+      className={cn("flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition-colors duration-[120ms] hover:bg-surface-inset", active && "bg-surface-inset ring-1 ring-foreground/80 hover:bg-surface-inset")}
     >
       <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
+        <p className="flex min-w-0 items-center gap-1.5 text-[0.9375rem] font-semibold">
           <span className="truncate">{formatRegistration(v.registrationNumber)}</span>
           {v.simulated && <SimulatedTag />}
         </p>
-        <p className="truncate text-[13px] text-ink-3">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
-        {v.geofences.length > 0 && <p className="truncate text-[13px] font-medium text-foreground">In {v.geofences.map((g) => g.name).join(", ")}</p>}
+        <p className="truncate text-[0.8125rem] text-ink-3">{v.trip ? `${v.trip.code} → ${v.trip.destination}` : (v.driver?.name ?? v.vendor.name)}</p>
+        {v.geofences.length > 0 && <p className="truncate text-[0.8125rem] font-medium text-foreground">In {v.geofences.map((g) => g.name).join(", ")}</p>}
       </div>
       <div className="shrink-0 text-right">
         <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
@@ -268,13 +269,13 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
       <div className="flex items-start justify-between gap-2 p-5 pb-3">
         <div className="min-w-0">
           <p className="text-xl font-semibold">{formatRegistration(v.registrationNumber)}</p>
-          <p className="text-[13px] text-ink-3">{v.vendor.name}</p>
+          <p className="text-[0.8125rem] text-ink-3">{v.vendor.name}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <StatusPill styles={VEHICLE_STATUS} value={v.displayStatus} />
             <StatusPill styles={CONNECTIVITY_STATUS} value={v.connectivity} />
             {v.simulated && <SimulatedTag />}
           </div>
-          {v.simulated && <p className="mt-2 text-[13px] text-ink-3">Demo simulation: this position is simulated, not from a real tracker.</p>}
+          {v.simulated && <p className="mt-2 text-[0.8125rem] text-ink-3">Demo simulation: this position is simulated, not from a real tracker.</p>}
         </div>
         <Button variant="secondary" size="icon-sm" onClick={onClose} aria-label="Close details">
           <X aria-hidden />
@@ -282,7 +283,7 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-sm">
         {v.trip && (
-          <Link href={`/trips/view?id=${v.trip.id}`} className="block rounded-[20px] bg-surface-inset p-4 transition-colors duration-[120ms] hover:bg-surface-sunken">
+          <Link href={`/trips/view?id=${v.trip.id}`} className="block rounded-xl bg-surface-inset p-4 transition-colors duration-[120ms] hover:bg-surface-sunken">
             <p className="flex items-center gap-1.5 font-semibold">
               {v.trip.code} <ArrowRight className="size-3.5 text-ink-3" aria-hidden /> {v.trip.destination}
             </p>
@@ -294,11 +295,12 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
           </Link>
         )}
         {v.driver && (
-          <div className="flex items-center justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-2.5">
-            <span className="font-medium">{v.driver.name}</span>
-            <a href={`tel:${v.driver.phone}`} className="num inline-flex min-h-9 items-center gap-1.5 rounded-full font-medium text-foreground underline-offset-2 hover:underline">
-              <Phone className="size-3.5" aria-hidden /> {formatPhone(v.driver.phone)}
-            </a>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-inset px-4 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{v.driver.name}</p>
+              <p className="num text-[0.8125rem] text-ink-3">{formatPhone(v.driver.phone)}</p>
+            </div>
+            <ContactDriver driver={v.driver} trip={v.trip && { code: v.trip.code, truck: formatRegistration(v.registrationNumber) }} />
           </div>
         )}
         <dl className="grid gap-2">
@@ -312,7 +314,7 @@ function Details({ v, onClose, follow, setFollow, history, setHistory }: { v: Ve
           ))}
         </dl>
         {v.geofences.length > 0 && (
-          <p className="text-[13px] text-ink-3">
+          <p className="text-[0.8125rem] text-ink-3">
             Inside: <span className="text-foreground">{v.geofences.map((g) => g.name).join(", ")}</span>
           </p>
         )}
@@ -337,9 +339,7 @@ function TrackingScreen() {
   const can = useCan();
   const params = useSearchParams();
   const live = useLiveFleet();
-  const vendors = useVendorOptions();
   const [filter, setFilter] = useState<Filter>("all");
-  const [vendorId, setVendorId] = useState("");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(params.get("vehicle"));
   const [follow, setFollow] = useState(false);
@@ -356,7 +356,6 @@ function TrackingScreen() {
   const shown = all.filter(
     (v) =>
       FILTERS.find((f) => f.key === filter)!.test(v) &&
-      (!vendorId || v.vendor.id === vendorId) &&
       (!term || v.registrationNumber.toLowerCase().includes(term) || v.driver?.name.toLowerCase().includes(term) || v.trip?.code.toLowerCase().includes(term)),
   );
   const selected = all.find((v) => v.vehicleId === selectedId) ?? null;
@@ -378,7 +377,7 @@ function TrackingScreen() {
 
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:flex-row">
-      <aside className="vms-card order-2 flex max-h-[70dvh] flex-col overflow-hidden lg:order-1 lg:max-h-none lg:w-[340px] lg:shrink-0">
+      <aside className="vms-card order-2 flex max-h-[70dvh] flex-col overflow-hidden lg:order-1 lg:max-h-none lg:w-[21.25rem] lg:shrink-0">
         <div className="space-y-3 p-5 pb-3">
           <div className="flex items-center justify-between">
             <h1 className="text-xl leading-tight font-semibold">Live tracking</h1>
@@ -388,7 +387,7 @@ function TrackingScreen() {
             </span>
           </div>
           {all.length > 0 && (
-            <p className="text-[13px] text-ink-3" data-testid="tracking-summary">
+            <p className="text-[0.8125rem] text-ink-3" data-testid="tracking-summary">
               {all.length} vehicles · {counts.moving} moving · {counts.offline} without signal · {counts.geofence} in a geofence
               {alerts.data && (
                 <>
@@ -405,16 +404,6 @@ function TrackingScreen() {
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
             <TextInput aria-label="Find a vehicle" placeholder="Registration, driver or trip" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          {(vendors.data?.length ?? 0) > 1 && (
-            <NativeSelect aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="h-10 rounded-full">
-              <option value="">All vendors</option>
-              {vendors.data!.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-2">
           {live.isError && !live.data ? (
@@ -440,12 +429,12 @@ function TrackingScreen() {
           )}
         </div>
         {(live.data?.awaitingFirstPosition ?? 0) > 0 && (
-          <p className="border-t border-border px-5 py-3 text-[13px] text-ink-3">{live.data!.awaitingFirstPosition} vehicles with GPS have not reported yet.</p>
+          <p className="border-t border-border px-5 py-3 text-[0.8125rem] text-ink-3">{live.data!.awaitingFirstPosition} vehicles with GPS have not reported yet.</p>
         )}
       </aside>
 
-      <div className="vms-card relative order-1 h-[52dvh] min-h-[300px] overflow-hidden p-2 lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
-        <MapView className="absolute inset-2">
+      <div className="vms-card relative order-1 h-[52dvh] min-h-[18.75rem] overflow-hidden p-2 lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
+        <MapView className="absolute inset-2" basemapSwitch>
           {fences.data && <GeofencesLayer geofences={fences.data.items} />}
           <TripLayer stops={[]} track={history ? (track.data?.points ?? []) : []} />
           <VehiclesLayer vehicles={shown} selectedId={selectedId} onSelect={setSelectedId} />
@@ -453,14 +442,14 @@ function TrackingScreen() {
         </MapView>
         <StatusLegend counts={counts} filter={filter} setFilter={setFilter} />
         {history && track.data && (
-          <div className="absolute top-[4.25rem] left-4 rounded-2xl bg-card px-4 py-2.5 text-[13px] font-medium shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
+          <div className="absolute top-[4.25rem] left-4 rounded-2xl bg-card px-4 py-2.5 text-[0.8125rem] font-medium shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]">
             Last 6 hours: {track.data.distanceKm.toFixed(1)} km driven{track.data.sampled ? " (simplified)" : ""}
           </div>
         )}
       </div>
 
       {selected && (
-        <aside className="vms-card order-3 overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[320px] lg:shrink-0">
+        <aside className="vms-card order-3 overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[20rem] lg:shrink-0">
           <Details v={selected} onClose={() => setSelectedId(null)} follow={follow} setFollow={setFollow} history={history} setHistory={setHistory} />
         </aside>
       )}

@@ -244,6 +244,12 @@ export class AuthService {
     return this.issueAccess(state, refreshToken ?? "");
   }
 
+  private async deskCustomers(tenantId: string, ids: string[]): Promise<{ id: string; name: string }[]> {
+    if (!ids.length) return [];
+    const rows = await sys("customers").find({ tenantId, _id: { $in: ids }, deletedAt: null }, { projection: { name: 1 } }).toArray();
+    return rows.map((r) => ({ id: String(r._id), name: String(r.name) }));
+  }
+
   async me(userId: string, session: Pick<SessionState, "membershipId" | "mfaVerified">): Promise<MeResponse> {
     const user = await userDirectoryService.getSummary(userId);
     if (!user) throw Errors.unauthenticated();
@@ -268,6 +274,8 @@ export class AuthService {
             roleName: membership.roleName,
             scopeType: membership.scope,
             vendorIds: membership.vendorIds,
+            // A Trip Desk's clients (its ticks and their children): the client dropdowns list these.
+            customers: membership.scope === "desk" ? await this.deskCustomers(membership.tenantId, membership.customerIds) : [],
           }
         : null,
       permissions: [...(membership?.permissions ?? []), ...(user.isPlatformAdmin ? AccessService.platformPermissions() : [])],

@@ -14,7 +14,8 @@ import { localDay } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { api, downloadFile, errorMessage } from "@/lib/api/client";
 import { SLOW_QUERY } from "@/lib/api/query-client";
-import { useDriverOptions, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
+import { ClientSelect } from "@/components/common/client-select";
+import { useClientOptions, useDriverOptions, useTenantKey, useVehicleOptions, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatDate, formatDateTime, formatMoney, formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -197,7 +198,7 @@ export function BunkMessages({ r }: { r: ReportResult }) {
   const text = (b: (typeof blocks)[number]) => [`SMS Logistics — diesel filled at ${b.bunk}, ${period}`, ...b.lines, `Total: ${b.total}`].join("\n");
   return (
     <section className="border-t border-border px-5 py-4 sm:px-6 print:hidden" aria-label="Messages for the bunks">
-      <h3 className="mb-3 text-[15px] font-semibold">Message for each bunk</h3>
+      <h3 className="mb-3 text-[0.9375rem] font-semibold">Message for each bunk</h3>
       <ul className="grid gap-2 md:grid-cols-2">
         {blocks.map((b) => (
           <li key={b.bunk} className="vms-tile p-4">
@@ -279,6 +280,7 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
   const me = useSession((s) => s.me);
   const qc = useQueryClient();
   const vendors = useVendorOptions();
+  const clients = useClientOptions();
   const cats = useQuery({ queryKey: [tenant, "finance", "categories"], queryFn: () => api<CategoryItem[]>("/finance/categories"), enabled: report.key === "expense_summary" || report.key === "income_summary" });
   const [exporting, setExporting] = useState(false);
   const has = (f: string) => (report.filters as readonly string[]).includes(f);
@@ -327,16 +329,15 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
   const clear = (k: keyof Filters) => () => setFilters({ ...filters, [k]: undefined });
   const tollDefault = report.key === "toll" && filters.category === "mav";
   const chips: FilterChip[] = [
-    ...(filters.vendorId ? [{ key: "vendor", label: vendors.data?.find((v) => v.id === filters.vendorId)?.name ?? "Vendor", clear: () => setFilters({ ...filters, vendorId: undefined, vehicleId: undefined }) }] : []),
+    ...(filters.vendorId ? [{ key: "vendor", label: vendors.data?.find((v) => v.id === filters.vendorId)?.name ?? "Truck owner", clear: () => setFilters({ ...filters, vendorId: undefined, vehicleId: undefined }) }] : []),
     ...(filters.vehicleId ? [{ key: "vehicle", label: vehicleName, clear: clear("vehicleId") }] : []),
     ...(filters.driverId ? [{ key: "driver", label: driverName, clear: clear("driverId") }] : []),
-    ...(filters.customerId ? [{ key: "customer", label: optionName([tenant, "customers", "options"], filters.customerId)!, clear: clear("customerId") }] : []),
+    ...(filters.customerId ? [{ key: "customer", label: clients.data?.find((c) => c.id === filters.customerId)?.label ?? optionName([tenant, "customers", "options"], filters.customerId) ?? "Client", clear: clear("customerId") }] : []),
     ...(filters.status ? [{ key: "status", label: statuses?.find((x) => x.value === filters.status)?.label ?? filters.status, clear: clear("status") }] : []),
     ...(filters.station ? [{ key: "station", label: filters.station, clear: clear("station") }] : []),
     ...(filters.category && !tollDefault ? [{ key: "category", label: categories.find((c) => c.value === filters.category)?.label ?? filters.category, clear: clear("category") }] : []),
   ];
   const fieldCount = [
-    has("vendor") && (vendors.data?.length ?? 0) > 1,
     has("vehicle"),
     has("driver"),
     has("customer"),
@@ -346,10 +347,10 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
   ].filter(Boolean).length;
   const facts: PrintFact[] = [
     ...(period ? [{ label: "Period", value: period }] : []),
-    { label: "Vendor", value: vendors.data?.find((v) => v.id === filters.vendorId)?.name ?? "All vendors" },
+    ...(filters.vendorId ? [{ label: "Truck owner", value: vendors.data?.find((v) => v.id === filters.vendorId)?.name ?? "Selected" }] : []),
     ...(filters.vehicleId ? [{ label: "Vehicle", value: vehicleName }] : []),
     ...(filters.driverId ? [{ label: "Driver", value: driverName }] : []),
-    ...(filters.customerId ? [{ label: "Customer", value: optionName([tenant, "customers", "options"], filters.customerId)! }] : []),
+    ...(filters.customerId ? [{ label: "Client", value: clients.data?.find((c) => c.id === filters.customerId)?.label ?? optionName([tenant, "customers", "options"], filters.customerId) ?? "Selected client" }] : []),
     ...(filters.status ? [{ label: report.key === "payments" ? "Direction" : "Status", value: statuses?.find((x) => x.value === filters.status)?.label ?? filters.status }] : []),
     ...(filters.category ? [{ label: report.key === "alert_history" ? "Type" : "Category", value: categories.find((c) => c.value === filters.category)?.label ?? filters.category }] : []),
     ...(showSample ? [{ label: "Data", value: "SAMPLE — example fills, not real" }] : []),
@@ -408,20 +409,6 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
           onClearAll={() => setFilters({ from: filters.from, to: filters.to })}
           fields={
             <>
-          {has("vendor") && (vendors.data?.length ?? 0) > 1 && (
-            <Field label="Vendor">
-              {(id) => (
-                <NativeSelect id={id} value={filters.vendorId ?? ""} onChange={set("vendorId")}>
-                  <option value="">All vendors</option>
-                  {vendors.data!.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-          )}
           {has("vehicle") && (
             <Field label="Vehicle">
               {(id) => (
@@ -443,12 +430,14 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
             </Field>
           )}
           {has("customer") && (
-            <Field label="Customer">
+            <Field label="Client">
               {(id) => (
-                <NativeSelect id={id} value={filters.customerId ?? ""} onChange={set("customerId")}>
-                  <option value="">All customers</option>
-                  <Options kind="customers" />
-                </NativeSelect>
+                <ClientSelect
+                  id={id}
+                  value={filters.customerId ?? ""}
+                  onChange={(customerId) => set("customerId")({ target: { value: customerId } })}
+                  current={filters.customerId ? { id: filters.customerId, name: clients.data?.find((c) => c.id === filters.customerId)?.label ?? optionName([tenant, "customers", "options"], filters.customerId) ?? "Selected client" } : null}
+                />
               )}
             </Field>
           )}

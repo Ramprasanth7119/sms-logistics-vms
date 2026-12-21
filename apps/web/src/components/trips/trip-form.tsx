@@ -6,17 +6,21 @@ import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClientChoiceSelect, ExternalClientSelect } from "@/components/trips/client-choice";
+import { EXTERNAL } from "@/lib/sheet/client-choice";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useClientOptions, useIsDesk, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { orNull, useFormState } from "@/lib/forms";
 import { CustomFieldsEditor, checkFields, draftsFrom, type FieldDraft } from "./custom-fields";
 import { useInvalidateTrips } from "./trip-ui";
 import { useAttemptKey } from "@/lib/use-attempt-key";
 import { rowKey } from "@/lib/utils";
+import { tenantTimeZone } from "@/lib/dates";
+import { fromLocalInput, toLocalInput } from "./trip-time";
 
 interface StopDraft {
   key: string;
@@ -28,14 +32,6 @@ interface StopDraft {
 }
 
 const newStop = (): StopDraft => ({ key: rowKey(), place: "other", name: "", latitude: "", longitude: "" });
-
-/** ISO → value for <input type="datetime-local"> in local time. */
-function toLocalInput(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
-const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
 function stopsFrom(trip?: TripDetail): StopDraft[] {
   if (!trip) return [newStop(), newStop()];
@@ -55,13 +51,15 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   const invalidate = useInvalidateTrips();
   const myVendors = useSession((s) => s.me?.membership?.vendorIds ?? []);
   const vendors = useVendorOptions();
+  const desk = useIsDesk();
+  const deskClients = useClientOptions(desk).data ?? [];
   const planning = !trip || ["draft", "scheduled", "assigned"].includes(trip.status);
 
   const f = useFormState({
     vendorId: trip?.vendor.id ?? (myVendors.length === 1 ? myVendors[0]! : ""),
     customerId: trip?.customer?.id ?? "",
-    plannedDepartureAt: toLocalInput(trip?.plannedDepartureAt),
-    expectedArrivalAt: toLocalInput(trip?.expectedArrivalAt),
+    plannedDepartureAt: toLocalInput(trip?.plannedDepartureAt, tenantTimeZone()),
+    expectedArrivalAt: toLocalInput(trip?.expectedArrivalAt, tenantTimeZone()),
     cargoDescription: trip?.cargoDescription ?? "",
     cargoWeightTonnes: trip?.cargoWeightTonnes ?? "",
     packages: trip?.packages?.toString() ?? "",
@@ -80,11 +78,6 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
   const [extraErrors, setExtraErrors] = useState<Record<string, string>>({});
   const v = f.values;
 
-  const customers = useQuery({
-    queryKey: [tenant, "customers", "list", "picker"],
-    queryFn: () => api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } }),
-    enabled: open && can("customer.read"),
-  });
   const customer = useQuery({
     queryKey: [tenant, "customers", "detail", v.customerId],
     queryFn: () => api<CustomerDetail>(`/customers/${v.customerId}`),
@@ -119,22 +112,21 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         geofenceId: s.place.startsWith("fence:") ? s.place.slice(6) : null,
       }));
       const body = {
-        vendorId: v.vendorId,
-        customerId: orNull(v.customerId),
-        plannedDepartureAt: fromLocalInput(v.plannedDepartureAt),
-        expectedArrivalAt: fromLocalInput(v.expectedArrivalAt),
+        ...(desk ? {} : { vendorId: v.vendorId }),
+        customerId: orNull(v.customerId) ?? (desk && deskClients.length === 1 ? deskClients[0]!.id : null),
+        plannedDepartureAt: fromLocalInput(v.plannedDepartureAt, tenantTimeZone()),
+        expectedArrivalAt: fromLocalInput(v.expectedArrivalAt, tenantTimeZone()),
         cargoDescription: orNull(v.cargoDescription),
         cargoWeightTonnes: orNull(v.cargoWeightTonnes),
         packages: v.packages ? Number(v.packages) : null,
-        rateType: orNull(v.rateType),
-        rateAmount: orNull(v.rateAmount),
+        ...(desk ? {} : { rateType: orNull(v.rateType), rateAmount: orNull(v.rateAmount) }),
         estimatedDistanceKm: orNull(v.estimatedDistanceKm),
         lrNumber: orNull(v.lrNumber),
         ewayBillNumber: orNull(v.ewayBillNumber),
         notes: orNull(v.notes),
         customFields,
         indentType: v.indentType === "additional" ? "additional" : "actual",
-        thirdParty: v.account === "3pl",
+        ...(desk ? {} : { thirdParty: v.account === "3pl" }),
         ...(planning ? { stops: stopBody } : {}),
       };
       if (trip) {
@@ -147,12 +139,11 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               cargoDescription: body.cargoDescription,
               cargoWeightTonnes: body.cargoWeightTonnes,
               packages: body.packages,
-              rateType: body.rateType,
-              rateAmount: body.rateAmount,
+              ...(desk ? {} : { rateType: body.rateType, rateAmount: body.rateAmount }),
               notes: body.notes,
               customFields: body.customFields,
               indentType: body.indentType,
-              thirdParty: body.thirdParty,
+              ...(desk ? {} : { thirdParty: body.thirdParty }),
             };
         return api<TripDetail>(`/trips/${trip.id}`, { method: "PATCH", body: { ...editable, version: trip.version } });
       }
@@ -201,7 +192,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
       open={open}
       onOpenChange={onOpenChange}
       title={trip ? `Edit ${trip.code}` : "New trip"}
-      description={trip && !planning ? "The route and departure are fixed once the trip is dispatched." : "Plan the route, timing, cargo and rate. Assign a vehicle on the trip page."}
+      description={trip && !planning ? "The route and departure are fixed once the trip is dispatched." : `Plan the route, timing${desk ? " and cargo" : ", cargo and rate"}. Assign a vehicle on the trip page.`}
       onSubmit={() => {
         const checked = checkFields(extra);
         setExtraErrors(checked.errors);
@@ -213,7 +204,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
     >
       <FormSection title="Customer">
         <FormRow>
-          <Field label="Vendor" error={f.errors.vendorId}>
+          {!desk && <Field label="Truck owner" error={f.errors.vendorId}>
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.vendorId} onChange={f.set("vendorId")} required disabled={!planning || !!trip?.vehicle}>
                 <option value="">Choose…</option>
@@ -224,17 +215,18 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
                 ))}
               </NativeSelect>
             )}
-          </Field>
-          <Field label="Customer" hint="Optional" error={f.errors.customerId}>
+          </Field>}
+          <Field label="Client" hint={desk ? undefined : "Optional"} error={f.errors.customerId ?? f.errors.thirdParty}>
             {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={v.customerId} onChange={f.set("customerId")} disabled={!planning}>
-                <option value="">None</option>
-                {customers.data?.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </NativeSelect>
+              <ClientChoiceSelect
+                id={id}
+                aria-describedby={d}
+                value={v.account === "3pl" ? EXTERNAL : v.customerId}
+                onChange={(c) => (c === EXTERNAL ? (f.setValue("account", "3pl"), f.setValue("customerId", trip?.customer?.id ?? "")) : (f.setValue("account", "own"), f.setValue("customerId", c)))}
+                emptyLabel="None"
+                current={trip?.customer ? { id: trip.customer.id, name: trip.customer.name } : null}
+                disabled={!planning}
+              />
             )}
           </Field>
         </FormRow>
@@ -250,14 +242,11 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
               </NativeSelect>
             )}
           </Field>
-          <Field label="Account" error={f.errors.thirdParty}>
-            {(id, d) => (
-              <NativeSelect id={id} aria-describedby={d} value={v.account} onChange={f.set("account")}>
-                <option value="own">Own load</option>
-                <option value="3pl">3PL (external client)</option>
-              </NativeSelect>
-            )}
-          </Field>
+          {v.account === "3pl" ? (
+            <Field label="External client" hint="Optional">
+              {(id, d) => <ExternalClientSelect id={id} aria-describedby={d} value={v.customerId} onChange={(c) => f.setValue("customerId", c)} disabled={!planning} />}
+            </Field>
+          ) : null}
         </FormRow>
       </FormSection>
 
@@ -267,7 +256,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           {stops.map((s, i) => {
             const kind = i === 0 ? "Pickup" : i === stops.length - 1 ? "Drop" : `Waypoint ${i}`;
             return (
-              <li key={s.key} className="rounded-[20px] bg-surface-inset p-4">
+              <li key={s.key} className="rounded-xl bg-surface-inset p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
                     <MapPin className="size-4 text-ink-3" aria-hidden /> {kind}
@@ -352,7 +341,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
         </FormRow>
       </FormSection>
 
-      <FormSection title="Cargo and rate">
+      <FormSection title={desk ? "Cargo" : "Cargo and rate"}>
         <Field label="Cargo" error={f.errors.cargoDescription}>
           {(id, d) => <TextInput id={id} aria-describedby={d} value={v.cargoDescription} onChange={f.set("cargoDescription")} placeholder="Truck tyres, 120 units" />}
         </Field>
@@ -364,7 +353,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={v.packages} onChange={f.set("packages")} />}
           </Field>
         </FormRow>
-        <FormRow>
+        {!desk && <FormRow>
           <Field label="Rate" error={f.errors.rateType}>
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.rateType} onChange={f.set("rateType")}>
@@ -380,7 +369,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           <Field label="Amount (₹)" error={f.errors.rateAmount}>
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={v.rateAmount} onChange={f.set("rateAmount")} disabled={!v.rateType} />}
           </Field>
-        </FormRow>
+        </FormRow>}
         <Field label="Estimated distance (km)" hint="Calculated from the stops when empty" error={f.errors.estimatedDistanceKm}>
           {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={v.estimatedDistanceKm} onChange={f.set("estimatedDistanceKm")} disabled={!planning} />}
         </Field>
@@ -388,9 +377,12 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
 
       <FormSection title="Paperwork">
         <FormRow>
-          <Field label="LR number" error={f.errors.lrNumber}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} value={v.lrNumber} onChange={f.set("lrNumber")} />}
-          </Field>
+          {/* The LR is written at loading, so a new trip does not ask for it. */}
+          {trip && (
+            <Field label="LR number" error={f.errors.lrNumber}>
+              {(id, d) => <TextInput id={id} aria-describedby={d} value={v.lrNumber} onChange={f.set("lrNumber")} />}
+            </Field>
+          )}
           <Field label="E-way bill" hint="12 digits" error={f.errors.ewayBillNumber}>
             {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={v.ewayBillNumber} onChange={f.set("ewayBillNumber")} />}
           </Field>

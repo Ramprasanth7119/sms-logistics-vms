@@ -13,7 +13,6 @@ let as: Record<Who, Client>;
 const c: Record<string, string> = {}; // customer ids
 const trip: Record<string, string> = {}; // trip code -> id
 const who: Record<string, Client> = {};
-let adminOfB = "";
 
 const AMOUNT = "987654.32";
 
@@ -80,6 +79,9 @@ beforeAll(async () => {
   await make("T-MRF-3", c.MRF, paid, "completed", { ...billed("2026-12-01"), status: "paid", paidDate: "2026-12-05" });
   await make("T-APO-1", c.APOLLO, draft);
   await make("T-DC-1", c.APOLLO_DC);
+  // A 3PL trip that carries MRF as its customer: for SMS's own staff only.
+  await make("T-3PL-1", c.MRF);
+  await db.collection("trips").updateOne({ _id: trip["T-3PL-1"] as never }, { $set: { thirdParty: true } });
   await make("T-MILK-1", c.MILK);
   await make("T-NONE-1", null);
   // Marked Billed / Paid by finance by hand, with no VMS invoice.
@@ -107,13 +109,17 @@ beforeAll(async () => {
   await login("clienthq", "client_viewer", "customer", [c.HQ]);
   await login("clientshut", "client_viewer", "customer", [c.SHUT]);
   await login("dept", "department_admin", "tenant", undefined);
-  const b = await login("adminb2", "tenant_admin", "tenant", undefined, world.tenantB);
-  adminOfB = b.membershipId;
+  await login("adminb2", "tenant_admin", "tenant", undefined, world.tenantB);
 });
 
 const codes = (r: { data: any }) => (r.data.items as any[]).map((t) => t.tripNo).sort();
 
 describe("what a client sees", () => {
+  it("never reaches the payment totals or the staff trip list", async () => {
+    expect((await who.clientmrf!.call("GET", "/trips/payments")).status).toBe(403);
+    expect((await who.clientmrf!.call("GET", "/trips?payment=billed")).status).toBe(403);
+  });
+
   it("MRF sees only MRF trips, with the allowed fields and no money", async () => {
     const r = await who.clientmrf!.call("GET", "/client/trips");
     expect(r.status).toBe(200);
@@ -122,6 +128,12 @@ describe("what a client sees", () => {
     expect([...keys].sort()).toEqual(["customerName", "date", "from", "id", "paymentDueDate", "paymentStatus", "reachedAt", "status", "to", "tripNo", "vehicleNo"]);
     expect(JSON.stringify(r.data)).not.toMatch(/987654|incomeAmount|total|amount/i);
     expect(r.data.items[0].vehicleNo).toBe("TN01AB1234");
+  });
+
+  it("does not show MRF a 3PL trip, though staff see it", async () => {
+    expect(codes(await who.clientmrf!.call("GET", "/client/trips"))).not.toContain("T-3PL-1");
+    const staff = await who.dept!.call<{ items: { code: string }[] }>("GET", "/trips?view=all&thirdParty=true&limit=200");
+    expect(staff.data.items.map((x) => x.code)).toContain("T-3PL-1");
   });
 
   it("shows Unbilled / Billed (with due date) / Paid", async () => {
@@ -135,6 +147,29 @@ describe("what a client sees", () => {
     expect(codes(await who.clientmrf!.call("GET", "/client/trips?paymentStatus=unbilled"))).toEqual(["T-MRF-1"]);
     expect(codes(await who.clientmrf!.call("GET", "/client/trips?status=completed"))).toEqual(["T-MRF-2", "T-MRF-3"]);
     expect(codes(await who.clientmrf!.call("GET", "/client/trips?search=MRF-3"))).toEqual(["T-MRF-3"]);
+  });
+
+  it("follows the status finance entered on the trip, and still shows no money or invoice number", async () => {
+    const db = await world.db();
+    const set = (billing: object | null) => db.collection("trips").updateOne({ _id: trip["T-MRF-1"] } as never, { $set: { billing } });
+    const entry = { status: "billed", billDate: "2026-12-10", invoiceNumber: "SMS-77", creditDays: 15, dueDate: "2026-12-25", paidDate: null, source: "manual" };
+    const listed = async (status: string) => codes(await who.clientmrf!.call("GET", `/client/trips?paymentStatus=${status}`));
+    try {
+      await set(entry);
+      const r = await who.clientmrf!.call("GET", "/client/trips");
+      expect((r.data.items as any[]).find((t) => t.tripNo === "T-MRF-1")).toMatchObject({ paymentStatus: "billed", paymentDueDate: "2026-12-25" });
+      expect(JSON.stringify(r.data)).not.toContain("SMS-77");
+      expect(await listed("billed")).toEqual(["T-MRF-1", "T-MRF-2"]);
+      expect(await listed("unbilled")).toEqual([]);
+      await set({ ...entry, status: "paid", paidDate: "2026-12-18" });
+      expect(await listed("paid")).toEqual(["T-MRF-1", "T-MRF-3"]);
+      await set({ status: "unbilled", unbilledReason: "other", unbilledNote: "Waiting for the LR copy", source: "manual" });
+      const un = await who.clientmrf!.call("GET", "/client/trips?paymentStatus=unbilled");
+      expect(codes(un)).toEqual(["T-MRF-1"]);
+      expect(JSON.stringify(un.data)).not.toContain("Waiting for the LR copy");
+    } finally {
+      await set(null);
+    }
   });
 
   it("a draft invoice still reads as Unbilled to the client", async () => {
@@ -170,6 +205,7 @@ describe("what a client sees", () => {
     wb.worksheets[0]!.eachRow((row) => row.eachCell((cell) => cells.push(String(cell.value ?? ""))));
     expect(cells).toContain("T-MRF-2");
     expect(cells).not.toContain("T-APO-1");
+    expect(cells).not.toContain("T-3PL-1");
     expect(cells.join(" ")).not.toMatch(/987654/);
   });
 
@@ -274,74 +310,37 @@ describe("an MRF client cannot reach anything else", () => {
   });
 });
 
-describe("the Department login", () => {
+describe("client logins are granted by the Tenant Admin only", () => {
   const body = (roleKey: string, extra: Record<string, unknown> = {}) => ({ name: "New Client", email: `n${uuidv7()}@example.test`, roleKey, scopeType: roleKey === "client_viewer" ? "customer" : "tenant", vendorIds: [], customerIds: roleKey === "client_viewer" ? [c.MRF] : [], ...extra });
 
   it("creates, edits and disables a client login", async () => {
-    const made = await who.dept!.call("POST", "/users", body("client_viewer", { name: "Apollo Desk", customerIds: [c.APOLLO] }));
+    const made = await as.adminA.call("POST", "/users", body("client_viewer", { name: "Apollo Desk", customerIds: [c.APOLLO] }));
     expect(made.status).toBe(201);
     expect(made.data.customers.map((x: any) => x.id)).toEqual([c.APOLLO]);
     const db = await world.db();
     expect((await db.collection("memberships").findOne({ _id: made.data.membershipId as never }))?.customerIds).toEqual([c.APOLLO]);
-    const edited = await who.dept!.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.APOLLO, c.MILK] });
+    const edited = await as.adminA.call("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, customerIds: [c.APOLLO, c.MILK] });
     expect(edited.status).toBe(200);
     expect(edited.data.customers.map((x: any) => x.id).sort()).toEqual([c.APOLLO, c.MILK].sort());
-    const off = await who.dept!.call("PATCH", `/users/${made.data.membershipId}`, { version: edited.data.version, status: "disabled" });
+    const off = await as.adminA.call("PATCH", `/users/${made.data.membershipId}`, { version: edited.data.version, status: "disabled" });
     expect(off.status).toBe(200);
     expect(off.data.status).toBe("disabled");
     expect((await db.collection("audit_logs").countDocuments({ action: "membership.created", entityId: made.data.membershipId as never }))).toBe(1);
   });
 
-  it("cannot create or promote anyone to another role", async () => {
-    for (const roleKey of ["tenant_admin", "operations_manager", "fleet_manager", "finance_manager", "vendor_admin", "vendor_operator", "driver", "viewer", "department_admin"]) {
-      const r = await who.dept!.call("POST", "/users", body(roleKey, roleKey === "driver" || roleKey.startsWith("vendor") ? { scopeType: roleKey === "driver" ? "self" : "vendor", vendorIds: [world.v1] } : {}));
-      expect(r.status, roleKey).toBe(403);
-    }
-    const mine = await who.dept!.call("POST", "/users", body("client_viewer"));
-    expect(mine.status).toBe(201);
-    for (const roleKey of ["tenant_admin", "finance_manager", "department_admin"]) {
-      const r = await who.dept!.call("PATCH", `/users/${mine.data.membershipId}`, { version: mine.data.version, roleKey, scopeType: "tenant" });
-      expect(r.status, roleKey).toBe(403);
-    }
-    const db = await world.db();
-    const role = await db.collection("roles").findOne({ _id: (await db.collection("memberships").findOne({ _id: mine.data.membershipId as never }))!.roleId as never });
-    expect(role?.key).toBe("client_viewer");
-  });
-
-  it("cannot see, change or invite any user who is not a client login", async () => {
-    const list = await who.dept!.call("GET", "/users");
-    expect(list.status).toBe(200);
-    expect((list.data.items as any[]).every((u) => u.role.key === "client_viewer")).toBe(true);
-    for (const target of [world.users.adminA, world.users.financeA, world.users.opsA]) {
-      expect((await who.dept!.call("GET", `/users/${target.membershipId}`)).status).toBe(404);
-      expect((await who.dept!.call("PATCH", `/users/${target.membershipId}`, { version: 1, status: "disabled" })).status).toBe(404);
-      expect((await who.dept!.call("POST", `/users/${target.membershipId}/invite-link`)).status).toBe(404);
-    }
-    expect((await who.dept!.call("GET", `/users/${adminOfB}`)).status).toBe(404);
-    const db = await world.db();
-    expect((await db.collection("memberships").findOne({ _id: world.users.adminA.membershipId as never }))?.status).toBe("active");
-  });
-
   it("cannot give a client a customer of another organization, nor a client login the whole organization", async () => {
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { customerIds: [] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { scopeType: "tenant", customerIds: [] }))).status).toBe(422);
-    expect((await who.dept!.call("POST", "/users", body("client_viewer", { scopeType: "vendor", vendorIds: [world.v1], customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { customerIds: [c.OTHER_TENANT] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { scopeType: "tenant", customerIds: [] }))).status).toBe(422);
+    expect((await as.adminA.call("POST", "/users", body("client_viewer", { scopeType: "vendor", vendorIds: [world.v1], customerIds: [] }))).status).toBe(422);
   });
 
-  it("holds no business permission: trips, finance, customers' money, reports, files are refused", async () => {
-    for (const path of ["/trips", "/board", "/finance/invoices", "/reports", "/vehicles", "/vendors", "/audit-logs", "/exports/booking?from=2026-10-01&to=2026-10-31", "/client/trips/export"]) {
-      expect((await who.dept!.call("GET", path)).status, path).toBe(403);
-    }
-    expect((await who.dept!.call("POST", "/trips", {})).status).toBe(403);
-    expect((await who.dept!.call("POST", "/customers", { code: "Z", name: "Z" })).status).toBe(403);
-  });
-
-  it("does not let a vendor admin or anyone else grant a client login", async () => {
+  it("is not granted by the Operations Head (it grants Trip Desk logins) or anyone else", async () => {
     for (const k of ["vendorAdminV1", "opsA", "financeA", "viewerA"] as const) {
       const r = await as[k].call("POST", "/users", body("client_viewer"));
       expect(r.status, k).toBe(403);
     }
+    expect((await who.dept!.call("POST", "/users", body("client_viewer"))).status).toBe(403);
   });
 });
 
@@ -461,8 +460,8 @@ describe("changing a customer's parent or status", () => {
   });
 });
 
-describe("the Department login cannot probe or attach existing accounts", () => {
-  const refusal = "This email or phone number cannot be used for a new client login. Use a different one.";
+describe("the Operations Head cannot probe or attach existing accounts", () => {
+  const refusal = "This email or phone number cannot be used for a new login. Use a different one.";
 
   it("gives one answer for a staff email, another organization's email and a staff phone, and attaches nobody", async () => {
     const db = await world.db();
@@ -476,7 +475,7 @@ describe("the Department login cannot probe or attach existing accounts", () => 
       { email: `fresh-${uuidv7()}@example.test`, phone },
     ];
     for (const extra of tries) {
-      const r = await who.dept!.call("POST", "/users", body("client_viewer", extra));
+      const r = await who.dept!.call("POST", "/users", body("trip_desk", extra));
       expect(r.status, JSON.stringify(extra)).toBe(409);
       expect(r.data.detail, JSON.stringify(extra)).toBe(refusal);
       expect(JSON.stringify(r.data)).not.toMatch(/adminA|adminB|financeA|adminb2/i);
@@ -484,15 +483,17 @@ describe("the Department login cannot probe or attach existing accounts", () => 
     for (const u of [world.users.adminB.id, world.users.financeA.id]) {
       expect(await db.collection("memberships").countDocuments({ userId: u as never, tenantId: world.tenantA as never }), u).toBe(u === world.users.financeA.id ? 1 : 0);
     }
-    const role = await db.collection("roles").findOne({ key: "client_viewer", tenantId: null });
+    const role = await db.collection("roles").findOne({ key: "trip_desk", tenantId: null });
     expect(await db.collection("memberships").countDocuments({ tenantId: world.tenantA as never, roleId: role!._id, userId: { $in: [world.users.adminA.id, world.users.adminB.id, world.users.financeA.id] } as never })).toBe(0);
   });
 
-  it("an existing client login here gets the usual 'already has access'; a new address still works", async () => {
-    const again = await who.dept!.call("POST", "/users", body("client_viewer", { email: "clientmrf@example.test" }));
+  it("an existing desk login here gets the usual 'already has access'; a new address still works", async () => {
+    const email = `desk-${uuidv7()}@example.test`;
+    expect((await who.dept!.call("POST", "/users", body("trip_desk", { email }))).status).toBe(201);
+    const again = await who.dept!.call("POST", "/users", body("trip_desk", { email }));
     expect(again.status).toBe(409);
     expect(again.data.detail).toBe("This person already has access to this organization.");
-    expect((await who.dept!.call("POST", "/users", body("client_viewer"))).status).toBe(201);
+    expect((await who.dept!.call("POST", "/users", body("trip_desk"))).status).toBe(201);
   });
 
   it("the tenant admin keeps today's behaviour: another organization's admin is invited, not refused", async () => {
@@ -510,12 +511,13 @@ describe("list exports", () => {
     for (const path of [...exports, "/customers/export"]) expect((await who.clientmrf!.call("GET", path)).status, path).toBe(403);
   });
 
-  it("the Department login is refused every list export except customers (it holds customer.read)", async () => {
-    for (const path of exports) expect((await who.dept!.call("GET", path)).status, path).toBe(403);
-    expect((await who.dept!.call("GET", "/customers/export")).status).toBe(200);
+  it("the Operations Head exports trips and customers, never finance", async () => {
+    for (const path of ["/finance/invoices/export", "/finance/entries/export"]) expect((await who.dept!.call("GET", path)).status, path).toBe(403);
+    for (const path of ["/trips/export", "/customers/export"]) expect((await who.dept!.call("GET", path)).status, path).toBe(200);
   });
 });
 
 function body(roleKey: string, extra: Record<string, unknown> = {}) {
-  return { name: "New Client", email: `n${uuidv7()}@example.test`, roleKey, scopeType: roleKey === "client_viewer" ? "customer" : "tenant", vendorIds: [], customerIds: roleKey === "client_viewer" ? [c.MRF] : [], ...extra };
+  const scopeType = roleKey === "client_viewer" ? "customer" : roleKey === "trip_desk" ? "desk" : "tenant";
+  return { name: "New Login", email: `n${uuidv7()}@example.test`, roleKey, scopeType, vendorIds: [], customerIds: scopeType === "tenant" ? [] : [c.MRF], ...extra };
 }

@@ -65,6 +65,8 @@ export interface RaiseInput {
   latitude?: number | null;
   longitude?: number | null;
   data?: Record<string, unknown>;
+  /** Page in the app the bell opens, instead of the alert. */
+  link?: string;
   /** Raise at most once for this fingerprint, ever (e.g. one alert per fuel anomaly record). */
   once?: boolean;
   /** Rule already resolved by the caller (telemetry resolves all rules once per vehicle). */
@@ -241,7 +243,7 @@ export class AlertEngine {
       };
       // ON CONFLICT DO NOTHING (alerts_open_fingerprint_uq): a concurrent detection created it.
       if (!(await alerts.insertIgnore(created))) return null;
-      await this.notify(created, rule, "alert");
+      await this.notify(created, rule, "alert", undefined, input.link);
       await eventsService.emit({
         type: "alert.created",
         aggregateType: "alert",
@@ -273,7 +275,7 @@ export class AlertEngine {
    * mailboxes, Telegram and WhatsApp to mapped chats / numbers. A channel that is not set up is
    * recorded as skipped so the gap is visible in the delivery log.
    */
-  async notify(alert: AlertRow, rule: ResolvedRule, kind: "alert" | "repeat" | "escalation", roleOverride?: string[]): Promise<number> {
+  async notify(alert: AlertRow, rule: ResolvedRule, kind: "alert" | "repeat" | "escalation", roleOverride?: string[], link?: string): Promise<number> {
     return tx(async () => {
       const severity = alert.severity as Severity;
       const recipients = await this.recipientUsers(alert.tenantId, alert.vendorId, roleOverride ?? rule.recipients.roles, roleOverride ? [] : rule.recipients.userIds);
@@ -304,6 +306,7 @@ export class AlertEngine {
           id,
           tenantId: alert.tenantId,
           alertId: alert._id,
+          link: channel === "in_app" ? (link ?? null) : null,
           kind,
           channel,
           userId: to.userId ?? null,

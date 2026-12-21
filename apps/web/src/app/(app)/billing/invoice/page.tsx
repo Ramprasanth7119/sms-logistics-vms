@@ -2,10 +2,10 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { InvoiceDetail } from "@vms/contracts";
-import { ArrowLeft, Printer, Send } from "lucide-react";
+import { ArrowLeft, Banknote, Printer, Send } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
@@ -16,6 +16,8 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatDate, formatMoney } from "@/lib/format";
 import { QueryError } from "@/components/common/query-error";
+import { PaymentDialog } from "@/components/finance/billing/payments";
+import { INVOICE_VIEWS } from "@/components/finance/billing/shared";
 
 const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
 const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -58,7 +60,8 @@ function InvoiceView() {
   const id = useSearchParams().get("id") ?? "";
   const tenant = useTenantKey();
   const can = useCan();
-  const invalidate = useInvalidateFinance();
+  const invalidate = useInvalidateFinance(INVOICE_VIEWS);
+  const [paying, setPaying] = useState(false);
   const q = useQuery({ queryKey: [tenant, "finance", "invoice", id], queryFn: () => api<InvoiceDetail>(`/finance/invoices/${id}`), enabled: !!id });
   const issue = useMutation({
     mutationFn: (inv: InvoiceDetail) => api<InvoiceDetail>(`/finance/invoices/${inv.id}/issue`, { method: "POST", body: { version: inv.version } }),
@@ -69,14 +72,14 @@ function InvoiceView() {
     onError: (err) => toast.error(errorMessage(err)),
   });
   if (q.isError && !q.data) return <QueryError query={q} what="Invoice" />;
-  if (q.isLoading) return <Skeleton className="h-[600px] rounded-[32px]" />;
+  if (q.isLoading) return <Skeleton className="h-[37.5rem] rounded-2xl" />;
   const inv = q.data;
   if (!inv) return <EmptyState icon={Printer} title="Invoice not found" text="It may have been removed, or you do not have access." />;
   const intra = inv.taxType === "intra";
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href="/billing" className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-foreground">
+        <Link href="/billing?tab=invoices" className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden /> Billing
         </Link>
         <div className="flex items-center gap-2">
@@ -84,6 +87,11 @@ function InvoiceView() {
           {inv.status === "draft" && can("invoice.manage") && (
             <Button onClick={() => issue.mutate(inv)} disabled={issue.isPending}>
               <Send aria-hidden /> Issue invoice
+            </Button>
+          )}
+          {(inv.status === "issued" || inv.status === "partially_paid") && can("payment.manage") && (
+            <Button variant="outline" onClick={() => setPaying(true)}>
+              <Banknote aria-hidden /> Record payment
             </Button>
           )}
           <Button variant="outline" onClick={() => window.print()}>
@@ -121,7 +129,7 @@ function InvoiceView() {
           </div>
         </section>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[40rem] text-sm">
             <thead className="text-left text-xs text-ink-3">
               <tr className="border-b border-border">
                 <th className="py-2 pr-2 font-medium">#</th>
@@ -206,6 +214,7 @@ function InvoiceView() {
           <span>For {inv.seller.name} · Authorised signatory</span>
         </footer>
       </article>
+      {paying && <PaymentDialog prefill={{ customerId: inv.customer.id, invoiceId: inv.id, balance: inv.balance }} onClose={() => setPaying(false)} />}
     </>
   );
 }

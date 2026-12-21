@@ -9,6 +9,7 @@ import { TextInput } from "@/components/common/field";
 import { formatWhen } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { choiceFilter } from "@/lib/sheet/client-choice";
 import { api, downloadFile, errorMessage, fetchFile } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { localToday } from "@/lib/dates";
@@ -26,7 +27,7 @@ const MAX = 200;
  * History filters (and an optional period), or trips picked one by one. The PDF is made by the
  * server from the trips the user can see; printing opens that same PDF in the print dialog.
  */
-export function TripHistoryExport({ search, vendorId }: { search: string; vendorId: string }) {
+export function TripHistoryExport({ search, customerId }: { search: string; customerId: string }) {
   const [action, setAction] = useState<Action | null>(null);
   return (
     <>
@@ -36,12 +37,12 @@ export function TripHistoryExport({ search, vendorId }: { search: string; vendor
       <Button variant="outline" onClick={() => setAction("pdf")}>
         <FileDown aria-hidden /> Download PDF
       </Button>
-      {action && <ExportDialog action={action} search={search} vendorId={vendorId} onClose={() => setAction(null)} />}
+      {action && <ExportDialog action={action} search={search} customerId={customerId} onClose={() => setAction(null)} />}
     </>
   );
 }
 
-function ExportDialog({ action, search, vendorId, onClose }: { action: Action; search: string; vendorId: string; onClose: () => void }) {
+function ExportDialog({ action, search, customerId, onClose }: { action: Action; search: string; customerId: string; onClose: () => void }) {
   const tenant = useTenantKey();
   const today = localToday();
   const [from, setFrom] = useState("");
@@ -54,7 +55,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
   const query = {
     view: "history",
     search: search || undefined,
-    vendorId: vendorId || undefined,
+    ...choiceFilter(customerId),
     from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
     to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined,
   };
@@ -108,41 +109,41 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
       <DialogContent
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
           "sm:max-h-[min(92dvh,46rem)] sm:max-w-xl",
         )}
       >
         <DialogHeader className="px-6 pt-6 pb-4">
           <DialogTitle>{action === "print" ? "Print trip history" : "Download trip history"}</DialogTitle>
-          <DialogDescription>An A4 report with five trips to a page.{search || vendorId ? " The search and vendor filter of the list apply." : ""}</DialogDescription>
+          <DialogDescription>An A4 report with five trips to a page.{search || customerId ? " The search and client filter of the list apply." : ""}</DialogDescription>
         </DialogHeader>
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-6 pt-1 pb-5">
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
+            <label className="grid gap-1.5 text-[0.8125rem] font-medium text-ink-2">
               From
               <TextInput type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10" />
             </label>
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
+            <label className="grid gap-1.5 text-[0.8125rem] font-medium text-ink-2">
               To
               <TextInput type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-10" />
             </label>
           </div>
 
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-[15px] font-semibold">Trips to include</legend>
+            <legend className="mb-2 text-[0.9375rem] font-semibold">Trips to include</legend>
             {options.map((o) => (
               <label
                 key={o.value}
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-[20px] border px-4 py-3 transition-colors duration-[120ms]",
+                  "flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors duration-[120ms]",
                   mode === o.value ? "border-foreground bg-card" : "border-transparent bg-surface-inset hover:border-line-strong",
                 )}
               >
                 <input type="radio" name="trip-export-mode" value={o.value} checked={mode === o.value} onChange={() => setMode(o.value)} className="mt-1 accent-[var(--brand)]" />
                 <span className="grid">
                   <span className="text-sm font-semibold">{o.label}</span>
-                  <span className="text-[13px] text-ink-3">{o.hint}</span>
+                  <span className="text-[0.8125rem] text-ink-3">{o.hint}</span>
                 </span>
               </label>
             ))}
@@ -150,7 +151,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
 
           {mode === "pick" && trips.length > 0 && (
             <div className="grid gap-2">
-              <div className="flex items-center justify-between text-[13px] text-ink-3">
+              <div className="flex items-center justify-between text-[0.8125rem] text-ink-3">
                 <span>
                   {picked.size} of {trips.length} ticked
                 </span>
@@ -163,7 +164,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
                   </button>
                 </span>
               </div>
-              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-[20px] bg-surface-inset" aria-label="Trips">
+              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-xl bg-surface-inset" aria-label="Trips">
                 {trips.map((t) => (
                   <li key={t.id}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-[var(--row-hover)]">
@@ -193,7 +194,7 @@ function ExportDialog({ action, search, vendorId, onClose }: { action: Action; s
               {errorMessage(list.error)}
             </p>
           ) : trips.length === 0 ? (
-            <p role="status" className="rounded-[20px] bg-surface-inset px-4 py-3 text-sm text-ink-3">
+            <p role="status" className="rounded-xl bg-surface-inset px-4 py-3 text-sm text-ink-3">
               No trips in the history match these filters{from || to ? " and dates" : ""}. Change the period or clear the search to export.
             </p>
           ) : null}

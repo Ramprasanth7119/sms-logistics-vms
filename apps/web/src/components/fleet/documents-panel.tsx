@@ -101,7 +101,7 @@ function DocumentDialog({ ownerType, ownerId, mode, onClose }: { ownerType: Docu
             </Field>
           )}
           {v.docType === "id_proof" && (
-            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[0.8125rem]">
               Do not record full Aadhaar numbers. If an Aadhaar card is used as ID proof, enter only the last 4 digits and upload a masked copy.
             </p>
           )}
@@ -178,12 +178,12 @@ export function DocumentsPanel({ ownerType, ownerId, canManage }: { ownerType: D
       ) : items.length === 0 && missing.length === 0 ? (
         <EmptyState icon={FileText} title="No documents" text="Add registration, insurance and other documents with their expiry dates." />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset">
           {missing.map((t) => (
             <li key={`missing-${t}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
               <div className="min-w-[11rem] flex-1">
                 <p className="font-medium">{DOCUMENT_TYPE_LABELS[t]}</p>
-                <p className="text-[13px] text-ink-3">Required document not on file</p>
+                <p className="text-[0.8125rem] text-ink-3">Required document not on file</p>
               </div>
               <StatusPill styles={EXPIRY_STATUS} value="missing" />
               {canManage && (
@@ -200,7 +200,7 @@ export function DocumentsPanel({ ownerType, ownerId, canManage }: { ownerType: D
                   {DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType}
                   {!d.current && <span className="ml-2 text-xs font-normal text-muted-foreground">(previous version)</span>}
                 </p>
-                <p className="text-[13px] text-ink-3">
+                <p className="text-[0.8125rem] text-ink-3">
                   {[d.number, d.issuingAuthority].filter(Boolean).join(" · ") || "—"}
                   {d.expiresOn && ` · expires ${formatDate(d.expiresOn)}`}
                   {d.daysToExpiry !== null && d.current && d.daysToExpiry >= 0 && d.daysToExpiry <= 30 && ` (${d.daysToExpiry} days)`}

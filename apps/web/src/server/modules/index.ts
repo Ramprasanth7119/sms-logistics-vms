@@ -28,4 +28,5 @@ import "./imports";
 import "./rates";
 import "./exports";
 import "./client-portal";
+import "./desk";
 import "./internal";

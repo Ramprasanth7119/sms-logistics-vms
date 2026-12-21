@@ -43,7 +43,7 @@ export function TargetDialog({ target, onClose }: { target?: TargetItem; onClose
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{target ? "Edit destination" : "Add destination"}</DialogTitle>
-          <DialogDescription>A Telegram group, WhatsApp number or shared mailbox. Map it to the whole organization, a vendor or one vehicle.</DialogDescription>
+          <DialogDescription>A Telegram group, WhatsApp number or shared mailbox. Map it to the whole organization, a truck owner or one vehicle.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3 sm:grid-cols-2"
@@ -66,10 +66,10 @@ export function TargetDialog({ target, onClose }: { target?: TargetItem; onClose
           <Field label="Address" hint={hint} className="sm:col-span-2">
             {(id, d) => <TextInput id={id} aria-describedby={d} value={v.address} onChange={(e) => setV((x) => ({ ...x, address: e.target.value.trim() }))} required />}
           </Field>
-          <Field label="Vendor" hint="Empty: all vendors">
+          <Field label="Truck owner" hint="Empty: all truck owners">
             {(id, d) => (
               <NativeSelect id={id} aria-describedby={d} value={v.vendorId} onChange={(e) => setV((x) => ({ ...x, vendorId: e.target.value, vehicleId: "" }))}>
-                <option value="">All vendors</option>
+                <option value="">All truck owners</option>
                 {(vendors.data ?? []).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -87,7 +87,7 @@ export function TargetDialog({ target, onClose }: { target?: TargetItem; onClose
                   disabled={!v.vendorId}
                   loading={vehicles.isLoading}
                   clearable
-                  placeholder={"All of the vendor's vehicles"}
+                  placeholder={"All of the owner's vehicles"}
                   searchPlaceholder="Vehicle number, e.g. 2165"
                   onSearch={vehicles.setSearch}
                   footnote={vehicles.footnote}
@@ -142,7 +142,7 @@ export function Destinations() {
   return (
     <Panel
       title="Destinations"
-      description="Where Telegram, WhatsApp and team-mailbox notifications go. Alerts use the destinations of the organization, the alert's vendor and its vehicle."
+      description="Where Telegram, WhatsApp and team-mailbox notifications go. Alerts use the destinations of the organization, the alert's truck owner and its vehicle."
       actions={
         can("alert.manage") ? (
           <Button size="sm" onClick={() => setEditing("new")}>
@@ -155,7 +155,7 @@ export function Destinations() {
       {targets.isError && !targets.data ? (
         <QueryError query={targets} what="Alert recipients" card={false} />
       ) : targets.isLoading ? (
-        <Skeleton className="mx-5 mb-5 h-32 rounded-[20px] sm:mx-6" />
+        <Skeleton className="mx-5 mb-5 h-32 rounded-xl sm:mx-6" />
       ) : !targets.data?.length ? (
         <EmptyState icon={Send} title="No destinations" text="Add a Telegram group or WhatsApp number to receive alerts there." />
       ) : (
@@ -167,7 +167,7 @@ export function Destinations() {
                 <Icon className="size-5 shrink-0 text-ink-3" aria-label={CHANNEL_LABELS[t.channel]} />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">{t.name}</p>
-                  <p className="text-[13px] text-ink-3">
+                  <p className="text-[0.8125rem] text-ink-3">
                     {t.address} · {scopeLabel(t)} · {SEVERITY[t.minSeverity].label} and above{!t.enabled && " · paused"}
                   </p>
                 </div>

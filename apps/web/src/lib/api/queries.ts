@@ -1,15 +1,51 @@
 "use client";
 
+import { pickClients, pickExternal } from "@/lib/clients";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
-import type { BranchItem, DriverListItem, Page, VehicleListItem, VendorSummary } from "@vms/contracts";
-import { useState } from "react";
+import type { BranchItem, DeskVehicleItem, DriverListItem, Page, TripListItem, VehicleListItem, VendorSummary } from "@vms/contracts";
+import { useMemo, useState } from "react";
 import { api, errorMessage } from "./client";
 import { useCan, useSession } from "@/lib/auth/session";
+import { busyByTrip } from "@/lib/busy-trips";
 import { useDebounced } from "@/lib/use-debounced";
 
 /** Query keys are scoped by tenant so switching organization never shows stale data. */
 export function useTenantKey(): string {
   return useSession((s) => s.me?.tenant?.id ?? "none");
+}
+
+/** True for a Trip Desk login: no amounts, no 3PL, no truck owners, trucks from /desk/vehicles. */
+export function useIsDesk(): boolean {
+  return useSession((s) => s.me?.membership?.scopeType === "desk");
+}
+
+/** The trucks a Trip Desk may put on a trip (any truck of the company), with whether each is busy. */
+export function useDeskVehicles(tripId: string | null, enabled = true) {
+  const tenant = useTenantKey();
+  return useQuery({
+    queryKey: [tenant, "desk", "vehicles", tripId],
+    queryFn: () => api<DeskVehicleItem[]>("/desk/vehicles", { query: tripId ? { tripId } : {} }),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+/** Trucks and drivers held by another trip (id to trip code), so a picker can say so before saving. */
+export function useBusyTrips(tripId: string, enabled = true) {
+  const tenant = useTenantKey();
+  const { data } = useQuery({
+    queryKey: [tenant, "trips", "list", "busy"],
+    queryFn: async () => {
+      const [active, assigned] = await Promise.all([
+        api<Page<TripListItem>>("/trips", { query: { view: "active", limit: 200 } }),
+        api<Page<TripListItem>>("/trips", { query: { view: "upcoming", status: "assigned", limit: 200 } }),
+      ]);
+      return [...active.items, ...assigned.items];
+    },
+    enabled,
+    staleTime: 15_000,
+  });
+  return useMemo(() => busyByTrip(data ?? [], tripId), [data, tripId]);
 }
 
 /** All vendors the caller can see (for filters and pickers). */
@@ -23,6 +59,38 @@ export function useVendorOptions() {
     staleTime: 5 * 60_000,
   });
 }
+
+type CustomerOption = { id: string; name: string; code: string };
+
+function useCustomerOptions<T>(select: (all: CustomerOption[]) => T, enabled: boolean, deskSelect: (own: CustomerOption[]) => T) {
+  const tenant = useTenantKey();
+  const can = useCan();
+  const desk = useSession((s) => s.me?.membership?.scopeType === "desk");
+  const deskClients = useSession((s) => s.me?.membership?.customers);
+  // A Trip Desk may not list customers: its dropdowns hold its own clients, which the profile carries.
+  const own = useQuery({
+    queryKey: [tenant, "customers", "own"],
+    queryFn: async () => (deskClients ?? []).map((c) => ({ id: c.id, name: c.name, code: c.name })),
+    select: deskSelect,
+    enabled: desk && enabled,
+    staleTime: 60_000,
+  });
+  const all = useQuery({
+    queryKey: [tenant, "customers", "options"],
+    queryFn: async () => (await api<Page<CustomerOption>>("/customers", { query: { limit: 200 } })).items,
+    select,
+    enabled: enabled && !desk && can("customer.read"),
+    staleTime: 5 * 60_000,
+  });
+  return desk ? own : all;
+}
+
+/** The clients for a client dropdown (MRF, Apollo, Apollo DC), from the shared customers list. */
+// A Trip Desk lists exactly its own clients, under their own names.
+export const useClientOptions = (enabled = true) => useCustomerOptions(pickClients, enabled, (own) => own.map((c) => ({ id: c.id, label: c.name })));
+
+/** Every other customer: the 3PL (external) ones. */
+export const useExternalOptions = (enabled = true) => useCustomerOptions(pickExternal, enabled, () => []);
 
 export function useBranches() {
   const tenant = useTenantKey();

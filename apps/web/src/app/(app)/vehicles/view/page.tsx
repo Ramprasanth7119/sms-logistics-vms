@@ -94,7 +94,7 @@ function Vehicle360() {
             <Truck className="size-6" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{formatRegistration(v.registrationNumber)}</h1>
+            <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[1.75rem]">{formatRegistration(v.registrationNumber)}</h1>
             <p className="mt-1 text-sm text-ink-3">
               {[v.make, v.model].filter(Boolean).join(" ") || VEHICLE_TYPE_LABELS[v.vehicleType]} · {v.vendor.name}
               {v.branch ? ` · ${v.branch.name}` : ""}
@@ -150,7 +150,7 @@ function Vehicle360() {
             v.fuelSensor ? { icon: Fuel, label: "Fuel level", value: <FuelLevelValue v={v} /> } : { icon: Route, label: "Today", value: <TodayStatus v={v} /> },
           ].map((m) => (
             <div key={m.label} className="vms-tile px-4 py-3.5">
-              <dt className="flex items-center gap-1.5 text-[13px] text-ink-3">
+              <dt className="flex items-center gap-1.5 text-[0.8125rem] text-ink-3">
                 <m.icon className="size-3.5" aria-hidden /> {m.label}
               </dt>
               <dd className="mt-1.5 truncate text-base font-semibold">{m.value}</dd>

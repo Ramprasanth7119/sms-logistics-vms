@@ -25,7 +25,8 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday } from "@/lib/dates";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { leftToSettle } from "@/lib/advance-balance";
+import { formatDate, formatDateTime, formatMoney, formatMoneyExact } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { ADVANCE_STATUS, payeeName, useInvalidateAdvances } from "./advance-ui";
@@ -124,7 +125,7 @@ function SettlementList({
 }) {
   if (!items.length) return <p className="text-sm text-muted-foreground">Nothing settled yet.</p>;
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-surface-inset">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl bg-surface-inset">
       {items.map((x) => (
         <li key={x.id} className="grid gap-1 px-3 py-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -198,7 +199,7 @@ export function SettlementDialog({
   onClose: () => void;
   onSaved: (d: AdvanceDetail) => void;
 }) {
-  const left = Math.max(0, Number(advance.balance?.outstanding ?? 0) - Number(advance.balance?.pending ?? 0));
+  const left = leftToSettle(advance.balance);
   const f = useFormState({ amount: kind === "recovery" ? String(left || "") : "", category: "diesel", mode: "cash", reference: "", date: localToday(), note: "" });
   const attempt = useAttemptKey();
   const save = useMutation({
@@ -235,7 +236,7 @@ export function SettlementDialog({
         <DialogHeader>
           <DialogTitle>{kind === "recovery" ? "Money returned" : "Settle part of the advance"}</DialogTitle>
           <DialogDescription>
-            {advance.code} · {formatMoney(String(left))} left to settle
+            {advance.code} · {formatMoneyExact(String(left))} left to settle
             {Number(advance.balance?.pending ?? 0) > 0 ? ` (${formatMoney(advance.balance!.pending)} waiting for accounts)` : ""}
           </DialogDescription>
         </DialogHeader>
@@ -253,7 +254,7 @@ export function SettlementDialog({
             </FormError>
           )}
           <FormRow>
-            <Field label="Amount (₹)" error={f.errors.amount ?? (tooMuch ? `At most ${formatMoney(String(left))}` : undefined)}>
+            <Field label="Amount (₹)" error={f.errors.amount ?? (tooMuch ? `At most ${formatMoneyExact(String(left))}` : undefined)}>
               {(id) => <TextInput id={id} autoFocus inputMode="decimal" value={f.values.amount} onChange={f.set("amount")} aria-invalid={tooMuch || undefined} />}
             </Field>
             {kind === "expense" ? (
@@ -379,7 +380,7 @@ export function AdvanceDetailBody({
   const [settling, setSettling] = useState<"expense" | "recovery" | null>(null);
   const [asking, setAsking] = useState<"query" | "reply" | { reject: AdvanceSettlementItem } | null>(null);
   const payer = mode === "office" && can("advance.pay");
-  const left = Math.max(0, Number(a.balance?.outstanding ?? 0) - Number(a.balance?.pending ?? 0));
+  const left = leftToSettle(a.balance);
   const canSettle = a.status === "paid" && !!a.balance?.tracked && left > 0 && (mode === "own" || payer || can("advance.request"));
   const act = useMutation({
     mutationFn: (x: { path: string; body?: unknown }) => api<AdvanceDetail>(x.path, { method: "POST", body: x.body ?? {} }),
@@ -522,7 +523,7 @@ export function AdvanceDetailSheet({ advanceId, onClose, onPay }: { advanceId: s
                 <span>{a.code}</span>
                 <AdvanceStatePill a={a} />
                 {a.driver && (
-                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
+                  <Link href={`/account?driver=${a.driver.id}`} className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current">
                     <Eye className="size-3.5" aria-hidden /> Driver&apos;s view
                   </Link>
                 )}

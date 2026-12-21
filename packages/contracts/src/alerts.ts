@@ -294,6 +294,8 @@ export const deliveryListQuery = cursorPageQuery.extend({
 export const inboxItem = z.object({
   id: uuid,
   alertId: uuid.nullable(),
+  /** A page in the app to open; null for alerts and older messages. */
+  link: z.string().nullable(),
   title: z.string(),
   body: z.string(),
   severity: z.enum(SEVERITY_LEVELS),

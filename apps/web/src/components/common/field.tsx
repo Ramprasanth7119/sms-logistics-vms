@@ -20,11 +20,11 @@ export function Field({ label, error, hint, children, className }: FieldProps) {
       </label>
       {children(id, describedBy)}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-[13px] text-status-critical">
+        <p id={`${id}-error`} role="alert" className="text-[0.8125rem] text-status-critical">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-[13px] text-muted-foreground">
+        <p id={`${id}-hint`} className="text-[0.8125rem] text-muted-foreground">
           {hint}
         </p>
       ) : null}
@@ -33,14 +33,14 @@ export function Field({ label, error, hint, children, className }: FieldProps) {
 }
 
 const controlClass =
-  "h-11 w-full min-w-0 rounded-md border border-input bg-card px-4 text-[15px] text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 aria-invalid:border-status-critical";
+  "h-11 w-full min-w-0 rounded-md border border-input bg-card px-4 text-[0.9375rem] text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 aria-invalid:border-status-critical";
 
 export const TextInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(function TextInput({ className, ...props }, ref) {
   return <input ref={ref} className={cn(controlClass, className)} {...props} />;
 });
 
 export const NativeSelect = forwardRef<HTMLSelectElement, ComponentProps<"select">>(function NativeSelect({ className, ...props }, ref) {
-  return <select ref={ref} className={cn(controlClass, "pr-10", className)} {...props} />;
+  return <select ref={ref} className={cn(controlClass, "vms-select truncate pr-10", className)} {...props} />;
 });
 
 /** The form-level error under a form (the server's answer or a check that is not one field's). */

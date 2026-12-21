@@ -111,7 +111,7 @@ export function ComplianceCalendarPanel() {
       api<ComplianceCalendar>("/compliance/calendar", { query: { days: 120 } }),
   });
   const c = q.data;
-  if (!c) return <Skeleton className="mb-4 h-56 rounded-[32px]" />;
+  if (!c) return <Skeleton className="mb-4 h-56 rounded-2xl" />;
   // Columns are weeks (Monday first), rows weekdays.
   const first = new Date(`${c.from}T00:00:00Z`);
   const offset = (first.getUTCDay() + 6) % 7;
@@ -196,7 +196,7 @@ export function ComplianceCalendarPanel() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <p className="mb-1 text-[13px] font-medium text-ink-3">
+            <p className="mb-1 text-[0.8125rem] font-medium text-ink-3">
               {picked ? `Expiring ${formatDate(picked)}` : "Next to expire"}
             </p>
             <ul
@@ -226,7 +226,7 @@ export function ComplianceCalendarPanel() {
             </ul>
           </div>
           <div>
-            <p className="mb-1 text-[13px] font-medium text-ink-3">
+            <p className="mb-1 text-[0.8125rem] font-medium text-ink-3">
               Missing
             </p>
             <ul className="divide-y divide-border text-sm">

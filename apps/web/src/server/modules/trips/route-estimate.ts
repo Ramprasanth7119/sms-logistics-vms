@@ -1,4 +1,4 @@
-import { haversineKm, ROAD_FACTOR } from "@vms/domain";
+import { haversineKm, ROAD_FACTOR, runningLateMinutes } from "@vms/domain";
 import { placeOf } from "../reports/toll-estimate";
 
 /**
@@ -52,10 +52,11 @@ export interface Journey {
   progressPct: number;
   remainingKm: number;
   totalKm: number;
-  etaAt: string;
-  /** Minutes the arrival estimate is past the planned arrival (0 when on time or no plan). */
+  /** Only with a GPS position: otherwise the screens show the planned arrival. */
+  etaAt: string | null;
+  /** Minutes past the planned arrival (0 until it passes, or without a plan). */
   behindMinutes: number;
-  averageKph: number;
+  averageKph: number | null;
 }
 
 const toRad = (d: number) => (d * Math.PI) / 180;
@@ -88,6 +89,8 @@ export function buildJourney(input: {
   destinationName?: string;
   /** The truck's real position, when it has a tracker. */
   gps?: LL | null;
+  /** The arrival already worked out from that position (trip-progress.ts), so every screen shows the same one. */
+  measured?: { etaAt: Date; averageKph: number; remainingKm: number } | null;
   now?: Date;
 }): Journey | null {
   const now = input.now ?? new Date();
@@ -96,7 +99,7 @@ export function buildJourney(input: {
   if (straight < 3) return null;
   const totalKm = straight * ROAD_FACTOR;
   // A loaded truck averages 38 to 52 km/h door to door (tolls, traffic, driver rests): steady per trip.
-  const averageKph = Math.round(38 + hash(input.tripId) * 14);
+  const averageKph = input.measured?.averageKph ?? Math.round(38 + hash(input.tripId) * 14);
   // Demo time-lapse: JOURNEY_TIME_SCALE=60 plays one hour of driving per minute (default 1 = real time).
   const scale = Math.max(1, Number(process.env.JOURNEY_TIME_SCALE) || 1);
   const hours = (Math.max(0, now.getTime() - input.startedAt.getTime()) / 3_600_000) * scale;
@@ -113,10 +116,8 @@ export function buildJourney(input: {
     t = Math.max(0, Math.min(0.98, byPlan !== null && byPlan <= 1 ? byPlan : (hours * averageKph) / totalKm));
     pos = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   }
-  const remainingKm = Math.max(0, Math.round(totalKm * (1 - t)));
-  const etaAt = input.gps
-    ? new Date(now.getTime() + ((remainingKm / averageKph) * 3_600_000) / scale)
-    : new Date(input.startedAt.getTime() + ((totalKm / averageKph) * 3_600_000) / scale);
+  const remainingKm = input.measured ? Math.round(input.measured.remainingKm) : Math.max(0, Math.round(totalKm * (1 - t)));
+  const etaAt = input.measured ? input.measured.etaAt : input.gps ? new Date(now.getTime() + ((remainingKm / averageKph) * 3_600_000) / scale) : null;
 
   // Towns along the way (within 30 km of the line), in driving order.
   const onRoute = TOWN_LIST.map(([name, p]) => ({ name, p, ...along(a, b, p) }))
@@ -138,7 +139,7 @@ export function buildJourney(input: {
     : next ? `On the way to ${next.name}`
     : t < 0.12 ? `Just left ${orig}`
     : `On the way to ${dest}`;
-  const behindMinutes = input.expectedArrivalAt ? Math.max(0, Math.round((etaAt.getTime() - input.expectedArrivalAt.getTime()) / 60_000)) : 0;
+  const behindMinutes = runningLateMinutes({ status: "running", expectedArrivalAt: input.expectedArrivalAt }, now);
   return {
     source: input.gps ? "gps" : "estimated",
     headline,
@@ -152,8 +153,8 @@ export function buildJourney(input: {
     progressPct: Math.round(t * 100),
     remainingKm,
     totalKm: Math.round(totalKm),
-    etaAt: etaAt.toISOString(),
+    etaAt: etaAt?.toISOString() ?? null,
     behindMinutes,
-    averageKph,
+    averageKph: etaAt ? averageKph : null,
   };
 }

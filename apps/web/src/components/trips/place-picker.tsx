@@ -133,7 +133,7 @@ export const PlacePicker = forwardRef<
             }
           }}
           className={cn(
-            "h-11 w-full rounded-md border border-input bg-card pr-11 pl-10 text-[15px] font-medium text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:font-normal placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-status-critical",
+            "h-11 w-full rounded-md border border-input bg-card pr-11 pl-10 text-[0.9375rem] font-medium text-foreground outline-none transition-[border-color] duration-[120ms] placeholder:font-normal placeholder:text-subtle hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-invalid:border-status-critical",
           )}
         />
         <button
@@ -155,7 +155,7 @@ export const PlacePicker = forwardRef<
           <ul
             id={listId}
             role="listbox"
-            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-[20px] bg-popover p-1.5 text-sm text-popover-foreground shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]"
+            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl bg-popover p-1.5 text-sm text-popover-foreground shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]"
             // keep focus in the input while choosing with the mouse
             onMouseDown={(e) => e.preventDefault()}
           >
@@ -167,7 +167,7 @@ export const PlacePicker = forwardRef<
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(i)}
-                className={cn("flex min-h-10 cursor-pointer items-start gap-2 rounded-[12px] px-3 py-2", i === active && "bg-surface-inset")}
+                className={cn("flex min-h-10 cursor-pointer items-start gap-2 rounded-md px-3 py-2", i === active && "bg-surface-inset")}
               >
                 {row.kind === "place" ? (
                   <>
@@ -179,7 +179,7 @@ export const PlacePicker = forwardRef<
                           <span className="num rounded-full bg-surface-warm px-2 text-xs font-semibold text-ink-2">{row.p.code}</span>
                         )}
                       </span>
-                      {placeHint(row.p, kind) && <span className="block truncate text-[13px] text-ink-3">{placeHint(row.p, kind)}</span>}
+                      {placeHint(row.p, kind) && <span className="block truncate text-[0.8125rem] text-ink-3">{placeHint(row.p, kind)}</span>}
                     </span>
                   </>
                 ) : (

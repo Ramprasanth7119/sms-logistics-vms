@@ -22,13 +22,15 @@ import { AlertTriangle, ArrowDownUp, CheckCircle2, ChevronDown, IndianRupee, Loa
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ClientChoiceSelect, ExternalClientSelect } from "@/components/trips/client-choice";
+import { EXTERNAL } from "@/lib/sheet/client-choice";
 import { Field, FormError, NativeSelect, TextInput } from "@/components/common/field";
 import { SearchSelect } from "@/components/common/search-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
 import { keys } from "@/lib/api/keys";
-import { useDriverOptions, useTenantKey } from "@/lib/api/queries";
+import { useClientOptions, useDriverOptions, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday, tenantTimeZone } from "@/lib/dates";
 import { formatMoney, formatPhone } from "@/lib/format";
@@ -87,12 +89,15 @@ export function CreateTripDialog({
   onClose,
   vehicle: preset,
   onFullForm,
+  repeat,
 }: {
   open: boolean;
   onClose: () => void;
   /** Opened for one truck (daily board, Vehicle 360): shown at once, before the board list loads. */
   vehicle?: BoardRow;
   onFullForm?: () => void;
+  /** "Repeat trip": what carries over from an earlier trip (not the vehicle, driver, dates, LR or money). */
+  repeat?: { customerId: string; thirdParty: boolean; indentType: string; origin: PlaceValue; destination: PlaceValue };
 }) {
   const presetVehicle = preset?.vehicleId;
   const tenant = useTenantKey();
@@ -100,8 +105,8 @@ export function CreateTripDialog({
   const [vehicleId, setVehicleId] = useState(presetVehicle ?? "");
   // The driver picked for a vehicle; until one is picked, the vehicle's regular driver goes with it.
   const [driverChoice, setDriverChoice] = useState<{ vehicleId: string; driverId: string } | null>(null);
-  const [origin, setOrigin] = useState<PlaceValue>(EMPTY_PLACE);
-  const [destination, setDestination] = useState<PlaceValue>(EMPTY_PLACE);
+  const [origin, setOrigin] = useState<PlaceValue>(repeat?.origin ?? EMPTY_PLACE);
+  const [destination, setDestination] = useState<PlaceValue>(repeat?.destination ?? EMPTY_PLACE);
   const [moreOpen, setMoreOpen] = useState(false);
   const [extra, setExtra] = useState<FieldDraft[]>([]);
   const [created, setCreated] = useState<TripDetail | null>(null);
@@ -112,7 +117,7 @@ export function CreateTripDialog({
   const [advanceAmount, setAdvanceAmount] = useState<{ lane: string; value: string } | null>(null);
   const can = useCan();
   const canAdvance = can("advance.request");
-  const f = useFormState({ loadingDate: localToday(), customerId: "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
+  const f = useFormState({ loadingDate: localToday(), customerId: repeat?.customerId ?? "", freightAmount: "", start: "", indentType: repeat?.indentType ?? "actual", account: repeat?.thirdParty ? "3pl" : "own" });
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   // One key per attempt: a double click or a retry after a lost response cannot create two trips.
   const attempt = useRef<string>("");
@@ -134,12 +139,7 @@ export function CreateTripDialog({
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const customers = useQuery({
-    queryKey: [tenant, "customers", "options"],
-    queryFn: async () => (await api<Page<{ id: string; name: string; code: string }>>("/customers", { query: { limit: 200 } })).items,
-    enabled: open,
-    staleTime: 5 * 60_000,
-  });
+  const clients = useClientOptions(open);
   const active = useQuery({
     queryKey: [tenant, "trips", "list", "create-trip-busy"],
     queryFn: async () => (await api<Page<TripListItem>>("/trips", { query: { view: "active", limit: 200 } })).items,
@@ -160,8 +160,10 @@ export function CreateTripDialog({
       return next;
     });
 
-  const mrf = customers.data?.find((c) => c.name.toUpperCase() === "MRF");
-  const customerId = f.values.customerId || mrf?.id || "";
+  const mrf = clients.data?.find((c) => c.label === "MRF");
+  const external = f.values.account === "3pl";
+  // Own loads default to MRF; an external (3PL) client is usually not listed, so it starts blank.
+  const customerId = f.values.customerId || (external ? "" : (mrf?.id ?? ""));
   const driver = drivers.items.find((d) => d.id === driverId);
   const replacement = !!driverId && !!row && driverId !== row.driver?.id;
   const busyDriver = useMemo(() => {
@@ -234,17 +236,20 @@ export function CreateTripDialog({
     };
   });
 
+  // "Create another" keeps the places and the client (the usual next load is the same lane); the rest starts blank.
   const reset = (keep = true) => {
     setVehicleId("");
     setDriverChoice(null);
-    setOrigin(EMPTY_PLACE);
-    setDestination(EMPTY_PLACE);
+    if (!keep) {
+      setOrigin(EMPTY_PLACE);
+      setDestination(EMPTY_PLACE);
+    }
     setExtra([]);
     setLocalErrors({});
     setAdvanceAmount(null);
     setGiveAdvance(true);
     setAdvanceResult(null);
-    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", lrNumber: "", freightAmount: "", start: "", indentType: "actual", account: "own" });
+    f.reset({ loadingDate: keep ? f.values.loadingDate : localToday(), customerId: keep ? f.values.customerId : "", freightAmount: "", start: "", indentType: "actual", account: keep ? f.values.account : "own" });
     attempt.current = "";
   };
 
@@ -320,7 +325,6 @@ export function CreateTripDialog({
       originRef: origin.ref ?? undefined,
       destinationRef: destination.ref ?? undefined,
       loadingDate: f.values.loadingDate,
-      lrNumber: f.values.lrNumber.trim() || undefined,
       // blank freight: the rate card (server), else what this lane was charged last
       freightAmount: freight ? Number(freight) : usualFreight?.source === "trips" ? Number(usualFreight.amount) : undefined,
       start: f.values.start === "yes",
@@ -330,7 +334,7 @@ export function CreateTripDialog({
     } });
   };
 
-  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.lrNumber, f.values.freightAmount, f.values.start, f.values.indentType === "additional", f.values.account === "3pl"].filter(Boolean).length + extra.length;
+  const optionalCount = [f.values.customerId && f.values.customerId !== mrf?.id, f.values.freightAmount, f.values.start, f.values.indentType === "additional", f.values.account === "3pl"].filter(Boolean).length + extra.length;
   const serverError = (k: string, ...alt: string[]) => errors[k] ?? alt.map((a) => errors[a]).find(Boolean);
 
   return (
@@ -339,7 +343,7 @@ export function CreateTripDialog({
         className={cn(
           "flex flex-col gap-0 overflow-hidden p-0",
           // phones: the whole screen; larger screens: a centred form
-          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
+          "max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none",
           "sm:max-h-[min(92dvh,52rem)] sm:max-w-2xl",
         )}
         initialFocus={() => (presetVehicle ? fromRef.current : vehicleButton.current?.querySelector("button")) ?? true}
@@ -507,17 +511,17 @@ export function CreateTripDialog({
                 </Field>
               </div>
 
-              <section className="rounded-[20px] bg-surface-inset">
+              <section className="rounded-xl bg-surface-inset">
                 <button
                   type="button"
-                  className="flex min-h-12 w-full items-center justify-between gap-2 rounded-[20px] px-4 py-3 text-left text-sm font-semibold"
+                  className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-4 py-3 text-left text-sm font-semibold"
                   aria-expanded={moreOpen}
                   onClick={() => setMoreOpen((o) => !o)}
                 >
                   <span>
                     Optional fields
-                    <span className="ml-2 text-[13px] font-normal text-ink-3">
-                      {optionalCount ? `${optionalCount} filled` : `Customer${mrf ? " (MRF)" : ""}, LR number, freight, more`}
+                    <span className="ml-2 text-[0.8125rem] font-normal text-ink-3">
+                      {optionalCount ? `${optionalCount} filled` : `Client${mrf ? " (MRF)" : ""}, freight, more`}
                     </span>
                   </span>
                   <ChevronDown className={cn("size-4 text-ink-3 transition-transform duration-200 ease-[var(--ease-out)]", moreOpen && "rotate-180")} aria-hidden />
@@ -525,20 +529,22 @@ export function CreateTripDialog({
                 {moreOpen && (
                   <div className="grid gap-4 px-4 pt-1 pb-4">
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-                      <Field label="Customer" error={serverError("customerId")}>
-                        {(id) => (
-                          <SearchSelect
+                      <Field label="Client" error={serverError("customerId", "thirdParty")}>
+                        {(id, d) => (
+                          <ClientChoiceSelect
                             id={id}
-                            value={customerId}
-                            loading={customers.isLoading}
-                            options={(customers.data ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.code }))}
-                            onChange={(v) => f.setValue("customerId", v)}
+                            aria-describedby={d}
+                            value={external ? EXTERNAL : customerId}
+                            emptyLabel={mrf ? undefined : "Not set"}
+                            onChange={(c) => (c === EXTERNAL ? (f.setValue("account", "3pl"), f.setValue("customerId", "")) : (f.setValue("account", "own"), f.setValue("customerId", c)))}
                           />
                         )}
                       </Field>
-                      <Field label="LR number" error={serverError("lrNumber")}>
-                        {(id, d) => <TextInput id={id} aria-describedby={d} value={f.values.lrNumber} onChange={f.set("lrNumber")} maxLength={40} placeholder="e.g. 24170" />}
-                      </Field>
+                      {external && (
+                        <Field label="External client" hint="Optional">
+                          {(id, d) => <ExternalClientSelect id={id} aria-describedby={d} value={f.values.customerId} onChange={(c) => f.setValue("customerId", c)} />}
+                        </Field>
+                      )}
                       <Field
                         label="Freight ₹"
                         error={serverError("freightAmount", "rateAmount")}
@@ -574,19 +580,11 @@ export function CreateTripDialog({
                           </NativeSelect>
                         )}
                       </Field>
-                      <Field label="Account" error={serverError("thirdParty")}>
-                        {(id, d) => (
-                          <NativeSelect id={id} aria-describedby={d} value={f.values.account} onChange={f.set("account")}>
-                            <option value="own">Own load</option>
-                            <option value="3pl">3PL (external client)</option>
-                          </NativeSelect>
-                        )}
-                      </Field>
                       <label className="flex items-start gap-2 self-end pb-2 text-sm">
                         <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={f.values.start === "yes"} onChange={(e) => f.setValue("start", e.target.checked ? "yes" : "")} />
                         <span>
                           Truck has already left
-                          <span className="block text-[13px] text-ink-3">Starts the trip now (in transit).</span>
+                          <span className="block text-[0.8125rem] text-ink-3">Starts the trip now (in transit).</span>
                         </span>
                       </label>
                     </div>
@@ -610,7 +608,7 @@ export function CreateTripDialog({
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
               {onFullForm && (
-                <button type="button" className="mr-auto min-h-9 rounded-full text-[13px] text-ink-3 underline-offset-2 hover:text-foreground hover:underline" onClick={onFullForm}>
+                <button type="button" className="mr-auto min-h-9 rounded-full text-[0.8125rem] text-ink-3 underline-offset-2 hover:text-foreground hover:underline" onClick={onFullForm}>
                   Waypoints or a draft? Full form
                 </button>
               )}
@@ -632,7 +630,7 @@ export function CreateTripDialog({
 
 function VehicleCard({ row, driver, replacement }: { row: BoardRow; driver: DriverOption | null; replacement: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] bg-surface-inset px-4 py-3 text-sm sm:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface-inset px-4 py-3 text-sm sm:grid-cols-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <Truck className="size-5 shrink-0 text-ink-3" aria-hidden />
         <div className="min-w-0">
@@ -648,7 +646,7 @@ function VehicleCard({ row, driver, replacement }: { row: BoardRow; driver: Driv
         <div className="min-w-0">
           <p className="truncate font-medium">
             {driver?.name ?? row.driver?.name ?? "No driver"}
-            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
+            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {driver ? [formatPhone(driver.phone), driver.code].filter(Boolean).join(" · ") : row.driver ? formatPhone(row.driver.phone) : "Choose a driver for this trip"}
@@ -672,7 +670,7 @@ function Created({
 }) {
   return (
     <div className="grid content-start gap-4 overflow-y-auto px-6 pt-1 pb-6">
-      <div className="tone-good flex items-start gap-3 rounded-[20px] px-4 py-3.5">
+      <div className="tone-good flex items-start gap-3 rounded-xl px-4 py-3.5">
         <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
         <div className="min-w-0 text-sm">
           <p className="num text-base font-semibold text-foreground">{trip.code}</p>
@@ -686,13 +684,12 @@ function Created({
             {TRIP_STATUS_LABELS[trip.status]}
             {trip.plannedDepartureAt && ` · ${new Date(trip.plannedDepartureAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: tenantTimeZone() })}`}
             {trip.rateAmount && ` · freight ${formatMoney(trip.rateAmount)}`}
-            {trip.lrNumber && ` · LR ${trip.lrNumber}`}
           </p>
           {trip.customFields.length > 0 && <p className="text-muted-foreground">{trip.customFields.map((c) => `${c.label}: ${c.value}`).join(" · ")}</p>}
         </div>
       </div>
       {advance && "advance" in advance && (
-        <p className="flex items-start gap-2 rounded-[20px] bg-surface-inset px-4 py-3 text-sm">
+        <p className="flex items-start gap-2 rounded-xl bg-surface-inset px-4 py-3 text-sm">
           <IndianRupee className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
           <span>
             Trip advance <span className="num font-semibold">{advance.advance.code}</span> of {formatMoney(advance.advance.amount)} for {trip.driver?.name}{" "}
@@ -701,7 +698,7 @@ function Created({
         </p>
       )}
       {advance && "error" in advance && (
-        <p className="tone-warning flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="alert">
+        <p className="tone-warning flex items-start gap-2 rounded-xl px-4 py-3 text-sm" role="alert">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             The trip is saved, but the trip advance was not raised: {advance.error}{" "}
@@ -748,16 +745,16 @@ function LaneChargesPanel({
   onAmount: (v: string) => void;
   error?: string;
 }) {
-  if (loading || !costs) return <p className="rounded-[20px] bg-surface-inset px-4 py-3 text-[13px] text-ink-3">Looking up the charges on this lane…</p>;
+  if (loading || !costs) return <p className="rounded-xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-3">Looking up the charges on this lane…</p>;
   const advance = costs.charges.find((c) => c.key === "tripAdvance");
   const others = costs.charges.filter((c) => c.key !== "tripAdvance");
   const range = (c: (typeof costs.charges)[number]) => (c.min !== c.max ? ` (${formatMoney(c.min)}–${formatMoney(c.max)})` : "");
   const when = costs.lastTripAt ? new Date(costs.lastTripAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: tenantTimeZone() }) : null;
   return (
-    <section className="grid gap-3 rounded-[20px] bg-surface-inset px-4 py-4" aria-label="Charges on this lane">
+    <section className="grid gap-3 rounded-xl bg-surface-inset px-4 py-4" aria-label="Charges on this lane">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="text-sm font-semibold">Charges on this lane</p>
-        <p className="text-[13px] text-ink-3">
+        <p className="text-[0.8125rem] text-ink-3">
           {costs.trips ? `From ${costs.trips} earlier trip${costs.trips === 1 ? "" : "s"}${when ? ` · last ${when}` : ""}` : "New lane — no earlier trips"}
         </p>
       </div>
@@ -765,7 +762,7 @@ function LaneChargesPanel({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
           {others.map((c) => (
             <div key={c.key} className="min-w-0">
-              <dt className="text-[13px] text-ink-3">
+              <dt className="text-[0.8125rem] text-ink-3">
                 {LANE_CHARGE_LABELS[c.key]}
                 {c.source === "rate_card" && " · rate card"}
               </dt>

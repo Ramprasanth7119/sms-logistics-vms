@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUploadRequest, createUserRequest, email, loginRequest, ownerFilesQuery, phoneE164, REPORT_KEYS, tripInput, tripListQuery, updateMembershipRequest } from "./index";
+import { advanceInput, createUploadRequest, createUserRequest, email, loginRequest, ownerFilesQuery, phoneE164, REPORT_KEYS, settlementInput, tripInput, tripListQuery, updateMembershipRequest } from "./index";
 
 const VENDOR_1 = "01a117c0-076d-750a-9d3e-ae22245577d3";
 const VENDOR_2 = "01a117c0-076d-750a-9d3e-ae22245577d4";
@@ -70,5 +70,14 @@ describe("LR copy, indent type and 3PL contracts", () => {
   });
   it("lists the two counts reports", () => {
     expect(REPORT_KEYS).toEqual(expect.arrayContaining(["indent_counts_weekly", "indent_counts_monthly"]));
+  });
+});
+
+describe("advance amounts", () => {
+  it("takes rupees and paise, and refuses a third decimal", () => {
+    const advance = (amount: number) => advanceInput.safeParse({ payeeName: "Clerk", type: "trip", amount }).success;
+    const settlement = (amount: number) => settlementInput.safeParse({ kind: "recovery", mode: "cash", amount }).success;
+    for (const ok of [1200.55, 0.1, 1, 999999.99]) expect([advance(ok), settlement(ok)], String(ok)).toEqual([true, true]);
+    for (const bad of [1200.555, 0.001]) expect([advance(bad), settlement(bad)], String(bad)).toEqual([false, false]);
   });
 });

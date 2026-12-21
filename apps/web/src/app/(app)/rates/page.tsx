@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { Field, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FormRow, SheetForm } from "@/components/common/sheet-form";
 import { FilterChips, Segmented } from "@/components/common/status";
@@ -20,6 +20,7 @@ import { localToday } from "@/lib/dates";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useFormState } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { ClientSelect } from "@/components/common/client-select";
 import { useSearchTerm } from "@/lib/use-debounced";
 import { TabPanel, UnderlineTabs } from "@/components/common/tabs";
 
@@ -108,7 +109,7 @@ function RatesTab() {
     <>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search lanes" placeholder="Place or cluster" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
         <Segmented
@@ -131,7 +132,7 @@ function RatesTab() {
           <EmptyState icon={BadgeIndianRupee} title="Rates could not load" text={errorMessage(q.error)} action={<Button onClick={() => void q.refetch()}>Try again</Button>} />
         </div>
       ) : q.isLoading ? (
-        <Skeleton className="h-48 rounded-[32px]" />
+        <Skeleton className="h-48 rounded-2xl" />
       ) : !items.length ? (
         <div className="vms-card">
           <EmptyState
@@ -327,14 +328,7 @@ function RateForm({ rate, onClose }: { rate: LaneRate | null; onClose: () => voi
         </Field>
         <Field label="Customer" error={f.errors.customerId}>
           {(id) => (
-            <NativeSelect id={id} value={customerId} onChange={f.set("customerId")}>
-              <option value="">Any customer</option>
-              {customers.data?.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
+            <ClientSelect external id={id} value={customerId} onChange={(v) => f.setValue("customerId", v)} emptyLabel="Any customer" current={rate?.customer ? { id: rate.customer.id, name: rate.customer.name } : null} />
           )}
         </Field>
         <Field label="Applies from" error={f.errors.effectiveFrom}>
@@ -406,7 +400,7 @@ function CheckTab() {
         />
       </div>
       {q.isLoading ? (
-        <Skeleton className="h-48 rounded-[32px]" />
+        <Skeleton className="h-48 rounded-2xl" />
       ) : !items.length ? (
         <div className="vms-card">
           <EmptyState
@@ -450,7 +444,7 @@ function CheckTab() {
                       {i.difference ? `${Number(i.difference) > 0 ? "+" : ""}${formatMoney(i.difference)}` : "—"}
                     </td>
                     <td className="px-5 py-2.5">
-                      <span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
+                      <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
                     </td>
                   </tr>
                 ))}

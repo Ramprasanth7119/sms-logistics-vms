@@ -34,7 +34,7 @@ function ComplianceBar({ label, icon: Icon, c }: { label: string; icon: typeof T
       <div className="flex h-3 gap-1 overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.label}: ${p.n}`).join(", ")}>
         {parts.map((p) => p.n > 0 && <span key={p.key} className={p.cls} style={{ width: `${(p.n / total) * 100}%` }} />)}
       </div>
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-3">
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-ink-3">
         {parts.map((p) => (
           <li key={p.key} className="flex items-center gap-1.5">
             <span className={`size-2.5 rounded-full ${p.cls}`} aria-hidden />
@@ -106,7 +106,7 @@ export default function CompliancePage() {
           <EmptyState icon={FileText} title="Nothing here" text="No documents match this filter." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[45rem] text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
                   <th scope="col" className="h-10 px-4 font-medium">Record</th>
@@ -123,10 +123,10 @@ export default function CompliancePage() {
                       <Link href={ownerHref(d)} className="font-medium text-primary hover:underline">
                         {d.ownerType === "vehicle" ? formatRegistration(d.ownerLabel) : d.ownerLabel}
                       </Link>
-                      <span className="block text-[13px] capitalize text-ink-3">{d.ownerType}</span>
+                      <span className="block text-[0.8125rem] capitalize text-ink-3">{d.ownerType}</span>
                     </td>
                     <td className="px-3 py-3">{DOCUMENT_TYPE_LABELS[d.docType] ?? d.docType}</td>
-                    <td className="num px-3 py-3 text-[13px]">{d.number ?? "—"}</td>
+                    <td className="num px-3 py-3 text-[0.8125rem]">{d.number ?? "—"}</td>
                     <td className="px-3 py-3 num">
                       {formatDate(d.expiresOn)}
                       {d.daysToExpiry !== null && (

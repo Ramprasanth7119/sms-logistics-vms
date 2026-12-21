@@ -6,8 +6,9 @@ import { TENANT_PERMISSIONS, type Permission } from "./catalog";
  * - vendor: only data belonging to the vendors listed on the membership
  * - self:   only the user's own records (drivers)
  * - customer: only trips of the customers listed on the membership, and their children (client logins)
+ * - desk: trips of the listed customers (and their children) that can be added to and worked on (Trip Desk logins)
  */
-export const SCOPE_TYPES = ["tenant", "vendor", "self", "customer"] as const;
+export const SCOPE_TYPES = ["tenant", "vendor", "self", "customer", "desk"] as const;
 export type ScopeType = (typeof SCOPE_TYPES)[number];
 
 export const SYSTEM_ROLE_KEYS = [
@@ -21,6 +22,7 @@ export const SYSTEM_ROLE_KEYS = [
   "viewer",
   "department_admin",
   "client_viewer",
+  "trip_desk",
 ] as const;
 export type SystemRoleKey = (typeof SYSTEM_ROLE_KEYS)[number];
 
@@ -35,6 +37,42 @@ export interface RoleDefinition {
 
 const FILES: Permission[] = ["file.upload", "file.read"];
 
+const OPERATIONS_MANAGER_PERMISSIONS: Permission[] = [
+    ...FILES,
+    "user.read",
+    "vendor.read",
+    "customer.read",
+    "vehicle.read",
+    "driver.read",
+    "device.read",
+    "document.read",
+    "trip.read",
+    "trip.create",
+    "trip.update",
+    "trip.assign",
+    "trip.start",
+    "trip.complete",
+    "trip.cancel",
+    "trip.swap_vehicle",
+    "advance.read",
+    "advance.request",
+    "data.import",
+    "rate.manage",
+    "tracking.read",
+    "geofence.read",
+    "geofence.manage",
+    "fuel.read",
+    "maintenance.read",
+    "alert.read",
+    "alert.acknowledge",
+    "alert.manage",
+    "notification.manage",
+    "report.read",
+    "report.export",
+];
+
+const DESK_PERMISSIONS: Permission[] = ["trip.read", "trip.create", "trip.update", "trip.assign", "trip.start", "trip.complete", "file.upload", "file.read"];
+
 export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   tenant_admin: {
     key: "tenant_admin",
@@ -48,39 +86,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
     name: "Operations Manager",
     description: "Runs day-to-day operations: trips, live tracking, geofences and alerts.",
     allowedScopes: ["tenant", "vendor"],
-    permissions: [
-      ...FILES,
-      "user.read",
-      "vendor.read",
-      "customer.read",
-      "vehicle.read",
-      "driver.read",
-      "device.read",
-      "document.read",
-      "trip.read",
-      "trip.create",
-      "trip.update",
-      "trip.assign",
-      "trip.start",
-      "trip.complete",
-      "trip.cancel",
-      "trip.swap_vehicle",
-      "advance.read",
-      "advance.request",
-      "data.import",
-      "rate.manage",
-      "tracking.read",
-      "geofence.read",
-      "geofence.manage",
-      "fuel.read",
-      "maintenance.read",
-      "alert.read",
-      "alert.acknowledge",
-      "alert.manage",
-      "notification.manage",
-      "report.read",
-      "report.export",
-    ],
+    permissions: OPERATIONS_MANAGER_PERMISSIONS,
   },
   fleet_manager: {
     key: "fleet_manager",
@@ -253,10 +259,10 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   },
   department_admin: {
     key: "department_admin",
-    name: "Department",
-    description: "Creates, edits and disables client logins and chooses which customers each one sees. Nothing else.",
+    name: "Operations Head",
+    description: "Runs trips for every client and creates the Trip Desk logins. Cannot change rates or finance.",
     allowedScopes: ["tenant"],
-    permissions: ["user.read", "user.manage", "role.read", "customer.read"],
+    permissions: [...OPERATIONS_MANAGER_PERMISSIONS.filter((p) => p !== "rate.manage"), "user.manage", "role.read"],
   },
   client_viewer: {
     key: "client_viewer",
@@ -264,6 +270,13 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
     description: "A customer's login: read-only status and payment status of its own trips. No amounts.",
     allowedScopes: ["customer"],
     permissions: ["client_trip.read"],
+  },
+  trip_desk: {
+    key: "trip_desk",
+    name: "Trip Desk",
+    description: "Works only on the trips of its ticked clients: adds trips, assigns trucks, uploads the LR copy and completes. Sees no amounts.",
+    allowedScopes: ["desk"],
+    permissions: [...DESK_PERMISSIONS],
   },
 };
 

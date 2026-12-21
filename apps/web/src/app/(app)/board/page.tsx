@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type CSSProperties, Fragment, Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { NativeSelect, TextInput } from "@/components/common/field";
+import { TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader, Skeleton, TABLE_HEAD } from "@/components/common/page";
 import { FilterChips, StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
@@ -32,8 +32,8 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api/client";
 import { keys } from "@/lib/api/keys";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
-import { useCan, useSession } from "@/lib/auth/session";
+import { useTenantKey } from "@/lib/api/queries";
+import { useCan } from "@/lib/auth/session";
 import { formatInt, formatPhone } from "@/lib/format";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
@@ -80,13 +80,6 @@ function BoardScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const can = useCan();
-  const vendors = useVendorOptions();
-  const mrfId = vendors.data?.find((v) => v.code === "MRF")?.id;
-  const userId = useSession((st) => st.me?.user.id ?? "none");
-  // Per organization and person: another account on this browser keeps its own choice.
-  const [savedFleet, setFleet] = usePersistentState<string>(`${tenant}:${userId}:board.fleet`, "default");
-  // A saved fleet that no longer exists (or is not visible to this person) falls back to the default.
-  const fleet = savedFleet !== "default" && vendors.data && !vendors.data.some((v) => v.id === savedFleet) ? "default" : savedFleet;
   const [savedStatus, saveStatus] = usePersistentState<BoardStatus | "all">("board.status", "all");
   // A link such as /board?status=no_driver (from the dashboard) wins over the remembered filter.
   const urlStatus = params.get("status") as BoardStatus | null;
@@ -96,12 +89,12 @@ function BoardScreen() {
     if (urlStatus) router.replace("/board");
   };
   const [search, setSearch] = useState("");
-  const vendorId = fleet === "default" ? (mrfId ?? "") : fleet;
+  // Every truck is shown: the board has no client filter, and a fleet pick would hide trucks.
+  const vendorId = "";
 
   const q = useQuery({
     queryKey: keys.board(tenant, vendorId || null),
     queryFn: () => api<BoardResponse>("/board", { query: vendorId ? { vendorId } : {} }),
-    enabled: fleet !== "default" || !vendors.isLoading,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
@@ -231,7 +224,7 @@ function BoardScreen() {
     );
   };
 
-  const fleetName = vendorId ? (vendors.data?.find((v) => v.id === vendorId)?.name ?? "Fleet") : "All fleets";
+  const fleetName = "All fleets";
 
   return (
     <>
@@ -259,19 +252,9 @@ function BoardScreen() {
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="rounded-full border-transparent bg-surface-warm pl-11" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        {(vendors.data?.length ?? 0) > 1 && (
-          <NativeSelect aria-label="Fleet" className="rounded-full sm:w-56" value={fleet === "default" ? (mrfId ?? "") : fleet} onChange={(e) => setFleet(e.target.value)}>
-            <option value="">All fleets</option>
-            {vendors.data?.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
       </div>
       <div className="-mx-3 mb-4 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
         <FilterChips
@@ -290,7 +273,7 @@ function BoardScreen() {
       ) : q.isLoading || !q.data ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-16 rounded-[24px]" />
+            <Skeleton key={i} className="h-16 rounded-xl" />
           ))}
         </div>
       ) : !rows.list.length ? (
@@ -329,13 +312,13 @@ function BoardScreen() {
                   <GroupHeading status={r.status} count={rows.counts[r.status]} />
                 </li>
               )}
-              <li className="vms-card rounded-[24px] p-4">
+              <li className="vms-card rounded-xl p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-base font-semibold">
                       {r.registrationNumber}
                     </Link>
-                    <p className="truncate text-[13px] text-ink-3">
+                    <p className="truncate text-[0.8125rem] text-ink-3">
                       {r.vendorName}
                       {r.ownership === "market_hire" && " · market hire"}
                     </p>
@@ -345,7 +328,7 @@ function BoardScreen() {
                 {r.trip && (
                   <p className="mt-2 text-sm font-medium">
                     {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
-                    <span className="block text-[13px] font-normal text-ink-3">
+                    <span className="block text-[0.8125rem] font-normal text-ink-3">
                       {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                     </span>
                   </p>
@@ -361,7 +344,7 @@ function BoardScreen() {
                     <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-ink-3" />
                   </div>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-ink-3">
                   {r.driver ? (
                     <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 text-foreground">
                       <Phone className="size-3.5" aria-hidden /> {r.driver.name}
@@ -416,10 +399,10 @@ function BoardScreen() {
                     )}
                     <tr className="align-top">
                       <td className="px-4 py-3">
-                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[15px] font-semibold hover:underline">
+                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[0.9375rem] font-semibold hover:underline">
                           {r.registrationNumber}
                         </Link>
-                        <p className="text-[13px] text-ink-3">
+                        <p className="text-[0.8125rem] text-ink-3">
                           {r.vendorName}
                           {r.ownership === "market_hire" && " · market"}
                         </p>
@@ -430,7 +413,7 @@ function BoardScreen() {
                             <p className="max-w-40 truncate font-medium" title={r.driver.name}>
                               {r.driver.name}
                             </p>
-                            <a href={`tel:${r.driver.phone}`} className="num text-[13px] text-ink-3 hover:text-foreground">
+                            <a href={`tel:${r.driver.phone}`} className="num text-[0.8125rem] text-ink-3 hover:text-foreground">
                               {formatPhone(r.driver.phone)}
                             </a>
                           </>
@@ -444,7 +427,7 @@ function BoardScreen() {
                             <p className="font-medium">
                               {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
                             </p>
-                            <p className="truncate text-[13px] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
+                            <p className="truncate text-[0.8125rem] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
                               {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                             </p>
                             {r.trip.journey && (
@@ -459,14 +442,14 @@ function BoardScreen() {
                         )}
                         {/* under 1440 px the place and KM sit here instead of their own column */}
                         {(r.location || r.odometerKm !== null) && (
-                          <p className="mt-0.5 truncate text-[13px] text-ink-3 min-[1440px]:hidden" title={r.location ?? undefined}>
+                          <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3 min-[1440px]:hidden" title={r.location ?? undefined}>
                             <MapPin className="mr-0.5 inline size-3" aria-hidden />
                             {[r.location && `${r.location} · ${timeAgo(r.locationAt)}`, r.odometerKm !== null && `${formatInt(r.odometerKm)} km`].filter(Boolean).join(" · ")}
                           </p>
                         )}
                       </td>
                       <td className="px-3 py-3">{onTrip(r) ? <TripProgress row={r} /> : <StatusPill styles={BOARD_STATUS} value={r.status} />}</td>
-                      <td className="hidden px-3 py-3 text-[13px] min-[1440px]:table-cell">
+                      <td className="hidden px-3 py-3 text-[0.8125rem] min-[1440px]:table-cell">
                         {r.location ? (
                           <>
                             <p className="text-sm">{r.location}</p>

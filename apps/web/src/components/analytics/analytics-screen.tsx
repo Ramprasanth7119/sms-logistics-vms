@@ -7,14 +7,15 @@ import * as React from "react";
 import { QueryError } from "@/components/common/query-error";
 import { LinkIcon } from "@/components/dashboard/fleet-overview";
 import { Kpi, KpiRow } from "@/components/ds/kpi";
-import { Segmented, Select } from "@/components/ds/primitives";
+import { Segmented } from "@/components/ds/primitives";
 import { localDay } from "@/components/finance/finance-ui";
 import { ComplianceCalendarPanel } from "@/components/fleet/compliance-calendar";
 import { api } from "@/lib/api/client";
 import { SLOW_QUERY } from "@/lib/api/query-client";
-import { useTenantKey, useVendorOptions } from "@/lib/api/queries";
+import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
+import { ClientDues } from "./client-dues";
 import { DepartureClock } from "./departure-clock";
 import { DriverQuadrant } from "./driver-quadrant";
 import { Efficiency } from "./efficiency";
@@ -45,23 +46,21 @@ function partialMonth(to: string): string | null {
 }
 
 /**
- * Fleet & financial analytics in the design system's bento. The page answers "is the fleet making
- * money, and where does it go?" first (money in and out, every ₹100), then where the trucks run and
- * when, how efficiently, who drives well, which trucks earn, and the leaks (fuel, workshop).
+ * Fleet & financial analytics in the design system's bento. The page opens with what clients owe
+ * (not paid, overdue), then answers "is the fleet making money, and where does it go?" (money in and
+ * out, every ₹100), then where the trucks run and when, how efficiently, who drives well, which trucks
+ * earn, and the leaks (fuel, workshop).
  */
 export function AnalyticsScreen() {
   const tenant = useTenantKey();
-  const vendors = useVendorOptions();
   const [period, setPeriod] = React.useState<Period>("180");
-  const [vendorId, setVendorId] = React.useState("");
   const r = range(period);
   const q = useQuery({
-    queryKey: [tenant, "analytics", r.from, r.to, vendorId],
-    queryFn: () => api<AnalyticsResponse>("/analytics", { query: { ...r, vendorId: vendorId || undefined } }),
+    queryKey: [tenant, "analytics", r.from, r.to],
+    queryFn: () => api<AnalyticsResponse>("/analytics", { query: { ...r } }),
     ...SLOW_QUERY,
   });
-  const fleets = vendors.data ?? [];
-  const fleetName = vendorId ? fleets.find((v) => v.id === vendorId)?.name : "All fleets";
+  const fleetName = "All fleets";
 
   return (
     <div className="ds ds-app">
@@ -88,17 +87,6 @@ export function AnalyticsScreen() {
                 { value: "fy", label: "This FY" },
               ]}
             />
-            {fleets.length > 1 && (
-              <div className="ds-app-fleet">
-                <Select
-                  id="analytics-fleet"
-                  value={vendorId || "all"}
-                  onChange={(v) => setVendorId(v === "all" ? "" : v)}
-                  placeholder="Fleet"
-                  items={[{ value: "all", label: "All fleets" }, ...fleets.map((v) => ({ value: v.id, label: v.name }))]}
-                />
-              </div>
-            )}
             <LinkIcon href="/reports" label="Reports">
               <FileBarChart />
             </LinkIcon>
@@ -154,6 +142,8 @@ function Board({ a }: { a: AnalyticsResponse }) {
       />
     </KpiRow>
     <div className="ds-an-grid">
+      {can("finance.read") && <ClientDues />}
+
       <Card id="an-money" className="ds-an-span-8" eyebrow="Posted income and expenses, per month" title="Money in, money out">
         {/* The totals sit in the figures row above; this is the chart's key. */}
         <p className="ds-an-kpis ds-an-legend">
@@ -217,11 +207,11 @@ function Board({ a }: { a: AnalyticsResponse }) {
 function Loading() {
   return (
     <div className="ds-an-grid" aria-busy="true" aria-label="Loading analytics">
-      {[8, 4, 8, 4, 6, 6].map((span, i) => (
+      {[12, 8, 4, 8, 4, 6, 6].map((span, i) => (
         <div key={i} className={`ds-card ds-an-span-${span}`}>
           <span className="ds-skel" style={{ width: 140, height: 14 }} />
           <span className="ds-skel" style={{ width: 220, height: 26, marginTop: 12 }} />
-          <span className="ds-skel" style={{ height: i < 2 ? 300 : 260, marginTop: 26 }} />
+          <span className="ds-skel" style={{ height: i === 0 ? 180 : i < 3 ? 300 : 260, marginTop: 26 }} />
         </div>
       ))}
     </div>

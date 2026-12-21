@@ -63,13 +63,13 @@ function TwoFactor() {
     const text = recovery.join("\n");
     return (
       <div className="grid gap-4">
-        <div className="tone-warning flex gap-3 rounded-[20px] p-4 text-sm">
+        <div className="tone-warning flex gap-3 rounded-xl p-4 text-sm">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
             <span className="font-medium">Save these recovery codes now.</span> Each works once if you lose your phone. They will not be shown again.
           </p>
         </div>
-        <ul className="grid grid-cols-2 gap-2 rounded-[20px] bg-surface-inset p-4 font-mono text-sm sm:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-2 rounded-xl bg-surface-inset p-4 font-mono text-sm sm:grid-cols-5">
           {recovery.map((c) => (
             <li key={c}>{c}</li>
           ))}
@@ -97,9 +97,9 @@ function TwoFactor() {
 
   if (setup) {
     return (
-      <div className="grid gap-5 sm:grid-cols-[200px_1fr]">
+      <div className="grid gap-5 sm:grid-cols-[12.5rem_1fr]">
         {/* eslint-disable-next-line @next/next/no-img-element -- data URL generated locally */}
-        <img src={setup.qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-[20px] bg-white p-3" />
+        <img src={setup.qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-xl bg-white p-3" />
         <div className="grid content-start gap-3 text-sm">
           <ol className="grid list-decimal gap-1.5 pl-5 text-ink-3">
             <li>Open an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password…).</li>
@@ -255,7 +255,7 @@ function Sessions() {
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-medium">
                 {s.deviceLabel ?? "Unknown device"}
-                {s.current && <span className="tone-ink ml-2 inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">This device</span>}
+                {s.current && <span className="tone-ink ml-2 inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">This device</span>}
               </p>
               <p className="text-xs text-ink-3">
                 Active {formatDistanceToNow(new Date(s.lastSeenAt), { addSuffix: true })}
@@ -281,7 +281,7 @@ export default function SecurityPage() {
     <>
       <PageHeader title="Security" description="Two-factor authentication, password and signed-in devices." />
       {mustSetup && (
-        <div role="status" className="tone-info mb-3 flex gap-3 rounded-[24px] p-5 text-sm">
+        <div role="status" className="tone-info mb-3 flex gap-3 rounded-xl p-5 text-sm">
           <KeyRound className="mt-0.5 size-5 shrink-0" aria-hidden />
           <p>
             <span className="font-semibold">Two-factor authentication is required for your role.</span> Set it up below to continue to the rest of VMS.

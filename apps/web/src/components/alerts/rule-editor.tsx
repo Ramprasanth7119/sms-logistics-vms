@@ -46,8 +46,8 @@ export const ROLE_OPTIONS = [
   { value: "operations_manager", label: "Operations managers" },
   { value: "fleet_manager", label: "Fleet managers" },
   { value: "finance_manager", label: "Finance managers" },
-  { value: "vendor_admin", label: "Vendor admins (their vendor)" },
-  { value: "vendor_operator", label: "Vendor operators (their vendor)" },
+  { value: "vendor_admin", label: "Truck owner admins (their trucks)" },
+  { value: "vendor_operator", label: "Truck owner operators (their trucks)" },
   { value: "viewer", label: "Viewers" },
 ];
 
@@ -169,7 +169,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {isOverride
-              ? "Blank fields keep the organization's setting. The vehicle level wins over the vendor level."
+              ? "Blank fields keep the organization's setting. The vehicle level wins over the truck owner level."
               : mode.kind === "custom"
                 ? "Raise an alert when all conditions hold for the time set, e.g. speed above 60 km/h while on a trip for 60 seconds."
                 : (mode.rule.description ?? "")}
@@ -188,10 +188,10 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           )}
           {!fixedScope && (mode.kind === "override" || mode.kind === "custom") && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Vendor" hint={mode.kind === "custom" ? "Empty: every vendor" : undefined}>
+              <Field label="Truck owner" hint={mode.kind === "custom" ? "Empty: every truck owner" : undefined}>
                 {(id, d) => (
                   <NativeSelect id={id} aria-describedby={d} value={scope.vendorId} onChange={(e) => setScope({ vendorId: e.target.value, vehicleId: "" })} required={mode.kind === "override" || !tenantScope}>
-                    <option value="">{mode.kind === "custom" ? "All vendors" : "Choose…"}</option>
+                    <option value="">{mode.kind === "custom" ? "All truck owners" : "Choose…"}</option>
                     {(vendors.data ?? []).map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.name}
@@ -200,7 +200,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
                   </NativeSelect>
                 )}
               </Field>
-              <Field label="Vehicle" hint="Empty: the whole vendor">
+              <Field label="Vehicle" hint="Empty: all the owner's trucks">
                 {(id, d) => (
                   <SearchSelect
                   id={id}
@@ -210,7 +210,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
                   disabled={!scope.vendorId}
                   loading={vehicles.isLoading}
                   clearable
-                  placeholder={"All of the vendor's vehicles"}
+                  placeholder={"All of the owner's vehicles"}
                   searchPlaceholder="Vehicle number, e.g. 2165"
                   onSearch={vehicles.setSearch}
                   footnote={vehicles.footnote}
@@ -250,8 +250,8 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           </div>
 
           {fields.length > 0 && (
-            <fieldset className="grid gap-3 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-2">
-              <legend className="pt-3 text-[15px] font-semibold">Thresholds</legend>
+            <fieldset className="grid gap-3 rounded-xl bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-2">
+              <legend className="pt-3 text-[0.9375rem] font-semibold">Thresholds</legend>
               {fields.map((f) =>
                 f.kind === "boolean" ? (
                   <label key={f.key} className="flex items-center gap-2 text-sm sm:col-span-2">
@@ -288,8 +288,8 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           )}
 
           {mode.kind === "custom" && (
-            <fieldset className="grid gap-2 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4">
-              <legend className="pt-3 text-[15px] font-semibold">Conditions (all must hold)</legend>
+            <fieldset className="grid gap-2 rounded-xl bg-surface-inset px-4 pt-1 pb-4">
+              <legend className="pt-3 text-[0.9375rem] font-semibold">Conditions (all must hold)</legend>
               {conditions.map((c, i) => (
                 <ConditionRow
                   key={conditionKeys[i]}
@@ -316,7 +316,7 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           )}
 
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-[15px] font-semibold">Notify on</legend>
+            <legend className="mb-1 text-[0.9375rem] font-semibold">Notify on</legend>
             {isOverride && (
               <label className="flex items-center gap-2 text-sm text-ink-3">
                 <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={channels === null} onChange={(e) => setChannels(e.target.checked ? null : (base?.channels ?? ["in_app"]))} />
@@ -331,11 +331,11 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
                 </label>
               ))}
             </div>
-            <p className="text-[13px] text-ink-3">Telegram and WhatsApp go to the groups and numbers under Destinations; email goes to the people below and mapped mailboxes.</p>
+            <p className="text-[0.8125rem] text-ink-3">Telegram and WhatsApp go to the groups and numbers under Destinations; email goes to the people below and mapped mailboxes.</p>
           </fieldset>
 
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-[15px] font-semibold">People</legend>
+            <legend className="mb-1 text-[0.9375rem] font-semibold">People</legend>
             {isOverride && (
               <label className="flex items-center gap-2 text-sm text-ink-3">
                 <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={roles === null} onChange={(e) => setRoles(e.target.checked ? null : (base?.recipients?.roles ?? []))} />
@@ -353,8 +353,8 @@ export function RuleEditor({ mode, onClose }: { mode: Mode; onClose: () => void 
           </fieldset>
 
           {!isOverride && (
-            <fieldset className="grid gap-3 rounded-[20px] bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-[12rem_1fr]">
-              <legend className="pt-3 text-[15px] font-semibold">Escalation</legend>
+            <fieldset className="grid gap-3 rounded-xl bg-surface-inset px-4 pt-1 pb-4 sm:grid-cols-[12rem_1fr]">
+              <legend className="pt-3 text-[0.9375rem] font-semibold">Escalation</legend>
               <Field label="If not acknowledged in (min)" hint="Empty: no escalation">
                 {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="numeric" value={escalate.after} onChange={(e) => setEscalate((x) => ({ ...x, after: e.target.value.replace(/\D/g, "") }))} />}
               </Field>

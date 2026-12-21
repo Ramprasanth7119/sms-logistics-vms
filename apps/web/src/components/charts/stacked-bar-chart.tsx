@@ -115,11 +115,11 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
                   dataKey="label"
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fill: "var(--chart-axis)", fontSize: 12 }}
+                  tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }}
                   interval="equidistantPreserveStart"
                   minTickGap={8}
                 />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} width={format === plain ? 40 : 56} tickFormatter={format} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} width={format === plain ? 40 : 56} tickFormatter={format} />
                 <Tooltip
                   cursor={{ fill: "var(--muted)", opacity: 0.6 }}
                   content={(props) => <ChartTooltip {...(props as TooltipContentProps<number, string>)} series={series} grouped={grouped} format={format} />}
@@ -146,7 +146,7 @@ export function StackedBarChart<K extends string, R extends { [P in K]: number }
           </figcaption>
         </figure>
       ) : (
-        <div className="max-h-[320px] overflow-auto rounded-[20px] border border-border" id={tableId}>
+        <div className="max-h-[20rem] overflow-auto rounded-xl border border-border" id={tableId}>
           <table className="w-full text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">

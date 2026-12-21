@@ -22,7 +22,7 @@ export default function ForgotPasswordPage() {
         <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
           <MailCheck className="size-6" aria-hidden />
         </span>
-        <h1 className="mt-5 text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Check your email</h1>
+        <h1 className="mt-5 text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">Check your email</h1>
         <p className="mt-2 text-sm text-ink-3">
           If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, we have sent a link to reset the password.
           The link is valid for 30 minutes.
@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <div>
-      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Reset your password</h1>
+      <h1 className="text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">Reset your password</h1>
       <p className="mt-1.5 text-sm text-ink-3">Enter your work email and we will send you a reset link.</p>
       {error && (
         <div role="alert" className="tone-critical mt-6 rounded-md px-4 py-3 text-sm">

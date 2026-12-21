@@ -2,7 +2,7 @@
 
 import type { TripJourney } from "@vms/contracts";
 import { useState } from "react";
-import { Check, MapPin, Phone, PhoneCall, Radio } from "lucide-react";
+import { Check, MapPin, PhoneCall, Radio } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatWhen } from "@/components/trips/trip-ui";
 
@@ -20,12 +20,13 @@ export function JourneyLine({ journey, className }: { journey: TripJourney | nul
   );
 }
 
-/** "ETA 9:40 PM · plan 6:00 PM" — the plan only when the estimate differs from it. */
+/** With GPS "ETA 9:40 PM · plan 6:00 PM" (the plan only when the estimate is later). Without GPS "Planned 6:00 PM". */
 export function EtaText({ journey, planAt, className }: { journey: TripJourney; planAt: string | null; className?: string }) {
+  if (!journey.etaAt) return <span className={cn("tabular-nums", className)}>{planAt ? `Planned ${formatWhen(planAt)}` : "No planned arrival"}</span>;
   return (
     <span className={cn("tabular-nums", className)}>
       ETA {formatWhen(journey.etaAt)}
-      {planAt && journey.behindMinutes > 0 && <span className="text-muted-foreground"> · plan {formatWhen(planAt)}</span>}
+      {planAt && journey.etaAt > planAt && <span className="text-muted-foreground"> · plan {formatWhen(planAt)}</span>}
     </span>
   );
 }
@@ -64,23 +65,6 @@ export function JourneyTrail({ journey, origin, destination }: { journey: TripJo
   );
 }
 
-/** Dial the driver straight from the screen (phones open the dialler; no typing numbers). */
-export function CallDriverButton({ driver, className, label = "Call driver" }: { driver: { name: string; phone: string | null } | null | undefined; className?: string; label?: string }) {
-  if (!driver?.phone) return null;
-  const tel = driver.phone.replace(/[^\d+]/g, "");
-  return (
-    <a
-      href={`tel:${tel}`}
-      onClick={(e) => e.stopPropagation()}
-      className={cn("inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-muted", className)}
-      aria-label={`${label}: ${driver.name} ${driver.phone}`}
-    >
-      <Phone className="size-3.5 text-primary" aria-hidden />
-      {label}
-    </a>
-  );
-}
-
 /** POC of the automatic check-in call: the system rings the driver every hour; no dispatcher typing. (Simulated, no phone line is dialled.) */
 export function AutoCallNote({ name, place }: { name: string; place: string }) {
   const [now] = useState(() => Date.now());
@@ -88,7 +72,7 @@ export function AutoCallNote({ name, place }: { name: string; place: string }) {
   const last = Math.floor(now / hour) * hour;
   const t = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
   return (
-    <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground" title={`Auto check-in call to ${name}: confirmed ${place}`}>
+    <p className="mt-0.5 flex items-center gap-1 truncate text-[0.6875rem] text-muted-foreground" title={`Auto check-in call to ${name}: confirmed ${place}`}>
       <PhoneCall className="size-3 shrink-0 text-status-good" aria-hidden />
       Auto-call {t(last)} ✓ {place} · next {t(last + hour)}
     </p>

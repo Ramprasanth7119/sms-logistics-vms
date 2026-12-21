@@ -43,20 +43,20 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
   const manage = can("alert.manage");
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <Panel title="Alert rules for this vehicle" description="Organization settings, changed by vendor and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
+      <Panel title="Alert rules for this vehicle" description="Organization settings, changed by truck owner and vehicle overrides. Switch a rule off or tune it for this vehicle only." bodyClassName="p-0">
         {rules.isError && !rules.data ? (
           <QueryError query={rules} what="Alert rules" card={false} />
         ) : rules.isLoading ? (
-          <Skeleton className="mx-5 mb-5 h-64 rounded-[20px] sm:mx-6" />
+          <Skeleton className="mx-5 mb-5 h-64 rounded-xl sm:mx-6" />
         ) : (
           <ul className="divide-y divide-border pb-2" data-testid="vehicle-rules">
             {(rules.data ?? []).map((e) => {
-              const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Vendor ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
+              const source = e.vehicleOverride ? "This vehicle" : e.vendorOverride ? `Truck owner ${e.vendorOverride.vendor?.name ?? ""}` : "Organization";
               return (
                 <li key={e.rule.id} className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:px-6">
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="font-medium">{e.rule.name}</p>
-                    <p className="text-[13px] text-ink-3">
+                    <p className="text-[0.8125rem] text-ink-3">
                       {(e.rule.type === "custom" ? describeConditions(e.rule.conditions, e.rule.forSeconds) : describeParams(e.rule.type, e.effective.params)) || "—"} · {e.effective.channels.map((c) => CHANNEL_LABELS[c]).join(", ")} ·{" "}
                       <span className={e.vehicleOverride ? "font-semibold text-foreground" : ""}>{source}</span>
                     </p>
@@ -87,7 +87,7 @@ export function VehicleAlertsPanel({ vehicle }: { vehicle: { id: string; vendorI
                   <SeverityDot severity={a.severity} className="mt-1.5" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{a.title}</span>
-                    <span className="num block text-[13px] text-ink-3">{timeAgo(a.lastDetectedAt)}</span>
+                    <span className="num block text-[0.8125rem] text-ink-3">{timeAgo(a.lastDetectedAt)}</span>
                   </span>
                   <StatusPill styles={ALERT_STATUS} value={a.status} />
                 </button>

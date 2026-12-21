@@ -6,6 +6,7 @@ import {
   canSwapVehicle,
   nextTripStatus,
   TRIP_STATUSES,
+  runningLateMinutes,
   tripDelayMinutes,
   tripIncome,
   tripOccupiesVehicle,
@@ -67,6 +68,16 @@ describe("delays", () => {
   it("counts a late departure only after the grace period", () => {
     expect(tripDelayMinutes({ ...plan, status: "assigned" }, new Date("2026-10-08T06:20:00Z"))).toBe(0);
     expect(tripDelayMinutes({ ...plan, status: "assigned" }, new Date("2026-10-08T06:45:00Z"))).toBe(45);
+  });
+
+  it("is delayed only on the road and past the planned arrival", () => {
+    const before = new Date("2026-10-08T11:59:00Z");
+    const after = new Date("2026-10-08T12:30:00Z");
+    expect(runningLateMinutes({ ...plan, status: "running" }, before)).toBe(0);
+    expect(runningLateMinutes({ ...plan, status: "running" }, after)).toBe(30);
+    expect(runningLateMinutes({ ...plan, status: "running" }, new Date("2026-10-08T12:00:01Z"))).toBe(1);
+    for (const status of ["scheduled", "assigned", "dispatched", "on_hold", "arrived", "completed"] as const) expect(runningLateMinutes({ ...plan, status }, after)).toBe(0);
+    expect(runningLateMinutes({ status: "running", expectedArrivalAt: null }, after)).toBe(0);
   });
 
   it("uses the estimate for a running trip", () => {

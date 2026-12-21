@@ -10,7 +10,7 @@ import { Panel } from "@/components/common/page";
 import { formatDuration, formatWhen, useInvalidateTrips } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, downloadFile, errorMessage } from "@/lib/api/client";
-import { useTenantKey } from "@/lib/api/queries";
+import { useIsDesk, useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 
 /** One line for a list row or card: "Reached 14:05 · unloading 14:20 to 15:40". */
@@ -51,11 +51,11 @@ export function DestinationPanel({ trip }: { trip: TripDetail }) {
         </p>
         <dl className="grid grid-cols-2 gap-3">
           <div>
-            <dt className="text-[13px] text-ink-3">Unloading started</dt>
+            <dt className="text-[0.8125rem] text-ink-3">Unloading started</dt>
             <dd className="num">{formatWhen(d.unloadStartedAt)}</dd>
           </div>
           <div>
-            <dt className="text-[13px] text-ink-3">Unloading finished</dt>
+            <dt className="text-[0.8125rem] text-ink-3">Unloading finished</dt>
             <dd className="num">{formatWhen(d.unloadFinishedAt)}</dd>
           </div>
         </dl>
@@ -82,6 +82,7 @@ export function DestinationPanel({ trip }: { trip: TripDetail }) {
 /** Download this one trip's report as PDF or Excel. */
 export function ReportButtons({ trip }: { trip: Pick<TripDetail, "id" | "code"> }) {
   const can = useCan();
+  const desk = useIsDesk();
   const [busy, setBusy] = useState<"pdf" | "xlsx" | null>(null);
   const run = async (format: "pdf" | "xlsx") => {
     setBusy(format);
@@ -93,8 +94,8 @@ export function ReportButtons({ trip }: { trip: Pick<TripDetail, "id" | "code"> 
       setBusy(null);
     }
   };
-  // GET /trips/:id/report needs trip.read.
-  if (!can("trip.read")) return null;
+  // GET /trips/:id/report needs trip.read, and is not open to a Trip Desk.
+  if (!can("trip.read") || desk) return null;
   return (
     <>
       <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => run("pdf")}>

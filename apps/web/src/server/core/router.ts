@@ -111,6 +111,11 @@ export function route<B = unknown, Q = unknown>(def: RouteDef<B, Q>): void {
   routes.sort((a, b) => b.specificity - a.specificity || b.segments.length - a.segments.length);
 }
 
+/** Every registered route (tests walk this list to check what each kind of login may reach). */
+export function registeredRoutes(): { method: Method; path: string; access: Access }[] {
+  return routes.map((r) => ({ method: r.def.method, path: r.def.path, access: r.def.access }));
+}
+
 function match(method: string, parts: string[]): { route: Compiled; params: Record<string, string> } | { allow: string[] } | null {
   const allow = new Set<string>();
   for (const r of routes) {

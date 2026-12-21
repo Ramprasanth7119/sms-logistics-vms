@@ -193,7 +193,17 @@
 }
 
 /* ── Density ──────────────────────────────────────────────────────────────── */
-:root[data-density="compact"] { font-size: 14.5px; }
+:root[data-density="compact"] { font-size: 0.90625rem; }
+
+/* ── Screen size ──────────────────────────────────────────────────────────── */
+/* Text and spacing are in rem, so the root size scales the whole app. "auto" grows on wide screens
+   (office TV, LED wall) so the board reads from across the room; the others fix the size. */
+/* Auto keeps laptop and desktop at the normal size; only a very wide (4K) screen grows on its own.
+   A TV or LED wall can pick Large or Extra large in Settings → Appearance. */
+@media (min-width: 2600px) { :root[data-screen="auto"] { font-size: 1.125rem; } }
+@media (min-width: 3400px) { :root[data-screen="auto"] { font-size: 1.3125rem; } }
+:root[data-screen="large"] { font-size: 1.1875rem; }
+:root[data-screen="xlarge"] { font-size: 1.4375rem; }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 @layer base {
@@ -386,6 +396,60 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
 
 /* ── Filter pills, segmented control, pill tabs (DESIGN-SYSTEM.md 3.5, 3.16) ── */
 @layer components {
+  /* Dropdowns: our own chevron everywhere, and an open list in the app's look where the browser
+     supports a styled picker (Chrome, Edge); other browsers open their own list. */
+  .vms-select {
+    appearance: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1rem;
+  }
+  @supports (appearance: base-select) {
+    .vms-select, .vms-select::picker(select) { appearance: base-select; }
+    .vms-select { align-items: center; justify-content: flex-start; }
+    .vms-select::picker-icon { display: none; }
+    .vms-select::picker(select) {
+      min-width: max(anchor-size(width), 11rem);
+      max-width: min(24rem, calc(100vw - 2rem));
+      max-height: min(22rem, 60vh);
+      margin-block: 0.375rem;
+      padding: 0.375rem;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--popover);
+      color: var(--popover-foreground);
+      font-size: 0.9375rem;
+      box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+    }
+    .vms-select option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      min-height: 2.5rem;
+      padding: 0.375rem 0.875rem;
+      border-radius: 14px;
+      background: transparent;
+      outline: none;
+      cursor: pointer;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .vms-select option:hover, .vms-select option:focus-visible { background: var(--surface-inset); }
+    .vms-select option:checked { background: var(--brand-soft); color: var(--brand-soft-foreground); font-weight: 600; }
+    .vms-select option:disabled { color: var(--ink-4); cursor: not-allowed; }
+    .vms-select option::checkmark { order: 1; }
+    .vms-select optgroup {
+      margin-top: 0.375rem; padding-top: 0.625rem; border-top: 1px solid var(--border);
+      color: var(--ink-3); font-size: 0.75rem; font-weight: 500; text-indent: 0.875rem;
+    }
+    .vms-select optgroup option { color: var(--foreground); font-size: 0.9375rem; font-weight: 400; text-indent: 0; }
+    .vms-select optgroup option:checked { color: var(--brand-soft-foreground); font-weight: 600; }
+  }
   .vms-chip {
     display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
     height: 2.5rem; padding: 0 1rem; border-radius: 9999px;
@@ -426,7 +490,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
   .vms-pilltab {
     display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
     height: 2.75rem; padding: 0 1.25rem; border-radius: 9999px;
-    background: var(--surface-warm); color: var(--ink-3); font-size: 15px; white-space: nowrap;
+    background: var(--surface-warm); color: var(--ink-3); font-size: 0.9375rem; white-space: nowrap;
     transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
   }
   @media (min-width: 640px) { .vms-pilltab { height: 3rem; padding: 0 1.5rem; } }
@@ -440,7 +504,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
   /* Underline tabs: inside a card or dialog, where pills would be too heavy. */
   .vms-linetab {
     position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.375rem;
-    height: 2.5rem; padding: 0 0.75rem; color: var(--ink-3); font-size: 15px; white-space: nowrap;
+    height: 2.5rem; padding: 0 0.75rem; color: var(--ink-3); font-size: 0.9375rem; white-space: nowrap;
   }
   .vms-linetab:hover { color: var(--foreground); }
   .vms-linetab[aria-selected="true"] { color: var(--foreground); font-weight: 600; }
@@ -448,4 +512,37 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
     content: ""; position: absolute; inset: auto 0.25rem -1px; height: 2px; border-radius: 9999px; background: var(--brand);
   }
   .vms-linetab[aria-disabled="true"] { color: var(--ink-4); cursor: not-allowed; }
+}
+
+/* ── Mouse feedback: calm, no colour wash, no blur ──────────────────────────── */
+/* Buttons press in slightly; clickable cards lift one step; a ring marks each click (click-ring.tsx). */
+[data-slot="button"] { transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out); }
+[data-slot="button"]:active:not(:disabled) { transform: scale(0.97); }
+.vms-card.vms-interactive { transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out), border-color 160ms var(--ease-out); }
+.vms-card.vms-interactive:hover { transform: translateY(-2px); border-color: var(--input); box-shadow: var(--shadow-pop); }
+.vms-card tbody tr { transition: background-color 120ms var(--ease-out); }
+/* Pointer halo (components/shell/pointer-halo.tsx): a ring that trails the mouse and wraps the control under it. */
+.vms-halo {
+  position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none;
+  width: 26px; height: 26px; border-radius: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--ring) 75%, transparent);
+  background: transparent; opacity: 0;
+  transition: opacity 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  will-change: transform, width, height;
+}
+.vms-halo[data-mode="free"] { opacity: 1; }
+.vms-halo[data-mode="target"] {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--ring) 55%, transparent);
+  background: color-mix(in srgb, var(--ring) 9%, transparent);
+}
+.vms-halo[data-mode="quiet"], .vms-halo[data-mode="off"] { opacity: 0; }
+@media print { .vms-halo, .vms-click-ring { display: none; } }
+
+/* The click burst: a ring and a soft fill that grow and fade where the mouse clicked. */
+.vms-click-ring { position: fixed; z-index: 2147483001; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 9999px; border: 2px solid var(--ring); background: color-mix(in srgb, var(--ring) 18%, transparent); pointer-events: none; opacity: 0; }
+.vms-click-ring.is-on { animation: vms-click-ring 460ms var(--ease-out) forwards; }
+@keyframes vms-click-ring { from { opacity: 0.75; transform: scale(0.3); } to { opacity: 0; transform: scale(1.6); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"]:active:not(:disabled), .vms-card.vms-interactive:hover { transform: none; }
 }

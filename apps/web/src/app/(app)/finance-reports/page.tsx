@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
 import { EmptyState, PageHeader } from "@/components/common/page";
+import { PERIODS, type PeriodKey, periodRange } from "@/components/finance/finance-ui";
 import { Button } from "@/components/ui/button";
 import { downloadFile, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
@@ -33,6 +34,7 @@ export default function FinanceReportsPage() {
   const today = localToday();
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
+  const [preset, setPreset] = useState<PeriodKey | "">("this_month");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -65,12 +67,43 @@ export default function FinanceReportsPage() {
       <PageHeader title="Reports & downloads" description="Finance reports for the chosen period, as CSV or Excel. Each file starts with the report name, period and when it was made." />
       <div className="vms-card mb-3 flex flex-wrap items-end gap-3 p-5 sm:p-6">
         <label className="grid gap-1.5 text-sm text-ink-3">
+          Period
+          <NativeSelect
+            value={preset}
+            onChange={(e) => {
+              const key = e.target.value as PeriodKey | "";
+              setPreset(key);
+              if (key) {
+                const r = periodRange(key);
+                setFrom(r.from);
+                setTo(r.to);
+              }
+            }}
+            className="w-48"
+          >
+            <option value="">Own dates</option>
+            {PERIODS.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="grid gap-1.5 text-sm text-ink-3">
           From
-          <TextInput type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="w-40" />
+          <TextInput type="date" value={from} max={to} onChange={(e) => {
+              if (!e.target.value) return;
+              setFrom(e.target.value);
+              setPreset("");
+            }} className="w-40" />
         </label>
         <label className="grid gap-1.5 text-sm text-ink-3">
           To
-          <TextInput type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className="w-40" />
+          <TextInput type="date" value={to} min={from} max={today} onChange={(e) => {
+              if (!e.target.value) return;
+              setTo(e.target.value);
+              setPreset("");
+            }} className="w-40" />
         </label>
         <label className="grid gap-1.5 text-sm text-ink-3">
           Payment status (advances)
@@ -93,7 +126,7 @@ export default function FinanceReportsPage() {
                   <Icon className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-[15px] font-semibold">{r.label}</h2>
+                  <h2 className="text-[0.9375rem] font-semibold">{r.label}</h2>
                   <p className="mt-1 text-sm text-ink-3">{r.def.description}</p>
                   {r.status && status && <p className="mt-1 text-xs font-medium text-foreground">Only {status} advances</p>}
                 </div>

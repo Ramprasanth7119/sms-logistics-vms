@@ -366,6 +366,7 @@ async function tripPaymentsDue(tenantId: string, today: string, rule: Awaited<Re
       title: left < 0 ? `Trip ${t.code} payment overdue by ${-left} days` : left === 0 ? `Trip ${t.code} payment due today` : `Trip ${t.code} payment due in ${left} days`,
       message: `${b.invoiceNumber ? `Invoice ${b.invoiceNumber}` : "Bill"} for trip ${t.code} is due ${b.dueDate}. Mark the trip Paid once the money arrives.`,
       data: { tripId: t._id, dueDate: b.dueDate, daysLeft: left },
+      link: `/trips/view?id=${t._id}`,
     });
   }
 }
@@ -447,7 +448,7 @@ async function deliver(id: string, attempts: number): Promise<"sent" | "failed" 
   if (!d) return "failed";
   if (d.channel === "in_app") {
     await deliveries.updateOne({ _id: id }, { $set: { status: "delivered", sentAt: new Date(), deliveredAt: new Date(), provider: "in_app", error: null } });
-    await liveBus.publish({ tenantId: d.tenantId, vendorId: null, userId: d.userId, message: { type: "notification", id: d._id, alertId: d.alertId, title: d.title, severity: d.severity } });
+    await liveBus.publish({ tenantId: d.tenantId, vendorId: null, userId: d.userId, message: { type: "notification", id: d._id, alertId: d.alertId, link: d.link ?? null, body: d.body, title: d.title, severity: d.severity } });
     return "sent";
   }
   const channel = d.channel as "email" | "telegram" | "whatsapp";

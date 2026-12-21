@@ -207,7 +207,7 @@ function DeltaChip({ delta, good }: { delta: number; good: "up" | "down" }) {
   const up = delta > 0;
   const goodNews = delta === 0 ? null : (up && good === "up") || (!up && good === "down");
   return (
-    <span className={cn("num inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold", goodNews === null ? "tone-neutral" : goodNews ? "tone-good" : "tone-critical")}>
+    <span className={cn("num inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold", goodNews === null ? "tone-neutral" : goodNews ? "tone-good" : "tone-critical")}>
       {up ? "+" : delta < 0 ? "\u2212" : ""}
       {Math.abs(delta)}%<span className="sr-only">{up ? " up" : delta < 0 ? " down" : ""}</span>
     </span>
@@ -222,11 +222,11 @@ function KpiTile({ k }: { k: Kpi }) {
         {k.label}
       </span>
       {k.value === null ? (
-        <span className="mt-2.5 block text-[15px] text-ink-3">{k.missing ?? "No data"}</span>
+        <span className="mt-2.5 block text-[0.9375rem] text-ink-3">{k.missing ?? "No data"}</span>
       ) : (
-        <span className="mt-2.5 block truncate text-[28px] leading-none font-normal tracking-[-0.03em]">{k.format(shown)}</span>
+        <span className="mt-2.5 block truncate text-[1.75rem] leading-none font-normal tracking-[-0.03em]">{k.format(shown)}</span>
       )}
-      <span className="mt-2.5 flex min-h-[22px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-3">
+      <span className="mt-2.5 flex min-h-[1.375rem] flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] text-ink-3">
         {k.value !== null && k.delta !== null ? (
           <>
             <DeltaChip delta={k.delta} good={k.good} />
@@ -238,7 +238,7 @@ function KpiTile({ k }: { k: Kpi }) {
       </span>
     </>
   );
-  const cls = "block min-w-0 rounded-[20px] bg-surface-inset px-4 py-3.5 text-left";
+  const cls = "block min-w-0 rounded-xl bg-surface-inset px-4 py-3.5 text-left";
   return k.href ? (
     <Link href={k.href} className={cn(cls, "transition-colors duration-[120ms] hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}>
       {body}
@@ -255,10 +255,10 @@ export function KpiStrip({ items, loading, className }: { items: Kpi[]; loading?
     return (
       <div className={grid} aria-busy="true">
         {Array.from({ length: items.length || 6 }, (_, i) => (
-          <div key={i} className="rounded-[20px] bg-surface-inset px-4 py-3.5">
+          <div key={i} className="rounded-xl bg-surface-inset px-4 py-3.5">
             <Skeleton className="h-4 w-20 rounded-full" />
             <Skeleton className="mt-3 h-7 w-24 rounded-xl" />
-            <Skeleton className="mt-3 h-[22px] w-28 rounded-full" />
+            <Skeleton className="mt-3 h-[1.375rem] w-28 rounded-full" />
           </div>
         ))}
       </div>
@@ -301,8 +301,8 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
               <dt className="flex items-center gap-1.5 text-sm text-ink-3">
                 <span className="h-0.5 w-3.5 rounded-full" style={{ background: s.color }} aria-hidden /> {s.label}
               </dt>
-              <dd className="mt-1 text-[28px] leading-none font-normal tracking-[-0.03em]">
-                {compactINR(s.value)} {s.extra && <span className="ml-1 text-[13px] tracking-normal text-ink-3">{s.extra}</span>}
+              <dd className="mt-1 text-[1.75rem] leading-none font-normal tracking-[-0.03em]">
+                {compactINR(s.value)} {s.extra && <span className="ml-1 text-[0.8125rem] tracking-normal text-ink-3">{s.extra}</span>}
               </dd>
             </div>
           ))}
@@ -329,8 +329,8 @@ export function MoneyTrend({ m }: { m: DashboardMoney }) {
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={16} />
-              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} tickFormatter={(v: number) => compactINR(v)} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} minTickGap={16} />
+              <YAxis tickLine={false} axisLine={false} width={56} domain={[data.some((d) => Number(d.profit) < 0) ? "auto" : 0, "auto"]} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} tickFormatter={(v: number) => compactINR(v)} />
               <Tooltip
                 cursor={{ stroke: "var(--chart-axis)", strokeDasharray: "3 3" }}
                 content={({ active, payload, label }) =>
@@ -392,7 +392,7 @@ function Gauge({ pct, label }: { pct: number; label: string }) {
         />
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
-        <span className="text-[28px] leading-none font-normal tracking-[-0.03em]">{Math.round(shown)}%</span>
+        <span className="text-[1.75rem] leading-none font-normal tracking-[-0.03em]">{Math.round(shown)}%</span>
         <span className="mt-1 text-xs text-ink-3">{label}</span>
       </div>
     </div>
@@ -410,7 +410,7 @@ export function FleetStatus({ o, fleet }: { o: OperationsOverview; fleet: Dashbo
       <div className="flex flex-wrap items-center gap-4">
         <Gauge pct={o.board.total ? (working / o.board.total) * 100 : 0} label="working now" />
         <div className="min-w-0 flex-1">
-          <p className="text-[40px] leading-none font-normal tracking-[-0.03em]">{o.board.total}</p>
+          <p className="text-[2.5rem] leading-none font-normal tracking-[-0.03em]">{o.board.total}</p>
           <p className="mt-1.5 text-sm text-ink-3">vehicles · {working} on a load, {o.board.counts.available} free</p>
           <div className="mt-3">
             <SegmentBar items={items} label="Fleet status" />
@@ -420,7 +420,7 @@ export function FleetStatus({ o, fleet }: { o: OperationsOverview; fleet: Dashbo
       <LegendRows items={items} onPick={(href) => router.push(href)} />
       {u && u.daily.length > 1 && (
         <div className="vms-tile px-4 pt-3 pb-3.5">
-          <p className="mb-2 flex items-center justify-between gap-2 text-[13px] text-ink-3">
+          <p className="mb-2 flex items-center justify-between gap-2 text-[0.8125rem] text-ink-3">
             <span>On a trip per day (selected period)</span>
             <span className="num font-medium text-foreground">avg {u.avgPct ?? 0}%</span>
           </p>
@@ -473,7 +473,7 @@ function Scorecard({ v, max }: { v: DashboardVehiclePerformance; max: Record<str
       <dl className="mt-3 grid gap-2.5">
         {rows.map((r) => (
           <div key={r.label}>
-            <div className="flex justify-between text-[13px]">
+            <div className="flex justify-between text-[0.8125rem]">
               <dt className="text-ink-2">{r.label}</dt>
               <dd className="num font-medium">{r.value === null ? <span className="text-ink-3">—</span> : r.fmt(r.value)}</dd>
             </div>
@@ -591,9 +591,9 @@ export function TripOperations({ f }: { f: DashboardFleet }) {
     <div className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <p>
-          <span className="text-[40px] leading-none font-normal tracking-[-0.03em]">{f.trips.total}</span> <span className="ml-1 text-sm text-ink-3">trips in the period</span>
+          <span className="text-[2.5rem] leading-none font-normal tracking-[-0.03em]">{f.trips.total}</span> <span className="ml-1 text-sm text-ink-3">trips in the period</span>
         </p>
-        <p className="text-[13px] text-ink-3">
+        <p className="text-[0.8125rem] text-ink-3">
           {f.trips.delayed === null ? <span title="Add expected arrival times to trips to track delays">Delays: no ETAs recorded</span> : <span className={cn(f.trips.delayed > 0 && "font-medium text-status-critical")}>{f.trips.delayed} delayed</span>}
         </p>
       </div>
@@ -608,7 +608,7 @@ export function TripOperations({ f }: { f: DashboardFleet }) {
                 <Link href={`/trips/view?id=${t.id}`} className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl px-2 py-2 transition-colors duration-[120ms] hover:bg-surface-inset">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{t.route}</span>
-                    <span className="block truncate text-[13px] text-ink-3">
+                    <span className="block truncate text-[0.8125rem] text-ink-3">
                       {[t.vehicle && formatRegistration(t.vehicle), t.code, t.since && timeAgo(t.since)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
@@ -641,14 +641,14 @@ export function ExpenseBreakdown({ m, reportHref }: { m: DashboardMoney; reportH
   return (
     <div className="grid gap-3">
       <p>
-        <span className="text-[28px] leading-none font-normal tracking-[-0.03em]">{compactINR(total)}</span> <span className="ml-1 text-sm text-ink-3">total expenses</span>
+        <span className="text-[1.75rem] leading-none font-normal tracking-[-0.03em]">{compactINR(total)}</span> <span className="ml-1 text-sm text-ink-3">total expenses</span>
       </p>
       <ul className="grid grid-cols-1 gap-2">
         {rows.map((e) => {
           const share = Math.round((e.amount / total) * 1000) / 10;
           const inner = (
             <>
-              <span className="flex justify-between gap-2 text-[13px]">
+              <span className="flex justify-between gap-2 text-[0.8125rem]">
                 <span className="truncate text-ink-2">{e.label}</span>
                 <span className="num shrink-0">
                   <span className="font-medium">{compactINR(e.amount)}</span> <span className="text-ink-3">{share}%</span>
@@ -708,7 +708,7 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
           { label: "Efficiency", value: fuel.kmPerLitre !== null ? `${fuel.kmPerLitre} km/L` : "—", note: fuel.kmPerLitre === null ? "Needs KM on fills" : eff !== null ? `${eff > 0 ? "↑" : "↓"} ${Math.abs(eff)}% vs previous` : null },
         ].map((x) => (
           <div key={x.label} className="vms-tile min-w-0 px-3.5 py-3">
-            <dt className="truncate text-[13px] text-ink-3">{x.label}</dt>
+            <dt className="truncate text-[0.8125rem] text-ink-3">{x.label}</dt>
             <dd className="mt-1 truncate text-base font-semibold">{x.value}</dd>
             {x.note && <dd className="mt-0.5 text-xs text-ink-3">{x.note}</dd>}
           </div>
@@ -718,7 +718,7 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: 12 }} minTickGap={14} />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--chart-axis)", fontSize: "0.75rem" }} minTickGap={14} />
             <YAxis hide />
             <Tooltip
               cursor={{ fill: "var(--surface-sunken)" }}
@@ -739,7 +739,7 @@ export function FuelPanel({ fuel, from, to }: { fuel: NonNullable<DashboardFleet
         </ResponsiveContainer>
       </div>
       {fuel.flagged.length > 0 && (
-        <ul className="vms-tile grid grid-cols-1 gap-1.5 px-3.5 py-3 text-[13px]">
+        <ul className="vms-tile grid grid-cols-1 gap-1.5 px-3.5 py-3 text-[0.8125rem]">
           {fuel.flagged.map((x) => (
             <li key={x.id} className="flex items-center gap-1.5">
               <AlertTriangle className="size-3.5 shrink-0 text-status-warning" aria-hidden />
@@ -792,11 +792,11 @@ export function HealthPanel({ f }: { f: DashboardFleet }) {
               </div>
             </>
           ) : (
-            <p className="vms-tile px-3.5 py-3 text-[13px] text-ink-3">
+            <p className="vms-tile px-3.5 py-3 text-[0.8125rem] text-ink-3">
               No service plans yet. <Link href="/maintenance" className="font-medium text-foreground underline-offset-2 hover:underline">Set service intervals</Link> to see which vehicles are due.
             </p>
           )}
-          <p className="mt-3 flex justify-between gap-2 text-[13px]">
+          <p className="mt-3 flex justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-3">Maintenance cost this period</span>
             <span className="num font-medium">
               {compactINR(mt.cost)}
@@ -862,14 +862,14 @@ export function Attention({ o }: { o: OperationsOverview }) {
               <S.icon className={cn("mt-0.5 size-4 shrink-0", S.cls)} aria-label={S.label} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm leading-snug">{a.title}</span>
-                {a.detail && <span className="block truncate text-[13px] text-ink-3">{a.detail}</span>}
+                {a.detail && <span className="block truncate text-[0.8125rem] text-ink-3">{a.detail}</span>}
               </span>
               <ChevronRight className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
             </Link>
           </li>
         );
       })}
-      {o.attention.length > items.length && <li className="pt-1 text-[13px] text-ink-3">+{o.attention.length - items.length} more on the board and alerts pages</li>}
+      {o.attention.length > items.length && <li className="pt-1 text-[0.8125rem] text-ink-3">+{o.attention.length - items.length} more on the board and alerts pages</li>}
     </ul>
   );
 }
@@ -889,7 +889,7 @@ export function Activity({ f }: { f: DashboardFleet }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm">{a.title}</span>
-              {a.detail && <span className="block truncate text-[13px] text-ink-3">{a.detail.split(" · ").map((part) => (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(part) ? formatRegistration(part) : part)).join(" · ")}</span>}
+              {a.detail && <span className="block truncate text-[0.8125rem] text-ink-3">{a.detail.split(" · ").map((part) => (/^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(part) ? formatRegistration(part) : part)).join(" · ")}</span>}
             </span>
             <time className="num shrink-0 text-xs text-ink-3" dateTime={a.at}>
               {formatWhen(a.at)}
@@ -920,17 +920,17 @@ export function TollPanel({ toll }: { toll: NonNullable<DashboardMoney["toll"]> 
     <div className="grid gap-3">
       <dl className="grid grid-cols-2 gap-2">
         <div className="vms-tile min-w-0 px-3.5 py-3">
-          <dt className="truncate text-[13px] text-ink-3">Total toll</dt>
+          <dt className="truncate text-[0.8125rem] text-ink-3">Total toll</dt>
           <dd className="mt-1 text-base font-semibold">{compactINR(toll.total)}</dd>
         </div>
         <div className="vms-tile min-w-0 px-3.5 py-3">
-          <dt className="truncate text-[13px] text-ink-3">Per completed trip</dt>
+          <dt className="truncate text-[0.8125rem] text-ink-3">Per completed trip</dt>
           <dd className="mt-1 text-base font-semibold">{toll.perTrip !== null ? fullINR(toll.perTrip) : "—"}</dd>
         </div>
       </dl>
       <ul className="grid grid-cols-1 gap-1.5">
         {toll.byVehicle.map((v) => (
-          <li key={v.id} className="grid grid-cols-[7rem_minmax(0,1fr)_4rem] items-center gap-2 text-[13px]">
+          <li key={v.id} className="grid grid-cols-[7rem_minmax(0,1fr)_4rem] items-center gap-2 text-[0.8125rem]">
             <Link href={`/vehicles/view?id=${v.id}`} className="truncate font-medium hover:underline">
               {formatRegistration(v.registrationNumber)}
             </Link>
@@ -998,7 +998,7 @@ export function Ranking({ m }: { m: DashboardMoney }) {
             { value: "attention", label: "Needs attention" },
           ]}
         />
-        <p className="text-[13px] text-ink-3">{mode === "best" ? "By profit in the period." : "Least used first, then lowest profit."} Click a column to sort.</p>
+        <p className="text-[0.8125rem] text-ink-3">{mode === "best" ? "By profit in the period." : "Least used first, then lowest profit."} Click a column to sort.</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-sm">

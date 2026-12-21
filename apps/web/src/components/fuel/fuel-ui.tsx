@@ -6,6 +6,8 @@ import { AlertTriangle, CheckCircle2, Clock, Fuel, Loader2, XCircle } from "luci
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
+import { fromLocalInput, toLocalInput } from "@/components/trips/trip-time";
+import { tenantTimeZone } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api/client";
@@ -40,8 +42,7 @@ export function useInvalidateFuel() {
 }
 
 function localNow(): string {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return toLocalInput(new Date().toISOString(), tenantTimeZone());
 }
 
 /** Record a fuel fill, with an optional photo or PDF of the bill. */
@@ -77,7 +78,7 @@ export function FuelDialog({ vehicleId, onClose }: { vehicleId?: string; onClose
         method: "POST",
         body: {
           vehicleId: v.vehicleId,
-          filledAt: new Date(v.filledAt).toISOString(),
+          filledAt: fromLocalInput(v.filledAt, tenantTimeZone()),
           litres: Number(v.litres).toFixed(2),
           pricePerLitre: v.pricePerLitre ? Number(v.pricePerLitre).toFixed(2) : null,
           totalCost: v.totalCost ? Number(v.totalCost).toFixed(2) : null,

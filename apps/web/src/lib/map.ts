@@ -6,6 +6,36 @@ export const MAP_STYLES = {
   dark: process.env.NEXT_PUBLIC_MAP_STYLE_DARK ?? "https://tiles.openfreemap.org/styles/dark",
 };
 
+/**
+ * Satellite photos: Esri World Imagery (no key), with Esri's place-name and road-label overlay on top.
+ * Before production use, confirm Esri's terms or set NEXT_PUBLIC_SATELLITE_TILES to a licensed source.
+ */
+export const SATELLITE_TILES =
+  process.env.NEXT_PUBLIC_SATELLITE_TILES ?? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+/** Place names over the photos. Set NEXT_PUBLIC_SATELLITE_LABELS to "" to show photos only. */
+export const SATELLITE_LABELS =
+  process.env.NEXT_PUBLIC_SATELLITE_LABELS ?? "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+/** Fonts for our own map labels (truck numbers, place names): the same source the street map uses. */
+const SATELLITE_GLYPHS = process.env.NEXT_PUBLIC_MAP_GLYPHS ?? "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+
+export type Basemap = "map" | "satellite";
+
+/** The satellite map style: photos plus labels. Our own layers (trucks, routes, fences) go on top. */
+export function satelliteStyle(): import("maplibre-gl").StyleSpecification {
+  return {
+    version: 8,
+    glyphs: SATELLITE_GLYPHS,
+    sources: {
+      photo: { type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 18, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
+      ...(SATELLITE_LABELS ? { names: { type: "raster" as const, tiles: [SATELLITE_LABELS], tileSize: 256, maxzoom: 18 } } : {}),
+    },
+    layers: [
+      { id: "photo", type: "raster", source: "photo" },
+      ...(SATELLITE_LABELS ? [{ id: "names", type: "raster" as const, source: "names" }] : []),
+    ],
+  };
+}
+
 /** India, for maps with nothing to show yet. */
 export const DEFAULT_VIEW = { center: [78.9, 17.5] as [number, number], zoom: 4.3 };
 

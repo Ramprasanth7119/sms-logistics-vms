@@ -96,7 +96,7 @@ export function ReportFilterBar({
                 })}
               </div>
               <div className="ds-rp-exact">
-                <PopoverTitle className="ds-popup-title" style={{ fontSize: 14 }}>
+                <PopoverTitle className="ds-popup-title" style={{ fontSize: "0.875rem" }}>
                   Exact dates
                 </PopoverTitle>
                 <Field label="From" htmlFor="rp-from">

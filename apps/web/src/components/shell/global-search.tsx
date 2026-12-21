@@ -134,7 +134,7 @@ export function GlobalSearch() {
             inputRef.current?.blur();
           }
         }}
-        className="h-12 w-full rounded-full bg-surface-warm pr-16 pl-13 text-[15px] outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="h-10 w-full rounded-md border border-border bg-surface-inset pr-16 pl-11 text-[0.9375rem] outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       />
       {phoneOpen ? (
         <button type="button" aria-label="Close search" className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-3 hover:bg-surface-inset" onMouseDown={(e) => e.preventDefault()} onClick={() => setPhoneOpen(false)}>
@@ -145,7 +145,7 @@ export function GlobalSearch() {
       )}
       </div>
       {open && debounced.length >= 2 && (
-        <div id="global-search-results" role="listbox" className={cn("z-40 w-full overflow-hidden rounded-[24px] bg-popover p-2 shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]", phoneOpen ? "mt-2" : "absolute top-14")}>
+        <div id="global-search-results" role="listbox" className={cn("z-40 w-full overflow-hidden rounded-xl bg-popover p-2 shadow-[var(--shadow-pop)] ring-1 ring-[var(--edge)]", phoneOpen ? "mt-2" : "absolute top-14")}>
           {results.isLoading && !items.length ? (
             <p className="flex items-center gap-2 px-3 py-3 text-sm text-ink-3">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Searching…

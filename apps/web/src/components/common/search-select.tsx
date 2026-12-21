@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronsUpDown, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ export function SearchSelect({
   className,
   onSearch,
   footnote,
+  initialSearch,
   disabled,
   "aria-describedby": describedBy,
 }: {
@@ -50,15 +51,36 @@ export function SearchSelect({
   onSearch?: (text: string) => void;
   /** Shown under the list, e.g. that only the first 200 are listed. */
   footnote?: string;
+  /** Opens at once with this already typed (the trip sheet: typing on a cell). */
+  initialSearch?: string;
   "aria-describedby"?: string;
   disabled?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!initialSearch);
+  const [text, setText] = useState(initialSearch ?? "");
+  const search = (t: string) => {
+    setText(t);
+    onSearch?.(t);
+  };
+  // Only once, for the text it opened with.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current) return;
+    seeded.current = true;
+    if (initialSearch) onSearch?.(initialSearch);
+  }, [initialSearch, onSearch]);
   // The option last picked, kept for its label when a later server search no longer lists it.
   const [picked, setPicked] = useState<SearchOption | null>(null);
   const selected = options.find((o) => o.value === value) ?? (picked?.value === value ? picked : undefined);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        // The next opening starts from the whole list, like its empty search box.
+        if (!o && text) search("");
+      }}
+    >
       <PopoverTrigger
         render={
           <button
@@ -68,7 +90,7 @@ export function SearchSelect({
             disabled={disabled}
             data-invalid={invalid || undefined}
             className={cn(
-              "flex h-11 w-full items-center gap-2 rounded-md border border-input bg-card px-4 text-left text-[15px] outline-none transition-[border-color] duration-[120ms] hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 data-invalid:border-status-critical",
+              "flex h-11 w-full items-center gap-2 rounded-md border border-input bg-card px-4 text-left text-[0.9375rem] outline-none transition-[border-color] duration-[120ms] hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 data-invalid:border-status-critical",
               className,
             )}
           />
@@ -95,22 +117,24 @@ export function SearchSelect({
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,360px))] min-w-72 gap-0 p-0">
-        <Command filter={(itemValue, search) => (itemValue.toLowerCase().includes(search.toLowerCase().trim()) ? 1 : 0)}>
-          <CommandInput placeholder={searchPlaceholder} onValueChange={onSearch} />
+      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,22.5rem))] min-w-72 gap-0 p-0">
+        <Command filter={(_id, typed, shown) => ((shown ?? []).join(" ").toLowerCase().includes(typed.toLowerCase().trim()) ? 1 : 0)}>
+          <CommandInput placeholder={searchPlaceholder} value={text} onValueChange={search} />
           <CommandList>
             <CommandEmpty>{loading ? "Loading…" : emptyText}</CommandEmpty>
             <CommandGroup>
               {options.map((o) => (
                 <CommandItem
                   key={o.value}
-                  value={`${o.label} ${o.hint ?? ""} ${o.value}`}
+                  value={o.value}
+                  keywords={[o.label, o.hint ?? ""]}
                   disabled={o.disabled}
                   data-checked={o.value === value}
                   onSelect={() => {
                     setPicked(o);
                     onChange(o.value);
                     setOpen(false);
+                    if (text) search("");
                   }}
                 >
                   <span className="min-w-0">

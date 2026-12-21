@@ -4,9 +4,11 @@
 import "server-only";
 import {
   ADVANCE_TYPE_LABELS,
+  UNBILLED_REASON_LABELS,
   advanceListQuery,
   entryListQuery,
   fuelListQuery,
+  INDENT_TYPE_LABELS,
   invoiceListQuery,
   listQuery,
   tripListQuery,
@@ -43,9 +45,12 @@ registerListExport<TripListItem, Parameters<typeof tripsService.list>[1]>({
   columns: [
     { header: "Trip", value: (t) => t.code },
     { header: "LR number", value: (t) => t.lrNumber },
+    { header: "LR copy", value: (t) => (t.hasLrCopy ? "Yes" : "No") },
     { header: "Status", value: (t) => label(t.status) },
     { header: "Vendor", value: (t) => t.vendor.name, width: 20 },
     { header: "Customer", value: (t) => t.customer?.name, width: 24 },
+    { header: "Indent type", value: (t) => INDENT_TYPE_LABELS[t.indentType] },
+    { header: "3PL", value: (t) => (t.thirdParty ? "Yes" : "No") },
     { header: "Vehicle", value: (t) => t.vehicle?.registrationNumber },
     { header: "Driver", value: (t) => t.driver?.name, width: 20 },
     { header: "From", value: (t) => t.origin.name, width: 24 },
@@ -60,6 +65,13 @@ registerListExport<TripListItem, Parameters<typeof tripsService.list>[1]>({
     { header: "Estimated km", type: "number", value: (t) => t.estimatedDistanceKm },
     { header: "Actual km", type: "number", value: (t) => t.actualDistanceKm },
     { header: "Income", type: "money", value: (t) => t.incomeAmount },
+    { header: "Payment status", value: (t) => (t.status === "completed" && t.billing ? label(t.billing.status) : null) },
+    { header: "Unbilled reason", value: (t) => (t.billing?.unbilledReason ? UNBILLED_REASON_LABELS[t.billing.unbilledReason] : null), width: 22 },
+    { header: "Bill date", type: "date", value: (t) => t.billing?.billDate },
+    { header: "Invoice no.", value: (t) => t.billing?.invoiceNumber, width: 18 },
+    { header: "Due date", type: "date", value: (t) => t.billing?.dueDate },
+    { header: "Days left", type: "number", value: (t) => t.billing?.daysLeft },
+    { header: "Paid date", type: "date", value: (t) => t.billing?.paidDate },
     { header: "Open alerts", type: "number", value: (t) => t.openAlerts },
   ],
 });

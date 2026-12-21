@@ -10,7 +10,7 @@ import {
   type VehicleDetail,
   type VehicleStats,
 } from "@vms/contracts";
-import { daysBetween, EXPIRING_SOON_DAYS, normalizeRegistration } from "@vms/domain";
+import { daysBetween, EXPIRING_SOON_DAYS, normalizeRegistration, runningLateMinutes } from "@vms/domain";
 import { ApiError } from "@/lib/api/client";
 import type { Snapshot } from "./model";
 
@@ -167,6 +167,13 @@ const ACTIVE = ["dispatched", "running", "arrived", "on_hold"];
 const UPCOMING = ["draft", "scheduled", "assigned"];
 const CLOSED = ["completed", "cancelled", "aborted"];
 
+/** Same rule as the server's `paymentFilter`: completed trips only; overdue is billed and past its due date. */
+export function hasPayment(t: Pick<TripDetail, "status" | "billing">, payment: string): boolean {
+  if (t.status !== "completed") return false;
+  if (payment === "overdue") return t.billing?.status === "billed" && (t.billing.daysLeft ?? 0) < 0;
+  return (t.billing?.status ?? "unbilled") === payment;
+}
+
 function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
   const view = vehicleId ? "all" : (q.view ?? "active");
   const history = view === "history" || view === "all";
@@ -178,10 +185,14 @@ function tripList(s: Snapshot, q: Query, vehicleId?: string): TripDetail[] {
     .filter((t) => !(vehicleId ?? q.vehicleId) || t.vehicle?.id === (vehicleId ?? q.vehicleId) || t.segments.some((x) => x.vehicle.id === (vehicleId ?? q.vehicleId)))
     .filter((t) => !q.driverId || t.driver?.id === q.driverId)
     .filter((t) => !q.customerId || t.customer?.id === q.customerId)
+    .filter((t) => !q.thirdParty || String(!!t.thirdParty) === q.thirdParty)
+    .filter((t) => !q.payment || hasPayment(t, q.payment))
     .filter((t) => !q.search || has(t.code, q.search) || has(t.lrNumber, q.search))
-    .filter((t) => q.delayed !== "true" || t.delayMinutes > 0)
+    .filter((t) => q.delayed !== "true" || isDelayed(t))
     .sort((a, b) => (history ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b))));
 }
+
+const isDelayed = (t: TripDetail) => runningLateMinutes({ status: t.status, expectedArrivalAt: t.expectedArrivalAt ? new Date(t.expectedArrivalAt) : null }) > 0;
 
 function tripStats(s: Snapshot, today: string): TripStats {
   const all = [...s.trip.values()];
@@ -195,7 +206,7 @@ function tripStats(s: Snapshot, today: string): TripStats {
     running: n("running"),
     arrived: n("arrived"),
     onHold: n("on_hold"),
-    delayed: all.filter((t) => !CLOSED.includes(t.status) && t.delayMinutes > 0).length,
+    delayed: all.filter(isDelayed).length,
     completedToday: doneToday.length,
     incomeToday: doneToday.reduce((sum, t) => sum + Number(t.incomeAmount ?? 0), 0).toFixed(2),
     distanceTodayKm: doneToday.reduce((sum, t) => sum + Number(t.actualDistanceKm ?? 0), 0).toFixed(1),
