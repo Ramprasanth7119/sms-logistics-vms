@@ -30,3 +30,7 @@ Screen only. No API, database, permission or money rule changed.
 - Esri satellite images: free use without a key. The terms for commercial production use are not confirmed. Should we keep it, switch to a paid provider with a key, or hide the Satellite option in production?
 - CSP: one new image host (server.arcgisonline.com) was added to the report-only policy. OK?
 - Default theme is dark for everyone. OK?
+
+## Checkpoints
+Checkpoint: PASS b36d66d 2026-12-21 frontend-standards-reviewer (x2) 6 must-fix fixed
+- Judgement items answered: Sheet view scale starts at 1 and corrects after mount (one quick resize on very large screens, no breakage); dark default confirmed by the client; DESIGN-SYSTEM.md 2.2 ("never navy") is superseded by this look, listed for the lead.
