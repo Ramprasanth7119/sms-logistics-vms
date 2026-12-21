@@ -149,7 +149,7 @@ export default function DevicesPage() {
       />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search devices" placeholder="IMEI, serial, model or SIM" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
         <FilterChips
@@ -173,7 +173,7 @@ export default function DevicesPage() {
         ) : !q.data?.items.length ? (
           <EmptyState icon={Cpu} title="No devices" text="Register GPS trackers and fuel sensors, then install them from the vehicle page." />
         ) : (
-          <DataTable className="min-w-[760px]"
+          <DataTable className="min-w-[px]"
             head={
               <>
                 <th scope="col" className="h-10 px-4 font-medium">{kind === "gps" ? "IMEI / ID" : "Serial"}</th>
@@ -204,13 +204,13 @@ export default function DevicesPage() {
                   ) : (
                     "—"
                   )}
-                  {d.vehicle && <span className="block text-[13px] text-ink-3">since {formatDate(d.vehicle.since)}</span>}
+                  {d.vehicle && <span className="block text-[0.8125rem] text-ink-3">since {formatDate(d.vehicle.since)}</span>}
                 </td>
                 <td className="px-4 py-3 text-right">
                   {can("device.manage") && d.status !== "installed" && (
                     <NativeSelect
                       aria-label={`Change status of ${d.identifier}`}
-                      className="h-9 w-36 text-[13px]"
+                      className="h-9 w-36 text-[0.8125rem]"
                       value={d.status}
                       onChange={(e) => update.mutate({ d, next: e.target.value as "in_stock" | "faulty" | "retired" })}
                     >

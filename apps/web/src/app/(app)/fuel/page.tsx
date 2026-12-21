@@ -71,7 +71,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
       </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Vehicle ranking" description="Best mileage first. Abnormal: outside half to double the usual km/l for the vehicle type." bodyClassName="p-0">
-          <div className="max-h-[520px] overflow-auto">
+          <div className="max-h-[px] overflow-auto">
             <table className="w-full text-sm" data-testid="vehicle-ranking">
               <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
@@ -114,7 +114,7 @@ function Overview({ data }: { data: EfficiencyResponse }) {
           </div>
         </Panel>
         <Panel title="Driver comparison" description="Distance driven against fuel recorded by each driver." bodyClassName="p-0">
-          <div className="max-h-[520px] overflow-auto">
+          <div className="max-h-[px] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                 <tr>
@@ -202,7 +202,7 @@ function Transactions({ vendorId }: { vendorId: string }) {
                 {t.flags.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-1">
                     {t.flags.map((f) => (
-                      <span key={f} className="tone-warning inline-flex h-[22px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold">
+                      <span key={f} className="tone-warning inline-flex h-[px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold">
                         <AlertTriangle className="size-3" aria-hidden /> {FUEL_FLAG_LABELS[f] ?? f}
                       </span>
                     ))}
@@ -365,7 +365,7 @@ function FuelScreen() {
         onChange={(key) => router.replace(`/fuel?tab=${key}`)}
       />
       <TabPanel id="fuel-panel" value={tab}>
-        {tab === "overview" && (report.data ? <Overview data={report.data} /> : report.isError ? <QueryError query={report} what="Fuel efficiency" /> : <Skeleton className="h-[420px] rounded-[28px]" />)}
+        {tab === "overview" && (report.data ? <Overview data={report.data} /> : report.isError ? <QueryError query={report} what="Fuel efficiency" /> : <Skeleton className="h-[px] rounded-2xl" />)}
         {tab === "transactions" && <Transactions vendorId={vendorId} />}
         {tab === "anomalies" && <Anomalies />}
         {tab === "toll" && <Tolls days={days} vendorId={vendorId} />}

@@ -4,7 +4,7 @@ import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { PageHeader, Panel } from "@/components/common/page";
-import { type Density, setAppearance, useAppearance } from "@/lib/appearance";
+import { type Density, type ScreenSize, setAppearance, useAppearance } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
 function OptionCard({ selected, onSelect, children, label }: { selected: boolean; onSelect: () => void; children: React.ReactNode; label: string }) {
@@ -16,7 +16,7 @@ function OptionCard({ selected, onSelect, children, label }: { selected: boolean
       aria-label={label}
       onClick={onSelect}
       className={cn(
-        "relative grid gap-3 rounded-[20px] bg-surface-inset p-3 text-left transition-colors duration-[120ms] hover:bg-surface-sunken",
+        "relative grid gap-3 rounded-xl bg-surface-inset p-3 text-left transition-colors duration-[120ms] hover:bg-surface-sunken",
         selected && "bg-brand-soft text-brand-soft-foreground hover:bg-brand-soft",
       )}
     >
@@ -30,15 +30,15 @@ function OptionCard({ selected, onSelect, children, label }: { selected: boolean
   );
 }
 
-/** A small picture of the app in light or dark: canvas, sidebar with the orange active item, cards. */
+/** A small picture of the app in light or dark: canvas, sidebar with the blue active item, cards. */
 function MiniPreview({ dark }: { dark: boolean }) {
-  const canvas = dark ? "#121011" : "#ebeae8";
-  const card = dark ? "#1c1a1a" : "#ffffff";
-  const ink = dark ? "#3d3938" : "#d6d3cf";
+  const canvas = dark ? "#050a18" : "#f3f4f6";
+  const card = dark ? "#0b1428" : "#ffffff";
+  const ink = dark ? "#1b2c52" : "#c9cdd4";
   return (
     <div className="flex h-20 gap-1.5 overflow-hidden rounded-[14px] p-1.5" style={{ background: canvas }} aria-hidden>
       <div className="grid w-1/4 content-start gap-1.5 pt-1">
-        <div className="h-2 rounded-full" style={{ background: "#e8692e" }} />
+        <div className="h-2 rounded-full" style={{ background: "#2f7bf6" }} />
         <div className="h-1.5 rounded-full" style={{ background: ink }} />
         <div className="h-1.5 rounded-full" style={{ background: ink }} />
       </div>
@@ -84,6 +84,26 @@ export default function AppearancePage() {
             ))}
           </div>
         </Panel>
+        <Panel title="Screen size" description="For an office TV or LED screen. Auto grows the whole app on wide screens so it reads from across the room.">
+          <div role="radiogroup" aria-label="Screen size" className="grid gap-3 sm:grid-cols-4">
+            {(
+              [
+                { key: "auto", label: "Auto", text: "Bigger on wide screens", h: "text-base" },
+                { key: "normal", label: "Normal", text: "Laptop and desktop", h: "text-sm" },
+                { key: "large", label: "Large", text: "Meeting-room TV", h: "text-lg" },
+                { key: "xlarge", label: "Extra large", text: "LED wall, read from far", h: "text-2xl" },
+              ] as { key: ScreenSize; label: string; text: string; h: string }[]
+            ).map((o) => (
+              <OptionCard key={o.key} label={o.label} selected={appearance.screen === o.key} onSelect={() => setAppearance({ screen: o.key })}>
+                <span className={cn("font-semibold leading-none", o.h)} aria-hidden>Aa</span>
+                <span>
+                  <span className="block text-sm font-medium">{o.label}</span>
+                  <span className="block text-[0.8125rem] opacity-80">{o.text}</span>
+                </span>
+              </OptionCard>
+            ))}
+          </div>
+        </Panel>
         <Panel title="Density">
           <div role="radiogroup" aria-label="Density" className="grid gap-3 sm:grid-cols-2">
             {(
@@ -100,7 +120,7 @@ export default function AppearancePage() {
                 </span>
                 <span>
                   <span className="block text-sm font-medium">{o.label}</span>
-                  <span className="block text-[13px] opacity-80">{o.text}</span>
+                  <span className="block text-[0.8125rem] opacity-80">{o.text}</span>
                 </span>
               </OptionCard>
             ))}

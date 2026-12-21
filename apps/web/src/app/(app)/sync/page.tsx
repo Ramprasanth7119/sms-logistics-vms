@@ -80,7 +80,7 @@ function ConflictFields({ item }: { item: OutboxItem }) {
   const rows = Object.entries(item.payload).filter(([k, v]) => !HIDDEN_FIELDS.has(k) && show(v) !== show(serverValue(server, k)));
   if (!rows.length) return null;
   return (
-    <table className="mt-3 w-full overflow-hidden text-[13px]">
+    <table className="mt-3 w-full overflow-hidden text-[0.8125rem]">
       <thead className={TABLE_HEAD}>
         <tr>
           <th className="h-9 px-3 font-medium">Field</th>
@@ -212,7 +212,7 @@ export default function SyncCenterPage() {
         ]}
       />
       {status.error && (
-        <p className="tone-critical mb-4 rounded-[20px] px-4 py-3 text-sm" role="alert">
+        <p className="tone-critical mb-4 rounded-xl px-4 py-3 text-sm" role="alert">
           {status.error}
         </p>
       )}

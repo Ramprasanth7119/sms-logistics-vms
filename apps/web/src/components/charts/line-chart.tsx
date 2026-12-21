@@ -107,7 +107,7 @@ export function TrendLineChart<K extends string, R extends { [P in K]: number } 
           <figcaption className="sr-only">{summary}. Switch to the table view for exact values.</figcaption>
         </figure>
       ) : (
-        <div className="max-h-[320px] overflow-auto rounded-[20px] border border-border">
+        <div className="max-h-[px] overflow-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">

@@ -148,7 +148,7 @@ function AlertsScreen() {
           { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
         ]}
       />
-      {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[260px] rounded-[32px]" />}
+      {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[px] rounded-2xl" />}
       <Panel
         title="Alerts"
         actions={
@@ -186,7 +186,7 @@ function AlertsScreen() {
         bodyClassName="p-0"
       >
         {picked.size > 0 && can("alert.acknowledge") && (
-          <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-[20px] bg-surface-inset px-4 py-2 text-sm sm:mx-4" role="region" aria-label="Selected alerts">
+          <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-surface-inset px-4 py-2 text-sm sm:mx-4" role="region" aria-label="Selected alerts">
             <span className="num mr-auto font-medium">{picked.size} selected</span>
             <Button size="sm" variant="outline" onClick={() => bulk.mutate("acknowledge")} disabled={bulk.isPending}>
               Acknowledge
@@ -199,13 +199,13 @@ function AlertsScreen() {
         {list.isError && !list.data ? (
           <QueryError query={list} what="Alerts" card={false} />
         ) : list.isLoading ? (
-          <Skeleton className="mx-5 mb-5 h-40 rounded-[20px] sm:mx-6" />
+          <Skeleton className="mx-5 mb-5 h-40 rounded-xl sm:mx-6" />
         ) : !items.length ? (
           <EmptyState icon={BellRing} title="No alerts" text={status === "active" ? "Nothing needs attention right now." : "No alerts match."} />
         ) : (
           <ul className="divide-y divide-border" data-testid="alert-list">
             {can("alert.acknowledge") && selectable.length > 0 && (
-              <li className="flex min-h-10 items-center gap-3 px-5 py-2 text-[13px] text-ink-3 sm:px-6">
+              <li className="flex min-h-10 items-center gap-3 px-5 py-2 text-[0.8125rem] text-ink-3 sm:px-6">
                 <input
                   type="checkbox"
                   className="size-4 accent-[var(--brand)]"
@@ -237,13 +237,13 @@ function AlertsScreen() {
                   <SeverityDot severity={a.severity} className="mt-1.5" />
                   <button type="button" className="min-w-0 text-left text-sm" onClick={() => router.replace(`/alerts/?id=${a.id}`)}>
                     <span className={cn("block hover:underline", a.status === "open" ? "font-semibold" : "font-medium")}>{a.title}</span>
-                    <span className="block text-[13px] text-ink-3">
+                    <span className="block text-[0.8125rem] text-ink-3">
                       {ALERT_TYPE_LABELS[a.type]} · {timeAgo(a.lastDetectedAt)}
                       {a.vendor && ` · ${a.vendor.name}`}
                       {a.occurrences > 1 && ` · ${a.occurrences}×`}
                       {a.status !== "open" && a.acknowledgedBy && ` · ${a.status === "resolved" ? (a.resolvedBy ?? "") : a.acknowledgedBy}`}
                     </span>
-                    <span className="block truncate text-[13px] text-ink-3">{a.resolution ?? a.message}</span>
+                    <span className="block truncate text-[0.8125rem] text-ink-3">{a.resolution ?? a.message}</span>
                   </button>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">

@@ -155,7 +155,7 @@ export function Destinations() {
       {targets.isError && !targets.data ? (
         <QueryError query={targets} what="Alert recipients" card={false} />
       ) : targets.isLoading ? (
-        <Skeleton className="mx-5 mb-5 h-32 rounded-[20px] sm:mx-6" />
+        <Skeleton className="mx-5 mb-5 h-32 rounded-xl sm:mx-6" />
       ) : !targets.data?.length ? (
         <EmptyState icon={Send} title="No destinations" text="Add a Telegram group or WhatsApp number to receive alerts there." />
       ) : (
@@ -167,7 +167,7 @@ export function Destinations() {
                 <Icon className="size-5 shrink-0 text-ink-3" aria-label={CHANNEL_LABELS[t.channel]} />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">{t.name}</p>
-                  <p className="text-[13px] text-ink-3">
+                  <p className="text-[0.8125rem] text-ink-3">
                     {t.address} · {scopeLabel(t)} · {SEVERITY[t.minSeverity].label} and above{!t.enabled && " · paused"}
                   </p>
                 </div>

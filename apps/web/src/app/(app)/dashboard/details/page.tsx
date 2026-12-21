@@ -159,7 +159,7 @@ function Dashboard() {
     <>
       <PageHeader
         eyebrow={[todayLabel, vehicleCount !== undefined ? `${vehicleCount} vehicles` : null].filter(Boolean).join(" · ")}
-        title={<span className="block text-[32px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[40px]">Detailed figures</span>}
+        title={<span className="block text-[2rem] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[2.5rem]">Detailed figures</span>}
         description={`${periodLabel(filters.from, filters.to)} · operations and money at a glance`}
         actions={
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>

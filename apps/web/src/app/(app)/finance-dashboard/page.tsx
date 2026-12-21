@@ -107,11 +107,11 @@ export default function FinanceDashboardPage() {
           }}
           options={ranges.map((r) => ({ value: r.key, label: r.label }))}
         />
-        <label className="grid gap-1 text-[13px] text-ink-3">
+        <label className="grid gap-1 text-[0.8125rem] text-ink-3">
           From
           <TextInput type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} className="num h-10 w-40 rounded-full text-sm" />
         </label>
-        <label className="grid gap-1 text-[13px] text-ink-3">
+        <label className="grid gap-1 text-[0.8125rem] text-ink-3">
           To
           <TextInput type="date" value={range.to} min={range.from} max={today} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} className="num h-10 w-40 rounded-full text-sm" />
         </label>
@@ -130,7 +130,7 @@ export default function FinanceDashboardPage() {
         <div className="mb-4 grid gap-4">
           {o.advances && (
             <section aria-label="Payments">
-              <h2 className="mb-2.5 px-1 text-[15px] text-ink-3">Payments</h2>
+              <h2 className="mb-2.5 px-1 text-[0.9375rem] text-ink-3">Payments</h2>
               <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard
                   label="Pending payments"
@@ -148,7 +148,7 @@ export default function FinanceDashboardPage() {
             </section>
           )}
           <section aria-label="Books">
-            <h2 className="mb-2.5 px-1 text-[15px] text-ink-3">Books · posted in the period</h2>
+            <h2 className="mb-2.5 px-1 text-[0.9375rem] text-ink-3">Books · posted in the period</h2>
             <div className="grid gap-3 sm:grid-cols-3">
               <KpiCard label="Income" value={formatMoney(o.ledger.income)} sub={`Collected ${formatMoney(o.collections.amount)} · ${o.collections.count} receipt${o.collections.count === 1 ? "" : "s"}`} />
               <KpiCard
@@ -167,7 +167,7 @@ export default function FinanceDashboardPage() {
       ) : (
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-32 rounded-[28px] sm:rounded-[32px]" />
+            <Skeleton key={i} className="h-32 rounded-2xl sm:rounded-2xl" />
           ))}
         </div>
       )}
@@ -261,7 +261,7 @@ export default function FinanceDashboardPage() {
           <EmptyState icon={Receipt} title="No transactions" text="Nothing was recorded in this period." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
+            <table className="w-full min-w-[px] border-separate border-spacing-0 text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
                   <th className="h-10 rounded-l-2xl px-3 font-medium">Date</th>
@@ -279,19 +279,19 @@ export default function FinanceDashboardPage() {
               <tbody>
                 {o.recent.slice(0, 12).map((t) => (
                   <tr key={`${t.kind}:${t.id}`} className="[&>td]:border-b [&>td]:border-border last:[&>td]:border-0">
-                    <td className="num h-12 px-3 text-[13px]">{formatDate(t.date)}</td>
-                    <td className="max-w-40 truncate px-3 text-[13px]">{t.reference ?? <span className="text-ink-3">—</span>}</td>
-                    <td className="num px-3 text-[13px]">{t.vehicle ?? <span className="text-ink-3">—</span>}</td>
+                    <td className="num h-12 px-3 text-[0.8125rem]">{formatDate(t.date)}</td>
+                    <td className="max-w-40 truncate px-3 text-[0.8125rem]">{t.reference ?? <span className="text-ink-3">—</span>}</td>
+                    <td className="num px-3 text-[0.8125rem]">{t.vehicle ?? <span className="text-ink-3">—</span>}</td>
                     <td className="max-w-48 truncate px-3">{t.party ?? <span className="text-ink-3">—</span>}</td>
                     <td className="px-3">{t.category}</td>
                     <td className={cn("num px-3 text-right font-medium whitespace-nowrap", t.direction === "in" ? "text-status-good" : undefined)}>
                       {t.direction === "in" ? <ArrowDownLeft className="mr-1 inline size-3.5" aria-label="In" /> : <ArrowUpRight className="mr-1 inline size-3.5 text-ink-3" aria-label="Out" />}
                       {formatMoney(t.amount)}
                     </td>
-                    <td className="px-3 text-[13px] capitalize">{t.status}</td>
+                    <td className="px-3 text-[0.8125rem] capitalize">{t.status}</td>
                     <td className="px-3 text-right">
                       {t.href && (
-                        <Link href={t.href} className="text-[13px] font-medium text-foreground hover:underline">
+                        <Link href={t.href} className="text-[0.8125rem] font-medium text-foreground hover:underline">
                           Open
                         </Link>
                       )}

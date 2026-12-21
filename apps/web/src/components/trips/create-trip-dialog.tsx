@@ -511,16 +511,16 @@ export function CreateTripDialog({
                 </Field>
               </div>
 
-              <section className="rounded-[20px] bg-surface-inset">
+              <section className="rounded-xl bg-surface-inset">
                 <button
                   type="button"
-                  className="flex min-h-12 w-full items-center justify-between gap-2 rounded-[20px] px-4 py-3 text-left text-sm font-semibold"
+                  className="flex min-h-12 w-full items-center justify-between gap-2 rounded-xl px-4 py-3 text-left text-sm font-semibold"
                   aria-expanded={moreOpen}
                   onClick={() => setMoreOpen((o) => !o)}
                 >
                   <span>
                     Optional fields
-                    <span className="ml-2 text-[13px] font-normal text-ink-3">
+                    <span className="ml-2 text-[0.8125rem] font-normal text-ink-3">
                       {optionalCount ? `${optionalCount} filled` : `Client${mrf ? " (MRF)" : ""}, freight, more`}
                     </span>
                   </span>
@@ -584,7 +584,7 @@ export function CreateTripDialog({
                         <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={f.values.start === "yes"} onChange={(e) => f.setValue("start", e.target.checked ? "yes" : "")} />
                         <span>
                           Truck has already left
-                          <span className="block text-[13px] text-ink-3">Starts the trip now (in transit).</span>
+                          <span className="block text-[0.8125rem] text-ink-3">Starts the trip now (in transit).</span>
                         </span>
                       </label>
                     </div>
@@ -608,7 +608,7 @@ export function CreateTripDialog({
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
               {onFullForm && (
-                <button type="button" className="mr-auto min-h-9 rounded-full text-[13px] text-ink-3 underline-offset-2 hover:text-foreground hover:underline" onClick={onFullForm}>
+                <button type="button" className="mr-auto min-h-9 rounded-full text-[0.8125rem] text-ink-3 underline-offset-2 hover:text-foreground hover:underline" onClick={onFullForm}>
                   Waypoints or a draft? Full form
                 </button>
               )}
@@ -630,7 +630,7 @@ export function CreateTripDialog({
 
 function VehicleCard({ row, driver, replacement }: { row: BoardRow; driver: DriverOption | null; replacement: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] bg-surface-inset px-4 py-3 text-sm sm:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl bg-surface-inset px-4 py-3 text-sm sm:grid-cols-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <Truck className="size-5 shrink-0 text-ink-3" aria-hidden />
         <div className="min-w-0">
@@ -646,7 +646,7 @@ function VehicleCard({ row, driver, replacement }: { row: BoardRow; driver: Driv
         <div className="min-w-0">
           <p className="truncate font-medium">
             {driver?.name ?? row.driver?.name ?? "No driver"}
-            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
+            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {driver ? [formatPhone(driver.phone), driver.code].filter(Boolean).join(" · ") : row.driver ? formatPhone(row.driver.phone) : "Choose a driver for this trip"}
@@ -670,7 +670,7 @@ function Created({
 }) {
   return (
     <div className="grid content-start gap-4 overflow-y-auto px-6 pt-1 pb-6">
-      <div className="tone-good flex items-start gap-3 rounded-[20px] px-4 py-3.5">
+      <div className="tone-good flex items-start gap-3 rounded-xl px-4 py-3.5">
         <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
         <div className="min-w-0 text-sm">
           <p className="num text-base font-semibold text-foreground">{trip.code}</p>
@@ -689,7 +689,7 @@ function Created({
         </div>
       </div>
       {advance && "advance" in advance && (
-        <p className="flex items-start gap-2 rounded-[20px] bg-surface-inset px-4 py-3 text-sm">
+        <p className="flex items-start gap-2 rounded-xl bg-surface-inset px-4 py-3 text-sm">
           <IndianRupee className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
           <span>
             Trip advance <span className="num font-semibold">{advance.advance.code}</span> of {formatMoney(advance.advance.amount)} for {trip.driver?.name}{" "}
@@ -698,7 +698,7 @@ function Created({
         </p>
       )}
       {advance && "error" in advance && (
-        <p className="tone-warning flex items-start gap-2 rounded-[20px] px-4 py-3 text-sm" role="alert">
+        <p className="tone-warning flex items-start gap-2 rounded-xl px-4 py-3 text-sm" role="alert">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             The trip is saved, but the trip advance was not raised: {advance.error}{" "}
@@ -745,16 +745,16 @@ function LaneChargesPanel({
   onAmount: (v: string) => void;
   error?: string;
 }) {
-  if (loading || !costs) return <p className="rounded-[20px] bg-surface-inset px-4 py-3 text-[13px] text-ink-3">Looking up the charges on this lane…</p>;
+  if (loading || !costs) return <p className="rounded-xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-3">Looking up the charges on this lane…</p>;
   const advance = costs.charges.find((c) => c.key === "tripAdvance");
   const others = costs.charges.filter((c) => c.key !== "tripAdvance");
   const range = (c: (typeof costs.charges)[number]) => (c.min !== c.max ? ` (${formatMoney(c.min)}–${formatMoney(c.max)})` : "");
   const when = costs.lastTripAt ? new Date(costs.lastTripAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: tenantTimeZone() }) : null;
   return (
-    <section className="grid gap-3 rounded-[20px] bg-surface-inset px-4 py-4" aria-label="Charges on this lane">
+    <section className="grid gap-3 rounded-xl bg-surface-inset px-4 py-4" aria-label="Charges on this lane">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="text-sm font-semibold">Charges on this lane</p>
-        <p className="text-[13px] text-ink-3">
+        <p className="text-[0.8125rem] text-ink-3">
           {costs.trips ? `From ${costs.trips} earlier trip${costs.trips === 1 ? "" : "s"}${when ? ` · last ${when}` : ""}` : "New lane — no earlier trips"}
         </p>
       </div>
@@ -762,7 +762,7 @@ function LaneChargesPanel({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
           {others.map((c) => (
             <div key={c.key} className="min-w-0">
-              <dt className="text-[13px] text-ink-3">
+              <dt className="text-[0.8125rem] text-ink-3">
                 {LANE_CHARGE_LABELS[c.key]}
                 {c.source === "rate_card" && " · rate card"}
               </dt>

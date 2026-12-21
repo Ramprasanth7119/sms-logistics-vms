@@ -252,7 +252,7 @@ function BoardScreen() {
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="rounded-full border-transparent bg-surface-warm pl-11" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
@@ -273,7 +273,7 @@ function BoardScreen() {
       ) : q.isLoading || !q.data ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-16 rounded-[24px]" />
+            <Skeleton key={i} className="h-16 rounded-xl" />
           ))}
         </div>
       ) : !rows.list.length ? (
@@ -312,13 +312,13 @@ function BoardScreen() {
                   <GroupHeading status={r.status} count={rows.counts[r.status]} />
                 </li>
               )}
-              <li className="vms-card rounded-[24px] p-4">
+              <li className="vms-card rounded-xl p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-base font-semibold">
                       {r.registrationNumber}
                     </Link>
-                    <p className="truncate text-[13px] text-ink-3">
+                    <p className="truncate text-[0.8125rem] text-ink-3">
                       {r.vendorName}
                       {r.ownership === "market_hire" && " · market hire"}
                     </p>
@@ -328,7 +328,7 @@ function BoardScreen() {
                 {r.trip && (
                   <p className="mt-2 text-sm font-medium">
                     {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
-                    <span className="block text-[13px] font-normal text-ink-3">
+                    <span className="block text-[0.8125rem] font-normal text-ink-3">
                       {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                     </span>
                   </p>
@@ -344,7 +344,7 @@ function BoardScreen() {
                     <EtaText journey={r.trip.journey} planAt={r.trip.expectedArrivalAt ?? null} className="pl-5 text-xs text-ink-3" />
                   </div>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-ink-3">
                   {r.driver ? (
                     <a href={`tel:${r.driver.phone}`} className="inline-flex items-center gap-1 text-foreground">
                       <Phone className="size-3.5" aria-hidden /> {r.driver.name}
@@ -399,10 +399,10 @@ function BoardScreen() {
                     )}
                     <tr className="align-top">
                       <td className="px-4 py-3">
-                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[15px] font-semibold hover:underline">
+                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[0.9375rem] font-semibold hover:underline">
                           {r.registrationNumber}
                         </Link>
-                        <p className="text-[13px] text-ink-3">
+                        <p className="text-[0.8125rem] text-ink-3">
                           {r.vendorName}
                           {r.ownership === "market_hire" && " · market"}
                         </p>
@@ -413,7 +413,7 @@ function BoardScreen() {
                             <p className="max-w-40 truncate font-medium" title={r.driver.name}>
                               {r.driver.name}
                             </p>
-                            <a href={`tel:${r.driver.phone}`} className="num text-[13px] text-ink-3 hover:text-foreground">
+                            <a href={`tel:${r.driver.phone}`} className="num text-[0.8125rem] text-ink-3 hover:text-foreground">
                               {formatPhone(r.driver.phone)}
                             </a>
                           </>
@@ -427,7 +427,7 @@ function BoardScreen() {
                             <p className="font-medium">
                               {r.trip.origin ?? "—"} → {r.trip.destination ?? "—"}
                             </p>
-                            <p className="truncate text-[13px] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
+                            <p className="truncate text-[0.8125rem] text-ink-3" title={[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : null, r.trip.code].filter(Boolean).join(" · ")}>
                               {[r.trip.customerName, r.trip.lrNumber ? `LR ${r.trip.lrNumber}` : r.trip.code].filter(Boolean).join(" · ")}
                             </p>
                             {r.trip.journey && (
@@ -442,14 +442,14 @@ function BoardScreen() {
                         )}
                         {/* under 1440 px the place and KM sit here instead of their own column */}
                         {(r.location || r.odometerKm !== null) && (
-                          <p className="mt-0.5 truncate text-[13px] text-ink-3 min-[1440px]:hidden" title={r.location ?? undefined}>
+                          <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3 min-[1440px]:hidden" title={r.location ?? undefined}>
                             <MapPin className="mr-0.5 inline size-3" aria-hidden />
                             {[r.location && `${r.location} · ${timeAgo(r.locationAt)}`, r.odometerKm !== null && `${formatInt(r.odometerKm)} km`].filter(Boolean).join(" · ")}
                           </p>
                         )}
                       </td>
                       <td className="px-3 py-3">{onTrip(r) ? <TripProgress row={r} /> : <StatusPill styles={BOARD_STATUS} value={r.status} />}</td>
-                      <td className="hidden px-3 py-3 text-[13px] min-[1440px]:table-cell">
+                      <td className="hidden px-3 py-3 text-[0.8125rem] min-[1440px]:table-cell">
                         {r.location ? (
                           <>
                             <p className="text-sm">{r.location}</p>

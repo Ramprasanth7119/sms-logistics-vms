@@ -22,7 +22,7 @@ function ResetPasswordScreen() {
   if (!token) {
     return (
       <div>
-        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">Link not valid</h1>
+        <h1 className="text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">Link not valid</h1>
         <p className="mt-2 text-sm text-ink-3">This link is incomplete. Request a new one from the sign-in page.</p>
         <Button variant="outline" className="mt-6 w-full" nativeButton={false} render={<Link href="/forgot-password" />}>
           Request a new link
@@ -37,7 +37,7 @@ function ResetPasswordScreen() {
         <span className="grid size-12 place-items-center rounded-full bg-surface-inset text-ink-3">
           <CheckCircle2 className="size-6" aria-hidden />
         </span>
-        <h1 className="mt-5 text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Your account is ready" : "Password updated"}</h1>
+        <h1 className="mt-5 text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Your account is ready" : "Password updated"}</h1>
         <p className="mt-2 text-sm text-ink-3">
           {invite ? "Sign in with your email and the password you just set." : "For your security, you have been signed out of all devices."}
         </p>
@@ -50,7 +50,7 @@ function ResetPasswordScreen() {
 
   return (
     <div>
-      <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Set your password" : "Choose a new password"}</h1>
+      <h1 className="text-[1.75rem] leading-[1.15] font-medium tracking-[-0.01em]">{invite ? "Set your password" : "Choose a new password"}</h1>
       <p className="mt-1.5 text-sm text-ink-3">
         Use at least {PASSWORD_MIN_LENGTH} characters. A short phrase of unrelated words works well.
       </p>

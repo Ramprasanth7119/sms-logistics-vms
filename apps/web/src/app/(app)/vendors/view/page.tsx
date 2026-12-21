@@ -41,7 +41,7 @@ function VendorView() {
       <section className="vms-card mb-4 flex flex-wrap items-start gap-4 p-5 sm:p-6">
         <span className="grid size-14 place-items-center rounded-full bg-surface-inset text-lg font-semibold">{v.code.slice(0, 3)}</span>
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="break-words text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{v.name}</h1>
+          <h1 className="break-words text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[1.75rem]">{v.name}</h1>
           <p className="mt-1 text-sm text-ink-3">
             {[v.legalName, v.gstin && `GSTIN ${v.gstin}`, v.pan && `PAN ${v.pan}`].filter(Boolean).join(" · ") || v.code}
           </p>

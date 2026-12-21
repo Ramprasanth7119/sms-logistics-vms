@@ -57,7 +57,7 @@ export function Rules() {
   });
   const manage = can("alert.manage");
   if (rules.isError && !rules.data) return <QueryError query={rules} what="Alert rules" />;
-  if (rules.isLoading) return <Skeleton className="h-96 rounded-[32px]" />;
+  if (rules.isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   const all = rules.data ?? [];
   const bases = all.filter((r) => !r.parentId);
   const overridesOf = (id: string) => all.filter((r) => r.parentId === id);
@@ -73,9 +73,9 @@ export function Rules() {
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium">
                     {r.name}
-                    {r.type === "custom" && r.vendor && <span className="ml-2 text-[13px] font-normal text-ink-3">{scopeLabel(r)}</span>}
+                    {r.type === "custom" && r.vendor && <span className="ml-2 text-[0.8125rem] font-normal text-ink-3">{scopeLabel(r)}</span>}
                   </p>
-                  <p className="text-[13px] text-ink-3">
+                  <p className="text-[0.8125rem] text-ink-3">
                     {r.type === "custom" ? describeConditions(r.conditions, r.forSeconds) : describeParams(r.type, r.params) || r.description}
                     {r.cooldownMinutes ? ` · repeats after ${r.cooldownMinutes} min` : ""}
                     {r.escalation?.afterMinutes ? ` · escalates after ${r.escalation.afterMinutes} min` : ""}
@@ -103,9 +103,9 @@ export function Rules() {
                 </div>
               </div>
               {overridesOf(r.id).length > 0 && (
-                <ul className="mt-2.5 grid gap-1.5 rounded-[16px] bg-surface-inset px-3.5 py-2.5">
+                <ul className="mt-2.5 grid gap-1.5 rounded-lg bg-surface-inset px-3.5 py-2.5">
                   {overridesOf(r.id).map((o) => (
-                    <li key={o.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <li key={o.id} className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
                       <span className="font-medium">{scopeLabel(o)}</span>
                       <span className="text-ink-3">
                         {[o.enabled === false && "off", o.enabled === true && "on", o.severity, describeParams(r.type, o.params), o.channels && `channels: ${o.channels.map((c) => CHANNEL_LABELS[c]).join(", ")}`, o.cooldownMinutes != null && `repeat ${o.cooldownMinutes} min`]

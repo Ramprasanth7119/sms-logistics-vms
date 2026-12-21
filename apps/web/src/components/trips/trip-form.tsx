@@ -256,7 +256,7 @@ export function TripForm({ open, onOpenChange, trip }: { open: boolean; onOpenCh
           {stops.map((s, i) => {
             const kind = i === 0 ? "Pickup" : i === stops.length - 1 ? "Drop" : `Waypoint ${i}`;
             return (
-              <li key={s.key} className="rounded-[20px] bg-surface-inset p-4">
+              <li key={s.key} className="rounded-xl bg-surface-inset p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
                     <MapPin className="size-4 text-ink-3" aria-hidden /> {kind}

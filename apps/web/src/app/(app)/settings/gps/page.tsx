@@ -62,7 +62,7 @@ function SecretDialog({ secret, onClose }: { secret: GpsAccountSecret; onClose: 
           {secret.provider === "generic" && (
             <div>
               <p className="mb-1 text-xs font-medium text-ink-3">Example request</p>
-              <pre className="overflow-x-auto rounded-[20px] bg-surface-inset p-4 text-xs leading-relaxed">{example}</pre>
+              <pre className="overflow-x-auto rounded-xl bg-surface-inset p-4 text-xs leading-relaxed">{example}</pre>
             </div>
           )}
           {secret.provider === "traccar" && (
@@ -223,7 +223,7 @@ export default function GpsSettingsPage() {
           {!attention.length ? (
             <p className="text-sm text-ink-3">All trackers are reporting normally.</p>
           ) : (
-            <div className="max-h-[420px] overflow-y-auto">
+            <div className="max-h-[px] overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                   <tr>

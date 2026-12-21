@@ -38,14 +38,14 @@ export function KpiCard({
     >
       <span className="flex items-start justify-between gap-3">
         <span className={cn("min-w-0 text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
-        {Icon && <Icon className={cn("size-[18px] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
+        {Icon && <Icon className={cn("size-[px] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
       </span>
-      <span className="mt-3 block truncate text-[28px] leading-none font-normal tracking-[-0.03em] sm:text-[32px]">{value}</span>
-      {sub && <span className={cn("mt-2 text-[13px]", active ? "text-brand-soft-foreground" : "text-ink-3")}>{sub}</span>}
+      <span className="mt-3 block truncate text-[1.75rem] leading-none font-normal tracking-[-0.03em] sm:text-[2rem]">{value}</span>
+      {sub && <span className={cn("mt-2 text-[0.8125rem]", active ? "text-brand-soft-foreground" : "text-ink-3")}>{sub}</span>}
       {foot && (
         <>
           <span className="min-h-3 flex-1" aria-hidden />
-          <span className="mt-3 rounded-xl bg-surface-inset px-3 py-2 text-[13px] text-ink-2">{foot}</span>
+          <span className="mt-3 rounded-xl bg-surface-inset px-3 py-2 text-[0.8125rem] text-ink-2">{foot}</span>
         </>
       )}
     </Comp>
@@ -74,7 +74,7 @@ export function SummaryStrip({ items }: { items: { label: string; value: React.R
             onClick={onClick}
             aria-pressed={onClick ? active : undefined}
             className={cn(
-              "flex min-w-0 flex-col justify-between gap-2 rounded-[20px] bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms]",
+              "flex min-w-0 flex-col justify-between gap-2 rounded-xl bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms]",
               onClick && "hover:bg-surface-sunken",
               active && "bg-brand-soft text-brand-soft-foreground hover:bg-brand-soft",
             )}

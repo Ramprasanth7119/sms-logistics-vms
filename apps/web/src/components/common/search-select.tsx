@@ -90,7 +90,7 @@ export function SearchSelect({
             disabled={disabled}
             data-invalid={invalid || undefined}
             className={cn(
-              "flex h-11 w-full items-center gap-2 rounded-md border border-input bg-card px-4 text-left text-[15px] outline-none transition-[border-color] duration-[120ms] hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 data-invalid:border-status-critical",
+              "flex h-11 w-full items-center gap-2 rounded-md border border-input bg-card px-4 text-left text-[0.9375rem] outline-none transition-[border-color] duration-[120ms] hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-4 data-invalid:border-status-critical",
               className,
             )}
           />
@@ -117,7 +117,7 @@ export function SearchSelect({
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,360px))] min-w-72 gap-0 p-0">
+      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,px))] min-w-72 gap-0 p-0">
         <Command filter={(_id, typed, shown) => ((shown ?? []).join(" ").toLowerCase().includes(typed.toLowerCase().trim()) ? 1 : 0)}>
           <CommandInput placeholder={searchPlaceholder} value={text} onValueChange={search} />
           <CommandList>

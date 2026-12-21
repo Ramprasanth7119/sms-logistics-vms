@@ -350,7 +350,7 @@ export function TripSheet() {
         }}
         onDoubleClick={() => startEdit(pos)}
         className={cn(
-          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[14px]",
+          "relative flex shrink-0 items-center overflow-hidden border-r border-b border-line-strong/50 px-2 text-[0.875rem]",
           block && !isActive && "text-ink-3",
           st?.status === "error" && "bg-destructive/10",
           st?.status === "saving" && "bg-surface-warm",
@@ -416,7 +416,7 @@ export function TripSheet() {
       {list.isError && !list.data ? (
         <QueryError query={list} what="Trips" />
       ) : list.isLoading ? (
-        <Skeleton className="h-72 rounded-[24px]" />
+        <Skeleton className="h-72 rounded-xl" />
       ) : (
         <div
           ref={scroller}
@@ -427,7 +427,7 @@ export function TripSheet() {
           tabIndex={0}
           onKeyDown={onGridKey}
           onFocus={(e) => e.target === e.currentTarget && setActive((a) => a)}
-          className="h-[68dvh] min-h-[320px] overflow-auto overscroll-contain rounded-[24px] border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-[68dvh] min-h-[px] overflow-auto overscroll-contain rounded-xl border border-line-strong/50 bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div style={{ width: totalWidth, minWidth: "100%" }}>
             <div role="row" className="sticky top-0 z-20 flex bg-surface-inset text-xs font-medium text-ink-3" style={{ height: ROW_H }}>
@@ -555,7 +555,7 @@ function InputEditor({ type, col, initial, seeded, suggest, onDone }: { type: "d
         e.stopPropagation();
       }}
       onBlur={() => end("Stay")}
-      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[14px] outline-none"
+      className="h-8 w-full min-w-0 rounded-sm bg-card px-1 text-[0.875rem] outline-none"
     />
     {listId && (
       <datalist id={listId}>

@@ -46,7 +46,7 @@ export function ChannelCard({ c }: { c: ChannelSettings }) {
       <div className="grid gap-3" data-testid={`channel-${c.channel}`}>
         <label className="flex items-center gap-2 text-sm">
           <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${CHANNEL_LABELS[c.channel]} on`} /> {enabled ? "On" : "Off"}
-          {c.channel !== "email" && <span className={cn("ml-auto inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold", c.configured ? "tone-good" : "tone-neutral")}>{c.configured ? "Configured" : "Not set up"}</span>}
+          {c.channel !== "email" && <span className={cn("ml-auto inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold", c.configured ? "tone-good" : "tone-neutral")}>{c.configured ? "Configured" : "Not set up"}</span>}
         </label>
         {c.channel === "telegram" && (
           <Field label="Bot token" hint={c.configured ? "Stored. Enter a new one to replace it." : undefined}>
@@ -82,7 +82,7 @@ export function ChannelCard({ c }: { c: ChannelSettings }) {
           </Button>
         </div>
         {(c.lastTestAt || c.lastError) && (
-          <p className={cn("text-[13px]", c.lastError ? "text-status-critical" : "text-ink-3")}>
+          <p className={cn("text-[0.8125rem]", c.lastError ? "text-status-critical" : "text-ink-3")}>
             {c.lastError ? `Last error: ${c.lastError}` : `Last test ${timeAgo(c.lastTestAt)}`}
           </p>
         )}
@@ -94,7 +94,7 @@ export function ChannelCard({ c }: { c: ChannelSettings }) {
 export function QuietHours() {
   const tenant = useTenantKey();
   const q = useQuery({ queryKey: [tenant, "alerts", "settings"], queryFn: () => api<NotificationSettings>("/notifications/settings") });
-  if (!q.data) return <Skeleton className="h-40 rounded-[32px]" />;
+  if (!q.data) return <Skeleton className="h-40 rounded-2xl" />;
   return <QuietHoursForm initial={q.data} />;
 }
 
@@ -142,7 +142,7 @@ export function QuietHoursForm({ initial }: { initial: NotificationSettings }) {
 export function Channels() {
   const tenant = useTenantKey();
   const channels = useQuery({ queryKey: [tenant, "alerts", "channels"], queryFn: () => api<ChannelSettings[]>("/notifications/channels") });
-  if (!channels.data) return <Skeleton className="h-96 rounded-[32px]" />;
+  if (!channels.data) return <Skeleton className="h-96 rounded-2xl" />;
   return (
     <div className="grid gap-3 xl:grid-cols-2">
       {channels.data.map((c) => (

@@ -84,7 +84,7 @@ export default function AuditPage() {
                   return (
                     <Fragment key={item.id}>
                       <tr className="hover:bg-[var(--row-hover)]">
-                        <td className="num px-4 py-3 text-[13px] whitespace-nowrap text-ink-3">{fmt.format(new Date(item.occurredAt))}</td>
+                        <td className="num px-4 py-3 text-[0.8125rem] whitespace-nowrap text-ink-3">{fmt.format(new Date(item.occurredAt))}</td>
                         <td className="px-3 py-3">{item.actor.name ?? (item.actor.type === "anonymous" ? "Unknown visitor" : "System")}</td>
                         <td className="px-3 py-3">{describeAction(item.action)}</td>
                         <td className="px-3 py-3">
@@ -119,7 +119,7 @@ export default function AuditPage() {
                                 <>
                                   <dt className="text-muted-foreground">Before</dt>
                                   <dd>
-                                    <pre className="overflow-x-auto rounded-[10px] bg-card p-3 font-mono text-xs">{JSON.stringify(item.before, null, 2)}</pre>
+                                    <pre className="overflow-x-auto rounded-md bg-card p-3 font-mono text-xs">{JSON.stringify(item.before, null, 2)}</pre>
                                   </dd>
                                 </>
                               )}
@@ -127,7 +127,7 @@ export default function AuditPage() {
                                 <>
                                   <dt className="text-muted-foreground">After</dt>
                                   <dd>
-                                    <pre className="overflow-x-auto rounded-[10px] bg-card p-3 font-mono text-xs">{JSON.stringify(item.after, null, 2)}</pre>
+                                    <pre className="overflow-x-auto rounded-md bg-card p-3 font-mono text-xs">{JSON.stringify(item.after, null, 2)}</pre>
                                   </dd>
                                 </>
                               )}

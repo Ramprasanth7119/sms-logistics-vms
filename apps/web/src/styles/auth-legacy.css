@@ -1,0 +1,196 @@
+/*
+ * The sign-in pages keep the look they had before the AppSheet-style restyle (client request,
+ * 2026-12-21). Everything here is scoped to .vms-auth, set on the (auth) layout. The token values
+ * are the earlier theme.css values, unchanged.
+ */
+.vms-auth {
+  color-scheme: light;
+  --background: #ebeae8;
+  --foreground: #151213;
+  --card: #ffffff;
+  --card-foreground: #151213;
+  --popover: #ffffff;
+  --popover-foreground: #151213;
+  --primary: #151213;
+  --primary-foreground: #ffffff;
+  --primary-hover: #2d2829;
+  --secondary: #f7f7f6;
+  --secondary-foreground: #151213;
+  --muted: #f7f7f6;
+  --muted-foreground: #66625f;
+  --accent: #f1f0ee;
+  --accent-foreground: #151213;
+  --destructive: #b93a3f;
+  --border: #e7e5e2;
+  --input: #d6d3cf;
+  --ring: #d65d22;
+  --radius: 1.25rem;
+
+  --surface-raised: #ffffff;
+  --surface-inset: #f7f7f6;
+  --surface-warm: #fdfaf7;
+  --surface-sunken: #f1f0ee;
+  --line-strong: #d6d3cf;
+  --ink-2: #3b3838;
+  --ink-3: #66625f;
+  --ink-4: #9a9693;
+  --text-subtle: #75716e;
+  --row-hover: #fbfaf9;
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px -12px rgb(21 18 19 / 0.22), 0 2px 6px rgb(21 18 19 / 0.06);
+  /* An edge only the dark theme needs (popups, the segmented indicator): transparent in light. */
+  --edge: transparent;
+  --backdrop: rgb(21 18 19 / 0.32);
+  --hatch: repeating-linear-gradient(-45deg, #ececeb 0 4px, #f6f6f5 4px 9px);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Brand orange: data marks, the active nav item, one control per card. Ink text on it (5.8:1). */
+  --brand: #e8692e;
+  --brand-foreground: #151213;
+  --brand-hover: #f1854d;
+  --brand-text: #b04a17;
+  --brand-soft: #fef3ec;
+  --brand-soft-foreground: #8a3a14;
+  --brand-glow: 232 105 46;
+
+  /* Status marks (graphics) and status text. Always paired with an icon and a label. */
+  --status-good: #5fa860;
+  --status-good-text: #2c7330; /* 4.8:1 on the canvas, so green text passes on every light surface */
+  --status-warning: #e0a127;
+  --status-warning-text: #8a5a00;
+  --status-serious: #c4572a;
+  --status-serious-text: #9a3f15;
+  --status-critical: #d9575b;
+  --status-critical-text: #b93a3f;
+  /* Red behind white text (Live chip, count badge): the same in both themes, 5.6:1. */
+  --red-fill: #b93a3f;
+
+  /* Pill tones (DESIGN-SYSTEM.md 3.8): fill / text. */
+  --tone-good-bg: #e9f4e8;     --tone-good-fg: #2f7a33;
+  --tone-moving-bg: #fef3ec;   --tone-moving-fg: #8a3a14;
+  --tone-info-bg: #e8eefa;     --tone-info-fg: #2c5aa8;
+  --tone-warning-bg: #fcf3df;  --tone-warning-fg: #8a5a00;
+  --tone-serious-bg: #fbe6dc;  --tone-serious-fg: #9a3f15;
+  --tone-critical-bg: #fbe9e9; --tone-critical-fg: #b93a3f;
+  --tone-neutral-bg: #f1f0ee;  --tone-neutral-fg: #3b3838;
+
+  /* Data palette: one orange main series, ink comparison, status hues where the series is a status. */
+  --series-1: #e8692e;
+  --series-2: #3b3838;
+  --series-3: #3f8a42;
+  --series-4: #e0a127;
+  --series-5: #b04a17;
+  --series-6: #a29c97;
+  --series-7: #4f7fd1;
+  --series-8: #d9575b;
+  --chart-surface: var(--card);
+  --chart-grid: #f1f0ef;
+  --chart-axis: #66625f;
+
+  /* shadcn names no component reads today; set so future additions match. */
+  --chart-1: #e8692e; --chart-2: #3b3838; --chart-3: #3f8a42; --chart-4: #e0a127; --chart-5: #4f7fd1;
+  --sidebar: #ebeae8; --sidebar-foreground: #3b3838;
+  --sidebar-primary: #e8692e; --sidebar-primary-foreground: #151213;
+  --sidebar-accent: #fdfaf7; --sidebar-accent-foreground: #151213;
+  --sidebar-border: transparent; --sidebar-ring: #d65d22;
+  font-family: var(--font-urbanist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--foreground);
+}
+.dark .vms-auth {
+  color-scheme: dark;
+  --background: #121011;
+  --foreground: #f4f1ee;
+  --card: #1c1a1a;
+  --card-foreground: #f4f1ee;
+  /* Popups take the card colour with a 1px edge, so inset tiles (#242121) still show inside them. */
+  --popover: #1c1a1a;
+  --popover-foreground: #f4f1ee;
+  /* Ink flips: the primary button becomes light with dark text. */
+  --primary: #f4f1ee;
+  --primary-foreground: #151213;
+  --primary-hover: #ffffff;
+  --secondary: #242121;
+  --secondary-foreground: #f4f1ee;
+  --muted: #242121;
+  --muted-foreground: #a29c97;
+  --accent: #2c2928;
+  --accent-foreground: #f4f1ee;
+  --destructive: #f08a8d;
+  --border: #2f2c2b;
+  --input: #3d3938;
+
+  --surface-raised: #242121;
+  --surface-inset: #242121;
+  --surface-warm: #262323;
+  --surface-sunken: #2c2928;
+  --line-strong: #3d3938;
+  --ink-2: #d6d1cd;
+  --ink-3: #a29c97;
+  --ink-4: #77716c;
+  --text-subtle: #8f8984;
+  --row-hover: #211f1f;
+  --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+  --edge: #2f2c2b;
+  --backdrop: rgb(0 0 0 / 0.6);
+  --hatch: repeating-linear-gradient(-45deg, #2d2a29 0 4px, #222020 4px 9px);
+
+  --brand: #ed7339;
+  --brand-hover: #f1854d;
+  --brand-text: #f5a173;
+  --brand-soft: color-mix(in srgb, #ed7339 16%, #1c1a1a);
+  --brand-soft-foreground: #f5a173;
+
+  --status-good-text: #7cc77e;
+  --status-warning-text: #f0c062;
+  --status-serious-text: #f19a76;
+  --status-critical-text: #f08a8d;
+
+  --tone-good-bg: color-mix(in srgb, #5fa860 16%, #1c1a1a);     --tone-good-fg: #7cc77e;
+  --tone-moving-bg: color-mix(in srgb, #ed7339 16%, #1c1a1a);   --tone-moving-fg: #f5a173;
+  --tone-info-bg: color-mix(in srgb, #4f7fd1 16%, #1c1a1a);     --tone-info-fg: #8db0ee;
+  --tone-warning-bg: color-mix(in srgb, #e0a127 16%, #1c1a1a);  --tone-warning-fg: #f0c062;
+  --tone-serious-bg: color-mix(in srgb, #c4572a 18%, #1c1a1a);  --tone-serious-fg: #f19a76;
+  --tone-critical-bg: color-mix(in srgb, #d9575b 16%, #1c1a1a); --tone-critical-fg: #f08a8d;
+  --tone-neutral-bg: #2c2928;                                   --tone-neutral-fg: #d6d1cd;
+
+  --series-1: #ed7339;
+  --series-2: #d6d1cd;
+  --series-3: #6bb56d;
+  --series-5: #f5a173;
+  --series-6: #77716c;
+  --series-7: #8db0ee;
+  --series-8: #f08a8d;
+  --chart-grid: #2a2726;
+  --chart-axis: #a29c97;
+
+  --sidebar: #121011; --sidebar-foreground: #d6d1cd;
+  --sidebar-accent: #262323; --sidebar-accent-foreground: #f4f1ee;
+}
+
+/* Earlier radius scale: xs 6, sm 10, md 16, lg 20, xl 24, 2xl 32. */
+.vms-auth .rounded-xs { border-radius: 6px; }
+.vms-auth .rounded-sm { border-radius: 10px; }
+.vms-auth .rounded-md { border-radius: 16px; }
+.vms-auth .rounded-lg { border-radius: 20px; }
+.vms-auth .rounded-xl { border-radius: 24px; }
+.vms-auth .rounded-2xl { border-radius: 32px; }
+
+/* Pill buttons. */
+.vms-auth [data-slot="button"] { border-radius: 9999px; }
+.vms-auth [data-slot="button"].h-10 { padding-inline: 1.25rem; font-size: 15px; }
+
+/* Flat card, no border or shadow. */
+.vms-auth .vms-card { border: 0; border-radius: 28px; box-shadow: none; }
+@media (min-width: 640px) { .vms-auth .vms-card { border-radius: 32px; } }
+
+/* Pill segmented control. */
+.vms-auth .vms-seg { gap: 2px; padding: 4px; border: 0; border-radius: 9999px; background: var(--surface-inset); }
+.vms-auth .vms-seg > button { border-radius: 9999px; color: var(--ink-3); font-weight: 500; box-shadow: none; }
+.vms-auth .vms-seg > button:hover:not(:disabled) { color: var(--foreground); }
+.vms-auth .vms-seg > button[aria-selected="true"] { background: var(--card); color: var(--foreground); font-weight: 600; box-shadow: none; }
+.dark .vms-auth .vms-seg > button[aria-selected="true"] { background: var(--surface-sunken); }
+
+/* The app-wide dark button gradient and card sheen must not reach the sign-in pages. */
+.dark .vms-auth [data-slot="button"].bg-primary { background-image: none; box-shadow: none; }
+.dark .vms-auth [data-slot="button"].bg-primary:hover { filter: none; }
+.dark .vms-auth .vms-card { background-image: none; }

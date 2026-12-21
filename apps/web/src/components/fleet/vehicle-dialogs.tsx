@@ -80,12 +80,12 @@ export function AssignDriverDialog({ vehicle, onClose }: { vehicle: VehicleDetai
             )}
           </Field>
           {selected?.vehicle && (
-            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[0.8125rem]">
               {selected.name} currently drives {selected.vehicle.registrationNumber}; that assignment will end.
             </p>
           )}
           {selected?.licenseStatus === "expiring_soon" && (
-            <p className="tone-warning rounded-2xl px-4 py-3 text-[13px]">Licence expires on {formatDate(selected.licenseExpiry)}.</p>
+            <p className="tone-warning rounded-2xl px-4 py-3 text-[0.8125rem]">Licence expires on {formatDate(selected.licenseExpiry)}.</p>
           )}
           <Field label="Note (optional)">
             {(id) => <TextInput id={id} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Regular driver" />}

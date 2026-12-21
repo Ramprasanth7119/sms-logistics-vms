@@ -161,7 +161,7 @@ export function NotificationBell() {
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-[min(92vw,380px)] gap-0 p-0">
+      <PopoverContent align="end" className="w-[min(92vw,px)] gap-0 p-0">
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <p className="text-sm font-semibold">Notifications</p>
           {unread > 0 && (
@@ -177,7 +177,7 @@ export function NotificationBell() {
         ) : !inbox.data?.items.length ? (
           <EmptyState icon={Bell} title="All quiet" text="Alerts for you appear here." />
         ) : (
-          <ul className="max-h-[420px] divide-y divide-border overflow-auto" data-testid="notification-list">
+          <ul className="max-h-[px] divide-y divide-border overflow-auto" data-testid="notification-list">
             {inbox.data.items.map((n) => (
               <li key={n.id}>
                 <button
@@ -242,23 +242,23 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-lg" data-testid="alert-sheet">
         {!a ? (
-          <Skeleton className="m-6 h-64 rounded-[24px]" />
+          <Skeleton className="m-6 h-64 rounded-xl" />
         ) : (
           <>
             <SheetHeader className="p-6 pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill styles={SEVERITY} value={a.severity} />
                 <StatusPill styles={ALERT_STATUS} value={a.status} />
-                <span className="text-[13px] text-ink-3">{ALERT_TYPE_LABELS[a.type]}</span>
+                <span className="text-[0.8125rem] text-ink-3">{ALERT_TYPE_LABELS[a.type]}</span>
               </div>
               <SheetTitle className="text-xl leading-snug">{a.title}</SheetTitle>
               <SheetDescription>{a.message}</SheetDescription>
             </SheetHeader>
             <div className="grid gap-5 px-6 pb-6 text-sm">
-              <dl className="grid grid-cols-2 gap-3 rounded-[20px] bg-surface-inset p-4">
+              <dl className="grid grid-cols-2 gap-3 rounded-xl bg-surface-inset p-4">
                 {a.vehicle && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Vehicle</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Vehicle</dt>
                     <dd>
                       <Link className="font-medium hover:underline" href={`/vehicles/view?id=${a.vehicle.id}&tab=alerts`}>
                         {formatRegistration(a.vehicle.registrationNumber)}
@@ -268,13 +268,13 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
                 {a.vendor && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Truck owner</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Truck owner</dt>
                     <dd>{a.vendor.name}</dd>
                   </div>
                 )}
                 {a.trip && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Trip</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Trip</dt>
                     <dd>
                       <Link className="font-medium hover:underline" href={`/trips/view?id=${a.trip.id}`}>
                         {a.trip.code}
@@ -284,19 +284,19 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
                 {a.driver && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Driver</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Driver</dt>
                     <dd>{a.driver.name}</dd>
                   </div>
                 )}
                 {a.rule && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Rule</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Rule</dt>
                     <dd>{a.rule.name}</dd>
                   </div>
                 )}
                 {a.latitude !== null && a.longitude !== null && (
                   <div>
-                    <dt className="text-[13px] text-ink-3">Location</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Location</dt>
                     <dd>
                       <a className="hover:underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${a.latitude}&mlon=${a.longitude}#map=14/${a.latitude}/${a.longitude}`}>
                         {a.latitude.toFixed(4)}, {a.longitude.toFixed(4)}
@@ -306,17 +306,17 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 )}
               </dl>
               <section>
-                <h3 className="mb-3 text-[15px] font-semibold">Timeline</h3>
+                <h3 className="mb-3 text-[0.9375rem] font-semibold">Timeline</h3>
                 <ol className="grid gap-2 border-l border-border pl-4">
                   {steps.map((s) => (
                     <li key={s.label} className="relative">
                       <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-foreground" aria-hidden />
-                      <span className="font-medium">{s.label}</span> <span className="num text-[13px] text-ink-3">{formatDateTime(s.at, tz)}</span>
-                      {s.by && <span className="block text-[13px] text-ink-3">{s.by}</span>}
+                      <span className="font-medium">{s.label}</span> <span className="num text-[0.8125rem] text-ink-3">{formatDateTime(s.at, tz)}</span>
+                      {s.by && <span className="block text-[0.8125rem] text-ink-3">{s.by}</span>}
                     </li>
                   ))}
                 </ol>
-                {a.resolution && <p className="mt-3 rounded-[20px] bg-surface-inset px-4 py-3 text-sm">{a.resolution}</p>}
+                {a.resolution && <p className="mt-3 rounded-xl bg-surface-inset px-4 py-3 text-sm">{a.resolution}</p>}
               </section>
               {a.status !== "resolved" && can("alert.acknowledge") && (
                 <section className="grid gap-2">
@@ -334,11 +334,11 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                 </section>
               )}
               <section>
-                <h3 className="mb-3 text-[15px] font-semibold">
+                <h3 className="mb-3 text-[0.9375rem] font-semibold">
                   Notifications <span className="num font-normal text-ink-3">({a.deliveries.length})</span>
                 </h3>
                 {a.deliveries.length ? (
-                  <ul className="divide-y divide-border rounded-[20px] bg-surface-inset" data-testid="alert-deliveries">
+                  <ul className="divide-y divide-border rounded-xl bg-surface-inset" data-testid="alert-deliveries">
                     {a.deliveries.map((d) => {
                       const Icon = CHANNEL_ICON[d.channel];
                       return (
@@ -346,7 +346,7 @@ export function AlertSheet({ id, onClose }: { id: string; onClose: () => void })
                           <Icon className="size-4 shrink-0 text-ink-3" aria-label={CHANNEL_LABELS[d.channel]} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">{d.recipient}</span>
-                            <span className="block truncate text-[13px] text-ink-3">
+                            <span className="block truncate text-[0.8125rem] text-ink-3">
                               {CHANNEL_LABELS[d.channel]}
                               {d.kind !== "alert" && ` · ${d.kind}`}
                               {d.attempts > 1 && ` · ${d.attempts} attempts`}

@@ -144,7 +144,7 @@ function QuestionBody({ id }: { id: string }) {
         {query.isError && !q ? (
           <QueryError query={query} what="Question" card={false} />
         ) : !q ? (
-          <Skeleton className="h-60 rounded-[24px]" />
+          <Skeleton className="h-60 rounded-xl" />
         ) : (
           <>
             <Said name={q.askedBy.name} at={q.askedAt} text={q.message} />
@@ -155,7 +155,7 @@ function QuestionBody({ id }: { id: string }) {
                   <Link href={`/trips/view?id=${t.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-2xl px-3 py-3 text-sm transition-colors hover:bg-surface-inset">
                     <span className="font-medium">{t.code}</span>
                     <span className="text-right font-medium tabular-nums">{t.incomeAmount === null ? <span className="font-normal text-ink-3">No freight</span> : formatMoney(t.incomeAmount)}</span>
-                    <span className="min-w-0 break-words text-[13px] text-ink-3">{t.customer ?? "No client"}</span>
+                    <span className="min-w-0 break-words text-[0.8125rem] text-ink-3">{t.customer ?? "No client"}</span>
                     <PaymentPill billing={t.billing} className="justify-self-end" />
                   </Link>
                 </li>
@@ -187,7 +187,7 @@ function QuestionBody({ id }: { id: string }) {
 function Said({ name, at, text }: { name: string; at: string; text: string }) {
   return (
     <div className="rounded-2xl bg-surface-inset px-4 py-3 text-sm">
-      <p className="text-[13px] text-ink-3">
+      <p className="text-[0.8125rem] text-ink-3">
         {name} · {timeAgo(at)}
       </p>
       <p className="mt-1 break-words whitespace-pre-line">{text}</p>
@@ -215,7 +215,7 @@ export function OpenPaymentQuestions() {
               <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block break-words">{x.message}</span>
-                <span className="block text-[13px] text-ink-3">
+                <span className="block text-[0.8125rem] text-ink-3">
                   {x.askedBy.name} · {x.trips.length === 1 ? x.trips[0]!.code : trips(x.trips.length)} · {timeAgo(x.askedAt)}
                 </span>
               </span>

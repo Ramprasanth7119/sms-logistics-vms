@@ -47,7 +47,7 @@ export function DeliveryLog() {
                 <Icon className="hidden size-4 shrink-0 text-ink-3 sm:block" aria-label={CHANNEL_LABELS[d.channel]} />
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="truncate">{d.title}</p>
-                  <p className="truncate text-[13px] text-ink-3">
+                  <p className="truncate text-[0.8125rem] text-ink-3">
                     {CHANNEL_LABELS[d.channel]} → {d.recipient} · {timeAgo(d.createdAt)}
                     {d.attempts > 1 && ` · ${d.attempts} attempts`}
                     {d.error && ` · ${d.error}`}

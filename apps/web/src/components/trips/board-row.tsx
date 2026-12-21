@@ -87,7 +87,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       href={`/trips/view?id=${t.id}`}
       data-testid="trip-row"
       className={cn(
-        "vms-card vms-interactive relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-[24px] py-3.5 pr-4 pl-6",
+        "vms-card vms-interactive relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl py-3.5 pr-4 pl-6",
         "before:absolute before:inset-y-4 before:left-2 before:w-1 before:rounded-full",
         BOARD_COLS,
         rowTone(t),
@@ -95,7 +95,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
     >
       {/* Vehicle, then the LR (the trip number is on the trip page) */}
       <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
+        <p className="flex min-w-0 items-center gap-1.5 text-[0.9375rem] font-semibold">
           <Truck className="size-4 shrink-0 text-ink-3" aria-hidden />
           <span className="truncate">
             {t.vehicle ? (
@@ -105,7 +105,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             )}
           </span>
         </p>
-        <p className="truncate text-[13px] text-ink-3">
+        <p className="truncate text-[0.8125rem] text-ink-3">
           {t.vendor.name}
           {t.swapped && " · swapped"}
         </p>
@@ -132,7 +132,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
 
       {/* Route: short names, full ones on hover */}
       <div className="min-w-0 max-xl:col-span-2">
-        <p className="flex min-w-0 items-center gap-2 text-[15px] font-semibold text-foreground">
+        <p className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold text-foreground">
           <Place name={t.origin.short ?? t.origin.name} full={t.origin.name} />
           <ArrowRight
             className="size-3.5 shrink-0 text-ink-3"
@@ -143,7 +143,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
             full={t.destination.name}
           />
         </p>
-        <p className="mt-0.5 truncate text-[13px] text-ink-3">
+        <p className="mt-0.5 truncate text-[0.8125rem] text-ink-3">
           {[
             t.customer?.name,
             t.stopCount > 2
@@ -157,14 +157,14 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       </div>
 
       {/* Departure */}
-      <div className={cn("num text-[13px] xl:text-center", WIDE)}>
+      <div className={cn("num text-[0.8125rem] xl:text-center", WIDE)}>
         <p className="font-medium">
           {formatWhen(t.startedAt ?? t.plannedDepartureAt)}
         </p>
       </div>
 
       {/* ETA / arrival */}
-      <div className="num text-[13px] max-xl:text-right xl:text-center">
+      <div className="num text-[0.8125rem] max-xl:text-right xl:text-center">
         <p className={cn("font-medium", near && "text-status-warning")}>
           {formatWhen(eta)}
         </p>
@@ -184,7 +184,7 @@ export function BoardRow({ t, view }: { t: TripListItem; view: View }) {
       {/* Progress / history figures */}
       <div className="min-w-0 max-xl:col-span-2">
         {view === "history" ? (
-          <p className="num text-[13px]">
+          <p className="num text-[0.8125rem]">
             {t.actualDistanceKm
               ? `${Number(t.actualDistanceKm).toFixed(0)} km`
               : "—"}

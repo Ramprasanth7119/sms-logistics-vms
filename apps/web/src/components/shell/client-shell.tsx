@@ -13,10 +13,10 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex h-[72px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="flex h-[4.5rem] items-center justify-between gap-3 px-4 sm:px-6">
         <BrandMark variant="sidebar" />
         <div className="flex items-center gap-3">
-          <span className="hidden max-w-[220px] truncate text-sm text-ink-3 sm:inline">{me?.user.name}</span>
+          <span className="hidden max-w-[13.75rem] truncate text-sm text-ink-3 sm:inline">{me?.user.name}</span>
           <Button
             variant="secondary"
             onClick={async () => {
@@ -29,7 +29,7 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main id="main" className="min-w-0 flex-1 px-4 pt-2 pb-10 sm:px-6">
-        <div className="mx-auto w-full max-w-[1200px]">{children}</div>
+        <div className="mx-auto w-full max-w-[75rem]">{children}</div>
       </main>
     </div>
   );

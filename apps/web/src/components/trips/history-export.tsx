@@ -120,30 +120,30 @@ function ExportDialog({ action, search, customerId, onClose }: { action: Action;
 
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-6 pt-1 pb-5">
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
+            <label className="grid gap-1.5 text-[0.8125rem] font-medium text-ink-2">
               From
               <TextInput type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10" />
             </label>
-            <label className="grid gap-1.5 text-[13px] font-medium text-ink-2">
+            <label className="grid gap-1.5 text-[0.8125rem] font-medium text-ink-2">
               To
               <TextInput type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-10" />
             </label>
           </div>
 
           <fieldset className="grid gap-2">
-            <legend className="mb-2 text-[15px] font-semibold">Trips to include</legend>
+            <legend className="mb-2 text-[0.9375rem] font-semibold">Trips to include</legend>
             {options.map((o) => (
               <label
                 key={o.value}
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-[20px] border px-4 py-3 transition-colors duration-[120ms]",
+                  "flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors duration-[120ms]",
                   mode === o.value ? "border-foreground bg-card" : "border-transparent bg-surface-inset hover:border-line-strong",
                 )}
               >
                 <input type="radio" name="trip-export-mode" value={o.value} checked={mode === o.value} onChange={() => setMode(o.value)} className="mt-1 accent-[var(--brand)]" />
                 <span className="grid">
                   <span className="text-sm font-semibold">{o.label}</span>
-                  <span className="text-[13px] text-ink-3">{o.hint}</span>
+                  <span className="text-[0.8125rem] text-ink-3">{o.hint}</span>
                 </span>
               </label>
             ))}
@@ -151,7 +151,7 @@ function ExportDialog({ action, search, customerId, onClose }: { action: Action;
 
           {mode === "pick" && trips.length > 0 && (
             <div className="grid gap-2">
-              <div className="flex items-center justify-between text-[13px] text-ink-3">
+              <div className="flex items-center justify-between text-[0.8125rem] text-ink-3">
                 <span>
                   {picked.size} of {trips.length} ticked
                 </span>
@@ -164,7 +164,7 @@ function ExportDialog({ action, search, customerId, onClose }: { action: Action;
                   </button>
                 </span>
               </div>
-              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-[20px] bg-surface-inset" aria-label="Trips">
+              <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-xl bg-surface-inset" aria-label="Trips">
                 {trips.map((t) => (
                   <li key={t.id}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-[var(--row-hover)]">
@@ -194,7 +194,7 @@ function ExportDialog({ action, search, customerId, onClose }: { action: Action;
               {errorMessage(list.error)}
             </p>
           ) : trips.length === 0 ? (
-            <p role="status" className="rounded-[20px] bg-surface-inset px-4 py-3 text-sm text-ink-3">
+            <p role="status" className="rounded-xl bg-surface-inset px-4 py-3 text-sm text-ink-3">
               No trips in the history match these filters{from || to ? " and dates" : ""}. Change the period or clear the search to export.
             </p>
           ) : null}

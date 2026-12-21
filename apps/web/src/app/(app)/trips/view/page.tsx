@@ -128,7 +128,7 @@ function Detail({ id }: { id: string }) {
 
   if (trip.isError && !trip.data) return <QueryError query={trip} what="Trip" />;
 
-  if (trip.isLoading) return <Skeleton className="h-[480px] rounded-[32px]" />;
+  if (trip.isLoading) return <Skeleton className="h-[px] rounded-2xl" />;
   if (!t) return <EmptyState icon={Truck} title="Trip not found" text="It may have been removed, or you do not have access to it." />;
 
   const liveVehicle: VehicleLive[] =
@@ -172,7 +172,7 @@ function Detail({ id }: { id: string }) {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[28px]">{t.code}</h1>
+              <h1 className="text-2xl leading-[1.15] font-medium tracking-[-0.01em] sm:text-[1.75rem]">{t.code}</h1>
               <StatusPill styles={TRIP_STATUS} value={t.status} />
               {t.status === "running" && t.journey && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
@@ -186,8 +186,8 @@ function Detail({ id }: { id: string }) {
               {t.customer && ` · ${t.customer.name}`} · {t.vendor.name}
               {t.branch && ` · ${t.branch.name}`}
             </p>
-            <p className="mt-1 text-[13px] text-ink-3">
-              <LrCell trip={t} className="text-[13px]" /> · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
+            <p className="mt-1 text-[0.8125rem] text-ink-3">
+              <LrCell trip={t} className="text-[0.8125rem]" /> · E-way bill {t.ewayBillNumber ?? "—"} · {INDENT_TYPE_LABELS[t.indentType]} indent
               {t.thirdParty && " · 3PL (external client)"}
             </p>
           </div>
@@ -198,7 +198,7 @@ function Detail({ id }: { id: string }) {
       <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
         <div className="grid gap-3">
           <section className="vms-card overflow-hidden p-2 print:hidden">
-            <MapView className="h-[380px]">
+            <MapView className="h-[px]" basemapSwitch>
               <TripLayer stops={t.stops} track={track.data?.points ?? []} />
               <VehiclesLayer vehicles={liveVehicle} />
               <FitTrip trip={t} track={track.data} />
@@ -243,8 +243,8 @@ function Detail({ id }: { id: string }) {
             )}
             <ol className="grid gap-3">
               {buildTripTimeline(t.events).map((e) => (
-                <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-sm">
-                  <span className="num text-[13px] text-ink-3">{formatWhen(e.at)}</span>
+                <li key={e.id} className="grid grid-cols-[px_minmax(0,1fr)] gap-3 text-sm">
+                  <span className="num text-[0.8125rem] text-ink-3">{formatWhen(e.at)}</span>
                   <span>
                     {e.status && (
                       <>
@@ -294,7 +294,7 @@ function Detail({ id }: { id: string }) {
             )}
             {t.segments.length > 1 && (
               <div className="mt-4 border-t border-border pt-3">
-                <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
+                <p className="mb-2 flex items-center gap-1.5 text-[0.8125rem] font-medium text-ink-3">
                   <Repeat2 className="size-3.5" aria-hidden /> Vehicles on this trip
                 </p>
                 <ol className="grid gap-2 text-sm">
@@ -370,27 +370,27 @@ function Detail({ id }: { id: string }) {
               })()}
               <dl className="grid grid-cols-2 gap-3">
                 <div>
-                  <dt className="text-[13px] text-ink-3">Planned departure</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">Planned departure</dt>
                   <dd className="num">{formatWhen(t.plannedDepartureAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] text-ink-3">Started</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">Started</dt>
                   <dd className="num">{formatWhen(t.startedAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] text-ink-3">Expected arrival</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">Expected arrival</dt>
                   <dd className="num">{formatWhen(t.expectedArrivalAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] text-ink-3">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">{t.arrivedAt ? "Arrived" : "Estimated arrival"}</dt>
                   <dd className="num font-medium">{formatWhen(t.arrivedAt ?? t.etaAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] text-ink-3">Distance (planned)</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">Distance (planned)</dt>
                   <dd className="num">{t.estimatedDistanceKm ? formatKm(t.estimatedDistanceKm) : "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] text-ink-3">{t.actualDistanceKm ? `Distance (${t.distanceSource === "gps" ? "GPS" : "odometer"})` : "To go"}</dt>
+                  <dt className="text-[0.8125rem] text-ink-3">{t.actualDistanceKm ? `Distance (${t.distanceSource === "gps" ? "GPS" : "odometer"})` : "To go"}</dt>
                   <dd className="num">{t.actualDistanceKm ? formatKm(t.actualDistanceKm) : t.remainingKm !== null ? `${Math.round(t.remainingKm)} km` : "—"}</dd>
                 </div>
               </dl>
@@ -400,25 +400,25 @@ function Detail({ id }: { id: string }) {
           <Panel title="Cargo and income">
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div className="col-span-2">
-                <dt className="text-[13px] text-ink-3">Cargo</dt>
+                <dt className="text-[0.8125rem] text-ink-3">Cargo</dt>
                 <dd>{t.cargoDescription ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-[13px] text-ink-3">Weight</dt>
+                <dt className="text-[0.8125rem] text-ink-3">Weight</dt>
                 <dd className="num">{t.cargoWeightTonnes ? `${t.cargoWeightTonnes} t` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-[13px] text-ink-3">Packages</dt>
+                <dt className="text-[0.8125rem] text-ink-3">Packages</dt>
                 <dd className="num">{t.packages ?? "—"}</dd>
               </div>
               {!desk && (
                 <>
                   <div>
-                    <dt className="text-[13px] text-ink-3">Rate</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">Rate</dt>
                     <dd>{t.rateType ? `${formatMoney(t.rateAmount)} ${RATE_TYPE_LABELS[t.rateType].toLowerCase()}` : "—"}</dd>
                   </div>
                   <div>
-                    <dt className="text-[13px] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
+                    <dt className="text-[0.8125rem] text-ink-3">{t.status === "completed" ? "Income" : "Expected income"}</dt>
                     <dd className="num font-semibold">{formatMoney(t.incomeAmount)}</dd>
                   </div>
                 </>

@@ -140,7 +140,7 @@ export default function TenantsPage() {
                 <td className="px-3 py-3">{t.countryCode}</td>
                 <td className="px-3 py-3">{t.currency}</td>
                 <td className="px-3 py-3">{t.timezone}</td>
-                <td className="px-6 py-3"><span className={cn("inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-semibold capitalize", t.status === "active" ? "tone-good" : "tone-neutral")}>{t.status}</span></td>
+                <td className="px-6 py-3"><span className={cn("inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold capitalize", t.status === "active" ? "tone-good" : "tone-neutral")}>{t.status}</span></td>
               </tr>
             ))}
           </DataTable>

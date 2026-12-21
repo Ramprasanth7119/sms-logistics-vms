@@ -107,7 +107,7 @@ function PnlView({ data, groupBy, onGroupBy }: { data: PnlResponse; groupBy: "ve
         }
         bodyClassName="p-0"
       >
-        <div className="max-h-[560px] overflow-auto">
+        <div className="max-h-[px] overflow-auto">
           <table className="w-full text-sm" data-testid="pnl-table">
             <thead className="sticky top-0 z-[1] bg-surface-inset text-left text-xs text-ink-3">
               <tr>
@@ -386,7 +386,7 @@ function FinanceScreen() {
         onChange={(key) => router.replace(`/finance?tab=${key}`)}
       />
       <TabPanel id="finance-panel" value={tab}>
-        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : pnl.isError ? <QueryError query={pnl} what="Profit and loss" /> : <Skeleton className="h-[420px] rounded-[32px]" />)}
+        {tab === "pnl" && (pnl.data ? <PnlView data={pnl.data} groupBy={groupBy} onGroupBy={setGroupBy} /> : pnl.isError ? <QueryError query={pnl} what="Profit and loss" /> : <Skeleton className="h-[px] rounded-2xl" />)}
         {tab === "entries" && <Entries vendorId={vendorId} range={range} />}
       </TabPanel>
       {adding && <EntryDialog onClose={() => setAdding(false)} />}

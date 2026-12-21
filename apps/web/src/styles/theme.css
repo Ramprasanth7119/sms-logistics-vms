@@ -10,175 +10,183 @@
 /* ── Light ────────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
-  --background: #ebeae8;
-  --foreground: #151213;
+  --background: #f3f4f6;
+  --foreground: #14171c;
   --card: #ffffff;
-  --card-foreground: #151213;
+  --card-foreground: #14171c;
   --popover: #ffffff;
-  --popover-foreground: #151213;
-  --primary: #151213;
+  --popover-foreground: #14171c;
+  --primary: #2453c4;
   --primary-foreground: #ffffff;
-  --primary-hover: #2d2829;
-  --secondary: #f7f7f6;
-  --secondary-foreground: #151213;
-  --muted: #f7f7f6;
-  --muted-foreground: #66625f;
-  --accent: #f1f0ee;
-  --accent-foreground: #151213;
-  --destructive: #b93a3f;
-  --border: #e7e5e2;
-  --input: #d6d3cf;
-  --ring: #d65d22;
-  --radius: 1.25rem;
+  --primary-hover: #1b419e;
+  --secondary: #f5f6f8;
+  --secondary-foreground: #14171c;
+  --muted: #f5f6f8;
+  --muted-foreground: #5c636e;
+  --accent: #eef0f3;
+  --accent-foreground: #14171c;
+  --destructive: #c5343a;
+  --border: #e2e4e8;
+  --input: #c9cdd4;
+  --ring: #2453c4;
+  --radius: 0.625rem;
 
   --surface-raised: #ffffff;
-  --surface-inset: #f7f7f6;
-  --surface-warm: #fdfaf7;
-  --surface-sunken: #f1f0ee;
-  --line-strong: #d6d3cf;
-  --ink-2: #3b3838;
-  --ink-3: #66625f;
-  --ink-4: #9a9693;
-  --text-subtle: #75716e;
-  --row-hover: #fbfaf9;
-  --shadow-card: none;
-  --shadow-pop: 0 12px 32px -12px rgb(21 18 19 / 0.22), 0 2px 6px rgb(21 18 19 / 0.06);
-  /* An edge only the dark theme needs (popups, the segmented indicator): transparent in light. */
+  --surface-inset: #f5f6f8;
+  --surface-warm: #ffffff;
+  --surface-sunken: #eceef2;
+  --line-strong: #c9cdd4;
+  --ink-2: #3a404a;
+  --ink-3: #5c636e;
+  --ink-4: #868c96;
+  --text-subtle: #6b7280;
+  --row-hover: #f7f8fa;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 12px 32px -12px rgb(16 24 40 / 0.22), 0 2px 6px rgb(16 24 40 / 0.06);
   --edge: transparent;
-  --backdrop: rgb(21 18 19 / 0.32);
-  --hatch: repeating-linear-gradient(-45deg, #ececeb 0 4px, #f6f6f5 4px 9px);
+  --backdrop: rgb(16 24 40 / 0.36);
+  --hatch: repeating-linear-gradient(-45deg, #e9edf3 0 4px, #f5f6f8 4px 9px);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Brand orange: data marks, the active nav item, one control per card. Ink text on it (5.8:1). */
-  --brand: #e8692e;
-  --brand-foreground: #151213;
-  --brand-hover: #f1854d;
-  --brand-text: #b04a17;
-  --brand-soft: #fef3ec;
-  --brand-soft-foreground: #8a3a14;
-  --brand-glow: 232 105 46;
+  /* Brand blue: the main action, the active menu item, the selected tab, the main data series. White text on it (5.6:1). */
+  --brand: #2453c4;
+  --brand-foreground: #ffffff;
+  --brand-hover: #1b419e;
+  --brand-text: #2453c4;
+  --brand-soft: #ebf0fb;
+  --brand-soft-foreground: #1b419e;
+  --brand-glow: 36 83 196;
 
   /* Status marks (graphics) and status text. Always paired with an icon and a label. */
-  --status-good: #5fa860;
-  --status-good-text: #2c7330; /* 4.8:1 on the canvas, so green text passes on every light surface */
+  --status-good: #3d9a55;
+  --status-good-text: #1f7a3a;
   --status-warning: #e0a127;
   --status-warning-text: #8a5a00;
-  --status-serious: #c4572a;
-  --status-serious-text: #9a3f15;
+  --status-serious: #d9692b;
+  --status-serious-text: #a2470f;
   --status-critical: #d9575b;
   --status-critical-text: #b93a3f;
-  /* Red behind white text (Live chip, count badge): the same in both themes, 5.6:1. */
   --red-fill: #b93a3f;
 
-  /* Pill tones (DESIGN-SYSTEM.md 3.8): fill / text. */
-  --tone-good-bg: #e9f4e8;     --tone-good-fg: #2f7a33;
-  --tone-moving-bg: #fef3ec;   --tone-moving-fg: #8a3a14;
-  --tone-info-bg: #e8eefa;     --tone-info-fg: #2c5aa8;
-  --tone-warning-bg: #fcf3df;  --tone-warning-fg: #8a5a00;
-  --tone-serious-bg: #fbe6dc;  --tone-serious-fg: #9a3f15;
-  --tone-critical-bg: #fbe9e9; --tone-critical-fg: #b93a3f;
-  --tone-neutral-bg: #f1f0ee;  --tone-neutral-fg: #3b3838;
+  /* Pill tones: fill / text. */
+  --tone-good-bg: #e6f4ea;     --tone-good-fg: #1f7a3a;
+  --tone-moving-bg: #ebf0fb;   --tone-moving-fg: #1b419e;
+  --tone-info-bg: #e8f3fb;     --tone-info-fg: #1c6191;
+  --tone-warning-bg: #fdf3d9;  --tone-warning-fg: #8a5a00;
+  --tone-serious-bg: #fdebdd;  --tone-serious-fg: #a2470f;
+  --tone-critical-bg: #fce8e8; --tone-critical-fg: #b93a3f;
+  --tone-neutral-bg: #eef0f3;  --tone-neutral-fg: #3a404a;
 
-  /* Data palette: one orange main series, ink comparison, status hues where the series is a status. */
-  --series-1: #e8692e;
-  --series-2: #3b3838;
-  --series-3: #3f8a42;
+  /* Data palette: blue main series, slate comparison, status hues where the series is a status. */
+  --series-1: #2453c4;
+  --series-2: #8693a6;
+  --series-3: #3d9a55;
   --series-4: #e0a127;
-  --series-5: #b04a17;
-  --series-6: #a29c97;
-  --series-7: #4f7fd1;
+  --series-5: #0f9aa8;
+  --series-6: #b6bfcc;
+  --series-7: #e8692e;
   --series-8: #d9575b;
   --chart-surface: var(--card);
-  --chart-grid: #f1f0ef;
-  --chart-axis: #66625f;
+  --chart-grid: #eef0f3;
+  --chart-axis: #5c636e;
 
-  /* shadcn names no component reads today; set so future additions match. */
-  --chart-1: #e8692e; --chart-2: #3b3838; --chart-3: #3f8a42; --chart-4: #e0a127; --chart-5: #4f7fd1;
-  --sidebar: #ebeae8; --sidebar-foreground: #3b3838;
-  --sidebar-primary: #e8692e; --sidebar-primary-foreground: #151213;
-  --sidebar-accent: #fdfaf7; --sidebar-accent-foreground: #151213;
-  --sidebar-border: transparent; --sidebar-ring: #d65d22;
+  --chart-1: #2453c4; --chart-2: #8693a6; --chart-3: #3d9a55; --chart-4: #e0a127; --chart-5: #0f9aa8;
+  --sidebar: #ffffff; --sidebar-foreground: #3a404a;
+  --sidebar-primary: #2453c4; --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebf0fb; --sidebar-accent-foreground: #1b419e;
+  --sidebar-border: #e2e4e8; --sidebar-ring: #2453c4;
 }
 
 /* ── Dark: warm neutrals, never navy or slate (DESIGN-SYSTEM.md 2.2) ─────── */
 .dark {
   color-scheme: dark;
-  --background: #121011;
-  --foreground: #f4f1ee;
-  --card: #1c1a1a;
-  --card-foreground: #f4f1ee;
-  /* Popups take the card colour with a 1px edge, so inset tiles (#242121) still show inside them. */
-  --popover: #1c1a1a;
-  --popover-foreground: #f4f1ee;
-  /* Ink flips: the primary button becomes light with dark text. */
-  --primary: #f4f1ee;
-  --primary-foreground: #151213;
-  --primary-hover: #ffffff;
-  --secondary: #242121;
-  --secondary-foreground: #f4f1ee;
-  --muted: #242121;
-  --muted-foreground: #a29c97;
-  --accent: #2c2928;
-  --accent-foreground: #f4f1ee;
-  --destructive: #f08a8d;
-  --border: #2f2c2b;
-  --input: #3d3938;
+  --ring: #5cb0ff;
+  --background: #050a18;
+  --foreground: #f2f6ff;
+  --card: #0b1428;
+  --card-foreground: #f2f6ff;
+  --popover: #111d3a;
+  --popover-foreground: #f2f6ff;
+  --primary: #2a6ff0;
+  --primary-foreground: #ffffff;
+  --primary-hover: #4a8ef8;
+  --secondary: #0f1a34;
+  --secondary-foreground: #f2f6ff;
+  --muted: #0f1a34;
+  --muted-foreground: #93a4c8;
+  --accent: #16244a;
+  --accent-foreground: #f2f6ff;
+  --destructive: #ff6b7d;
+  --border: #1b2c52;
+  --input: #2c4478;
 
-  --surface-raised: #242121;
-  --surface-inset: #242121;
-  --surface-warm: #262323;
-  --surface-sunken: #2c2928;
-  --line-strong: #3d3938;
-  --ink-2: #d6d1cd;
-  --ink-3: #a29c97;
-  --ink-4: #77716c;
-  --text-subtle: #8f8984;
-  --row-hover: #211f1f;
-  --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6);
-  --edge: #2f2c2b;
+  --surface-raised: #111d3a;
+  --surface-inset: #0f1a34;
+  --surface-warm: #0d1730;
+  --surface-sunken: #17223d;
+  --line-strong: #2c4478;
+  --ink-2: #c8d3ec;
+  --ink-3: #93a4c8;
+  --ink-4: #7083ab;
+  --text-subtle: #8497bd;
+  --row-hover: #0d1730;
+  --shadow-card: 0 0 0 1px rgb(80 125 220 / 0.16), inset 0 1px 0 rgb(150 190 255 / 0.06), 0 18px 40px -26px rgb(0 0 0 / 0.85);
+  --shadow-pop: 0 0 0 1px rgb(90 140 245 / 0.3), 0 26px 60px -10px rgb(0 0 0 / 0.8);
+  --edge: #1b2c52;
   --backdrop: rgb(0 0 0 / 0.6);
-  --hatch: repeating-linear-gradient(-45deg, #2d2a29 0 4px, #222020 4px 9px);
+  --hatch: repeating-linear-gradient(-45deg, #17223d 0 4px, #0d1730 4px 9px);
 
-  --brand: #ed7339;
-  --brand-hover: #f1854d;
-  --brand-text: #f5a173;
-  --brand-soft: color-mix(in srgb, #ed7339 16%, #1c1a1a);
-  --brand-soft-foreground: #f5a173;
+  --brand: #2a6ff0;
+  --brand-foreground: #ffffff;
+  --brand-hover: #4a8ef8;
+  --brand-text: #5cb0ff;
+  --brand-soft: #12294f;
+  --brand-soft-foreground: #8ccaff;
 
-  --status-good-text: #7cc77e;
-  --status-warning-text: #f0c062;
-  --status-serious-text: #f19a76;
-  --status-critical-text: #f08a8d;
+  --status-good-text: #34e0a8;
+  --status-warning-text: #ffb454;
+  --status-serious-text: #ff9a6b;
+  --status-critical-text: #ff6b7d;
 
-  --tone-good-bg: color-mix(in srgb, #5fa860 16%, #1c1a1a);     --tone-good-fg: #7cc77e;
-  --tone-moving-bg: color-mix(in srgb, #ed7339 16%, #1c1a1a);   --tone-moving-fg: #f5a173;
-  --tone-info-bg: color-mix(in srgb, #4f7fd1 16%, #1c1a1a);     --tone-info-fg: #8db0ee;
-  --tone-warning-bg: color-mix(in srgb, #e0a127 16%, #1c1a1a);  --tone-warning-fg: #f0c062;
-  --tone-serious-bg: color-mix(in srgb, #c4572a 18%, #1c1a1a);  --tone-serious-fg: #f19a76;
-  --tone-critical-bg: color-mix(in srgb, #d9575b 16%, #1c1a1a); --tone-critical-fg: #f08a8d;
-  --tone-neutral-bg: #2c2928;                                   --tone-neutral-fg: #d6d1cd;
+  --tone-good-bg: color-mix(in srgb, #3d9a55 18%, #0b1428);     --tone-good-fg: #34e0a8;
+  --tone-moving-bg: color-mix(in srgb, #2a6ff0 18%, #0b1428);   --tone-moving-fg: #8ccaff;
+  --tone-info-bg: color-mix(in srgb, #2f9bd6 16%, #0b1428);     --tone-info-fg: #3ecbf5;
+  --tone-warning-bg: color-mix(in srgb, #e0a127 16%, #0b1428);  --tone-warning-fg: #ffb454;
+  --tone-serious-bg: color-mix(in srgb, #d9692b 18%, #0b1428);  --tone-serious-fg: #ff9a6b;
+  --tone-critical-bg: color-mix(in srgb, #d9575b 16%, #0b1428); --tone-critical-fg: #ff6b7d;
+  --tone-neutral-bg: #17223d;                                   --tone-neutral-fg: #c8d3ec;
 
-  --series-1: #ed7339;
-  --series-2: #d6d1cd;
-  --series-3: #6bb56d;
-  --series-5: #f5a173;
-  --series-6: #77716c;
-  --series-7: #8db0ee;
-  --series-8: #f08a8d;
-  --chart-grid: #2a2726;
-  --chart-axis: #a29c97;
+  --series-1: #2a6ff0;
+  --series-2: #93a4c8;
+  --series-3: #2fe0b0;
+  --series-5: #3ecbf5;
+  --series-6: #2c4478;
+  --series-7: #f1854d;
+  --series-8: #ff6b7d;
+  --chart-grid: #16244a;
+  --chart-axis: #93a4c8;
 
-  --sidebar: #121011; --sidebar-foreground: #d6d1cd;
-  --sidebar-accent: #262323; --sidebar-accent-foreground: #f4f1ee;
+  --sidebar: #081022; --sidebar-foreground: #c8d3ec;
+  --sidebar-accent: rgb(47 123 246 / 0.3); --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1b2c52;
 }
 
 /* ── Density ──────────────────────────────────────────────────────────────── */
-:root[data-density="compact"] { font-size: 14.5px; }
+:root[data-density="compact"] { font-size: 0.90625rem; }
+
+/* ── Screen size ──────────────────────────────────────────────────────────── */
+/* Text and spacing are in rem, so the root size scales the whole app. "auto" grows on wide screens
+   (office TV, LED wall) so the board reads from across the room; the others fix the size. */
+@media (min-width: 1800px) { :root[data-screen="auto"] { font-size: 1.125rem; } }
+@media (min-width: 2300px) { :root[data-screen="auto"] { font-size: 1.3125rem; } }
+@media (min-width: 3000px) { :root[data-screen="auto"] { font-size: 1.625rem; } }
+:root[data-screen="large"] { font-size: 1.1875rem; }
+:root[data-screen="xlarge"] { font-size: 1.4375rem; }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 @layer base {
   body { font-feature-settings: "lnum" 1; }
-  ::selection { background: #f9c6a6; color: #151213; }
+  ::selection { background: #c6dafc; color: #18212f; }
   /* One focus ring everywhere: a surface-coloured gap, then 2px of orange-600 (3.9:1 on white). */
   :where(a, button, summary, [role="button"], [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
@@ -195,11 +203,10 @@
   .vms-card {
     background: var(--card);
     color: var(--card-foreground);
-    border: 0;
-    border-radius: 28px;
-    box-shadow: none;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow-card);
   }
-  @media (min-width: 640px) { .vms-card { border-radius: 32px; } }
   /* A whole card that links somewhere: a quiet tone step on hover, no lift. */
   .vms-card.vms-interactive { transition: background-color 120ms var(--ease-out); }
   .vms-card.vms-interactive:hover { background: color-mix(in srgb, var(--card) 97%, var(--foreground)); }
@@ -211,7 +218,7 @@
     .vms-panel-body-top { padding-top: 1.5rem; }
   }
   /* Tile inside a card. */
-  .vms-tile { background: var(--surface-inset); border-radius: 20px; }
+  .vms-tile { background: var(--surface-inset); border-radius: 10px; }
 
   /* Status pill tones (DESIGN-SYSTEM.md 3.8). */
   .tone-good { background: var(--tone-good-bg); color: var(--tone-good-fg); }
@@ -225,7 +232,7 @@
 
   /* Tables inside cards: a quiet header band, row rules, hover tone. Native tables keep their own
      padding; this only sets the frame so all 35 tables read as one family. */
-  .vms-card thead th { font-weight: 500; color: var(--ink-3); }
+  .vms-card thead th { font-weight: 600; color: var(--ink-3); background: var(--surface-inset); }
   .vms-card tbody tr { transition: background-color 120ms var(--ease-out); }
   .vms-card tbody tr:hover { background: var(--row-hover); }
 
@@ -235,19 +242,29 @@
 
 /* ── Sidebar: on the canvas, no gradient, no edge ─────────────────────────── */
 .vms-sidebar {
-  --sb-fg: var(--ink-2);
-  --sb-fg-strong: var(--foreground);
-  --sb-muted: var(--ink-3);
-  --sb-hover: var(--surface-warm);
-  --sb-border: var(--border);
-  background: var(--background);
+  /* Light: a white menu beside the grey page, like the cards. */
+  --sb-fg: #3a404a;
+  --sb-fg-strong: #14171c;
+  --sb-muted: #5c636e;
+  --sb-hover: #f3f4f6;
+  --sb-border: var(--sidebar-border);
+  background: var(--sidebar);
   color: var(--sb-fg);
+  border-right: 1px solid var(--sidebar-border);
 }
-/* The active page: ink text on a white pill (the pill is a sliding element in the sidebar). */
-.vms-nav-item[data-active="true"] { color: var(--sb-fg-strong); font-weight: 600; }
+/* Dark: the navy menu; the tokens its children read are the dark ones. */
+.dark .vms-sidebar {
+  --sb-fg: #c8d3ec;
+  --sb-fg-strong: #f2f6ff;
+  --sb-muted: #93a4c8;
+  --sb-hover: rgb(255 255 255 / 0.06);
+}
+.vms-nav-item:hover { background: var(--sb-hover); }
+/* The active page: accent text on a soft accent pill (the pill is a sliding element in the sidebar). */
+.vms-nav-item[data-active="true"] { color: var(--sidebar-accent-foreground); font-weight: 600; background: transparent; }
 
 /* ── Top bar: the canvas, opaque; a line appears once the page scrolls ─────── */
-.vms-topbar { background: var(--background); border-bottom: 1px solid transparent; transition: border-color 180ms var(--ease-out); }
+.vms-topbar { background: var(--card); border-bottom: 1px solid var(--border); transition: border-color 180ms var(--ease-out); }
 .vms-topbar[data-scrolled="true"] { border-bottom-color: var(--border); }
 
 /* ── Status text helpers (icon + label always accompany the colour) ───────── */
@@ -331,7 +348,7 @@
   .vms-report-table a { color: inherit !important; text-decoration: none !important; }
   /* Group headings (one per petrol bunk) with their subtotal. */
   .vms-report-table tbody tr[data-kind="group"] td {
-    background: #fef3ec !important;
+    background: #e7effd !important;
     border-top: 1.5px solid var(--brand);
     font-weight: 700;
   }
@@ -348,8 +365,8 @@
 
 /* ── Toasts: drawn for the page, not the theme (an ink toast on a light page, a paper toast on a
    dark one), so fixed values rather than theme tokens. Status shows in the icon colour. ── */
-html [data-sonner-toaster][data-sonner-theme="light"] { --normal-bg: #151213; --normal-text: #ffffff; --normal-border: transparent; }
-html [data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: #f4f1ee; --normal-text: #151213; --normal-border: transparent; }
+html [data-sonner-toaster][data-sonner-theme="light"] { --normal-bg: #18212f; --normal-text: #ffffff; --normal-border: transparent; }
+html [data-sonner-toaster][data-sonner-theme="dark"] { --normal-bg: #eef2f7; --normal-text: #18212f; --normal-border: transparent; }
 html [data-sonner-toaster] [data-sonner-toast] { box-shadow: 0 12px 32px -12px rgb(21 18 19 / 0.35); }
 html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="success"] [data-icon] { color: #7cc77e; }
 html [data-sonner-toaster][data-sonner-theme="light"] [data-sonner-toast][data-type="error"] [data-icon] { color: #f08a8d; }
@@ -384,7 +401,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
       padding: 0.375rem;
       overflow-y: auto;
       border: 1px solid var(--border);
-      border-radius: 20px;
+      border-radius: 10px;
       background: var(--popover);
       color: var(--popover-foreground);
       font-size: 0.9375rem;
@@ -397,7 +414,7 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
       gap: 0.75rem;
       min-height: 2.5rem;
       padding: 0.375rem 0.875rem;
-      border-radius: 14px;
+      border-radius: 6px;
       background: transparent;
       outline: none;
       cursor: pointer;
@@ -417,32 +434,32 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
   }
   .vms-chip {
     display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
-    height: 2.5rem; padding: 0 1rem; border-radius: 9999px;
-    background: var(--surface-warm); color: var(--ink-3);
+    height: 2.25rem; padding: 0 0.875rem; border-radius: 8px;
+    background: var(--card); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border);
     font-size: 0.875rem; font-weight: 500; white-space: nowrap;
     transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   }
   .vms-card .vms-chip { background: var(--surface-inset); }
-  .vms-chip:hover { background: var(--card); color: var(--foreground); }
+  .vms-chip:hover { background: var(--surface-inset); color: var(--foreground); }
   .vms-card .vms-chip:hover { background: var(--surface-sunken); }
-  .vms-chip.vms-chip-on, .vms-card .vms-chip.vms-chip-on { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+  .vms-chip.vms-chip-on, .vms-card .vms-chip.vms-chip-on { background: var(--brand-soft); color: var(--brand-soft-foreground); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent); }
   .vms-chip-count {
     display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.375rem;
     border-radius: 9999px; background: var(--surface-sunken); color: var(--ink-2);
     font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums;
   }
-  .vms-chip-on .vms-chip-count { background: color-mix(in srgb, var(--primary-foreground) 18%, transparent); color: inherit; }
+  .vms-chip-on .vms-chip-count { background: color-mix(in srgb, var(--brand) 16%, transparent); color: inherit; }
 
-  .vms-seg { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9999px; background: var(--surface-inset); }
-  .vms-card .vms-seg { background: var(--surface-inset); }
+  .vms-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-sunken); }
+  .vms-card .vms-seg { background: var(--surface-sunken); }
   .vms-seg > button {
     display: inline-flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem;
-    border-radius: 9999px; color: var(--ink-3); font-size: 0.875rem; font-weight: 500; white-space: nowrap;
+    border-radius: 7px; color: var(--ink-3); font-size: 0.875rem; font-weight: 500; white-space: nowrap;
     transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
   }
   .vms-seg > button:hover:not(:disabled) { color: var(--foreground); }
   .vms-seg > button[aria-checked="true"], .vms-seg > button[aria-selected="true"], .vms-seg > button[aria-pressed="true"] {
-    background: var(--card); color: var(--foreground); font-weight: 600;
+    background: var(--card); color: var(--brand-soft-foreground); font-weight: 600; box-shadow: 0 1px 2px rgb(16 24 40 / 0.1);
   }
   .vms-card .vms-seg > button[aria-checked="true"], .vms-card .vms-seg > button[aria-selected="true"], .vms-card .vms-seg > button[aria-pressed="true"] { background: var(--card); }
   /* Dark: the card is darker than the inset track, so the selected pill steps up a tone instead (no edge ring). */
@@ -451,25 +468,25 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
   .vms-seg-sm > button { height: 1.75rem; padding: 0 0.625rem; font-size: 0.8125rem; }
 
   /* Pill tabs: sibling views of a page section. The active one is orange with ink text (5.8:1). */
-  .vms-pilltabs { display: flex; gap: 0.5rem; }
+  .vms-pilltabs { display: flex; gap: 0.25rem; box-shadow: inset 0 -1px 0 var(--border); }
   .vms-pilltab {
-    display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
-    height: 2.75rem; padding: 0 1.25rem; border-radius: 9999px;
-    background: var(--surface-warm); color: var(--ink-3); font-size: 15px; white-space: nowrap;
+    position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
+    height: 2.75rem; padding: 0 1rem; border-radius: 8px 8px 0 0;
+    background: transparent; color: var(--ink-3); font-size: 0.9375rem; font-weight: 500; white-space: nowrap;
     transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
   }
-  @media (min-width: 640px) { .vms-pilltab { height: 3rem; padding: 0 1.5rem; } }
-  .vms-card .vms-pilltab { background: var(--surface-inset); }
-  .vms-pilltab:hover { background: var(--card); color: var(--foreground); }
-  .vms-pilltab[aria-selected="true"] { background: var(--brand); color: var(--brand-foreground); font-weight: 600; }
+  .vms-pilltab:hover { background: var(--surface-sunken); color: var(--foreground); }
+  .vms-pilltab[aria-selected="true"] { color: var(--brand-text); font-weight: 600; }
+  .vms-pilltab[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
   .vms-pilltab[aria-disabled="true"] { color: var(--ink-4); cursor: not-allowed; }
-  .vms-pilltab[aria-disabled="true"]:hover { background: var(--surface-warm); }
-  .vms-pilltab .vms-chip-count { background: color-mix(in srgb, var(--card) 70%, transparent); color: inherit; }
+  .vms-pilltab[aria-disabled="true"]:hover { background: transparent; }
+  .vms-pilltab .vms-chip-count { background: var(--surface-sunken); color: inherit; }
+  .vms-pilltab[aria-selected="true"] .vms-chip-count { background: var(--brand-soft); }
 
   /* Underline tabs: inside a card or dialog, where pills would be too heavy. */
   .vms-linetab {
     position: relative; display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.375rem;
-    height: 2.5rem; padding: 0 0.75rem; color: var(--ink-3); font-size: 15px; white-space: nowrap;
+    height: 2.5rem; padding: 0 0.75rem; color: var(--ink-3); font-size: 0.9375rem; white-space: nowrap;
   }
   .vms-linetab:hover { color: var(--foreground); }
   .vms-linetab[aria-selected="true"] { color: var(--foreground); font-weight: 600; }
@@ -477,4 +494,26 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
     content: ""; position: absolute; inset: auto 0.25rem -1px; height: 2px; border-radius: 9999px; background: var(--brand);
   }
   .vms-linetab[aria-disabled="true"] { color: var(--ink-4); cursor: not-allowed; }
+}
+
+/* ── Fields are boxes, not pills: one corner size for every input and dropdown, whatever the screen passes. ── */
+input.rounded-full, select.rounded-full, textarea.rounded-full { border-radius: 8px; }
+input.border-transparent.bg-surface-warm, select.border-transparent.bg-surface-warm { border-color: var(--border); }
+
+/* ── FLEET LOOK: details shared with the Fleet Intelligence app ─────────────── */
+/* Flat colours only: no page wash, no card sheen, no glow, no blur. */
+.dark .vms-sidebar [data-active="true"] > .absolute { box-shadow: inset 0 0 0 1px rgb(92 176 255 / 0.35); }
+
+/* ── Mouse feedback: calm, no colour wash, no blur ──────────────────────────── */
+/* Buttons press in slightly; clickable cards lift one step; a ring marks each click (click-ring.tsx). */
+[data-slot="button"] { transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out); }
+[data-slot="button"]:active:not(:disabled) { transform: scale(0.97); }
+.vms-card.vms-interactive { transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out), border-color 160ms var(--ease-out); }
+.vms-card.vms-interactive:hover { transform: translateY(-2px); border-color: var(--input); box-shadow: var(--shadow-pop); }
+.vms-card tbody tr { transition: background-color 120ms var(--ease-out); }
+.vms-click-ring { position: fixed; z-index: 9999; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 9999px; border: 2px solid var(--ring); pointer-events: none; opacity: 0; }
+.vms-click-ring.is-on { animation: vms-click-ring 420ms var(--ease-out) forwards; }
+@keyframes vms-click-ring { from { opacity: 0.7; transform: scale(0.4); } to { opacity: 0; transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"]:active:not(:disabled), .vms-card.vms-interactive:hover { transform: none; }
 }

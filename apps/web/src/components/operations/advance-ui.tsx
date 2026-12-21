@@ -225,7 +225,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         error={f.formError}
         onSubmit={() => save.mutate()}
       >
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-[20px] bg-surface-inset p-4 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl bg-surface-inset p-4 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-muted-foreground">{k}</dt>
@@ -397,7 +397,7 @@ export function AdvanceRequestSheet({ open, onOpenChange, preset }: { open: bool
         {(id) => <TextInput id={id} value={f.values.narration} onChange={f.set("narration")} placeholder="e.g. Unloading at Salem FDC" />}
       </Field>
       {payer && (
-        <div className="grid gap-3 rounded-[20px] bg-surface-inset p-4">
+        <div className="grid gap-3 rounded-xl bg-surface-inset p-4">
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} />
             Already paid — record the payment now
@@ -453,7 +453,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
 /** Bank details of the advance's driver; editable when missing or wrong. */
 function BankDetails({ advance }: { advance: AdvanceItem }) {
   const invalidate = useInvalidateAdvances();
-  if (!advance.driver) return <p className="rounded-2xl bg-surface-inset px-4 py-3 text-[13px] text-ink-3">Not a fleet driver — pay as agreed with {advance.payeeName}.</p>;
+  if (!advance.driver) return <p className="rounded-2xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-3">Not a fleet driver — pay as agreed with {advance.payeeName}.</p>;
   return <DriverBankEditor driverId={advance.driver.id} driverName={advance.driver.name} bank={advance.bank} onSaved={invalidate} />;
 }
 
@@ -502,9 +502,9 @@ export function DriverBankEditor({
         </div>
       );
     return (
-      <div className="grid gap-2 rounded-[20px] bg-surface-inset p-4">
+      <div className="grid gap-2 rounded-xl bg-surface-inset p-4">
         {bank.recentChange && (
-          <p role="status" className="tone-warning rounded-xl px-3 py-2 text-[13px]">
+          <p role="status" className="tone-warning rounded-xl px-3 py-2 text-[0.8125rem]">
             Bank details changed on {new Date(bank.recentChange.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
             {bank.recentChange.by ? ` by ${bank.recentChange.by}` : ""} (was ••••{bank.recentChange.previousLast4}). Confirm the new account with the driver before paying.
           </p>
@@ -514,7 +514,7 @@ export function DriverBankEditor({
         <CopyValue label="IFSC" value={bank.ifsc} />
         {bank.bankName && <p className="text-xs text-muted-foreground">{bank.bankName}</p>}
         {canEdit && (
-          <button type="button" className="justify-self-start text-[13px] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => setEditing(true)}>
+          <button type="button" className="justify-self-start text-[0.8125rem] font-medium text-foreground underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => setEditing(true)}>
             Change bank details
           </button>
         )}
@@ -522,8 +522,8 @@ export function DriverBankEditor({
     );
   }
   return (
-    <div className="grid gap-3 rounded-[20px] bg-surface-inset p-4">
-      <p className="text-[13px] text-ink-3">
+    <div className="grid gap-3 rounded-xl bg-surface-inset p-4">
+      <p className="text-[0.8125rem] text-ink-3">
         {bank ? "Update" : "Add"} {driverName}&apos;s bank account (kept encrypted).
       </p>
       {f.formError && <p className="text-xs text-status-critical">{f.formError}</p>}

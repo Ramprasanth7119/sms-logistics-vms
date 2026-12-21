@@ -44,7 +44,7 @@ export default function VendorsPage() {
         }
       />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
         <TextInput aria-label="Search vendors" placeholder="Name or code" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
       </div>
       {q.isError && !q.data ? (
@@ -52,7 +52,7 @@ export default function VendorsPage() {
       ) : q.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-32 rounded-[32px]" />
+            <Skeleton key={i} className="h-32 rounded-2xl" />
           ))}
         </div>
       ) : !q.data?.items.length ? (
@@ -69,7 +69,7 @@ export default function VendorsPage() {
               </div>
               <div>
                 <p className="font-semibold">{v.name}</p>
-                <p className="text-[13px] text-ink-3">{v.code}</p>
+                <p className="text-[0.8125rem] text-ink-3">{v.code}</p>
               </div>
             </Link>
           ))}

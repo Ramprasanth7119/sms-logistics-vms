@@ -123,11 +123,11 @@ function TripsScreen() {
           <>
             {/* The pace chips (late / near / on time) filter in the browser, so the file holds the whole tab. */}
             {!payments && <ExportExcelButton path={desk ? "/desk/trips/export" : "/trips/export"} name="trips" permission="trip.read" query={query} />}
-            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline", size: "lg" })}>
+            <Link href="/trips/sheet" className={buttonVariants({ variant: "outline" })}>
               Sheet view
             </Link>
             {can("trip.create") && (
-              <Button size="lg" onClick={() => setAdding(can("trip.assign") && !desk ? "quick" : "full")}>
+              <Button onClick={() => setAdding(can("trip.assign") && !desk ? "quick" : "full")}>
                 <Plus aria-hidden /> Create trip
               </Button>
             )}
@@ -275,7 +275,7 @@ function TripsScreen() {
       ) : list.isLoading ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-[76px] rounded-[24px]" />
+            <Skeleton key={i} className="h-[px] rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (

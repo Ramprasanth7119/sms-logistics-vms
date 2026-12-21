@@ -105,7 +105,7 @@ export function NewInvoiceDialog({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         {customerId && (
-          <div className="mt-1 rounded-[20px] bg-surface-inset">
+          <div className="mt-1 rounded-xl bg-surface-inset">
             <div className="flex items-center justify-between px-4 pt-3 pb-2 text-sm">
               <span className="font-medium">Completed trips not yet billed</span>
               {!!trips.data?.length && (
