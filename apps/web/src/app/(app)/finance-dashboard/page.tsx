@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { FinanceOverview } from "@vms/contracts";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Lock, Receipt } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, BadgeCheck, Clock, IndianRupee, Lock, Receipt, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -134,13 +134,15 @@ export default function FinanceDashboardPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard
                   label="Pending payments"
+                  icon={Clock}
                   value={formatMoney(o.advances.pending.amount)}
                   sub={`${o.advances.pending.count} advance${o.advances.pending.count === 1 ? "" : "s"} waiting (now) · pay in Advances`}
                   onClick={() => router.push("/advances")}
                 />
-                <KpiCard label="Paid" value={formatMoney(o.advances.paid.amount)} sub={`${o.advances.paid.count} advance${o.advances.paid.count === 1 ? "" : "s"} paid in the period`} />
+                <KpiCard icon={BadgeCheck} label="Paid" value={formatMoney(o.advances.paid.amount)} sub={`${o.advances.paid.count} advance${o.advances.paid.count === 1 ? "" : "s"} paid in the period`} />
                 <KpiCard
                   label="To settle"
+                  icon={Wallet}
                   value={formatMoney(o.advances.outstanding.amount)}
                   sub={`${o.advances.outstanding.count} paid advance${o.advances.outstanding.count === 1 ? "" : "s"} still with the payee`}
                 />
@@ -150,14 +152,16 @@ export default function FinanceDashboardPage() {
           <section aria-label="Books">
             <h2 className="mb-2.5 px-1 text-[0.9375rem] text-ink-3">Books · posted in the period</h2>
             <div className="grid gap-3 sm:grid-cols-3">
-              <KpiCard label="Income" value={formatMoney(o.ledger.income)} sub={`Collected ${formatMoney(o.collections.amount)} · ${o.collections.count} receipt${o.collections.count === 1 ? "" : "s"}`} />
+              <KpiCard icon={TrendingUp} label="Income" value={formatMoney(o.ledger.income)} sub={`Collected ${formatMoney(o.collections.amount)} · ${o.collections.count} receipt${o.collections.count === 1 ? "" : "s"}`} />
               <KpiCard
                 label="Expenses"
+                  icon={Receipt}
                 value={formatMoney(o.ledger.expenses)}
                 sub={`Fuel & toll ${formatMoney(String(Number(o.ledger.fuel) + Number(o.ledger.toll)))} · advances ${formatMoney(o.ledger.advances)} · other ${formatMoney(o.ledger.other)}`}
               />
               <KpiCard
                 label="Net"
+                  icon={IndianRupee}
                 value={<span className={Number(o.ledger.net) < 0 ? "text-status-critical" : undefined}>{formatMoney(o.ledger.net)}</span>}
                 sub="Income − expenses"
               />

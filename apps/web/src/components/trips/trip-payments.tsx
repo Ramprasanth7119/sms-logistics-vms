@@ -2,12 +2,12 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type Page, type TripListItem, type TripPaymentFilter, type TripPaymentSummary, type TripPaymentTotal, UNBILLED_REASON_LABELS } from "@vms/contracts";
-import { Loader2, ReceiptIndianRupee } from "lucide-react";
+import { AlertTriangle, BadgeCheck, FileClock, Loader2, type LucideIcon, ReceiptIndianRupee, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
 import { TextInput } from "@/components/common/field";
-import { SummaryStrip } from "@/components/common/kpi";
+import { type KpiTone, SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, Skeleton } from "@/components/common/page";
 import { QueryError } from "@/components/common/query-error";
 import { ClientChoiceSelect } from "@/components/trips/client-choice";
@@ -23,11 +23,11 @@ import { choiceFilter } from "@/lib/sheet/client-choice";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
-const TILES: { key: TripPaymentFilter; label: string }[] = [
-  { key: "unbilled", label: "Unbilled" },
-  { key: "billed", label: "Billed, payment due" },
-  { key: "overdue", label: "Overdue (part of billed)" },
-  { key: "paid", label: "Paid" },
+const TILES: { key: TripPaymentFilter; label: string; icon: LucideIcon; tone: KpiTone }[] = [
+  { key: "unbilled", label: "Unbilled", icon: FileClock, tone: "brand" },
+  { key: "billed", label: "Billed, payment due", icon: ReceiptText, tone: "info" },
+  { key: "overdue", label: "Overdue (part of billed)", icon: AlertTriangle, tone: "bad" },
+  { key: "paid", label: "Paid", icon: BadgeCheck, tone: "good" },
 ];
 
 export function useTripPayments(filter: ReturnType<typeof choiceFilter> = {}) {
@@ -56,8 +56,10 @@ export function TripPaymentTotals({ filter, value, onPick }: { filter?: ReturnTy
   return (
     <>
       <SummaryStrip
-        items={TILES.map(({ key, label }) => ({
+        items={TILES.map(({ key, label, icon, tone }) => ({
           label,
+          icon,
+          tone,
           value: <Total t={q.data?.[key]} />,
           active: value === key,
           onClick: () => (onPick ?? setOpen)(key),

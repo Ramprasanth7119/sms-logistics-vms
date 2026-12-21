@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ADVANCE_TYPE_LABELS, ADVANCE_TYPES, type DriverMonthRow, type DriverMonthStatement, type DriverMonthSummary } from "@vms/contracts";
-import { ArrowRight, Download, Loader2, Phone, Printer, Users } from "lucide-react";
+import { ArrowRight, Download, HandCoins, Loader2, Phone, Printer, Receipt, Route, Users } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { NativeSelect, TextInput } from "@/components/common/field";
@@ -67,10 +67,10 @@ export function MonthEndTab({ driverId, onOpenDriver }: { driverId: string | nul
       {s && (
         <SummaryStrip
           items={[
-            { label: "Drivers with activity", value: <span className="num">{s.rows.length}</span> },
-            { label: "Trips", value: <span className="num">{s.totals.trips}</span> },
-            { label: "Advances paid", value: <span className="num">{formatMoney(s.totals.advanceTotal)}</span> },
-            { label: "Other costs", value: <span className="num">{formatMoney(s.totals.otherExpenses)}</span> },
+            { label: "Drivers with activity", icon: Users, tone: "brand", value: <span className="num">{s.rows.length}</span> },
+            { label: "Trips", icon: Route, tone: "info", value: <span className="num">{s.totals.trips}</span> },
+            { label: "Advances paid", icon: HandCoins, tone: "good", value: <span className="num">{formatMoney(s.totals.advanceTotal)}</span> },
+            { label: "Other costs", icon: Receipt, tone: "neutral", value: <span className="num">{formatMoney(s.totals.otherExpenses)}</span> },
           ]}
         />
       )}

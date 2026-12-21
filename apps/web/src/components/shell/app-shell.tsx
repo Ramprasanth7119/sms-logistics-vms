@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/common/brand";
-import { ClickRing } from "./click-ring";
+import { PointerHalo } from "./pointer-halo";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
 import { startSync } from "@/lib/offline/engine";
@@ -72,7 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <ClickRing />
+      <PointerHalo />
       <Sidebar
         collapsed={collapsed}
         onToggle={() => {
@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="vms-sidebar w-[18rem] gap-0 rounded-r-2xl border-0 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="flex h-[4.5rem] items-center px-6">
+          <div className="flex h-16 items-center px-5">
             <BrandMark variant="sidebar" />
           </div>
           <div className="overflow-y-auto px-3 pb-6">

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GPS_PROVIDER_LABELS, GPS_PROVIDERS, type GpsAccountItem, type GpsAccountSecret, type GpsHealth, type GpsProvider } from "@vms/contracts";
-import { Copy, KeyRound, Loader2, Plus, Radio } from "lucide-react";
+import { AlertTriangle, Clock, Copy, KeyRound, Loader2, MapPin, Plus, Radio, Truck, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
@@ -171,12 +171,12 @@ export default function GpsSettingsPage() {
       {h && (
         <SummaryStrip
           items={[
-            { label: "Reporting", value: h.online },
-            { label: "Stale", value: h.stale },
-            { label: "Offline", value: h.offline },
-            { label: "Waiting for first position", value: h.awaitingFirstPosition },
-            { label: "Active without GPS", value: h.withoutDevice },
-            { label: "Bad positions (24 h)", value: h.invalidLast24h },
+            { label: "Reporting", icon: Radio, tone: "good", value: h.online },
+            { label: "Stale", icon: Clock, tone: "warn", value: h.stale },
+            { label: "Offline", icon: WifiOff, tone: "bad", value: h.offline },
+            { label: "Waiting for first position", icon: MapPin, tone: "info", value: h.awaitingFirstPosition },
+            { label: "Active without GPS", icon: Truck, tone: "warn", value: h.withoutDevice },
+            { label: "Bad positions (24 h)", icon: AlertTriangle, tone: "bad", value: h.invalidLast24h },
           ]}
         />
       )}

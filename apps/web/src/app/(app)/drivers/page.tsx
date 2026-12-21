@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentItem, DriverBankAccount, DriverDetail, DriverListItem, DriverStats, Page } from "@vms/contracts";
-import { CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserRound, Users } from "lucide-react";
+import { CalendarClock, CircleDot, IdCard, Loader2, Pencil, Phone, Plus, Search, Smartphone, Truck, UserCheck, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -244,17 +244,17 @@ function DriversScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Total drivers", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
+          { label: "Total drivers", icon: Users, tone: "brand", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
           {
-            label: "Assigned to a vehicle",
+            label: "Assigned to a vehicle", icon: Truck, tone: "info",
             value: st?.assigned ?? "—",
             onClick: () => tile(assignment === "assigned" ? {} : { assignment: "assigned" }),
             active: assignment === "assigned",
           },
-          { label: "Active", value: st?.active ?? "—", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
-          { label: "On leave", value: st?.onLeave ?? "—", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
+          { label: "Active", icon: UserCheck, tone: "good", value: st?.active ?? "—", onClick: () => tile(status === "active" ? {} : { status: "active" }), active: status === "active" },
+          { label: "On leave", icon: CalendarClock, tone: "warn", value: st?.onLeave ?? "—", onClick: () => tile(status === "on_leave" ? {} : { status: "on_leave" }), active: status === "on_leave" },
           {
-            label: "Licence expired / expiring",
+            label: "Licence expired / expiring", icon: IdCard, tone: "bad",
             value: st ? `${st.licenceExpired} / ${st.licenceExpiringSoon}` : "—",
             // expired → expiring in 30 days → all
             onClick: () => tile(licence === "expired" ? { licence: "expiring_soon" } : licence === "expiring_soon" ? {} : { licence: "expired" }),

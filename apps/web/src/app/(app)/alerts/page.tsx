@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ALERT_TYPE_LABELS, ALERT_TYPES, type AlertItem, type AlertSummary, type Page } from "@vms/contracts";
-import { BellRing, CheckCheck, Settings2 } from "lucide-react";
+import { AlertOctagon, AlertTriangle, Bell, BellRing, CheckCheck, MessageSquareWarning, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -141,11 +141,11 @@ function AlertsScreen() {
       />
       <SummaryStrip
         items={[
-          { label: "Active", value: s?.active ?? "—", onClick: () => { setStatus("active"); setSeverity(""); }, active: status === "active" && !severity },
-          { label: "Not acknowledged", value: s?.unacknowledged ?? "—", onClick: () => { setStatus("open"); setSeverity(""); }, active: status === "open" },
-          { label: "Critical", value: s?.bySeverity.critical ?? "—", onClick: () => { setStatus("active"); setSeverity("critical"); }, active: severity === "critical" },
-          { label: "Serious", value: s?.bySeverity.serious ?? "—", onClick: () => { setStatus("active"); setSeverity("serious"); }, active: severity === "serious" },
-          { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
+          { label: "Active", icon: BellRing, tone: "brand", value: s?.active ?? "—", onClick: () => { setStatus("active"); setSeverity(""); }, active: status === "active" && !severity },
+          { label: "Not acknowledged", icon: Bell, tone: "warn", value: s?.unacknowledged ?? "—", onClick: () => { setStatus("open"); setSeverity(""); }, active: status === "open" },
+          { label: "Critical", icon: AlertOctagon, tone: "bad", value: s?.bySeverity.critical ?? "—", onClick: () => { setStatus("active"); setSeverity("critical"); }, active: severity === "critical" },
+          { label: "Serious", icon: AlertTriangle, tone: "warn", value: s?.bySeverity.serious ?? "—", onClick: () => { setStatus("active"); setSeverity("serious"); }, active: severity === "serious" },
+          { label: "Messages failed (7 d)", icon: MessageSquareWarning, tone: "bad", value: s ? s.deliveries.failed : "—", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
         ]}
       />
       {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[16.25rem] rounded-2xl" />}

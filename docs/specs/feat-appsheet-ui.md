@@ -31,6 +31,16 @@ Screen only. No API, database, permission or money rule changed.
 - CSP: one new image host (server.arcgisonline.com) was added to the report-only policy. OK?
 - Default theme is dark for everyone. OK?
 
+## Second round (after review on the laptop)
+- Menu stays dark slate in light mode too (`#373e4c`, as in the Fleet app); light page is a soft grey-blue (`#e6eaf0`) so white cards stand out.
+- No auto growth on laptops and desktops: the screen grows on its own only from 2600 px wide (4K). TVs can still pick Large / Extra large.
+- Buttons back to Fleet size: 40 px round icon buttons, 64 px top bar.
+- Summary cards on every page carry an icon in a tinted square (Fleet KPI style).
+- Mouse pointer: a soft ring that wraps the button under it, with a small burst on click; off on touch screens and with reduced motion; Halo / Plain switch in Settings, Appearance.
+- Dashboard live tracking is now the real map with the Map / Satellite switch: all trucks on a trip as dots, a short list (truck, route, speed or status); picking a truck shows its route. Driver, payload, papers and mileage moved off the dashboard (still on the truck pages).
+- The 11 pages under "More" are hidden from the menu for now; they still open from search or their address.
+- Checks: tsc 0, lint 0 errors (3 old warnings), unit 135/135; screenshots at 1920, 1366, 1024, 768, 390, light and dark, no sideways scroll.
+
 ## Checkpoints
 Checkpoint: PASS b36d66d 2026-12-21 frontend-standards-reviewer (x2) 6 must-fix fixed
 - Judgement items answered: Sheet view scale starts at 1 and corrects after mount (one quick resize on very large screens, no breakage); dark default confirmed by the client; DESIGN-SYSTEM.md 2.2 ("never navy") is superseded by this look, listed for the lead.

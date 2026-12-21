@@ -205,10 +205,10 @@ export default function SyncCenterPage() {
       />
       <SummaryStrip
         items={[
-          { label: "Connection", value: online ? "Online" : "Offline" },
-          { label: "Last synced", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never" },
-          { label: "Waiting to send", value: formatInt(status.pending) },
-          { label: "Need your review", value: formatInt(status.attention) },
+          { label: "Connection", icon: CloudCog, tone: "good", value: online ? "Online" : "Offline" },
+          { label: "Last synced", icon: Clock, tone: "neutral", value: status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleTimeString() : "Never" },
+          { label: "Waiting to send", icon: CloudUpload, tone: "info", value: formatInt(status.pending) },
+          { label: "Need your review", icon: AlertTriangle, tone: "warn", value: formatInt(status.attention) },
         ]}
       />
       {status.error && (

@@ -20,7 +20,7 @@ function NavLink({ item, collapsed, onNavigate, rail }: { item: NavItem; collaps
   const active = pathActive(pathname, item.href, roleKey);
   const Icon = item.icon;
   const base = cn(
-    "vms-nav-item relative isolate flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-[120ms]",
+    "vms-nav-item relative isolate flex h-10 items-center gap-3 rounded-md px-3 text-[15/16rem] font-medium transition-colors duration-[120ms]",
     collapsed && "mx-auto size-12 justify-center px-0",
   );
 
@@ -34,6 +34,7 @@ function NavLink({ item, collapsed, onNavigate, rail }: { item: NavItem; collaps
           transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 38 }}
         />
       )}
+      {active && !collapsed && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-[var(--sidebar-primary)]" />}
       <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-[1.125rem]")} strokeWidth={1.7} aria-hidden />
       {!collapsed && <span className="truncate">{item.label}</span>}
       {!collapsed && item.phase && (
@@ -91,7 +92,7 @@ export function SidebarNav({ collapsed = false, onNavigate, rail = "sidebar" }: 
                 onClick={() => setMoreOpen(!moreOpen)}
                 title={collapsed ? (open ? "Fewer options" : "More options") : undefined}
                 className={cn(
-                  "mb-1.5 flex h-8 w-full items-center gap-2 rounded-md px-3 text-xs text-[var(--sb-muted)] hover:text-[var(--sb-fg-strong)]",
+                  "mb-1.5 flex h-8 w-full items-center gap-2 rounded-md px-3 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)] hover:text-[var(--sb-fg-strong)]",
                   collapsed && "mx-auto size-12 justify-center px-0",
                 )}
               >
@@ -106,7 +107,7 @@ export function SidebarNav({ collapsed = false, onNavigate, rail = "sidebar" }: 
                 )}
               </button>
             ) : (
-              !collapsed && <p className="mb-1.5 px-3 text-xs text-[var(--sb-muted)]">{section.title}</p>
+              !collapsed && <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--sb-muted)]">{section.title}</p>
             )}
             {open && (
               <ul className="grid gap-0.5">
@@ -133,7 +134,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         collapsed ? "w-[4.75rem]" : "w-[15.5rem]",
       )}
     >
-      <div className={cn("flex h-[4.5rem] items-center px-6", collapsed && "justify-center px-0")}>
+      <div className={cn("flex h-16 items-center border-b border-[var(--sidebar-border)] px-5", collapsed && "justify-center px-0")}>
         <Link href="/dashboard" aria-label="VMS home" className="text-[var(--sb-fg-strong)]">
           {collapsed ? <BrandMark variant="sidebar" hideLabel /> : <BrandMark variant="sidebar" />}
         </Link>

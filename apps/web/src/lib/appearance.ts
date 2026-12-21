@@ -11,17 +11,21 @@ import { useSyncExternalStore } from "react";
 export type Density = "comfortable" | "compact";
 
 /**
- * How big everything is drawn. "auto" grows the whole app on wide screens (an office TV or LED
- * wall), so it can be read from across the room; the others fix the size on this device.
+ * How big everything is drawn. "auto" keeps laptops and desktops at the normal size and grows
+ * only on very wide (4K) screens; "large" and "xlarge" are for a TV or LED wall read from across the room.
  */
 export type ScreenSize = "auto" | "normal" | "large" | "xlarge";
+
+/** "halo": a soft ring follows the mouse and wraps whatever it is over; "plain": the normal pointer only. */
+export type CursorStyle = "halo" | "plain";
 
 export interface Appearance {
   density: Density;
   screen: ScreenSize;
+  cursor: CursorStyle;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { density: "comfortable", screen: "auto" };
+export const DEFAULT_APPEARANCE: Appearance = { density: "comfortable", screen: "auto", cursor: "halo" };
 const SCREENS: ScreenSize[] = ["auto", "normal", "large", "xlarge"];
 const STORAGE_KEY = "vms.appearance";
 
@@ -33,6 +37,7 @@ function read(): Appearance {
     return {
       density: parsed.density === "compact" ? "compact" : "comfortable",
       screen: SCREENS.includes(parsed.screen as ScreenSize) ? (parsed.screen as ScreenSize) : "auto",
+      cursor: parsed.cursor === "plain" ? "plain" : "halo",
     };
   } catch {
     return DEFAULT_APPEARANCE;

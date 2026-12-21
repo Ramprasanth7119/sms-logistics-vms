@@ -12,11 +12,15 @@ import {
   type Page,
 } from "@vms/contracts";
 import {
+  BadgeCheck,
+  CalendarCheck,
+  Clock,
   HandCoins,
   Inbox,
   Plus,
   Search,
   SlidersHorizontal,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -233,12 +237,14 @@ function AdvancesScreen() {
         <>
           <SummaryStrip
             items={[
-              { label: "Waiting for payment", count: s?.requested.count, amount: s?.requested.amount, go: "requested" as const },
-              { label: "Paid today", count: s?.paidToday.count, amount: s?.paidToday.amount, go: "paid" as const },
-              { label: "Paid this month", count: s?.paidThisMonth.count, amount: s?.paidThisMonth.amount, go: "paid" as const },
-              { label: "Outstanding with payees", count: s?.outstanding.count, amount: s?.outstanding.amount, go: "outstanding" as const },
+              { label: "Waiting for payment", count: s?.requested.count, amount: s?.requested.amount, go: "requested" as const, icon: Clock, tone: "warn" as const },
+              { label: "Paid today", count: s?.paidToday.count, amount: s?.paidToday.amount, go: "paid" as const, icon: BadgeCheck, tone: "good" as const },
+              { label: "Paid this month", count: s?.paidThisMonth.count, amount: s?.paidThisMonth.amount, go: "paid" as const, icon: CalendarCheck, tone: "good" as const },
+              { label: "Outstanding with payees", count: s?.outstanding.count, amount: s?.outstanding.amount, go: "outstanding" as const, icon: Wallet, tone: "info" as const },
             ].map((t) => ({
               label: t.label,
+              icon: t.icon,
+              tone: t.tone,
               onClick: () => setStatus(t.go),
               value: s ? (
                 <>

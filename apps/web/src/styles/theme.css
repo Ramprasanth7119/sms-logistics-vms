@@ -10,7 +10,7 @@
 /* ── Light ────────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
-  --background: #f3f4f6;
+  --background: #e6eaf0;
   --foreground: #14171c;
   --card: #ffffff;
   --card-foreground: #14171c;
@@ -19,31 +19,31 @@
   --primary: #2453c4;
   --primary-foreground: #ffffff;
   --primary-hover: #1b419e;
-  --secondary: #f5f6f8;
+  --secondary: #f1f4f8;
   --secondary-foreground: #14171c;
-  --muted: #f5f6f8;
+  --muted: #f1f4f8;
   --muted-foreground: #5c636e;
-  --accent: #eef0f3;
+  --accent: #e9edf3;
   --accent-foreground: #14171c;
   --destructive: #c5343a;
-  --border: #e2e4e8;
-  --input: #c9cdd4;
+  --border: #d7dce4;
+  --input: #bcc4d0;
   --ring: #2453c4;
   --radius: 0.625rem;
 
   --surface-raised: #ffffff;
-  --surface-inset: #f5f6f8;
+  --surface-inset: #f1f4f8;
   --surface-warm: #ffffff;
-  --surface-sunken: #eceef2;
-  --line-strong: #c9cdd4;
+  --surface-sunken: #e4e8ef;
+  --line-strong: #bcc4d0;
   --ink-2: #3a404a;
   --ink-3: #5c636e;
   --ink-4: #868c96;
   --text-subtle: #6b7280;
-  --row-hover: #f7f8fa;
-  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.04);
+  --row-hover: #f3f6fa;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 2px 6px rgb(16 24 40 / 0.05);
   --shadow-pop: 0 12px 32px -12px rgb(16 24 40 / 0.22), 0 2px 6px rgb(16 24 40 / 0.06);
-  --edge: transparent;
+  --edge: #d7dce4;
   --backdrop: rgb(16 24 40 / 0.36);
   --hatch: repeating-linear-gradient(-45deg, #e9edf3 0 4px, #f5f6f8 4px 9px);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -91,10 +91,11 @@
   --chart-axis: #5c636e;
 
   --chart-1: #2453c4; --chart-2: #8693a6; --chart-3: #3d9a55; --chart-4: #e0a127; --chart-5: #0f9aa8;
-  --sidebar: #ffffff; --sidebar-foreground: #3a404a;
-  --sidebar-primary: #2453c4; --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebf0fb; --sidebar-accent-foreground: #1b419e;
-  --sidebar-border: #e2e4e8; --sidebar-ring: #2453c4;
+  /* The menu stays a deep slate in light mode too (as in the Fleet app): a strong frame for a light page. */
+  --sidebar: #373e4c; --sidebar-foreground: #c8d3ec;
+  --sidebar-primary: #5cb0ff; --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(47 123 246 / 0.34); --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2f3542; --sidebar-ring: #5cb0ff;
 }
 
 /* ── Dark: the Fleet look's navy (docs/specs/feat-appsheet-ui.md) ─────── */
@@ -177,9 +178,10 @@
 /* ── Screen size ──────────────────────────────────────────────────────────── */
 /* Text and spacing are in rem, so the root size scales the whole app. "auto" grows on wide screens
    (office TV, LED wall) so the board reads from across the room; the others fix the size. */
-@media (min-width: 1800px) { :root[data-screen="auto"] { font-size: 1.125rem; } }
-@media (min-width: 2300px) { :root[data-screen="auto"] { font-size: 1.3125rem; } }
-@media (min-width: 3000px) { :root[data-screen="auto"] { font-size: 1.625rem; } }
+/* Auto keeps laptop and desktop at the normal size; only a very wide (4K) screen grows on its own.
+   A TV or LED wall can pick Large or Extra large in Settings → Appearance. */
+@media (min-width: 2600px) { :root[data-screen="auto"] { font-size: 1.125rem; } }
+@media (min-width: 3400px) { :root[data-screen="auto"] { font-size: 1.3125rem; } }
 :root[data-screen="large"] { font-size: 1.1875rem; }
 :root[data-screen="xlarge"] { font-size: 1.4375rem; }
 
@@ -241,23 +243,28 @@
 }
 
 /* ── Sidebar: on the canvas, no gradient, no edge ─────────────────────────── */
+/* Dark in both themes: slate beside a light page, navy beside a navy page. Its children read dark tokens. */
 .vms-sidebar {
-  /* Light: a white menu beside the grey page, like the cards. */
-  --sb-fg: #3a404a;
-  --sb-fg-strong: #14171c;
-  --sb-muted: #5c636e;
-  --sb-hover: #f3f4f6;
-  --sb-border: var(--sidebar-border);
-  background: var(--sidebar);
-  color: var(--sb-fg);
-  border-right: 1px solid var(--sidebar-border);
-}
-/* Dark: the navy menu; the tokens its children read are the dark ones. */
-.dark .vms-sidebar {
+  color-scheme: dark;
   --sb-fg: #c8d3ec;
   --sb-fg-strong: #f2f6ff;
   --sb-muted: #93a4c8;
-  --sb-hover: rgb(255 255 255 / 0.06);
+  --sb-hover: rgb(255 255 255 / 0.07);
+  --sb-border: var(--sidebar-border);
+  --foreground: #f2f6ff;
+  --muted-foreground: #93a4c8;
+  --ink-2: #c8d3ec;
+  --ink-3: #93a4c8;
+  --ink-4: #7083ab;
+  --border: rgb(255 255 255 / 0.1);
+  --edge: rgb(255 255 255 / 0.1);
+  --surface-inset: rgb(255 255 255 / 0.06);
+  --surface-sunken: rgb(255 255 255 / 0.09);
+  --surface-raised: rgb(255 255 255 / 0.08);
+  --ring: #5cb0ff;
+  background: var(--sidebar);
+  color: var(--sb-fg);
+  border-right: 1px solid var(--sidebar-border);
 }
 .vms-nav-item:hover { background: var(--sb-hover); }
 /* The active page: accent text on a soft accent pill (the pill is a sliding element in the sidebar). */
@@ -502,7 +509,7 @@ input.border-transparent.bg-surface-warm, select.border-transparent.bg-surface-w
 
 /* ── FLEET LOOK: details shared with the Fleet Intelligence app ─────────────── */
 /* Flat colours only: no page wash, no card sheen, no glow, no blur. */
-.dark .vms-sidebar [data-active="true"] > .absolute { box-shadow: inset 0 0 0 1px rgb(92 176 255 / 0.35); }
+.vms-sidebar [data-active="true"] > .absolute { box-shadow: inset 0 0 0 1px rgb(92 176 255 / 0.4); }
 
 /* ── Mouse feedback: calm, no colour wash, no blur ──────────────────────────── */
 /* Buttons press in slightly; clickable cards lift one step; a ring marks each click (click-ring.tsx). */
@@ -511,9 +518,28 @@ input.border-transparent.bg-surface-warm, select.border-transparent.bg-surface-w
 .vms-card.vms-interactive { transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out), border-color 160ms var(--ease-out); }
 .vms-card.vms-interactive:hover { transform: translateY(-2px); border-color: var(--input); box-shadow: var(--shadow-pop); }
 .vms-card tbody tr { transition: background-color 120ms var(--ease-out); }
-.vms-click-ring { position: fixed; z-index: 9999; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 9999px; border: 2px solid var(--ring); pointer-events: none; opacity: 0; }
-.vms-click-ring.is-on { animation: vms-click-ring 420ms var(--ease-out) forwards; }
-@keyframes vms-click-ring { from { opacity: 0.7; transform: scale(0.4); } to { opacity: 0; transform: scale(1.5); } }
+/* Pointer halo (components/shell/pointer-halo.tsx): a ring that trails the mouse and wraps the control under it. */
+.vms-halo {
+  position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none;
+  width: 26px; height: 26px; border-radius: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--ring) 75%, transparent);
+  background: transparent; opacity: 0;
+  transition: opacity 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+  will-change: transform, width, height;
+}
+.vms-halo[data-mode="free"] { opacity: 1; }
+.vms-halo[data-mode="target"] {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--ring) 55%, transparent);
+  background: color-mix(in srgb, var(--ring) 9%, transparent);
+}
+.vms-halo[data-mode="quiet"], .vms-halo[data-mode="off"] { opacity: 0; }
+@media print { .vms-halo, .vms-click-ring { display: none; } }
+
+/* The click burst: a ring and a soft fill that grow and fade where the mouse clicked. */
+.vms-click-ring { position: fixed; z-index: 2147483001; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 9999px; border: 2px solid var(--ring); background: color-mix(in srgb, var(--ring) 18%, transparent); pointer-events: none; opacity: 0; }
+.vms-click-ring.is-on { animation: vms-click-ring 460ms var(--ease-out) forwards; }
+@keyframes vms-click-ring { from { opacity: 0.75; transform: scale(0.3); } to { opacity: 0; transform: scale(1.6); } }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="button"]:active:not(:disabled), .vms-card.vms-interactive:hover { transform: none; }
 }

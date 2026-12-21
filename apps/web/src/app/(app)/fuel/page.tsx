@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type CategoryItem, type EfficiencyMetrics, type EfficiencyResponse, type EntryItem, FUEL_EVENT_LABELS, FUEL_FLAG_LABELS, type FuelEventItem, type FuelTransactionItem } from "@vms/contracts";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Fuel, Plus, Receipt } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Fuel, Gauge, IndianRupee, Plus, Receipt, Route, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -53,12 +53,12 @@ function Overview({ data }: { data: EfficiencyResponse }) {
     <>
       <SummaryStrip
         items={[
-          { label: "Mileage (km/l)", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></> },
-          { label: "Fuel cost per km", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></> },
-          { label: "Litres", value: formatInt(Math.round(t.litres)) },
-          { label: "Fuel cost", value: formatMoney(t.cost.toFixed(2)) },
-          { label: "Litres per day", value: formatInt(Math.round(t.litresPerDay)) },
-          { label: "Distance (km)", value: formatInt(Math.round(t.distanceKm)) },
+          { label: "Mileage (km/l)", icon: Gauge, tone: "good", value: <>{n1(t.kmPerLitre)}<Change now={t.kmPerLitre} before={p.kmPerLitre} better="up" /></> },
+          { label: "Fuel cost per km", icon: IndianRupee, tone: "warn", value: <>{t.costPerKm === null ? "—" : `₹${t.costPerKm.toFixed(2)}`}<Change now={t.costPerKm} before={p.costPerKm} better="down" /></> },
+          { label: "Litres", icon: Fuel, tone: "brand", value: formatInt(Math.round(t.litres)) },
+          { label: "Fuel cost", icon: Wallet, tone: "info", value: formatMoney(t.cost.toFixed(2)) },
+          { label: "Litres per day", icon: CalendarDays, tone: "neutral", value: formatInt(Math.round(t.litresPerDay)) },
+          { label: "Distance (km)", icon: Route, tone: "info", value: formatInt(Math.round(t.distanceKm)) },
         ]}
       />
       <div className="grid gap-3 xl:grid-cols-2">

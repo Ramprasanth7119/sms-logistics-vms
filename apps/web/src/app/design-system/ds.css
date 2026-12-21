@@ -33,13 +33,13 @@ html.lenis, html.lenis body { height: auto; }
 
 .ds,
 .ds-pop {
-  --ds-canvas: #f3f4f6;
+  --ds-canvas: #e6eaf0;
   --ds-surface: #ffffff;
-  --ds-inset: #f5f6f8;
+  --ds-inset: #f1f4f8;
   --ds-warm: #ffffff;
-  --ds-sunken: #eceef2;
-  --ds-line: #e2e4e8;
-  --ds-line-strong: #c9cdd4;
+  --ds-sunken: #e4e8ef;
+  --ds-line: #d7dce4;
+  --ds-line-strong: #bcc4d0;
 
   --ds-ink: #14171c;
   --ds-ink-2: #3a404a;
@@ -48,13 +48,13 @@ html.lenis, html.lenis body { height: auto; }
   --ds-on-ink: #ffffff;
   --ds-ink-hover: #2a3038;
   --ds-placeholder: #6b7280;
-  --ds-rule: #eceef2;
+  --ds-rule: #e4e8ef;
   --ds-grid: #eef0f3;
   --ds-tick-off: #e6e8ec;
   --ds-frame: #dfe2e7;
   --ds-hairline: rgb(16 24 40 / 0.05);
   /* An edge that only the dark theme needs, where a lighter fill alone does not separate. */
-  --ds-edge: transparent;
+  --ds-edge: #d7dce4;
 
   --ds-o50: #ebf0fb;
   --ds-o100: #d9e3f8;
@@ -102,9 +102,9 @@ html.lenis, html.lenis body { height: auto; }
   --ds-r-2xl: 16px;
   --ds-r-pill: 999px;
 
-  --ds-h: 48px;
-  --ds-h-md: 40px;
-  --ds-h-sm: 32px;
+  --ds-h: 2.5rem;
+  --ds-h-md: 2.5rem;
+  --ds-h-sm: 2rem;
 
   --ds-shadow-float: 0 18px 40px -16px rgb(16 24 40 / 0.28), 0 2px 8px rgb(16 24 40 / 0.06);
   --ds-shadow-lift: 0 24px 48px -32px rgb(16 24 40 / 0.35);
@@ -314,7 +314,7 @@ html.lenis, html.lenis body { height: auto; }
 /* ---------------------------------------------------------------- Buttons */
 .ds-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  height: 44px; padding: 0 18px; border: 0; border-radius: 8px;
+  height: 2.5rem; padding: 0 1.125rem; border: 0; border-radius: 8px;
   font-size: 0.9375rem; font-weight: 500; white-space: nowrap; user-select: none;
   transition: background-color var(--ds-fast) var(--ds-ease), color var(--ds-fast) var(--ds-ease), box-shadow var(--ds-fast) var(--ds-ease), transform var(--ds-fast) var(--ds-ease);
 }
@@ -352,7 +352,8 @@ html.lenis, html.lenis body { height: auto; }
   border: 0; border-radius: 50%; background: var(--ds-warm); color: var(--ds-ink-2);
   transition: background-color var(--ds-fast) var(--ds-ease), color var(--ds-fast) var(--ds-ease), transform var(--ds-fast) var(--ds-ease);
 }
-.ds-icon-btn svg { width: 20px; height: 20px; }
+.ds-icon-btn svg { width: 1.125rem; height: 1.125rem; }
+.ds-icon-btn--white, .ds-icon-btn--inset { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .ds-icon-btn:hover { background: var(--ds-surface); color: var(--ds-ink); }
 .ds-icon-btn:active { transform: scale(0.94); }
 .ds-icon-btn--white { background: var(--ds-surface); }
@@ -839,7 +840,18 @@ html.lenis, html.lenis body { height: auto; }
 .ds-lane-badge { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--ds-o50); color: var(--ds-o800); font-size: 0.625rem; font-weight: 700; }
 .ds-lane-name { color: var(--ds-ink-2); font-size: 0.875rem; }
 .ds-lane-pct { margin-left: auto; font-size: 0.875rem; font-weight: 600; }
-.ds-track { grid-column: 1 / -1; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; }
+.ds-track { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1.25rem; }
+.ds-track-map { position: relative; min-height: 26rem; border-radius: 12px; overflow: hidden; background: var(--ds-inset); }
+.ds-track-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ds-track-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 22rem; overflow-y: auto; }
+.ds-track-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: var(--ds-inset); color: var(--ds-ink); text-align: left; cursor: pointer; transition: background-color var(--ds-fast) var(--ds-ease), box-shadow var(--ds-fast) var(--ds-ease); }
+.ds-track-list button:hover { background: var(--ds-sunken); }
+.ds-track-list button[data-active="true"] { box-shadow: inset 0 0 0 1.5px var(--ds-accent); background: var(--ds-surface); }
+.ds-track-list b { display: block; font-size: 0.875rem; font-weight: 600; }
+.ds-track-list small { display: block; overflow: hidden; color: var(--ds-ink-3); font-size: 0.75rem; white-space: nowrap; text-overflow: ellipsis; }
+.ds-track-ic { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 8px; background: var(--ds-sunken); color: var(--ds-ink-3); }
+.ds-track-ic[data-moving="true"] { background: var(--ds-o100); color: var(--ds-o700); }
+.ds-track-ic svg { width: 1rem; height: 1rem; }
 .ds-live { position: relative; overflow: hidden; min-height: 430px; border-radius: 12px; background: #3c4a2a; color: #fff; isolation: isolate; }
 .ds-live img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 92% 50%; z-index: -2; transition: transform 1.2s var(--ds-ease); }
 .ds-live:hover img { transform: scale(1.04); }
@@ -962,6 +974,8 @@ html.lenis, html.lenis body { height: auto; }
   .ds-bento-main { grid-template-columns: 1fr; }
   .ds-track { grid-template-columns: 1fr; }
   .ds-live { min-height: 340px; }
+  .ds-track-map { min-height: 18rem; }
+  .ds-track-list { max-height: none; }
   .ds-topbar .ds-ptabs { display: none; }
 }
 @media (max-width: 760px) {
@@ -1068,7 +1082,7 @@ html.lenis, html.lenis body { height: auto; }
   .ds.ds-app .ds-bento .ds-lane + .ds-lane { margin-top: 18px; }
   .ds.ds-app .ds-bento .ds-lane-name { min-width: 0; }
   .ds.ds-app .ds-bento .ds-lane-pct { white-space: nowrap; }
-  .ds.ds-app .ds-bento .ds-track { grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }
+  .ds.ds-app .ds-bento .ds-track { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); gap: 20px; }
   .ds.ds-app .ds-bento .ds-track-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
   .ds.ds-app .ds-bento .ds-live { min-height: 380px; }
   .ds.ds-app .ds-bento .ds-truck { padding: 8px 10px; grid-template-columns: 34px minmax(min-content, 1fr) auto; }

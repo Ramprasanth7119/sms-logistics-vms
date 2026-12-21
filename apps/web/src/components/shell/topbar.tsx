@@ -32,7 +32,7 @@ function RefreshButton() {
   const qc = useQueryClient();
   const fetching = useIsFetching();
   return (
-    <Button variant="secondary" size="icon" className="lg:size-12" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
+    <Button variant="secondary" size="icon" className="rounded-full border border-[var(--line-strong)]" aria-label="Refresh data" title="Refresh data" onClick={() => void qc.invalidateQueries()}>
       <RefreshCw className={cn("size-5", fetching > 0 && "animate-spin")} aria-hidden />
     </Button>
   );
@@ -52,7 +52,7 @@ function FullscreenButton() {
   };
   const label = on ? "Leave full screen" : "Full screen (for a TV or LED screen)";
   return (
-    <Button variant="secondary" size="icon" className="hidden lg:inline-flex lg:size-12" aria-label={label} title={label} onClick={toggle}>
+    <Button variant="secondary" size="icon" className="hidden rounded-full border border-[var(--line-strong)] lg:inline-flex" aria-label={label} title={label} onClick={toggle}>
       {on ? <Minimize className="size-5" aria-hidden /> : <Maximize className="size-5" aria-hidden />}
     </Button>
   );
@@ -156,7 +156,7 @@ function ThemeMenu() {
   ];
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="secondary" size="icon" className="lg:size-12" aria-label="Theme" />}>
+      <DropdownMenuTrigger render={<Button variant="secondary" size="icon" className="rounded-full border border-[var(--line-strong)]" aria-label="Theme" />}>
         <Sun className="size-5 dark:hidden" aria-hidden />
         <Moon className="hidden size-5 dark:block" aria-hidden />
       </DropdownMenuTrigger>
@@ -294,7 +294,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <header data-scrolled={scrolled} className="vms-topbar sticky top-0 z-20 flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:h-[4.5rem] lg:px-6">
+    <header data-scrolled={scrolled} className="vms-topbar sticky top-0 z-20 flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
       <Button variant="secondary" size="icon" className="lg:hidden" onClick={onOpenMenu} aria-label="Open navigation">
         <Menu className="size-5" />
       </Button>

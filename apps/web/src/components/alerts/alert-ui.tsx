@@ -153,7 +153,7 @@ export function NotificationBell() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="secondary" size="icon" className="relative lg:size-12" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" data-testid="notification-bell">
+          <Button variant="secondary" size="icon" className="relative rounded-full border border-[var(--line-strong)]" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" data-testid="notification-bell">
             {unread ? <BellRing className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}
             {unread > 0 && (
               <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--red-fill)] px-1.5 text-xs leading-none font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span>
