@@ -44,3 +44,5 @@ Screen only. No API, database, permission or money rule changed.
 ## Checkpoints
 Checkpoint: PASS b36d66d 2026-12-21 frontend-standards-reviewer (x2) 6 must-fix fixed
 - Judgement items answered: Sheet view scale starts at 1 and corrects after mount (one quick resize on very large screens, no breakage); dark default confirmed by the client; DESIGN-SYSTEM.md 2.2 ("never navy") is superseded by this look, listed for the lead.
+Checkpoint: PASS 5a18ec3 2026-12-21 frontend-standards-reviewer (x2) 2 must-fix fixed
+- Fixed: invalid menu text class; dashboard map re-fitting on every refresh. Judgement items kept as is: halo sizes in px (decorative, sized by script); halo re-checks reduced motion only when the setting changes.
