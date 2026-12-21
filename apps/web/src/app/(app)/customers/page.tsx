@@ -56,7 +56,7 @@ export default function CustomersPage() {
         }
       />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
         <TextInput aria-label="Search customers" placeholder="Name or code" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
       </div>
       <div className="vms-card overflow-hidden">

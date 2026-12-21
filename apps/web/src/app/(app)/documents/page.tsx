@@ -106,7 +106,7 @@ export default function CompliancePage() {
           <EmptyState icon={FileText} title="Nothing here" text="No documents match this filter." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[px] text-sm">
+            <table className="w-full min-w-[45rem] text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
                   <th scope="col" className="h-10 px-4 font-medium">Record</th>

@@ -281,7 +281,7 @@ function BatchSheet({ id, onClose }: { id: string; onClose: () => void }) {
                         return (
                           <li key={`${x.row}-${x.outcome}`} className="grid gap-1 px-4 py-3">
                             <span className="flex items-center gap-2">
-                              <span className={cn("inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold", st.cls)}>{st.label}</span>
+                              <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold", st.cls)}>{st.label}</span>
                               <span className="text-xs text-muted-foreground">Row {x.row}</span>
                             </span>
                             <span className="text-[0.8125rem]">{x.message}</span>

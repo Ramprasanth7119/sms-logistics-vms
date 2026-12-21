@@ -117,7 +117,7 @@ function VehicleCard({ v }: { v: VehicleListItem }) {
     <article className="vms-card vms-interactive group relative flex flex-col p-5 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-background sm:p-6">
       <div className="flex items-start gap-2.5">
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", s.cls)}>
-          <Truck className="size-[px]" aria-hidden />
+          <Truck className="size-[1.125rem]" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           {/* The registration link covers the whole card; the actions menu sits above it. */}
@@ -170,7 +170,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
   return (
     <div className="vms-card overflow-hidden">
       <div className="overflow-x-auto">
-        <div className="min-w-[px]" role="table" aria-label="Vehicles">
+        <div className="min-w-[51.25rem]" role="table" aria-label="Vehicles">
           <div className={cn("grid h-10 items-center gap-3 bg-surface-inset px-4 text-xs font-medium text-ink-3", cols)} role="row">
             {["Vehicle", "Status", "Driver", "Current trip", "KM", "Documents", ""].map((h, i) => (
               <span key={i} role="columnheader" className={cn(h === "KM" && "text-right")}>
@@ -178,7 +178,7 @@ function VehicleTable({ items, onEnd }: { items: VehicleListItem[]; onEnd: () =>
               </span>
             ))}
           </div>
-          <div ref={parentRef} className="h-[calc(100dvh-20rem)] min-h-[px] overflow-y-auto" role="rowgroup">
+          <div ref={parentRef} className="h-[calc(100dvh-20rem)] min-h-[22.5rem] overflow-y-auto" role="rowgroup">
             <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
               {virtualItems.map((row) => {
                 const v = items[row.index]!;
@@ -336,7 +336,7 @@ function VehiclesScreen() {
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative lg:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput
             aria-label="Search vehicles"
             placeholder="Search vehicles…"
@@ -446,7 +446,7 @@ function VehiclesScreen() {
       ) : list.isLoading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-[px] rounded-2xl" />
+            <Skeleton key={i} className="h-[14.75rem] rounded-2xl" />
           ))}
         </div>
       ) : items.length === 0 ? (

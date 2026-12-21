@@ -12,7 +12,11 @@ export const MAP_STYLES = {
  */
 export const SATELLITE_TILES =
   process.env.NEXT_PUBLIC_SATELLITE_TILES ?? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const SATELLITE_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+/** Place names over the photos. Set NEXT_PUBLIC_SATELLITE_LABELS to "" to show photos only. */
+export const SATELLITE_LABELS =
+  process.env.NEXT_PUBLIC_SATELLITE_LABELS ?? "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+/** Fonts for our own map labels (truck numbers, place names): the same source the street map uses. */
+const SATELLITE_GLYPHS = process.env.NEXT_PUBLIC_MAP_GLYPHS ?? "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 export type Basemap = "map" | "satellite";
 
@@ -20,13 +24,14 @@ export type Basemap = "map" | "satellite";
 export function satelliteStyle(): import("maplibre-gl").StyleSpecification {
   return {
     version: 8,
+    glyphs: SATELLITE_GLYPHS,
     sources: {
       photo: { type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 18, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
-      names: { type: "raster", tiles: [SATELLITE_LABELS], tileSize: 256, maxzoom: 18 },
+      ...(SATELLITE_LABELS ? { names: { type: "raster" as const, tiles: [SATELLITE_LABELS], tileSize: 256, maxzoom: 18 } } : {}),
     },
     layers: [
       { id: "photo", type: "raster", source: "photo" },
-      { id: "names", type: "raster", source: "names" },
+      ...(SATELLITE_LABELS ? [{ id: "names", type: "raster" as const, source: "names" }] : []),
     ],
   };
 }

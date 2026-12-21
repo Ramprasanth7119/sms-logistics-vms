@@ -301,7 +301,7 @@ export default function GeofencesPage() {
                   <TextInput aria-label="Search geofences" placeholder="Search" className="h-10 rounded-full border-transparent bg-surface-warm pl-10 hover:border-transparent" value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
               </div>
-              <ul className="max-h-[px] overflow-y-auto px-2 pb-2">
+              <ul className="max-h-[32.5rem] overflow-y-auto px-2 pb-2">
                 {shown.length === 0 && <EmptyState icon={MapPinned} title="No geofences" text="Draw depots, customer sites and restricted zones on the map." />}
                 {shown.map((g) => (
                   <li key={g.id}>
@@ -321,7 +321,7 @@ export default function GeofencesPage() {
                           {g.status === "inactive" && " · inactive"}
                         </span>
                       </span>
-                      {g.vehiclesInside > 0 && <span className="num inline-flex h-[px] shrink-0 items-center rounded-full bg-surface-warm px-2.5 text-xs font-semibold text-ink-2">{g.vehiclesInside} inside</span>}
+                      {g.vehiclesInside > 0 && <span className="num inline-flex h-[1.375rem] shrink-0 items-center rounded-full bg-surface-warm px-2.5 text-xs font-semibold text-ink-2">{g.vehiclesInside} inside</span>}
                     </button>
                   </li>
                 ))}
@@ -338,7 +338,7 @@ export default function GeofencesPage() {
         </div>
         <div className="grid gap-3">
           <section className="vms-card overflow-hidden p-2">
-            <MapView className="h-[px]" basemapSwitch>
+            <MapView className="h-[32.5rem]" basemapSwitch>
               <GeofencesLayer geofences={items} highlightId={selectedId} onSelect={editing ? undefined : setSelectedId} />
               <DraftLayer draft={draft} onClick={onMapClick} />
               <FitOnce items={items} />

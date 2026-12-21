@@ -261,7 +261,7 @@ export default function FinanceDashboardPage() {
           <EmptyState icon={Receipt} title="No transactions" text="Nothing was recorded in this period." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[px] border-separate border-spacing-0 text-sm">
+            <table className="w-full min-w-[45rem] border-separate border-spacing-0 text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
                   <th className="h-10 rounded-l-2xl px-3 font-medium">Date</th>

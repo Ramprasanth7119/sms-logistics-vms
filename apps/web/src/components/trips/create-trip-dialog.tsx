@@ -646,7 +646,7 @@ function VehicleCard({ row, driver, replacement }: { row: BoardRow; driver: Driv
         <div className="min-w-0">
           <p className="truncate font-medium">
             {driver?.name ?? row.driver?.name ?? "No driver"}
-            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
+            {replacement && <span className="tone-warning ml-1.5 inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">This trip only</span>}
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {driver ? [formatPhone(driver.phone), driver.code].filter(Boolean).join(" · ") : row.driver ? formatPhone(row.driver.phone) : "Choose a driver for this trip"}

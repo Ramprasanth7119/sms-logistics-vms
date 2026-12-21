@@ -72,7 +72,7 @@ function InvoiceView() {
     onError: (err) => toast.error(errorMessage(err)),
   });
   if (q.isError && !q.data) return <QueryError query={q} what="Invoice" />;
-  if (q.isLoading) return <Skeleton className="h-[px] rounded-2xl" />;
+  if (q.isLoading) return <Skeleton className="h-[37.5rem] rounded-2xl" />;
   const inv = q.data;
   if (!inv) return <EmptyState icon={Printer} title="Invoice not found" text="It may have been removed, or you do not have access." />;
   const intra = inv.taxType === "intra";
@@ -129,7 +129,7 @@ function InvoiceView() {
           </div>
         </section>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[px] text-sm">
+          <table className="w-full min-w-[40rem] text-sm">
             <thead className="text-left text-xs text-ink-3">
               <tr className="border-b border-border">
                 <th className="py-2 pr-2 font-medium">#</th>

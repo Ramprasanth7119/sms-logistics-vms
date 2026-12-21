@@ -117,7 +117,7 @@ export function SearchSelect({
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,px))] min-w-72 gap-0 p-0">
+      <PopoverContent align="start" className="w-[min(92vw,var(--anchor-width,22.5rem))] min-w-72 gap-0 p-0">
         <Command filter={(_id, typed, shown) => ((shown ?? []).join(" ").toLowerCase().includes(typed.toLowerCase().trim()) ? 1 : 0)}>
           <CommandInput placeholder={searchPlaceholder} value={text} onValueChange={search} />
           <CommandList>

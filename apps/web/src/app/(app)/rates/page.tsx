@@ -109,7 +109,7 @@ function RatesTab() {
     <>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search lanes" placeholder="Place or cluster" className="rounded-full border-transparent bg-surface-warm pl-11" {...searchProps} />
         </div>
         <Segmented
@@ -444,7 +444,7 @@ function CheckTab() {
                       {i.difference ? `${Number(i.difference) > 0 ? "+" : ""}${formatMoney(i.difference)}` : "—"}
                     </td>
                     <td className="px-5 py-2.5">
-                      <span className={cn("inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
+                      <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", ISSUE[i.issue].cls)}>{ISSUE[i.issue].label}</span>
                     </td>
                   </tr>
                 ))}

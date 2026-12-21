@@ -223,7 +223,7 @@ export default function GpsSettingsPage() {
           {!attention.length ? (
             <p className="text-sm text-ink-3">All trackers are reporting normally.</p>
           ) : (
-            <div className="max-h-[px] overflow-y-auto">
+            <div className="max-h-[26.25rem] overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-surface-inset text-left text-xs text-ink-3">
                   <tr>

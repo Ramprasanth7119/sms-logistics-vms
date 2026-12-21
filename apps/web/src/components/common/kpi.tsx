@@ -38,7 +38,7 @@ export function KpiCard({
     >
       <span className="flex items-start justify-between gap-3">
         <span className={cn("min-w-0 text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
-        {Icon && <Icon className={cn("size-[px] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
+        {Icon && <Icon className={cn("size-[1.125rem] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
       </span>
       <span className="mt-3 block truncate text-[1.75rem] leading-none font-normal tracking-[-0.03em] sm:text-[2rem]">{value}</span>
       {sub && <span className={cn("mt-2 text-[0.8125rem]", active ? "text-brand-soft-foreground" : "text-ink-3")}>{sub}</span>}

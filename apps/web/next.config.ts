@@ -9,6 +9,8 @@ const mapOrigins = [
   process.env.NEXT_PUBLIC_MAP_STYLE_DARK ?? "https://tiles.openfreemap.org/styles/dark",
   // Satellite photos and their labels (lib/map.ts SATELLITE_TILES).
   process.env.NEXT_PUBLIC_SATELLITE_TILES?.replace(/\{[a-z]\}/g, "0") ?? "https://server.arcgisonline.com",
+  process.env.NEXT_PUBLIC_SATELLITE_LABELS?.replace(/\{[a-z]\}/g, "0") || "https://server.arcgisonline.com",
+  process.env.NEXT_PUBLIC_MAP_GLYPHS?.replace(/\{[a-z]+\}/g, "0") ?? "https://tiles.openfreemap.org",
 ].map((u) => new URL(u).origin);
 const mapHosts = [...new Set(mapOrigins)].join(" ");
 

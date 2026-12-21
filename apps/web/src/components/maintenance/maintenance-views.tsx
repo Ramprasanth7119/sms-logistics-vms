@@ -62,7 +62,7 @@ export function PlansPanel({ vehicleId, dueOnly, title }: { vehicleId?: string; 
       ) : !plans.data?.length ? (
         <EmptyState icon={Wrench} title={filter === "due" ? "Nothing due" : "No service plans"} text={filter === "due" ? "Every vehicle is serviced on time." : "Add oil changes, services and inspections to schedule them."} />
       ) : (
-        <ul className="max-h-[px] divide-y divide-border overflow-auto" data-testid="maintenance-plans">
+        <ul className="max-h-[35rem] divide-y divide-border overflow-auto" data-testid="maintenance-plans">
           {plans.data.map((p) => (
             <li key={p.id} className={cn("flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center", p.status === "paused" && "opacity-60")}>
               <div className="min-w-0 flex-1 text-sm">
@@ -273,7 +273,7 @@ export function WorkOrdersPanel({ vehicleId }: { vehicleId?: string }) {
       ) : !list.data?.items.length ? (
         <EmptyState icon={Wrench} title={status === "active" ? "No open work" : "No work orders"} text="Services and repairs appear here with their parts, labour and cost." />
       ) : (
-        <ul className="max-h-[px] divide-y divide-border overflow-auto" data-testid="work-orders">
+        <ul className="max-h-[35rem] divide-y divide-border overflow-auto" data-testid="work-orders">
           {list.data.items.map((w) => (
             <li key={w.id}>
               <button type="button" className="flex w-full flex-col gap-2 px-5 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)] sm:flex-row sm:items-center" onClick={() => setOpen(w.id)}>
@@ -342,7 +342,7 @@ export function ComponentsPanel({ vehicleId }: { vehicleId?: string }) {
       ) : !items?.length ? (
         <EmptyState icon={CircleDot} title="Nothing to show" text={vehicleId ? "Fit tyres and a battery to track their life." : "No tyre or battery needs attention."} />
       ) : (
-        <ul className="max-h-[px] divide-y divide-border overflow-auto text-sm" data-testid="components">
+        <ul className="max-h-[35rem] divide-y divide-border overflow-auto text-sm" data-testid="components">
           {items.slice(0, 200).map((c) => (
             <li key={c.id}>
               <button type="button" className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-[120ms] hover:bg-[var(--row-hover)]" onClick={() => can("maintenance.manage") && setEditing(c)}>

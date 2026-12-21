@@ -51,7 +51,7 @@ export default function MyTripsPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search by trip no" placeholder="Trip no" className="rounded-full border-transparent bg-surface-warm pl-11" {...inputProps} />
         </div>
         <NativeSelect aria-label="Trip status" className={SELECT} value={status} onChange={(e) => setStatus(e.target.value)}>

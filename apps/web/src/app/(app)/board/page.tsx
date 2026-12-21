@@ -252,7 +252,7 @@ function BoardScreen() {
 
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+          <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
           <TextInput aria-label="Search the board" placeholder="Vehicle, driver, LR, place" className="rounded-full border-transparent bg-surface-warm pl-11" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>

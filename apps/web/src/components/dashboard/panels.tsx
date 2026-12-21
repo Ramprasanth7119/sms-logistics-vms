@@ -207,7 +207,7 @@ function DeltaChip({ delta, good }: { delta: number; good: "up" | "down" }) {
   const up = delta > 0;
   const goodNews = delta === 0 ? null : (up && good === "up") || (!up && good === "down");
   return (
-    <span className={cn("num inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold", goodNews === null ? "tone-neutral" : goodNews ? "tone-good" : "tone-critical")}>
+    <span className={cn("num inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold", goodNews === null ? "tone-neutral" : goodNews ? "tone-good" : "tone-critical")}>
       {up ? "+" : delta < 0 ? "\u2212" : ""}
       {Math.abs(delta)}%<span className="sr-only">{up ? " up" : delta < 0 ? " down" : ""}</span>
     </span>
@@ -226,7 +226,7 @@ function KpiTile({ k }: { k: Kpi }) {
       ) : (
         <span className="mt-2.5 block truncate text-[1.75rem] leading-none font-normal tracking-[-0.03em]">{k.format(shown)}</span>
       )}
-      <span className="mt-2.5 flex min-h-[px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] text-ink-3">
+      <span className="mt-2.5 flex min-h-[1.375rem] flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.8125rem] text-ink-3">
         {k.value !== null && k.delta !== null ? (
           <>
             <DeltaChip delta={k.delta} good={k.good} />
@@ -258,7 +258,7 @@ export function KpiStrip({ items, loading, className }: { items: Kpi[]; loading?
           <div key={i} className="rounded-xl bg-surface-inset px-4 py-3.5">
             <Skeleton className="h-4 w-20 rounded-full" />
             <Skeleton className="mt-3 h-7 w-24 rounded-xl" />
-            <Skeleton className="mt-3 h-[px] w-28 rounded-full" />
+            <Skeleton className="mt-3 h-[1.375rem] w-28 rounded-full" />
           </div>
         ))}
       </div>

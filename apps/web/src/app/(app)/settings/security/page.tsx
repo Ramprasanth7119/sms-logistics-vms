@@ -255,7 +255,7 @@ function Sessions() {
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-medium">
                 {s.deviceLabel ?? "Unknown device"}
-                {s.current && <span className="tone-ink ml-2 inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold">This device</span>}
+                {s.current && <span className="tone-ink ml-2 inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">This device</span>}
               </p>
               <p className="text-xs text-ink-3">
                 Active {formatDistanceToNow(new Date(s.lastSeenAt), { addSuffix: true })}

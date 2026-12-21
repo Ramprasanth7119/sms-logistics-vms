@@ -97,7 +97,7 @@
   --sidebar-border: #e2e4e8; --sidebar-ring: #2453c4;
 }
 
-/* ── Dark: warm neutrals, never navy or slate (DESIGN-SYSTEM.md 2.2) ─────── */
+/* ── Dark: the Fleet look's navy (docs/specs/feat-appsheet-ui.md) ─────── */
 .dark {
   color-scheme: dark;
   --ring: #5cb0ff;

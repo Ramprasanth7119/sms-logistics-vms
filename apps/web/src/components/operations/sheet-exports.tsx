@@ -40,7 +40,7 @@ export function SheetExportsMenu() {
       <PopoverTrigger render={<button type="button" className={buttonVariants({ variant: "outline" })} />}>
         <FileSpreadsheet aria-hidden /> Excel sheets <ChevronDown aria-hidden />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[min(92vw,px)] gap-4 p-5">
+      <PopoverContent align="end" className="w-[min(92vw,23.75rem)] gap-4 p-5">
         <div>
           <h2 className="text-[0.9375rem] font-semibold">Excel in your sheet formats</h2>
           <p className="text-xs text-muted-foreground">Same columns as the sheets you keep today, filled from the system.</p>
@@ -58,7 +58,7 @@ export function SheetExportsMenu() {
                 disabled={download.isPending || !from || !to}
                 onClick={() => download.mutate(s.key)}
               >
-                {download.isPending && download.variables === s.key ? <Loader2 className="size-[px] animate-spin text-ink-3" aria-hidden /> : <FileSpreadsheet className="size-[px] text-ink-3" aria-hidden />}
+                {download.isPending && download.variables === s.key ? <Loader2 className="size-[1.125rem] animate-spin text-ink-3" aria-hidden /> : <FileSpreadsheet className="size-[1.125rem] text-ink-3" aria-hidden />}
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">{s.label}</span>
                   <span className="block text-xs text-muted-foreground">{s.hint}</span>

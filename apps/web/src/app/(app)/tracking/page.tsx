@@ -40,7 +40,7 @@ const FILTERS: { key: Filter; label: string; color?: string; ring?: boolean; tes
 
 /** A position from the Demo simulation: never presented as live GPS. */
 function SimulatedTag() {
-  return <span className="tone-info inline-flex h-[px] shrink-0 items-center rounded-full px-2.5 text-xs font-semibold">Simulated</span>;
+  return <span className="tone-info inline-flex h-[1.375rem] shrink-0 items-center rounded-full px-2.5 text-xs font-semibold">Simulated</span>;
 }
 
 /**
@@ -377,7 +377,7 @@ function TrackingScreen() {
 
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:flex-row">
-      <aside className="vms-card order-2 flex max-h-[70dvh] flex-col overflow-hidden lg:order-1 lg:max-h-none lg:w-[px] lg:shrink-0">
+      <aside className="vms-card order-2 flex max-h-[70dvh] flex-col overflow-hidden lg:order-1 lg:max-h-none lg:w-[21.25rem] lg:shrink-0">
         <div className="space-y-3 p-5 pb-3">
           <div className="flex items-center justify-between">
             <h1 className="text-xl leading-tight font-semibold">Live tracking</h1>
@@ -433,7 +433,7 @@ function TrackingScreen() {
         )}
       </aside>
 
-      <div className="vms-card relative order-1 h-[52dvh] min-h-[px] overflow-hidden p-2 lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
+      <div className="vms-card relative order-1 h-[52dvh] min-h-[18.75rem] overflow-hidden p-2 lg:order-2 lg:h-auto lg:min-w-0 lg:flex-1">
         <MapView className="absolute inset-2" basemapSwitch>
           {fences.data && <GeofencesLayer geofences={fences.data.items} />}
           <TripLayer stops={[]} track={history ? (track.data?.points ?? []) : []} />
@@ -449,7 +449,7 @@ function TrackingScreen() {
       </div>
 
       {selected && (
-        <aside className="vms-card order-3 overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[px] lg:shrink-0">
+        <aside className="vms-card order-3 overflow-hidden max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[20rem] lg:shrink-0">
           <Details v={selected} onClose={() => setSelectedId(null)} follow={follow} setFollow={setFollow} history={history} setHistory={setHistory} />
         </aside>
       )}

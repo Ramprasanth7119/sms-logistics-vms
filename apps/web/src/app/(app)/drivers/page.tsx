@@ -49,7 +49,7 @@ function DriverProfile({ id }: { id: string }) {
 
   if (q.isError && !q.data) return <QueryError query={q} what="Driver" />;
 
-  if (q.isLoading || !q.data) return <Skeleton className="h-[px]" />;
+  if (q.isLoading || !q.data) return <Skeleton className="h-[32.5rem]" />;
   const d = q.data;
   const daysWith = d.joiningDate ? Math.max(0, -daysBetweenToday(d.joiningDate)) : null;
   const tenure =
@@ -70,7 +70,7 @@ function DriverProfile({ id }: { id: string }) {
               <StatusPill styles={DRIVER_STATUS} value={d.status} />
               <StatusPill styles={EXPIRY_STATUS} value={d.licenseStatus} label={`Licence ${EXPIRY_STATUS[d.licenseStatus]!.label.toLowerCase()}`} />
               {d.hasAppAccess && (
-                <span className="inline-flex items-center gap-1 tone-info h-[px] rounded-full px-2.5 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1 tone-info h-[1.375rem] rounded-full px-2.5 text-xs font-semibold">
                   <Smartphone className="size-3.5" aria-hidden /> App access
                 </span>
               )}
@@ -263,11 +263,11 @@ function DriversScreen() {
         ]}
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(px,px)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(18.75rem,23.75rem)_minmax(0,1fr)]">
         <div className={cn("vms-card flex min-h-0 flex-col lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:self-start", selected && "hidden lg:flex")}>
           <div className="grid gap-2 border-b border-border p-4">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3" aria-hidden />
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
               <TextInput aria-label="Search drivers" placeholder="Name, ID, phone or licence" className="rounded-full border-transparent bg-surface-inset pl-11" {...searchProps} />
             </div>
             <div className="flex gap-2">
@@ -289,7 +289,7 @@ function DriversScreen() {
               </button>
             </div>
           )}
-          <ul className="max-h-[60dvh] min-h-[px] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none lg:min-h-0">
+          <ul className="max-h-[60dvh] min-h-[18.75rem] flex-1 divide-y divide-border overflow-y-auto lg:max-h-none lg:min-h-0">
             {list.isLoading &&
               Array.from({ length: 8 }, (_, i) => (
                 <li key={i} className="p-3">

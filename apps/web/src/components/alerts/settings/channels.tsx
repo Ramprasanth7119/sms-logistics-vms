@@ -46,7 +46,7 @@ export function ChannelCard({ c }: { c: ChannelSettings }) {
       <div className="grid gap-3" data-testid={`channel-${c.channel}`}>
         <label className="flex items-center gap-2 text-sm">
           <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${CHANNEL_LABELS[c.channel]} on`} /> {enabled ? "On" : "Off"}
-          {c.channel !== "email" && <span className={cn("ml-auto inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold", c.configured ? "tone-good" : "tone-neutral")}>{c.configured ? "Configured" : "Not set up"}</span>}
+          {c.channel !== "email" && <span className={cn("ml-auto inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold", c.configured ? "tone-good" : "tone-neutral")}>{c.configured ? "Configured" : "Not set up"}</span>}
         </label>
         {c.channel === "telegram" && (
           <Field label="Bot token" hint={c.configured ? "Stored. Enter a new one to replace it." : undefined}>

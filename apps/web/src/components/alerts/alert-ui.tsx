@@ -161,7 +161,7 @@ export function NotificationBell() {
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-[min(92vw,px)] gap-0 p-0">
+      <PopoverContent align="end" className="w-[min(92vw,23.75rem)] gap-0 p-0">
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <p className="text-sm font-semibold">Notifications</p>
           {unread > 0 && (
@@ -177,7 +177,7 @@ export function NotificationBell() {
         ) : !inbox.data?.items.length ? (
           <EmptyState icon={Bell} title="All quiet" text="Alerts for you appear here." />
         ) : (
-          <ul className="max-h-[px] divide-y divide-border overflow-auto" data-testid="notification-list">
+          <ul className="max-h-[26.25rem] divide-y divide-border overflow-auto" data-testid="notification-list">
             {inbox.data.items.map((n) => (
               <li key={n.id}>
                 <button

@@ -148,7 +148,7 @@ function AlertsScreen() {
           { label: "Messages failed (7 d)", value: s ? s.deliveries.failed : "—", onClick: can("notification.manage") ? () => router.push("/settings/alerts?tab=log") : undefined },
         ]}
       />
-      {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[px] rounded-2xl" />}
+      {s ? <Overview s={s} /> : <Skeleton className="mb-3 h-[16.25rem] rounded-2xl" />}
       <Panel
         title="Alerts"
         actions={

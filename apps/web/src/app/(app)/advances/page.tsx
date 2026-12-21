@@ -257,7 +257,7 @@ function AdvancesScreen() {
               onClick={() => setStatus("review")}
               className="vms-interactive mb-3 flex w-full items-center gap-3 rounded-xl border-l-4 border-status-warning bg-card px-4 py-3 text-left text-sm"
             >
-              <Inbox className="size-[px] shrink-0 text-status-warning" aria-hidden />
+              <Inbox className="size-[1.125rem] shrink-0 text-status-warning" aria-hidden />
               <span>
                 <span className="font-medium">{s.toReview} to review</span> — settlements waiting for approval or questions from drivers.
               </span>
@@ -266,7 +266,7 @@ function AdvancesScreen() {
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative sm:max-w-sm sm:flex-1">
               <Search
-                className="pointer-events-none absolute top-1/2 left-4 size-[px] -translate-y-1/2 text-ink-3"
+                className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
               <TextInput

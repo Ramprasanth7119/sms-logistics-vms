@@ -275,7 +275,7 @@ function TripsScreen() {
       ) : list.isLoading ? (
         <div className="grid gap-2">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-[px] rounded-xl" />
+            <Skeleton key={i} className="h-[4.75rem] rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (

@@ -77,7 +77,7 @@ function BillingScreen() {
         {tab === "invoices" && <Invoices />}
         {tab === "bills" && <Bills />}
         {tab === "payments" && <Payments />}
-        {tab === "gst" && (s ? <Gst data={s} /> : summary.isError ? <QueryError query={summary} what="GST and ageing" /> : <Skeleton className="h-[px] rounded-2xl" />)}
+        {tab === "gst" && (s ? <Gst data={s} /> : summary.isError ? <QueryError query={summary} what="GST and ageing" /> : <Skeleton className="h-[26.25rem] rounded-2xl" />)}
       </TabPanel>
       {dialog === "invoice" && <NewInvoiceDialog onClose={() => setDialog(null)} />}
       {dialog === "bill" && <BillDialog onClose={() => setDialog(null)} />}

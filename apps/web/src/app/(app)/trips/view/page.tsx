@@ -128,7 +128,7 @@ function Detail({ id }: { id: string }) {
 
   if (trip.isError && !trip.data) return <QueryError query={trip} what="Trip" />;
 
-  if (trip.isLoading) return <Skeleton className="h-[px] rounded-2xl" />;
+  if (trip.isLoading) return <Skeleton className="h-[30rem] rounded-2xl" />;
   if (!t) return <EmptyState icon={Truck} title="Trip not found" text="It may have been removed, or you do not have access to it." />;
 
   const liveVehicle: VehicleLive[] =
@@ -198,7 +198,7 @@ function Detail({ id }: { id: string }) {
       <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
         <div className="grid gap-3">
           <section className="vms-card overflow-hidden p-2 print:hidden">
-            <MapView className="h-[px]" basemapSwitch>
+            <MapView className="h-[23.75rem]" basemapSwitch>
               <TripLayer stops={t.stops} track={track.data?.points ?? []} />
               <VehiclesLayer vehicles={liveVehicle} />
               <FitTrip trip={t} track={track.data} />

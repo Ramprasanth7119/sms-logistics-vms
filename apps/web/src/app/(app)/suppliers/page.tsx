@@ -58,7 +58,7 @@ export default function SuppliersPage() {
               </p>
               <div className="mt-3 flex flex-wrap gap-1">
                 {s.types.map((t) => (
-                  <span key={t} className="tone-neutral inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold">
+                  <span key={t} className="tone-neutral inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold">
                     {SUPPLIER_LABELS[t]}
                   </span>
                 ))}

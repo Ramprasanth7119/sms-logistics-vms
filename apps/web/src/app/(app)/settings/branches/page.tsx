@@ -84,7 +84,7 @@ export default function BranchesPage() {
             <button key={b.id} type="button" disabled={!manage} onClick={() => setEditing(b)} className="vms-card vms-interactive p-5 text-left disabled:cursor-default">
               <div className="flex items-center justify-between">
                 <p className="text-[0.9375rem] font-semibold">{b.name}</p>
-                <span className="num inline-flex h-[px] items-center rounded-full bg-surface-inset px-2.5 text-xs font-semibold text-ink-2">{b.code}</span>
+                <span className="num inline-flex h-[1.375rem] items-center rounded-full bg-surface-inset px-2.5 text-xs font-semibold text-ink-2">{b.code}</span>
               </div>
               <p className="mt-1 text-sm text-ink-3">{[b.address.city, b.address.state].filter(Boolean).join(", ") || "—"}{b.status === "inactive" ? " · inactive" : ""}</p>
               <p className="mt-3 text-sm">

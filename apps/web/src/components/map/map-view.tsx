@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { AddLayerObject, GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useTheme } from "next-themes";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Basemap, DEFAULT_VIEW, MAP_STYLES, satelliteStyle } from "@/lib/map";
 import { cn } from "@/lib/utils";
 
@@ -67,12 +67,33 @@ let workerConfigured = false;
 
 const BASEMAP_KEY = "vms.basemap";
 
+/** Kept in the browser only. If storage is unavailable, the choice still holds for this visit. */
+let basemapFallback: Basemap = "map";
+const basemapListeners = new Set<() => void>();
+
 function readBasemap(): Basemap {
   try {
     return window.localStorage.getItem(BASEMAP_KEY) === "satellite" ? "satellite" : "map";
   } catch {
-    return "map";
+    return basemapFallback;
   }
+}
+
+function writeBasemap(b: Basemap) {
+  basemapFallback = b;
+  try {
+    window.localStorage.setItem(BASEMAP_KEY, b);
+  } catch {
+    // Storage unavailable: basemapFallback keeps the choice for this visit.
+  }
+  basemapListeners.forEach((fn) => fn());
+}
+
+function subscribeBasemap(fn: () => void) {
+  basemapListeners.add(fn);
+  return () => {
+    basemapListeners.delete(fn);
+  };
 }
 
 /**
@@ -96,15 +117,10 @@ export function MapView({
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<MapState>({ map: null, styleKey: 0, ready: false });
   const { resolvedTheme } = useTheme();
-  const [basemap, setBasemapState] = useState<Basemap>(() => (basemapSwitch && typeof window !== "undefined" ? readBasemap() : "map"));
-  const setBasemap = (b: Basemap) => {
-    setBasemapState(b);
-    try {
-      window.localStorage.setItem(BASEMAP_KEY, b);
-    } catch {
-      // Storage unavailable: the choice holds for this visit.
-    }
-  };
+  // The server always renders the street map; the browser then uses the saved choice (no hydration mismatch).
+  const saved = useSyncExternalStore(subscribeBasemap, readBasemap, () => "map" as Basemap);
+  const basemap: Basemap = basemapSwitch ? saved : "map";
+  const setBasemap = writeBasemap;
   // A string names the style, so a change of theme or basemap can be detected; the style itself follows.
   const styleUrl = basemap === "satellite" ? "satellite" : resolvedTheme === "dark" ? MAP_STYLES.dark : MAP_STYLES.light;
   const appliedStyle = useRef(styleUrl);

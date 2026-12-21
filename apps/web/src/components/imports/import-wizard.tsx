@@ -416,7 +416,7 @@ export function ImportWizard() {
             {def.fields
               .filter((x) => x.required)
               .map((x) => (
-                <span key={x.key} className={cn("inline-flex h-[px] items-center gap-1 rounded-full px-2.5 font-semibold", x.key in mapping ? "tone-good" : "tone-critical")}>
+                <span key={x.key} className={cn("inline-flex h-[1.375rem] items-center gap-1 rounded-full px-2.5 font-semibold", x.key in mapping ? "tone-good" : "tone-critical")}>
                   {x.key in mapping ? <Check className="size-3" aria-hidden /> : <XCircle className="size-3" aria-hidden />} {x.label}
                 </span>
               ))}
@@ -695,7 +695,7 @@ export function ImportWizard() {
                       </td>
                       <td className="num px-2 py-2.5 text-ink-3">{r.row}</td>
                       <td className="px-2 py-2.5">
-                        <span className={cn("inline-flex h-[px] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
+                        <span className={cn("inline-flex h-[1.375rem] items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", OUTCOME[r.outcome].cls)}>{OUTCOME[r.outcome].label}</span>
                       </td>
                       <td className="px-2 py-2.5 text-[0.8125rem]">{r.message}</td>
                     </tr>
