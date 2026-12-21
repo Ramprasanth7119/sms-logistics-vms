@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * A headline figure with its label (DESIGN-SYSTEM.md 3.7): label, a large regular-weight value, an
+ * A headline figure with its label (DESIGN-SYSTEM.md 3.7): label, a large semibold value, an
  * optional line naming the baseline, an optional footer. No tinted icon disc and no colour tint: a
  * KPI that needs attention says so in its text. A clickable card filters and shows `aria-pressed`.
  */
@@ -40,7 +40,7 @@ export function KpiCard({
         <span className={cn("min-w-0 text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
         {Icon && <Icon className={cn("size-[1.125rem] shrink-0", active ? "text-brand-soft-foreground" : "text-ink-3")} aria-hidden />}
       </span>
-      <span className="mt-3 block truncate text-[1.75rem] leading-none font-normal tracking-[-0.03em] sm:text-[2rem]">{value}</span>
+      <span className="mt-3 block truncate text-[1.75rem] leading-none font-semibold tracking-[-0.03em] sm:text-[2rem]">{value}</span>
       {sub && <span className={cn("mt-2 text-[0.8125rem]", active ? "text-brand-soft-foreground" : "text-ink-3")}>{sub}</span>}
       {foot && (
         <>
@@ -107,7 +107,7 @@ export function SummaryStrip({
               {icon && <KpiIcon icon={icon} tone={tone} />}
               <span className={cn("block text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
             </span>
-            <span className="block truncate text-2xl leading-none font-normal tracking-[-0.02em]">{value}</span>
+            <span className="block truncate text-2xl leading-none font-semibold tracking-[-0.03em]">{value}</span>
           </Comp>
         );
       })}

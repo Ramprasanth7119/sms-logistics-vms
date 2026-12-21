@@ -40,7 +40,7 @@ function Total({ t }: { t: TripPaymentTotal | undefined }) {
   return (
     <>
       {formatMoney(t.amount)}
-      <span className="mt-2 block whitespace-normal text-[0.8125rem] leading-snug tracking-normal opacity-80">
+      <span className="mt-2 block whitespace-normal text-[0.8125rem] leading-snug font-normal tracking-normal opacity-80">
         {t.trips} {t.trips === 1 ? "trip" : "trips"}
         {t.withoutFreight > 0 && ` · ${t.withoutFreight} without freight`}
       </span>
