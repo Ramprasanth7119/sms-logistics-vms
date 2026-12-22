@@ -546,3 +546,10 @@ html [data-sonner-toaster] [data-sonner-toast] [data-description] { color: inher
 @media (prefers-reduced-motion: reduce) {
   [data-slot="button"]:active:not(:disabled), .vms-card.vms-interactive:hover { transform: none; }
 }
+
+/* Table headers: the header band follows the card's rounded corners instead of a square strip.
+   Unlayered so it beats the bg-surface-inset utility on <thead>; the fill moves to the cells. */
+thead.bg-surface-inset { background: transparent; }
+thead.bg-surface-inset > tr > th { background: var(--surface-inset); }
+thead.bg-surface-inset > tr > th:first-child { border-top-left-radius: 14px; border-bottom-left-radius: 14px; }
+thead.bg-surface-inset > tr > th:last-child { border-top-right-radius: 14px; border-bottom-right-radius: 14px; }
