@@ -222,6 +222,7 @@ function AdvancesScreen() {
         variant="pill"
         label="Advances"
         panelId="advances-panel"
+        scroll
         tabs={[
           { key: "list", label: "Advances" },
           { key: "month", label: "Driver month-end" },
