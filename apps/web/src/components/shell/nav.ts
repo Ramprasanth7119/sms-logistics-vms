@@ -36,13 +36,7 @@ import {
   PieChart,
   CreditCard,
   Table2,
-  Milk,
-  Snowflake,
-  Sparkles,
-  Container,
-  LayoutGrid,
 } from "lucide-react";
-import { MILK_HOME, isMilkPath } from "@/lib/milk/access";
 
 export interface NavItem {
   label: string;
@@ -53,8 +47,6 @@ export interface NavItem {
   platformOnly?: boolean;
   /** Not built yet: shown disabled with the phase that delivers it. */
   phase?: number;
-  /** Milk section page: shown only to logins that may see Milk (lib/milk/access.ts canSeeMilk). */
-  milk?: boolean;
   /** Not in the sidebar: reached from the top bar (user menu, sync status, bell). Kept for page titles. */
   hidden?: boolean;
 }
@@ -73,23 +65,6 @@ export interface NavSection {
  * Set-up and occasional tools sit under "More". Every page keeps its address, and the search
  * (Ctrl K) finds them all.
  */
-/**
- * The Milk section (sample data for now): command centre, live tracking, cold chain, diesel and
- * mileage, the AI daily report and the tankers. Added to the admin, finance and Milk-desk menus; each
- * item is shown only when canSeeMilk says so, and the pages check it again.
- */
-export const MILK_SECTION: NavSection = {
-  title: "Milk",
-  items: [
-    { label: "Milk overview", href: MILK_HOME, icon: LayoutGrid, milk: true },
-    { label: "Milk live tracking", href: `${MILK_HOME}/tracking`, icon: Milk, milk: true },
-    { label: "Cold chain", href: `${MILK_HOME}/cold-chain`, icon: Snowflake, milk: true },
-    { label: "Milk fuel & mileage", href: `${MILK_HOME}/fuel`, icon: Fuel, milk: true },
-    { label: "AI daily report", href: `${MILK_HOME}/report`, icon: Sparkles, milk: true },
-    { label: "Milk tankers", href: `${MILK_HOME}/tankers`, icon: Container, milk: true },
-  ],
-};
-
 export const NAV: NavSection[] = [
   {
     title: "Operations",
@@ -131,7 +106,6 @@ export const NAV: NavSection[] = [
     title: "Data",
     items: [{ label: "Excel imports", href: "/imports", icon: FileUp, permission: "data.import" }],
   },
-  MILK_SECTION,
   {
     title: "Admin",
     items: [
@@ -171,8 +145,7 @@ export const NAV: NavSection[] = [
 ];
 
 /** May this user open the page (permission, platform role)? Hidden items count: they are pages too. */
-export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, milk = false): boolean {
-  if (item.milk) return milk;
+export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean): boolean {
   if (item.platformOnly) return isPlatformAdmin;
   if (!item.permission) return true;
   return (Array.isArray(item.permission) ? item.permission : [item.permission]).some((p) => can(p));
@@ -202,7 +175,6 @@ export const FINANCE_NAV: NavSection[] = [
       { label: "Audit log", href: "/audit", icon: ScrollText, permission: "audit.read" },
     ],
   },
-  MILK_SECTION,
 ];
 
 /** A customer's own login: it sees one page, its trips. It has no other menu, search or alerts. */
@@ -223,38 +195,21 @@ export const DESK_NAV: NavSection[] = [
       { label: "Sheet", href: "/trips/sheet", icon: Table2, permission: "trip.read" },
     ],
   },
-  MILK_SECTION,
 ];
-/** Where a desk login lands: its trips, or the Milk overview for a desk that works for Milk only (isMilkOnlyDesk). */
-export const deskHome = (milkOnly = false) => (milkOnly ? MILK_HOME : DESK_HOME);
-
-/**
- * Pages a desk login may open; every other address sends it back to deskHome. `milk`: it may see
- * the Milk section; `milkOnly`: Milk is its only client, so the shared trip pages are not its own.
- */
-export const deskMayOpen = (pathname: string, milk = false, milkOnly = false) =>
-  pathname === "/settings/security" ||
-  pathname === "/settings/appearance" ||
-  ((milk || milkOnly) && isMilkPath(pathname)) ||
-  (!milkOnly && (pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`)));
+/** Pages a desk login may open; every other address sends it back to its trips. */
+export const deskMayOpen = (pathname: string) => pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/settings/security" || pathname === "/settings/appearance";
 
 /** Is the menu entry for this address current? The desk's "Trips" is not current on its own "Sheet". */
 export function pathActive(pathname: string, href: string, roleKey?: string | null): boolean {
-  // The Milk overview is the section's front page: it is not current on the pages below it.
-  if (href === MILK_HOME) return pathname === href;
   if (isDeskRole(roleKey) && href === DESK_HOME) return pathname === href || (pathname.startsWith(`${href}/`) && !pathname.startsWith("/trips/sheet"));
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** `milk`: this login may see the Milk section (canSeeMilk). `milkOnly`: a desk for Milk only (isMilkOnlyDesk), which gets the Milk section without Trips and Sheet. */
-export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null, milk = false, milkOnly = false): NavSection[] {
-  const deskMilkOnly = milkOnly && isDeskRole(roleKey);
+export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null): NavSection[] {
   return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : isDeskRole(roleKey) ? DESK_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;
-      if (item.milk) return milk || deskMilkOnly;
-      if (deskMilkOnly) return false;
       if (item.platformOnly) return isPlatformAdmin;
       if (!hasTenant) return false;
       if (!item.permission) return true;
@@ -280,12 +235,10 @@ const SHORT_TITLES: Record<string, string> = {
 };
 
 export function titleFor(pathname: string): string {
-  // The longest matching address wins, so /milk/cold-chain is "Cold chain", not "Milk overview".
-  let best: NavItem | null = null;
   for (const section of NAV) {
     for (const item of section.items) {
-      if ((pathname === item.href || pathname.startsWith(`${item.href}/`)) && item.href.length > (best?.href.length ?? 0)) best = item;
+      if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return SHORT_TITLES[item.href] ?? item.label;
     }
   }
-  return best ? (SHORT_TITLES[best.href] ?? best.label) : "SMS Logistics VMS";
+  return "SMS Logistics VMS";
 }

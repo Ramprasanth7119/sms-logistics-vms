@@ -8,7 +8,6 @@ import { useEffect, useRef } from "react";
 import { BrandMark } from "@/components/common/brand";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCan, useSession } from "@/lib/auth/session";
-import { canSeeMilk, isMilkOnlyDesk } from "@/lib/milk/access";
 import { usePersistentState } from "@/lib/persist";
 import { cn } from "@/lib/utils";
 import { type NavItem, pathActive, visibleNav } from "./nav";
@@ -77,7 +76,7 @@ export function SidebarNav({ collapsed = false, onNavigate, rail = "sidebar" }: 
   const me = useSession((s) => s.me);
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = usePersistentState("sidebar.more", false);
-  const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant, me?.membership?.roleKey, canSeeMilk(me), isMilkOnlyDesk(me));
+  const sections = visibleNav(can, me?.user.isPlatformAdmin ?? false, !!me?.tenant, me?.membership?.roleKey);
   const isActive = (item: NavItem) => pathActive(pathname, item.href, me?.membership?.roleKey);
   return (
     <nav aria-label="Main" className="grid gap-[1.375rem]">
