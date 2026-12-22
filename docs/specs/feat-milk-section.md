@@ -25,4 +25,9 @@ No change to sign-in, roles, permissions, the audit log, the API routes or packa
 2. On live, check that a Milk customer exists (the dev fixtures have one). Then create the Milk desk login in Users & access.
 
 ## Browser check
-Pending.
+Local dev server and local database only, Chrome at 1440 and 390 px:
+- **Admin:** no Milk menu group, `/milk` returns "page not found", and the Trips client filter reads MRF, Apollo, Apollo DC, Milk, 3PL (external). No sideways scroll. One page error on the first desktop load, not seen again at 390 px; it was not traced.
+- **MRF desk:** Trips and Sheet only, MRF trips only, no Milk anywhere. No sideways scroll, 0 page errors.
+- **Not checked in a browser:** a Milk desk login. New logins get an invite, not a password, so none could be signed in locally. It uses the same code as the MRF desk, and `trip-desk-logins` (53 tests) covers a Milk desk seeing Milk trips.
+
+Checks: tsc 0 errors, eslint 0 errors (3 old warnings), unit 142 of 142, integration `trip-desk-logins` 53 of 53.
