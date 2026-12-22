@@ -27,3 +27,6 @@ Money rule decided by Ram 2026-12-22. Judgement calls: (1) kept "Billed" stored 
 
 ## Checks
 Type check 0 errors, lint 0 errors, 142 unit tests, 6 domain tests of the status logic, integration (partially-billed, trip-payments, phase12-trip-billing, payment-questions: 42 tests) pass. Not checked in a browser.
+
+## Browser check (lead, 2026-12-22)
+- Local database, finance login, 1440 and 390 px: trip TRP-2026-000001 (freight ₹35,000) set to Partially billed with ₹12,000 received. The trip page shows "Partially billed · 1 day left" and "Billed · ₹12,000 received of ₹35,000 · ₹23,000 still due by 23 Dec 2026", Received so far and Balance due. Trips > Payments shows the new "Partially billed (part of billed)" tile (₹35,000 · ₹12,000 received) and the row badge. No sideways scroll at 390 px, 0 page errors.
