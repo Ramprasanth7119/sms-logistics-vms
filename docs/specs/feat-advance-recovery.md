@@ -37,4 +37,19 @@ Money rule decided by Ram 2026-12-22 ("best approach without loss"). Judgement c
 
 ## Checks
 - [x] Type check (0), lint (0 errors), unit tests, integration `advance-recovery` (3: excess then deduct, cash return, write-off rules), `trip-report-stages` and `phase3-money` still pass
-- Not checked: browser (done by the lead)
+- Also run: phase1-access, phase3-money, phase7-queries, trip-report-stages, trip-desk-logins, list-exports (7 files, 118 tests, all pass); after the fixes below, advance-recovery has 4 tests
+
+## Browser check (2026-12-22, local preview, 1440 and 390 px)
+Repro on the combined preview: 1000 trip advance, 400 expense, 600 left. Checked as finance and admin; no sideways scroll and no page errors at either width.
+- Trip page, Advances & payments: "Rs 1,500 to recover from Ramamoorthy ..." line shows.
+- Recoverable from drivers tab: lists drivers with amount and age; total shown; loss line "Written off as loss" appears after a write-off.
+- Mark paid on the next advance (2,000): deduction pre-filled with what the driver owes (1,500.40), "Send the driver 499.60"; after paying, the old advances are cleared and the new one is what the driver holds.
+- Money returned (cash, 1,500) clears that advance to 0.
+- Write-off: the option appears for admin only (finance sees four modes); the button stays off until the reason has 5+ characters; written off 1,500 shows on the list as a loss.
+- Driver form: setting Inactive on a driver who owes shows the warning.
+
+Bugs found and fixed:
+1. A deduction that had to clear two older advances failed with "This reference is already recorded on another recovery" (both recoveries used the new advance code as reference, and references are unique). Each now uses "<new code>/<old code>". New integration test covers it.
+2. At 390 px the pill tab strip on Advances ran past the screen (it already did for two tabs, worse with three). It now scrolls inside itself.
+
+Not tested: salary deduction at month-end through the screen; deduction on the "already paid" request form (server only).
