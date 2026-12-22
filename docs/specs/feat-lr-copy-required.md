@@ -22,7 +22,17 @@ Decided by Ram 2026-12-22 (answer to "Must every trip have an LR copy before it 
 ## Checks
 - [x] Type check and lint (0 errors), unit tests (142), plus 3 new domain tests for the rule
 - [x] Integration `trip-lr-indent`: completion refused (409, trip unchanged) without a copy, allowed after upload; `trip-desk-logins` and other tests that complete trips now upload a copy first
-- Not checked: browser, a real phone
+- [x] Re-run on this branch: `phase2-signin` and `phase6-imports` integration files, 21 tests pass (they had failed only under machine load)
+- Not checked: a real phone, offline completion in a browser
+
+## Browser check
+Local preview (Chrome, 1440 and 390 px, admin login, demo data). Only a trip that is "arrived" shows Complete; a "running" trip's next step is "Mark arrived", so it never showed the hint (not a bug).
+- Trip TRP-2026-000079 marked arrived, no copy: "Complete" greyed out, line "Add the LR copy first, then complete the trip" with the "Go to LR copy" link.
+- Uploaded a small image: the hint went away and "Complete" became enabled without a reload.
+- `/board`: the row for an arrived trip without a copy shows "Add LR copy".
+- API: `POST /trips/:id/complete` on arrived trip TRP-2026-000087 without a copy returned 409 "Upload the LR copy before completing this trip."; trip stayed "arrived".
+- No sideways scroll at 390 px on the trip page or the board; 0 page errors.
+- Not browser-checked: Vehicle 360 tab (same logic and message as the board), a real phone.
 
 ## Checkpoints
 - None yet
