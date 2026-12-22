@@ -765,7 +765,7 @@ export function ImportWizard() {
             </dl>
             <p className="text-xs text-muted-foreground">
               Rows already in VMS are never overwritten{flags.applyChanges ? " (except the changes you chose to apply)" : ""}. Conflicts and rows needing review are not saved and stay listed under Import history. The
-              import is logged with your name and the time, and can be undone while nothing has been done with its records.
+              import is logged with your name and the time{desk ? "." : ", and can be undone while nothing has been done with its records."}
             </p>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
@@ -818,7 +818,7 @@ export function ImportWizard() {
           <div className="mb-3 flex flex-wrap gap-2">
             {def.appearsIn
               .map((m) => [m, links[m.split(" (")[0]!]] as const)
-              .filter(([, href]) => href)
+              .filter(([m, href]) => href && (!desk || m.startsWith("Trips")))
               .map(([m, href]) => (
                 <Button key={m} variant="outline" size="sm" nativeButton={false} render={<Link href={href!} />}>
                   Open {m.split(" (")[0]} <ArrowRight aria-hidden />
