@@ -240,13 +240,15 @@ export const SETTLEMENT_CATEGORY_LABELS: Record<SettlementCategory, string> = {
 };
 
 /** How unspent money came back. Cash, bank and UPI returns reduce the driver expense; a salary deduction does not (the lower salary payment already does). */
-export const RECOVERY_MODES = ["cash", "bank_transfer", "upi", "salary_deduction"] as const;
+export const RECOVERY_MODES = ["cash", "bank_transfer", "upi", "salary_deduction", "advance_deduction", "write_off"] as const;
 export type RecoveryMode = (typeof RECOVERY_MODES)[number];
 export const RECOVERY_MODE_LABELS: Record<RecoveryMode, string> = {
   cash: "Cash returned",
   bank_transfer: "Bank transfer back",
   upi: "UPI back",
   salary_deduction: "Deducted from salary",
+  advance_deduction: "Deducted from the next advance",
+  write_off: "Written off (company loss)",
 };
 
 /** Optional payment recorded with the request, when accounts have already paid it. */
@@ -254,6 +256,8 @@ const advancePaymentInput = z.object({
   paymentReference: z.string().trim().min(4, "Enter the UTR / payment reference").max(60),
   paymentMode: z.enum(ADVANCE_PAYMENT_MODES).default("bank_transfer"),
   paidOn: day.optional(),
+  /** Recover this much of the driver's unsettled advances from this payment (the driver receives amount less this). */
+  deduct: z.number().min(0).max(10_000_000).optional(),
 });
 
 /** Rupees and paise: 1200.555 is refused instead of being rounded after the user confirmed it. */
@@ -312,6 +316,8 @@ export interface AdvanceBalance {
   state: "untracked" | "open" | "partly_settled" | "settled";
   settled: string;
   recovered: string;
+  /** Closed by an admin as a company loss (never automatic). Missing on older rows means 0. */
+  writtenOff?: string;
   /** Submitted settlements waiting for accounts (not yet deducted). */
   pending: string;
   outstanding: string;
@@ -368,6 +374,8 @@ export const settlementInput = z
   })
   .refine((v) => v.kind !== "expense" || v.category, { message: "Choose what it was spent on", path: ["category"] })
   .refine((v) => v.kind !== "recovery" || v.mode, { message: "Choose how the money came back", path: ["mode"] })
+  .refine((v) => !(v.kind === "recovery" && v.mode === "write_off") || (v.note?.length ?? 0) >= 5, { message: "Give the reason for the write-off", path: ["note"] })
+  .refine((v) => !(v.kind === "recovery" && v.mode === "advance_deduction"), { message: "A deduction is made when the next advance is paid", path: ["mode"] })
   .refine((v) => !(v.kind === "recovery" && (v.mode === "bank_transfer" || v.mode === "upi")) || (v.reference?.length ?? 0) >= 4, {
     message: "Enter the UTR / reference of the money received",
     path: ["reference"],
@@ -417,7 +425,7 @@ export interface AdvanceDetail {
 export interface AdvanceAccount {
   driver: { id: string; name: string; phone: string; vehicle: string | null };
   /** received = settled + recovered + outstanding + untracked (types or dates that need no settlement). */
-  totals: { received: string; receivedCount: number; settled: string; recovered: string; outstanding: string; untracked: string; pending: string; pendingCount: number };
+  totals: { received: string; receivedCount: number; settled: string; recovered: string; writtenOff?: string; outstanding: string; untracked: string; pending: string; pendingCount: number };
   /** Paid advances that still have money outstanding, oldest first. */
   open: AdvanceItem[];
   /** Latest advances, any status. */
@@ -654,3 +662,22 @@ export interface DriverMonthStatement {
 }
 
 export const driverMonthQuery = z.object({ month: calendarMonth.optional(), vendorId: uuid.optional() });
+
+/** Money still with drivers after their trips were settled, per driver (the "Recoverable from drivers" list). */
+export interface RecoverableDriver {
+  driverId: string;
+  name: string;
+  phone: string | null;
+  active: boolean;
+  trips: number;
+  advances: number;
+  amount: string;
+  /** Days since the oldest open advance was paid. */
+  ageDays: number;
+}
+export interface RecoverableReport {
+  items: RecoverableDriver[];
+  total: string;
+  /** Written off by an admin since settlement tracking began: shown as a loss line. */
+  writtenOff: { count: number; amount: string };
+}
