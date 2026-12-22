@@ -1,7 +1,7 @@
 "use client";
 
 import { Clock, Gauge, Navigation, Route as RouteIcon, Search, Snowflake, User, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TextInput } from "@/components/common/field";
 import { EmptyState } from "@/components/common/page";
 import { FilterChips } from "@/components/common/status";
@@ -143,6 +143,18 @@ export function MilkTracking({ view }: { view: FleetView }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // The details panel: focus moves to it when a vehicle is picked, and Escape closes it.
+  useEffect(() => {
+    if (!selectedId) return;
+    panelRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
 
   const positions = useMemo(() => view.vehicles.map((v) => livePosition(view.ds, v, atMs)), [view, atMs]);
   const byId = useMemo(() => new Map(positions.map((p) => [p.vehicleId, p])), [positions]);
@@ -211,7 +223,7 @@ export function MilkTracking({ view }: { view: FleetView }) {
       </div>
 
       {selected && selectedPos && (
-        <aside className="vms-card order-3 overflow-y-auto max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[20rem] lg:shrink-0">
+        <aside ref={panelRef} tabIndex={-1} aria-label="Vehicle details" className="vms-card order-3 overflow-y-auto outline-none max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:max-h-[70dvh] max-lg:rounded-b-none max-lg:shadow-[var(--shadow-pop)] lg:w-[20rem] lg:shrink-0">
           <Details view={view} v={selected} p={selectedPos} atMs={atMs} onClose={() => setSelectedId(null)} />
           <div className="border-t border-border px-5 py-4">
             <Button size="sm" variant="outline" onClick={() => setSelectedId(null)}>
