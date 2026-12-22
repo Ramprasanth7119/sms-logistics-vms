@@ -2,7 +2,7 @@
 
 Branch `feat/milk-section`, on top of `main` (0152c10). Decided by Ram on 2026-12-22: the separate Fleet Intelligence demo for the Milk business (A/C containers for Hatsun and Elanadu, tankers for Shreeja) becomes a **Milk** section of this app, in the app's own look (shell, sidebar, cards, tables, KPI tiles, charts). Requirement IDs refer to Part B of the requirements document (AIF-*).
 
-No change to sign-in, roles, permissions, money rules, the audit log, stored data, the API or packages. No server file is touched.
+No change to sign-in, roles, permissions, the audit log, stored data, the API routes or packages. One shared rule changes on the server: `lib/clients.ts` now counts Milk as a main client, so new Milk trips are not 3PL (see "Milk beside MRF and Apollo").
 
 ## What changes
 A "Milk" group in the sidebar with six pages, under `/milk`:
@@ -24,11 +24,18 @@ Code:
 `canSeeMilk` in `lib/milk/access.ts`:
 - **Tenant-scope logins that hold `finance.read`**: Tenant Admin and Finance Manager. No new permission key. `finance.read` was picked because it is held by exactly the tenant-wide logins the owner named (admin and finance), and by no desk, operations, fleet or client role. The vendor admin also holds it but has vendor scope, so it is excluded.
 - **Trip Desk logins whose ticked clients include the Milk customer** (name "Milk", any case or spacing). The desk menu and `deskMayOpen` then allow `/milk/*`; other desks are still sent back to their trips.
+- **A Trip Desk for Milk only** (`isMilkOnlyDesk`: every ticked client is Milk). Ram, 2026-12-22: "MRF and Apollo have common pages, but Milk is different". So this login gets the six Milk pages **instead of** Trips and Sheet: it lands on `/milk`, its sidebar shows only the Milk group, its phone tab bar shows Overview, Tracking, Cold chain and Fuel, and an address under `/trips` sends it back to `/milk`. A desk with Milk and another client (for example MRF) keeps Trips and Sheet and also gets Milk. The trip API is unchanged: this only decides which pages the login is offered.
 - Nobody else: MRF, Apollo and Apollo DC desks, operations, fleet, vendor, driver and client logins get no menu entry, no search result, and the pages show the app's "No access" state if opened by address.
 
 There is no server guard because there is no Milk API: the sample figures are generated in the browser and nothing is read from or written to MongoDB. When real feeds arrive and an API is added, it must repeat this rule on the server.
 
-**Creating a Milk login locally:** run the client seed (`db:import`, which calls `ensureClientCustomers`; it adds MRF, Apollo, Apollo DC and Milk), then Users & access > Add user > role Trip Desk > tick **Milk** (it is listed under "3PL (external)", see below). An admin or finance login needs nothing.
+**Creating a Milk login locally:** run the client seed (`db:import`, which calls `ensureClientCustomers`; it adds MRF, Apollo, Apollo DC and Milk), or add a customer named "Milk" under Customers. Then Users & access > Add user > role Trip Desk > tick **Milk** (listed beside MRF, Apollo and Apollo DC). An admin or finance login needs nothing.
+
+## Milk beside MRF and Apollo (client lists)
+Ram, 2026-12-22: Milk "sits along with Apollo". `lib/clients.ts` now lists Milk after Apollo DC, so every client dropdown (Users & access, trip form, sheet, list filters) offers it with the main clients instead of under "3PL (external)". `CLIENTS` is also the rule for what counts as 3PL, so this changes three things on the server, all on purpose and all covered by `trip-desk-logins`:
+1. A new trip for Milk is stored with `thirdParty: false` (like MRF and Apollo), whoever creates it; before, a Milk desk's trips were stored as 3PL.
+2. A Milk desk sees Milk trips that are not 3PL. A Milk trip already saved as 3PL before this change would no longer show to a Milk desk (staff still see it, under 3PL). The local database imported from the real sheets has no Milk customer, so there are probably none; check live before merging (owner step below).
+3. Typing "milk" as a new client on a desk login now means the main Milk client. If the Milk customer does not exist yet, the form says it is a main client that is not set up yet (the same as MRF and Apollo), so run the client seed first.
 
 ## Limits
 - All figures are **sample data**. No reefer sensor, fuel card, GPS feed or Shreeja statement is connected. The Shreeja tankers have no reefer sensor, so they show none.
@@ -43,7 +50,8 @@ Decided by Ram on 2026-12-22: who sees Milk (admin and finance common; Milk logi
 
 Judgement calls to confirm:
 1. **Access test.** `finance.read` plus tenant scope for admin and finance, and "Milk ticked" for desks. Operations Head (`department_admin`) does not see Milk, because it has no finance permission. Say if it should.
-2. **Milk stays in the "3PL (external)" group** of the client lists (Users & access, trip forms). Making it a main client (next to MRF, Apollo and Apollo DC in `lib/clients.ts`) would also turn off the third-party flag on Milk trips, and existing integration tests (`trip-desk-logins`) rely on Milk trips being third-party. I left it as is.
+2. **Milk is now a main client** (see "Milk beside MRF and Apollo"). Owner step before merging: on live, count trips with the Milk customer and `thirdParty: true`. If there are any and the Milk desk should see them, set them to `thirdParty: false` (or say so and they stay under 3PL). The integration tests that used Milk as the example 3PL client now use another 3PL customer, and a new test pins Milk as a main client.
+6. **A Milk-only desk has no Trips or Sheet.** If Milk trips should still be entered by that login in the shared trip pages, say so; it is a one-line change in `isMilkOnlyDesk` callers.
 3. **No new permission key.** If Milk later needs its own (for example to let a fleet manager in), add `milk.read` to tenant_admin, finance_manager and trip_desk (gated by the Milk customer for desks).
 4. **Sample clock fixed at 10:30 IST** of the current day, so the report ("yesterday") and temperatures are stable; only the tracking page's clock moves.
 5. **Not ported on purpose:** the POC's own settings page, role preview, Excel upload checkers, reconciliation, profitability, maintenance, reports and driver pages (phase 2), and its unconfirmed Elanadu tankers.
