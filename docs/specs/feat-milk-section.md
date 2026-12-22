@@ -50,7 +50,7 @@ Judgement calls to confirm:
 
 ## Checks
 - [x] Type check (`tsc`, 0 errors) and lint (0 errors, 3 old warnings)
-- [x] Unit: 171 tests pass, of which the Milk ones are: the 5 °C / 25-minute rule (20 min is a short rise, 25 min an incident, exactly 5.0 is not above, empty legs, ongoing), the fleet of 47, determinism, diesel checks (duplicate, over capacity, odometer backwards), part refills carried forward, the report (facts apart from suspected causes, evidence on every finding, building it changes no record), tankers (milk adds up, odometer against GPS, road sections, reasons), who sees Milk per role, the menu per role, desk access to `/milk`, page titles
+- [x] Unit: 172 tests pass, of which the Milk ones are: the 5 °C / 25-minute rule (20 min is a short rise, 25 min an incident, exactly 5.0 is not above, empty legs, ongoing), the fleet of 47, determinism, diesel checks (duplicate, over capacity, odometer backwards), part refills carried forward, the report (facts apart from suspected causes, evidence on every finding, building it changes no record), tankers (milk adds up, odometer against GPS, road sections, reasons), who sees Milk per role, the menu per role, desk access to `/milk`, page titles
 - Not checked here: the browser at 1440 and 390 px, the map on a real screen, a real phone. No server file changed, so no integration test was added or run.
 
 ## Phase 2 (next)
