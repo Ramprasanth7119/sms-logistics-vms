@@ -8,6 +8,7 @@ import { BrandMark } from "@/components/common/brand";
 import { PointerHalo } from "./pointer-halo";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSession } from "@/lib/auth/session";
+import { canSeeMilk } from "@/lib/milk/access";
 import { startSync } from "@/lib/offline/engine";
 import { CLIENT_HOME, DESK_HOME, deskMayOpen, isClientRole, isDeskRole, isFinanceRole } from "./nav";
 import { ClientShell } from "./client-shell";
@@ -55,10 +56,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // A client login sees one page only: anything else goes back to it.
     if (status === "authenticated" && isClientRole(me?.membership?.roleKey) && pathname !== CLIENT_HOME) router.replace(CLIENT_HOME);
     // A Trip Desk login works on its trips only: anything else goes back to them.
-    if (status === "authenticated" && isDeskRole(me?.membership?.roleKey) && !deskMayOpen(pathname)) router.replace(DESK_HOME);
+    if (status === "authenticated" && isDeskRole(me?.membership?.roleKey) && !deskMayOpen(pathname, canSeeMilk(me))) router.replace(DESK_HOME);
     // The finance team lands on the finance dashboard.
     if (status === "authenticated" && isFinanceRole(me?.membership?.roleKey) && pathname === "/dashboard") router.replace("/finance-dashboard");
-  }, [status, me?.mfaSetupRequired, me?.membership?.scopeType, me?.membership?.roleKey, pathname, router]);
+  }, [status, me, pathname, router]);
 
   if (status !== "authenticated") {
     return (
