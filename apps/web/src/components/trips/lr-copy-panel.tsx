@@ -34,6 +34,8 @@ export function LrCopyPanel({ tripId }: { tripId: string }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [tenant, "trip", tripId, "lr-copies"] });
       void qc.invalidateQueries({ queryKey: [tenant, "trips"] });
+      void qc.invalidateQueries({ queryKey: [tenant, "trip", tripId] });
+      void qc.invalidateQueries({ queryKey: [tenant, "board"] });
       toast.success("LR copy saved");
     },
     onError: (e) => toast.error(isNetworkError(e) ? "No connection: the LR copy was not saved. Upload it again when you are back online." : errorMessage(e)),

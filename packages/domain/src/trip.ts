@@ -196,3 +196,14 @@ export function shortPlaceName(name: string, city?: string | null): string {
   while (words.length > 1 && FACILITY_WORDS.has(words[words.length - 1]!.toLowerCase())) words.pop();
   return words.join(" ") || name.trim();
 }
+
+/** The words shown when a trip is completed without its LR copy (the server refuses; screens show it first). */
+export const LR_COPY_REQUIRED_MESSAGE = "Upload the LR copy before completing this trip.";
+
+/**
+ * Why a lifecycle action cannot go ahead because the LR copy is missing, or null when it can.
+ * Only completing a trip needs the copy (requirement BR-05, decided 2026-12-22).
+ */
+export function lrCopyBlockReason(action: TripAction, hasLrCopy: boolean): string | null {
+  return action === "complete" && !hasLrCopy ? LR_COPY_REQUIRED_MESSAGE : null;
+}
