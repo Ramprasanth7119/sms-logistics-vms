@@ -13,9 +13,9 @@ export function DeskBilling({ trip }: { trip: TripDetail }) {
   return (
     <Panel title="Payment status" description="Billing follow-up for this trip.">
       <div className="grid gap-2 text-sm">
-        <PaymentPill billing={b} className="w-fit" />
+        <PaymentPill billing={b} className="w-fit" hint />
         {b.status === "unbilled" && b.unbilledReason && <p className="text-muted-foreground">Reason: {UNBILLED_REASON_LABELS[b.unbilledReason]}</p>}
-        {b.status === "billed" && b.dueDate && <p className="text-muted-foreground">Due {formatDate(b.dueDate)}</p>}
+        {(b.status === "billed" || b.status === "part_paid") && b.dueDate && <p className="text-muted-foreground">Due {formatDate(b.dueDate)}</p>}
       </div>
     </Panel>
   );

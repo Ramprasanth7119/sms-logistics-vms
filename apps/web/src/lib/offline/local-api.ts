@@ -170,7 +170,10 @@ const CLOSED = ["completed", "cancelled", "aborted"];
 /** Same rule as the server's `paymentFilter`: completed trips only; overdue is billed and past its due date. */
 export function hasPayment(t: Pick<TripDetail, "status" | "billing">, payment: string): boolean {
   if (t.status !== "completed") return false;
-  if (payment === "overdue") return t.billing?.status === "billed" && (t.billing.daysLeft ?? 0) < 0;
+  const open = t.billing?.status === "billed" || t.billing?.status === "part_paid";
+  if (payment === "overdue") return open && (t.billing?.daysLeft ?? 0) < 0;
+  if (payment === "billed") return open;
+  if (payment === "part_paid") return t.billing?.status === "part_paid";
   return (t.billing?.status ?? "unbilled") === payment;
 }
 

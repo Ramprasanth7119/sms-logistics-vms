@@ -19,3 +19,21 @@ export const isPaymentDueSoon = (daysLeft: number): boolean => daysLeft <= PAYME
 
 /** The latest due date still inside the reminder window on `today`: billed trips due on or before it need a reminder. */
 export const reminderCutoff = (today: string): string => addDays(today, PAYMENT_DUE_REMINDER_DAYS);
+
+/** How much of a trip's freight has been received: "none" (0), "part" (more than 0, less than all), "full" (all or more), "invalid" (negative or not an amount). Amounts are decimal strings. */
+export function paymentProgress(freight: string, received: string): "none" | "part" | "full" | "invalid" {
+  const f = Number(freight);
+  const r = Number(received);
+  if (!Number.isFinite(f) || !Number.isFinite(r) || r < 0 || f < 0) return "invalid";
+  if (r === 0) return "none";
+  return r >= f ? "full" : "part";
+}
+
+/** The part of a VMS invoice that has been paid, spread over a trip's freight pro rata (two decimals, always below the freight). */
+export function proRataReceived(freight: string, invoicePaid: string, invoiceTotal: string): string {
+  const f = Number(freight);
+  const total = Number(invoiceTotal);
+  if (!(f > 0) || !(total > 0)) return "0.00";
+  const share = Math.min(Math.round((f * Number(invoicePaid) * 100) / total) / 100, Math.max(f - 0.01, 0));
+  return share.toFixed(2);
+}

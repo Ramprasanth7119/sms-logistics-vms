@@ -1,5 +1,5 @@
 import "server-only";
-import { type DeskVehicleItem, type DeskVehiclesQuery, INDENT_TYPE_LABELS, TRIP_STATUS_LABELS, type TripListItem, type TripListQuery } from "@vms/contracts";
+import { type DeskVehicleItem, type DeskVehiclesQuery, INDENT_TYPE_LABELS, TRIP_PAYMENT_LABELS, TRIP_STATUS_LABELS, type TripListItem, type TripListQuery } from "@vms/contracts";
 import ExcelJS from "exceljs";
 import type { AuthContext } from "../../core/context";
 import { col, sys } from "../../core/mongo";
@@ -88,8 +88,8 @@ export class DeskService {
         to: t.destination.name,
         status: TRIP_STATUS_LABELS[t.status],
         reached: dateTimeCell(t.arrivedAt ?? t.completedAt),
-        payment: t.status === "completed" ? (t.billing?.status === "billed" ? "Billed" : t.billing?.status === "paid" ? "Paid" : "Unbilled") : "",
-        due: t.billing?.status === "billed" ? dateCell(t.billing.dueDate) : null,
+        payment: t.status === "completed" ? (TRIP_PAYMENT_LABELS[t.billing?.status ?? "unbilled"]) : "",
+        due: t.billing?.status === "billed" || t.billing?.status === "part_paid" ? dateCell(t.billing.dueDate) : null,
       });
     }
     const buf = await wb.xlsx.writeBuffer();

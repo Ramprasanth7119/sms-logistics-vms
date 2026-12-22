@@ -47,7 +47,7 @@ describe("GET /trips/payments", () => {
 
   it("follows the client filter", async () => {
     const res = await as.adminA.call("GET", `/trips/payments?customerId=${uuidv7()}`);
-    expect(res.data.billed).toEqual({ trips: 0, amount: "0.00", withoutFreight: 0 });
+    expect(res.data.billed).toEqual({ trips: 0, amount: "0.00", withoutFreight: 0, received: "0.00" });
   });
 
   it("splits the same totals per client, with 3PL trips apart", async () => {
