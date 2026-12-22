@@ -33,4 +33,15 @@ None. Permission decided by Ram 2026-12-22; removable by deleting `data.import` 
 ## Checks
 - [x] Type check, lint, unit tests (see report)
 - [x] Integration `desk-import`: own-client row saved; another client and unknown client refused; no amounts stored; other datasets 403; own history only, no undo; admin import unchanged
-- Not checked: browser as a desk login (lead agent)
+- [x] Browser check done (below)
+
+## Browser check
+Local preview, desk login MRF Trip Desk (ticked client: MRF), admin login, Chrome headless, at 1440 and 390 px. Test file = a copy of the 3-row sample with an own-client row, another client's row and an unknown client's row.
+- Desk menu shows "Excel import"; the import page offers Bookings only; the Map columns list has no money fields (freight, advance, toll, diesel, loading, unloading, commission, vendor freight).
+- Preview: own client row = New; other client = "Not one of your clients."; unknown client = "Client not found: ask the office."; no "Create them" option; no amounts shown.
+- Import saved 1 trip for MRF (completed, visible under Trips > History); stored trip has no freight field. History shows only the desk's own import, no undo button.
+- 1440 and 390 px: no sideways scroll, 0 page errors on every step.
+- Admin: all 6 data types offered, money fields present in Map columns, page unchanged.
+- Fixed in this check: the confirm popup told the desk an import "can be undone", and the Done step offered links to pages the desk cannot open (Expenses, Advances, Reports). Now no undo text for the desk and only the Trips link.
+- Not re-checked in the browser after that fix: the preview's role catalog was re-synced by another restart without `data.import`, so the desk login lost access; it needs a preview restart (catalog sync at start). The fix is covered by type check and lint only.
+
