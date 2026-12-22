@@ -81,6 +81,21 @@ describe("recoverable balance", () => {
     expect(await db.collection("advance_settlements").countDocuments({ advanceId, mode: "advance_deduction" } as never)).toBe(1);
   });
 
+  it("one deduction can clear two older advances of the same driver", async () => {
+    const first = await advanceWithExcess();
+    const second = await advanceWithExcess();
+    const next = await ops.call("POST", "/advances", { driverId: world.drivers.a, type: "trip", amount: 5000 });
+    expect(next.status, JSON.stringify(next.data)).toBe(201);
+    const owedNow = (await finance.call("GET", "/advances/recoverable")).data.items.find((i: { driverId: string }) => i.driverId === world.drivers.a).amount;
+    const paid = await finance.call("POST", `/advances/${next.data.id}/pay`, { paymentReference: "UTR-AR-TWO", paymentMode: "bank_transfer", deduct: Number(owedNow), version: next.data.version });
+    expect(paid.status, JSON.stringify(paid.data)).toBe(200);
+    for (const id of [first.advanceId, second.advanceId]) {
+      const d = await finance.call("GET", `/advances/${id}/detail`);
+      expect(d.data.advance.balance.outstanding).toBe("0.00");
+    }
+    expect((await finance.call("POST", `/advances/${next.data.id}/settlements`, { kind: "recovery", amount: 5000, mode: "cash" })).status).toBe(201);
+  });
+
   it("clears with cash returned by the driver", async () => {
     const { advanceId } = await advanceWithExcess();
     const r = await finance.call("POST", `/advances/${advanceId}/settlements`, { kind: "recovery", amount: 600, mode: "cash" });

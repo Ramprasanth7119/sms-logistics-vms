@@ -484,7 +484,7 @@ export class AdvancesService {
       const id = uuidv7();
       await col("advance_settlements").insertOne({
         _id: id, id, tenantId: old.tenantId, vendorId: old.vendorId, advanceId: old._id, driverId: old.driverId, kind: "recovery", status: "approved", amount: fromPaise(take),
-        category: null, mode: "advance_deduction", reference: `${a.code}`, date: paidOn < (old.paidOn ?? old.requestDate) ? (old.paidOn ?? old.requestDate) : paidOn,
+        category: null, mode: "advance_deduction", reference: `${a.code}/${old.code}`, date: paidOn < (old.paidOn ?? old.requestDate) ? (old.paidOn ?? old.requestDate) : paidOn,
         note: `Deducted from advance ${a.code} (UTR ${reference})`, byRecipient: false, submittedBy: actor.userId, submittedAt: new Date(), decidedBy: actor.userId, decidedAt: new Date(),
         rejectReason: null, financeEntryId: null, version: 1,
       } as never);
