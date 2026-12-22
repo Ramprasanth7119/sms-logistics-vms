@@ -55,7 +55,7 @@ async function main() {
     });
     console.log(JSON.stringify(report, null, 2));
   } else if (cmd === "client-customers") {
-    // Dev only: MRF, Apollo, Apollo DC (under Apollo) and Milk for the tenant slug given with --tenant.
+    // Dev only: MRF, Apollo and Apollo DC (under Apollo) for the tenant slug given with --tenant.
     if (process.env.NODE_ENV === "production") throw new Error("Not for production: create the customers in the app instead");
     const { sys } = await import("@/server/core/mongo");
     const { ensureClientCustomers } = await import("@/server/seed/client-fixtures");

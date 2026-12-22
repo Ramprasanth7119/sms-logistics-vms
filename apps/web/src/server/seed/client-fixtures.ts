@@ -3,7 +3,8 @@ import { uuidv7 } from "@vms/domain";
 import { sys } from "@/server/core/mongo";
 
 /**
- * Dev fixtures for the client logins (client meeting 16 Dec 2026, item 12): the four client customers.
+ * Dev fixtures for the client logins (client meeting 16 Dec 2026, item 12): the three client customers.
+ * Milk is not one of them: the client confirmed only MRF, Apollo and Apollo DC (Milk work is separate).
  * Apollo DC is a sub-customer of Apollo (parent = Apollo), so the Apollo login also sees Apollo DC trips.
  * Idempotent: matches by code; never run against the live database by the code (owner steps in the PR).
  * The client roles themselves (client_viewer, department_admin) come from the catalog sync.
@@ -12,7 +13,6 @@ export const CLIENT_CUSTOMER_FIXTURES = [
   { code: "MRF", name: "MRF", parent: null },
   { code: "APOLLO", name: "Apollo", parent: null },
   { code: "APOLLO-DC", name: "Apollo DC", parent: "APOLLO" },
-  { code: "MILK", name: "Milk", parent: null },
 ] as const;
 
 export async function ensureClientCustomers(tenantId: string): Promise<Record<string, string>> {
