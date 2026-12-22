@@ -22,6 +22,17 @@ export function canSeeMilk(me: Pick<MeResponse, "membership" | "permissions" | "
   return false;
 }
 
+/**
+ * A Trip Desk whose ticked clients are all Milk. MRF, Apollo and Apollo DC share the trip pages;
+ * Milk has its own pages instead (owner, 2026-12-22), so such a login gets the Milk section in
+ * place of Trips and Sheet and lands on the Milk overview. A desk with Milk and another client
+ * keeps both.
+ */
+export function isMilkOnlyDesk(me: Pick<MeResponse, "membership"> | null | undefined): boolean {
+  const m = me?.membership;
+  return !!m && m.scopeType === "desk" && m.customers.length > 0 && m.customers.every((c) => isMilkCustomer(c.name));
+}
+
 export const MILK_HOME = "/milk";
 /** Is this address inside the Milk section? */
 export const isMilkPath = (pathname: string): boolean => pathname === MILK_HOME || pathname.startsWith(`${MILK_HOME}/`);

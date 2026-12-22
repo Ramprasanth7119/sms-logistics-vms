@@ -225,9 +225,18 @@ export const DESK_NAV: NavSection[] = [
   },
   MILK_SECTION,
 ];
-/** Pages a desk login may open; every other address sends it back to its trips. */
-export const deskMayOpen = (pathname: string, milk = false) =>
-  pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/settings/security" || pathname === "/settings/appearance" || (milk && isMilkPath(pathname));
+/** Where a desk login lands: its trips, or the Milk overview for a desk that works for Milk only (isMilkOnlyDesk). */
+export const deskHome = (milkOnly = false) => (milkOnly ? MILK_HOME : DESK_HOME);
+
+/**
+ * Pages a desk login may open; every other address sends it back to deskHome. `milk`: it may see
+ * the Milk section; `milkOnly`: Milk is its only client, so the shared trip pages are not its own.
+ */
+export const deskMayOpen = (pathname: string, milk = false, milkOnly = false) =>
+  pathname === "/settings/security" ||
+  pathname === "/settings/appearance" ||
+  ((milk || milkOnly) && isMilkPath(pathname)) ||
+  (!milkOnly && (pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`)));
 
 /** Is the menu entry for this address current? The desk's "Trips" is not current on its own "Sheet". */
 export function pathActive(pathname: string, href: string, roleKey?: string | null): boolean {
@@ -237,13 +246,15 @@ export function pathActive(pathname: string, href: string, roleKey?: string | nu
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** `milk`: this login may see the Milk section (canSeeMilk). */
-export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null, milk = false): NavSection[] {
+/** `milk`: this login may see the Milk section (canSeeMilk). `milkOnly`: a desk for Milk only (isMilkOnlyDesk), which gets the Milk section without Trips and Sheet. */
+export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, hasTenant: boolean, roleKey?: string | null, milk = false, milkOnly = false): NavSection[] {
+  const deskMilkOnly = milkOnly && isDeskRole(roleKey);
   return (isClientRole(roleKey) ? CLIENT_NAV : isFinanceRole(roleKey) ? FINANCE_NAV : isDeskRole(roleKey) ? DESK_NAV : NAV).map((section) => ({
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;
-      if (item.milk) return milk;
+      if (item.milk) return milk || deskMilkOnly;
+      if (deskMilkOnly) return false;
       if (item.platformOnly) return isPlatformAdmin;
       if (!hasTenant) return false;
       if (!item.permission) return true;

@@ -1,7 +1,7 @@
 import type { MeResponse } from "@vms/contracts";
 import { SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
 import { describe, expect, it } from "vitest";
-import { canSeeMilk, isMilkCustomer, isMilkPath } from "./access";
+import { canSeeMilk, isMilkCustomer, isMilkOnlyDesk, isMilkPath } from "./access";
 
 const TENANT = { id: "t", name: "SMS", slug: "sms", countryCode: "IN", currency: "INR", timezone: "Asia/Kolkata" };
 
@@ -37,6 +37,16 @@ describe("who sees the Milk section", () => {
     expect(canSeeMilk(null)).toBe(false);
     expect(canSeeMilk({ ...me("tenant_admin"), tenant: null })).toBe(false);
     expect(canSeeMilk({ ...me("tenant_admin"), membership: null })).toBe(false);
+  });
+  it("knows a desk that works for Milk only", () => {
+    expect(isMilkOnlyDesk(me("trip_desk", ["Milk"]))).toBe(true);
+    expect(isMilkOnlyDesk(me("trip_desk", [" MILK "]))).toBe(true);
+    expect(isMilkOnlyDesk(me("trip_desk", ["MRF", "Milk"]))).toBe(false);
+    expect(isMilkOnlyDesk(me("trip_desk", ["MRF"]))).toBe(false);
+    expect(isMilkOnlyDesk(me("trip_desk", []))).toBe(false);
+    expect(isMilkOnlyDesk(me("tenant_admin"))).toBe(false);
+    expect(isMilkOnlyDesk(me("client_viewer", ["Milk"]))).toBe(false);
+    expect(isMilkOnlyDesk(null)).toBe(false);
   });
   it("knows the Milk customer and the Milk addresses", () => {
     expect(isMilkCustomer("Milk")).toBe(true);

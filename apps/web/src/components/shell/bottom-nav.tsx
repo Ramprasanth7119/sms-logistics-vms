@@ -4,8 +4,9 @@ import { ClipboardList, Fuel, HandCoins, LayoutDashboard, Menu, PieChart, Receip
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCan, useSession } from "@/lib/auth/session";
+import { isMilkOnlyDesk } from "@/lib/milk/access";
 import { cn } from "@/lib/utils";
-import { canOpen, isDeskRole, isFinanceRole, type NavItem, pathActive } from "./nav";
+import { canOpen, isDeskRole, isFinanceRole, MILK_SECTION, type NavItem, pathActive } from "./nav";
 
 /**
  * Phones: the daily screens one thumb-tap away at the bottom of the screen; "Menu" opens the full
@@ -33,12 +34,17 @@ const DESK_TABS: NavItem[] = [
   { label: "Sheet", href: "/trips/sheet", icon: ClipboardList, permission: "trip.read" },
 ];
 
+/** A Trip Desk for Milk only: the first four Milk pages, with short labels; the rest are under Menu. */
+const MILK_TAB_LABELS = ["Overview", "Tracking", "Cold chain", "Fuel"];
+const MILK_TABS: NavItem[] = MILK_SECTION.items.slice(0, 4).map((item, i) => ({ ...item, label: MILK_TAB_LABELS[i]!, milk: false }));
+
 export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const can = useCan();
   const roleKey = useSession((s) => s.me?.membership?.roleKey);
+  const milkOnly = useSession((s) => isMilkOnlyDesk(s.me));
   const finance = isFinanceRole(roleKey);
-  const tabs = (finance ? FINANCE_TABS : isDeskRole(roleKey) ? DESK_TABS : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
+  const tabs = (finance ? FINANCE_TABS : isDeskRole(roleKey) ? (milkOnly ? MILK_TABS : DESK_TABS) : TABS).filter((t) => canOpen(t, can, false)).slice(0, 4);
   const item = "mx-0.5 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium transition-colors duration-[120ms]";
   return (
     <nav aria-label="Quick" className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
