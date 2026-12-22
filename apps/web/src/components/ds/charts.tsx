@@ -311,47 +311,208 @@ export function Dial({ speed }: { speed: number }) {
 
 /* ---------------------------------------------------------------- Donut with the total in the middle */
 
-export type DonutSlice = { label: string; value: number; color: string };
+export type DonutSlice = { key?: string; label: string; value: number; color: string };
 
-/** Share of a whole (fleet status, revenue split). Slices with no value are left out of the ring, not of the legend. */
-export function Donut({ slices, total, unit, label }: { slices: DonutSlice[]; total: number; unit: string; label: string }) {
+/**
+ * Share of a whole (fleet status, revenue split). Slices with no value are left out of the ring, not of
+ * the legend. Each slice draws itself in on first view; `active` lifts one slice, dims the rest and puts
+ * its count in the centre (the legend beside it sets it on hover and focus).
+ */
+export function Donut({ slices, total, unit, label, active = null }: { slices: DonutSlice[]; total: number; unit: string; label: string; active?: string | null }) {
   const reduce = useReducedMotion();
   const r = 42;
   const c = 2 * Math.PI * r;
   const sum = slices.reduce((s, x) => s + x.value, 0);
+  const hot = active ? slices.find((s) => (s.key ?? s.label) === active) : undefined;
   let at = 0;
   return (
-    <div className="ds-donut">
+    <div className="ds-donut" data-active={hot ? "" : undefined}>
       <svg viewBox="0 0 100 100" role="img" aria-label={label}>
         <circle cx="50" cy="50" r={r} className="ds-donut-track" />
         {sum > 0 &&
-          slices.filter((s) => s.value > 0).map((s) => {
+          slices.filter((s) => s.value > 0).map((s, i) => {
             const len = (s.value / sum) * c;
             // A small gap between slices, never so big that a one-truck slice disappears.
-            const dash = `${Math.max(len * 0.5, len - 1.2)} ${c}`;
+            const arc = Math.max(len * 0.5, len - 1.2);
             const offset = -at;
             at += len;
+            const id = s.key ?? s.label;
             return (
               <motion.circle
-                key={s.label}
+                key={id}
                 cx="50"
                 cy="50"
                 r={r}
                 stroke={s.color}
-                strokeDasharray={dash}
                 strokeDashoffset={offset}
-                initial={reduce ? false : { opacity: 0 }}
-                whileInView={{ opacity: 1 }}
+                data-hot={id === active || undefined}
+                initial={reduce ? false : { strokeDasharray: `0 ${c}` }}
+                whileInView={{ strokeDasharray: `${arc} ${c}` }}
                 viewport={{ once: true }}
-                transition={{ duration: 0.5, ease: EASE }}
+                transition={{ duration: 0.7, delay: reduce ? 0 : 0.08 * i, ease: EASE }}
               />
             );
           })}
       </svg>
       <p className="ds-donut-mid" aria-hidden="true">
-        <b className="ds-num">{total.toLocaleString("en-IN")}</b>
-        <small>{unit}</small>
+        <b className="ds-num">{(hot ? hot.value : total).toLocaleString("en-IN")}</b>
+        <small>{hot ? hot.label : unit}</small>
       </p>
+    </div>
+  );
+}
+
+/**
+ * One tile per item (a truck), coloured by its group, laid out column by column so the groups read as
+ * bands from left to right. `active` lights one group and dims the rest; pointing at a tile sets it.
+ * shortcut: one tile per item stays readable to about 300 items; group tiles beyond that.
+ */
+export function UnitGrid({ slices, label, active = null, onActive }: { slices: DonutSlice[]; label: string; active?: string | null; onActive?: (key: string | null) => void }) {
+  const reduce = useReducedMotion();
+  const cells = slices.flatMap((s) => Array.from({ length: Math.max(0, s.value) }, () => s));
+  const rows = Math.max(1, Math.round(Math.sqrt(cells.length / 2.8)));
+  return (
+    <div className="ds-units" role="img" aria-label={label} style={{ gridTemplateRows: `repeat(${rows}, auto)` }} data-active={active ? "" : undefined} onMouseLeave={() => onActive?.(null)}>
+      {cells.map((s, i) => {
+        const id = s.key ?? s.label;
+        return (
+          <motion.span
+            key={i}
+            className="ds-unit"
+            data-hot={id === active || undefined}
+            onMouseEnter={() => onActive?.(id)}
+            initial={reduce ? false : { opacity: 0, scale: 0.4 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.35, delay: reduce ? 0 : Math.floor(i / rows) * 0.035, ease: EASE }}
+          >
+            <i style={{ background: s.color }} />
+          </motion.span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Round count steps for a column chart: zero at the base, the top tick above the largest value. */
+export function countTicks(max: number): number[] {
+  const raw = Math.max(1, max / 4);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((x) => x >= raw)!);
+  const top = (Math.floor(max / step) + 1) * step;
+  return Array.from({ length: top / step + 1 }, (_, i) => i * step);
+}
+
+export type Column = { key: string; label: string; title: string; value: number; partial?: boolean; projected?: number | null };
+
+const compact = new Intl.NumberFormat("en-IN", { notation: "compact", maximumSignificantDigits: 3 });
+const whole = (n: number) => Math.round(n).toLocaleString("en-IN");
+const brief = (n: number) => (Math.abs(n) >= 10_000 ? compact.format(n) : whole(n));
+
+/**
+ * Counts per period as capsule columns on soft full-height tracks, each with its value above. Hover,
+ * focus or the arrow keys pick a column: it turns hero blue with its figure in a bubble, the readout
+ * shows it with the change from the column before. A period still running is drawn lighter with a
+ * hatched projection to its end, and never compared. The dashed line is the average of whole periods.
+ */
+export function ColumnChart({ data, label, unit }: { data: Column[]; label: string; unit: string }) {
+  const reduce = useReducedMotion();
+  const top = Math.max(0, ...data.map((d) => Math.max(d.value, d.projected ?? 0)));
+  const ticks = countTicks(top);
+  const max = ticks[ticks.length - 1]!;
+  const done = data.filter((d) => !d.partial);
+  const avg = done.length ? done.reduce((s, d) => s + d.value, 0) / done.length : null;
+  const lastWhole = data.findLastIndex((d) => !d.partial);
+  const [hot, setHot] = React.useState<number | null>(null);
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const at = hot ?? (lastWhole >= 0 ? lastWhole : data.length - 1);
+  const cur = data[at];
+  const prev = at > 0 ? data[at - 1] : undefined;
+  const diff = cur && prev && !cur.partial ? cur.value - prev.value : null;
+  const pct = (v: number) => `${(v / max) * 100}%`;
+  const move = (i: number) => refs.current[Math.min(data.length - 1, Math.max(0, i))]?.focus();
+  if (!cur) return null;
+  return (
+    <div className="ds-cols">
+      <div className="ds-cols-read" aria-live="polite">
+        <p>
+          <b className="ds-num">{whole(cur.value)}</b>
+          <small>
+            {unit} {cur.partial ? "so far in" : "in"} {cur.title}
+            {cur.partial && cur.projected != null && <> · on pace for {whole(cur.projected)}</>}
+          </small>
+        </p>
+        {diff !== null && prev && (
+          <span className={`ds-chip ds-chip--${diff > 0 ? "up" : diff < 0 ? "down" : "flat"}`}>
+            {diff > 0 ? "+" : diff < 0 ? "−" : ""}
+            {whole(Math.abs(diff))} on {prev.label}
+          </span>
+        )}
+      </div>
+      <div className="ds-cols-plot" role="group" aria-label={label} onMouseLeave={() => setHot(null)}>
+        {ticks.map((t) => (
+          <span key={t} className="ds-cols-tick" style={{ bottom: pct(t) }} data-base={t === 0 || undefined}>
+            <small className="ds-num">{brief(t)}</small>
+          </span>
+        ))}
+        {avg !== null && (
+          <span className="ds-cols-avg" style={{ bottom: pct(avg) }}>
+            <small className="ds-num">Avg {brief(avg)}</small>
+          </span>
+        )}
+        <div className="ds-cols-bars">
+          {data.map((d, i) => {
+            const picked = i === at;
+            return (
+              <button
+                key={d.key}
+                ref={(el) => {
+                  refs.current[i] = el;
+                }}
+                type="button"
+                className="ds-col"
+                data-partial={d.partial || undefined}
+                data-picked={picked || undefined}
+                data-dim={(hot !== null && !picked) || undefined}
+                aria-label={`${d.title}: ${whole(d.value)} ${unit}${d.partial ? " so far" : ""}`}
+                onMouseEnter={() => setHot(i)}
+                onFocus={() => setHot(i)}
+                onBlur={() => setHot(null)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") { e.preventDefault(); move(i + 1); }
+                  if (e.key === "ArrowLeft") { e.preventDefault(); move(i - 1); }
+                }}
+              >
+                <span className="ds-col-slot">
+                  <span className="ds-col-track" aria-hidden="true" />
+                  {d.partial && d.projected != null && d.projected > d.value && (
+                    <motion.span
+                      className="ds-col-ghost"
+                      style={{ height: pct(d.projected) }}
+                      initial={reduce ? false : { opacity: 0 }}
+                      whileInView={{ opacity: 1 }}
+                      viewport={{ once: true }}
+                      transition={{ duration: 0.5, delay: reduce ? 0 : 0.6, ease: EASE }}
+                    />
+                  )}
+                  <motion.span
+                    className="ds-col-bar"
+                    style={{ height: pct(d.value) }}
+                    initial={reduce ? false : { scaleY: 0 }}
+                    whileInView={{ scaleY: 1 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.7, delay: reduce ? 0 : 0.06 * i, ease: EASE }}
+                  />
+                  <span className="ds-col-val ds-num" style={{ bottom: pct(Math.max(d.value, d.projected ?? 0)) }}>
+                    {picked ? whole(d.value) : brief(d.value)}
+                  </span>
+                </span>
+                <span className="ds-col-x">{d.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

@@ -49,9 +49,11 @@ function Total({ t }: { t: TripPaymentTotal | undefined }) {
 }
 
 /** The four totals. On the dashboard each tile opens the sidebar; on the list it filters. */
-export function TripPaymentTotals({ filter, value, onPick }: { filter?: ReturnType<typeof choiceFilter>; value?: TripPaymentFilter; onPick?: (v: TripPaymentFilter) => void }) {
+export function TripPaymentTotals({ filter, value, onPick, demo }: { filter?: ReturnType<typeof choiceFilter>; value?: TripPaymentFilter; onPick?: (v: TripPaymentFilter) => void; demo?: TripPaymentSummary }) {
   const [open, setOpen] = useState<TripPaymentFilter | null>(null);
   const q = useTripPayments(filter);
+  // Sample totals (the dashboard's demo switch) show the figures only: the tiles open no real trips.
+  if (demo) return <SummaryStrip items={TILES.map(({ key, label, icon, tone }) => ({ label, icon, tone, value: <Total t={demo[key]} /> }))} />;
   if (q.isError && !q.data) return <QueryError query={q} what="Trip payments" />;
   return (
     <>

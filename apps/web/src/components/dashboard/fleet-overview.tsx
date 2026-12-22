@@ -6,15 +6,16 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronRight, Expand, FileUp, Gauge, Info, LineChart, Navigation, Plus, Route, Table2, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import { AreaChart, Donut, SegBar, Ticks } from "@/components/ds/charts";
+import { ColumnChart, SegBar, Ticks, UnitGrid } from "@/components/ds/charts";
 import { Kpi, KpiRow } from "@/components/ds/kpi";
-import { CountUp, Pill, Popover, PopoverTitle, Tip, type Tone } from "@/components/ds/primitives";
+import { CountUp, Pill, Popover, PopoverTitle, Segmented, Switch, Tip, type Tone } from "@/components/ds/primitives";
 import { QueryError } from "@/components/common/query-error";
 import { TripPaymentTotals } from "@/components/trips/trip-payments";
 import { api } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { tenantTimeZone } from "@/lib/dates";
+import { DEMO_PAYMENTS, demoOverview } from "./demo-data";
 import { RevenueSplit } from "./revenue-more";
 import { place } from "./route-map";
 import { MapView, ensureLayer, ensureSource, useMapEffect, useMapState } from "@/components/map/map-view";
@@ -71,10 +72,13 @@ export function FleetOverview() {
     enabled: ops && ready,
     refetchInterval: 60_000,
   });
-  const d = q.data;
+  // Sample figures for showing the full screen; off on every visit, never saved or sent anywhere.
+  const [demo, setDemo] = React.useState(false);
+  const sample = React.useMemo(() => (demo ? demoOverview(q.data?.today ?? new Date().toISOString().slice(0, 10)) : null), [demo, q.data?.today]);
+  const d = sample ?? q.data;
   // Same numbers and key as the trips page: the late trips are one click away.
   const stats = useQuery({ queryKey: [tenant, "trips", "stats"], queryFn: () => api<TripStats>("/trips/stats"), enabled: ops, refetchInterval: 60_000 });
-  const delayed = stats.data?.delayed ?? 0;
+  const delayed = demo ? 0 : (stats.data?.delayed ?? 0);
 
   if (!ops) {
     return (
@@ -98,7 +102,13 @@ export function FleetOverview() {
           <h1 className="ds-dash-title">Fleet overview</h1>
         </div>
         <div className="ds-app-actions">
-          <p className="ds-dash-meta">{d ? `Updated ${clock(d.generatedAt)}` : " "}</p>
+          <div className="ds-row" style={{ gap: 14 }}>
+            <p className="ds-dash-meta">{d ? `Updated ${clock(d.generatedAt)}` : " "}</p>
+            <label className="ds-demo-switch">
+              <Switch checked={demo} onChange={setDemo} label="Demo data" />
+              <span aria-hidden="true">Demo data</span>
+            </label>
+          </div>
           <div className="ds-row" style={{ gap: 8 }}>
             {delayed > 0 && (
               <Link href="/trips?view=active&delayed=1" className="ds-pill ds-pill--warning" title="Show the delayed trips">
@@ -118,9 +128,20 @@ export function FleetOverview() {
         </div>
       </section>
 
+      {demo && (
+        <div className="ds-demo-note" role="status">
+          <p>
+            <b>Demo data.</b> These are sample figures to show the full screen, not your fleet.
+          </p>
+          <button type="button" className="ds-btn ds-btn--sm" onClick={() => setDemo(false)}>
+            <span className="ds-btn-label">Show real data</span>
+          </button>
+        </div>
+      )}
+
       {can("finance.read") && can("trip.read") && (
         <section aria-label="Trip payments">
-          <TripPaymentTotals />
+          <TripPaymentTotals demo={demo ? DEMO_PAYMENTS : undefined} />
         </section>
       )}
 
@@ -129,17 +150,17 @@ export function FleetOverview() {
       ) : !d ? (
         <Loading />
       ) : (
-        <>
+        <React.Fragment key={demo ? "demo" : "real"}>
           <Figures d={d} />
           <div className="ds-dgrid">
             <TripsCard d={d} />
             <MixCard board={d.board} />
             <LanesCard d={d} />
-            <BoardCard board={d.board} canPay={can("advance.pay")} />
+            <BoardCard board={d.board} canPay={can("advance.pay")} demo={demo} />
             {d.finance && <RevenueCard f={d.finance} day={d.thisMonth.elapsedDays} />}
             <TrackingCard trucks={d.live} />
           </div>
-        </>
+        </React.Fragment>
       )}
     </div>
   );
@@ -236,6 +257,10 @@ function Figures({ d }: { d: DashboardOverview }) {
 function MixCard({ board }: { board: DashboardOverview["board"] }) {
   const order: BoardStatus[] = ["in_transit", "waiting_loading", "waiting_unloading", "no_driver", "maintenance", "available"];
   const slices = order.map((k) => ({ key: k, label: STATUS[k].label, value: board.counts[k], color: STATUS[k].color }));
+  const [active, setActive] = React.useState<string | null>(null);
+  const hot = slices.find((s) => s.key === active);
+  const c = board.counts;
+  const share = (n: number) => (board.total ? `${Math.round((n / board.total) * 100)}%` : "—");
   return (
     <article data-area="mix" className="ds-card ds-hcard">
       <header className="ds-card-head">
@@ -245,61 +270,81 @@ function MixCard({ board }: { board: DashboardOverview["board"] }) {
         </div>
         <LinkIcon href="/board" label="Open the daily board" tone="inset" size="md"><ChevronRight /></LinkIcon>
       </header>
-      <div className="ds-mix">
-        <Donut slices={slices} total={board.total} unit="trucks" label={slices.map((s) => `${s.label} ${s.value}`).join(", ")} />
-        <ul className="ds-mix-legend">
-          {slices.map((s) => (
-            <li key={s.key} data-empty={s.value === 0 || undefined}>
+      <div className="ds-units-read" aria-live="polite">
+        <p>
+          <b className="ds-num">{hot ? hot.value : board.total}</b>
+          <small>{hot ? `${hot.label} · ${share(hot.value)} of the fleet` : "trucks in the fleet"}</small>
+        </p>
+        {!hot && (
+          <p className="ds-units-sum">
+            {c.in_transit + c.waiting_loading + c.waiting_unloading} on a trip · {c.available} free · {c.no_driver + c.maintenance} held up
+          </p>
+        )}
+      </div>
+      <UnitGrid slices={slices} active={active} onActive={setActive} label={slices.map((s) => `${s.label} ${s.value}`).join(", ")} />
+      <ul className="ds-mix-legend" onMouseLeave={() => setActive(null)}>
+        {slices.map((s) => (
+          <li key={s.key} data-empty={s.value === 0 || undefined} data-hot={active === null ? undefined : String(active === s.key)}>
+            <Link href={`/board?status=${s.key}`} onMouseEnter={() => setActive(s.key)} onFocus={() => setActive(s.key)} onBlur={() => setActive(null)}>
               <i style={{ background: s.color }} aria-hidden="true" />
               <span>{s.label}</span>
               <b className="ds-num">{s.value}</b>
-            </li>
-          ))}
-        </ul>
-      </div>
+              <small className="ds-num">{share(s.value)}</small>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </article>
   );
 }
 
 /* ---------------------------------------------------------------- Monthly trips */
 
-/** Axis values for the chart: four round steps that hold every month. */
-function niceTicks(values: number[]): number[] {
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const raw = Math.max(1, (hi - lo) / 2.4);
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
-  const start = Math.max(0, Math.floor((lo - step * 0.4) / step) * step);
-  return [0, 1, 2, 3].map((i) => start + i * step);
-}
-
 function TripsCard({ d }: { d: DashboardOverview }) {
-  const complete = d.months.slice(0, -1);
-  const hasTrips = complete.some((x) => x.trips > 0);
+  const [metric, setMetric] = React.useState<"trips" | "km">("trips");
+  const hasKm = d.months.some((x) => x.km !== null);
+  const show = hasKm ? metric : "trips";
+  const value = (x: DashboardOverview["months"][number]) => (show === "trips" ? x.trips : (x.km ?? 0));
+  const hasData = d.months.some((x) => value(x) > 0);
+  const last = d.months.length - 1;
+  const { elapsedDays, daysInMonth } = d.thisMonth;
   return (
     <article data-area="trips" className="ds-card ds-hcard">
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0, height: "100%" }}>
-        <header className="ds-card-head">
-          <div>
-            <p className="ds-eyebrow">Trips completed</p>
-            <h2 className="ds-card-title">Monthly trips</h2>
-          </div>
-        </header>
-        <div style={{ marginTop: "auto", paddingTop: 30 }}>
-          {hasTrips ? (
-            <AreaChart
-              data={complete.map((x) => ({ month: monthName(x.month, "short"), trips: x.trips, title: new Date(`${x.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }) }))}
-              ticks={niceTicks(complete.map((x) => x.trips))}
-              label="Completed trips per month"
-              unit="trips"
-              width={640}
-            />
-          ) : (
-            <p className="ds-card-note">No completed trips in the last six months yet.</p>
-          )}
+      <header className="ds-card-head">
+        <div>
+          <p className="ds-eyebrow">{show === "trips" ? "Trips completed" : "Distance of completed trips"}</p>
+          <h2 className="ds-card-title">{show === "trips" ? "Monthly trips" : "Monthly distance"}</h2>
         </div>
-      </div>
+        {hasKm && (
+          <Segmented
+            id="dash-trips-metric"
+            label="Show trips or distance"
+            value={metric}
+            onChange={setMetric}
+            items={[
+              { value: "trips", label: "Trips" },
+              { value: "km", label: "Distance" },
+            ]}
+          />
+        )}
+      </header>
+      {hasData ? (
+        <ColumnChart
+          key={show}
+          data={d.months.map((x, i) => ({
+            key: x.month,
+            label: monthName(x.month, "short"),
+            title: new Date(`${x.month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }),
+            value: value(x),
+            partial: i === last,
+            projected: i === last && elapsedDays > 0 ? Math.round((value(x) / elapsedDays) * daysInMonth) : null,
+          }))}
+          label={show === "trips" ? "Completed trips per month" : "Kilometres of completed trips per month"}
+          unit={show === "trips" ? "trips" : "km"}
+        />
+      ) : (
+        <p className="ds-card-note">{show === "trips" ? "No completed trips in the last six months yet." : "No km recorded on the last six months' trips."}</p>
+      )}
     </article>
   );
 }
@@ -501,7 +546,7 @@ function TrackingCard({ trucks }: { trucks: DashboardOverviewLiveTruck[] }) {
 
 /* ---------------------------------------------------------------- Daily board */
 
-function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPay: boolean }) {
+function BoardCard({ board, canPay, demo }: { board: DashboardOverview["board"]; canPay: boolean; demo: boolean }) {
   const reduce = useReducedMotion();
   const first = board.rows.find((r) => r.advance)?.vehicleId ?? null;
   const [open, setOpen] = React.useState<string | null>(first);
@@ -555,13 +600,17 @@ function BoardCard({ board, canPay }: { board: DashboardOverview["board"]; canPa
                         {r.trip && (
                           <>
                             <div className="ds-prog-head" style={{ marginTop: 4 }}>
-                              <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap", flexShrink: 0 }}>{r.trip.code}</Link>
+                              {demo ? (
+                                <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{r.trip.code}</span>
+                              ) : (
+                                <Link href={`/trips/view?id=${r.trip.id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2, whiteSpace: "nowrap", flexShrink: 0 }}>{r.trip.code}</Link>
+                              )}
                               <b className="ds-num">{pct !== null ? `${r.trip.tonnes} / ${r.trip.capacityTonnes} T · ${pct}%` : "Load not recorded"}</b>
                             </div>
                             {pct !== null && <Ticks value={pct} label={`${r.trip.tonnes} of ${r.trip.capacityTonnes} tonnes loaded`} />}
                           </>
                         )}
-                        {r.advance && (
+                        {r.advance && !demo && (
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 12 }}>
                             <p className="ds-row" style={{ gap: 8, fontSize: "0.8125rem" }}>
                               <Wallet size={18} aria-hidden="true" />
