@@ -57,12 +57,22 @@ Judgement calls to confirm:
 5. **Not ported on purpose:** the POC's own settings page, role preview, Excel upload checkers, reconciliation, profitability, maintenance, reports and driver pages (phase 2), and its unconfirmed Elanadu tankers.
 
 ## Checks
-- [x] Type check (`tsc`, 0 errors) and lint (0 errors, 3 old warnings)
-- [x] Unit: 172 tests pass, of which the Milk ones are: the 5 °C / 25-minute rule (20 min is a short rise, 25 min an incident, exactly 5.0 is not above, empty legs, ongoing), the fleet of 47, determinism, diesel checks (duplicate, over capacity, odometer backwards), part refills carried forward, the report (facts apart from suspected causes, evidence on every finding, building it changes no record), tankers (milk adds up, odometer against GPS, road sections, reasons), who sees Milk per role, the menu per role, desk access to `/milk`, page titles
-- Not checked here: the browser at 1440 and 390 px, the map on a real screen, a real phone. No server file changed, so no integration test was added or run.
+- [x] Type check (`tsc`, 0 errors) and lint (0 errors on the changed files)
+- [x] Unit: 177 tests pass. Milk ones: the 5 °C / 25-minute rule (20 min is a short rise, 25 min an incident, exactly 5.0 is not above, empty legs, ongoing), the fleet of 47, determinism, diesel checks (duplicate, over capacity, odometer backwards), part refills carried forward, the report (facts apart from suspected causes, evidence on every finding, building it changes no record), tankers (milk adds up, odometer against GPS, road sections, reasons), who sees Milk per role, a Milk-only desk, the menu per role, desk access to `/milk`, page titles, Milk in the client list
+- [x] Integration (local, in-memory MongoDB): `trip-desk-logins` 53 pass and `client-logins` pass, including the new "Milk is a main client" test. Whole integration project: 297 of 302 pass; the 5 that failed were timing tests in `phase2-signin`, `phase5-zip` and `phase6-imports` on a loaded laptop, and all three files pass when run alone. CI runs the full suites.
+- [x] Browser, local dev server and local database only, at 1440 and 390 px: all six Milk pages as a Milk desk, the admin and the finance login show "Sample data", 0 page errors, no sideways scroll (wide tables and chip rows scroll inside their own box on phones), the map draws with the Map / Satellite switch. The MRF desk opening any `/milk` address is sent back to its trips. A Milk-only desk lands on `/milk`, has only the Milk group (phone tabs Overview, Tracking, Cold chain, Fuel) and is sent back to `/milk` from `/trips`. Users & access > Add user > Trip Desk lists Milk after MRF, Apollo and Apollo DC, above "3PL (external)".
+- Not checked: a real phone, the production build (CI), the live database.
+
+## Review answers (checkpoint, frontend-standards-reviewer)
+No must-fix. Judgement items:
+1. Money on the fuel page is formatted from generated numbers, not API decimal strings, so `formatMoney` (string input) does not fit; switch when real server figures arrive.
+2. Fixed: the tracking details panel takes focus when a vehicle is picked and closes with Escape.
+3. Approve / Dismiss are not behind a permission because they only write this browser's storage; a server write later needs a permission and `useCan`.
+4. The 2-second sample clock is fine for 47 vehicles; pause it when the tab is hidden if the fleet grows.
+5. Milk is a top-level menu group for admin and finance, as the spec asks; say if it should fold under "More".
 
 ## Phase 2 (next)
 Reconciliation of the client statements against GPS km; routes and targets (route-wise km per litre, standard hours); reports and Excel downloads; the driver page (attendance, scores, advances); maintenance and documents page; profit by vehicle and route (needs freight income); diesel entry by hand and Excel upload with same-day error notice; real data and sensors replacing the sample data; Milk API with the same access rule; the report job at 08:00 and saving Approve and Dismiss on the server.
 
 ## Checkpoints
-- Checkpoint: not yet reviewed
+- Checkpoint: PASS 806fd3a 2026-12-22 frontend-standards-reviewer (0 must-fix; 1 judgement fixed)
