@@ -516,6 +516,7 @@ describe("is refused everything else", () => {
       "GET /trips", "GET /trips/places", "GET /trips/stats", "GET /trips/:id", "POST /trips", "PATCH /trips/:id", "POST /trips/:id/assign",
       "POST /trips/:id/schedule", "POST /trips/:id/unassign", "POST /trips/:id/dispatch", "POST /trips/:id/start", "POST /trips/:id/arrive", "POST /trips/:id/complete",
       "POST /trips/:id/stops/:stopId", "POST /files/uploads", "POST /files/:id/complete", "GET /files", "GET /files/:id/download-url", "GET /desk/vehicles", "GET /desk/trips/export",
+      "POST /imports/inspect", "POST /imports/run", "POST /imports/report", "GET /imports", "GET /imports/:id", // Excel import (feat-trip-desk-import)
     ]);
     const routes = registeredRoutes().filter((r) => r.access !== "public" && !r.path.startsWith("/auth/") && !allowed.has(`${r.method} ${r.path}`));
     expect(routes.length).toBeGreaterThan(100);

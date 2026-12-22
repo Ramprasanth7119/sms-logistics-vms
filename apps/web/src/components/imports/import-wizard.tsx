@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   IMPORT_DATASET_DEFS,
+  importDefsFor,
   type ImportDataset,
   type ImportInspectResult,
   type ImportRowOutcome,
@@ -24,6 +25,8 @@ import { cn } from "@/lib/utils";
 import { localToday } from "@/lib/dates";
 import { formatDate as fmtDay, formatDateTime } from "@/lib/format";
 import { onTabListKeyDown } from "@/components/common/tabs";
+import { isDeskRole } from "@/components/shell/nav";
+import { useSession } from "@/lib/auth/session";
 
 /**
  * Excel import in five steps: upload → sheet and data type → map columns → review (nothing saved
@@ -78,6 +81,9 @@ function Stepper({ step }: { step: Step }) {
 }
 
 export function ImportWizard() {
+  // A Trip Desk login imports bookings only, without amounts and without creating new records.
+  const desk = isDeskRole(useSession((s) => s.me?.membership?.roleKey));
+  const defs = importDefsFor(desk);
   const tenant = useTenantKey();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -104,7 +110,7 @@ export function ImportWizard() {
   const [effectiveFrom, setEffectiveFrom] = useState(() => `${localToday().slice(0, 7)}-01`);
 
   const sheet = inspect?.sheets.find((s) => s.name === sheetName);
-  const def = dataset ? defOf(dataset) : null;
+  const def = dataset ? (defs.find((d) => d.key === dataset) ?? null) : null;
   const clients = useClientOptions(dataset === "rates");
   const mrfVendor = vendors.data?.find((v) => v.code === "MRF")?.id ?? "";
   const mrfCustomer = clients.data?.find((c) => c.label === "MRF")?.id ?? "";
@@ -313,7 +319,7 @@ export function ImportWizard() {
                       }}
                     >
                       <option value="">Choose…</option>
-                      {IMPORT_DATASET_DEFS.map((d) => (
+                      {defs.map((d) => (
                         <option key={d.key} value={d.key}>
                           {d.label}
                         </option>
@@ -596,7 +602,13 @@ export function ImportWizard() {
             </span>
           </div>
         )}
-        {(newCount > 0 || flags.allowNew) && (
+        {desk && (newCount > 0 || c.review > 0) && (
+          <div className="tone-warning mb-3 flex items-start gap-2 rounded-xl px-4 py-3 text-sm" role="status">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>Ask the office to add new drivers or trucks first. Rows that need them are not imported.</span>
+          </div>
+        )}
+        {!desk && (newCount > 0 || flags.allowNew) && (
           <div className="vms-card mb-3 grid gap-2 p-5 text-sm">
             <p className="font-medium">{newCount ? `The file names ${newCount} record${newCount === 1 ? "" : "s"} VMS does not have yet` : "New records will be created"}</p>
             {newCount > 0 && (
@@ -622,7 +634,7 @@ export function ImportWizard() {
             </label>
           </div>
         )}
-        {(c.changed > 0 || flags.applyChanges) && (
+        {!desk && (c.changed > 0 || flags.applyChanges) && (
           <label className="vms-card mb-3 flex items-start gap-2 p-5 text-sm">
             <input
               type="checkbox"

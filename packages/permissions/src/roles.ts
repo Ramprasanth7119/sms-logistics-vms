@@ -71,7 +71,8 @@ const OPERATIONS_MANAGER_PERMISSIONS: Permission[] = [
     "report.export",
 ];
 
-const DESK_PERMISSIONS: Permission[] = ["trip.read", "trip.create", "trip.update", "trip.assign", "trip.start", "trip.complete", "file.upload", "file.read"];
+/** `data.import`: the desk may import bookings for its own clients (docs/specs/feat-trip-desk-import.md). Delete it here to take that away. */
+const DESK_PERMISSIONS: Permission[] = ["trip.read", "trip.create", "trip.update", "trip.assign", "trip.start", "trip.complete", "file.upload", "file.read", "data.import"];
 
 export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   tenant_admin: {
@@ -274,7 +275,7 @@ export const SYSTEM_ROLES: Record<SystemRoleKey, RoleDefinition> = {
   trip_desk: {
     key: "trip_desk",
     name: "Trip Desk",
-    description: "Works only on the trips of its ticked clients: adds trips, assigns trucks, uploads the LR copy and completes. Sees no amounts.",
+    description: "Works only on the trips of its ticked clients: adds trips, assigns trucks, uploads the LR copy and completes, and imports bookings from Excel for those clients. Sees no amounts.",
     allowedScopes: ["desk"],
     permissions: [...DESK_PERMISSIONS],
   },

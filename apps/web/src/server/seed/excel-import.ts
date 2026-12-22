@@ -235,6 +235,8 @@ export interface ImportSheetsOptions {
   allowNew?: boolean;
   /** Apply the differences a file shows for rows imported before (default false: reported as "changed"). */
   applyChanges?: boolean;
+  /** A booking placed on an indent leaves the trip's amounts and finance postings as they are (Trip Desk imports carry no amounts). */
+  keepAmounts?: boolean;
   /** The import batch the records belong to (provenance; lets the batch be undone). */
   batch?: { id: string; fileName: string; sheet: string | null; fileHash: string };
 }
@@ -908,9 +910,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         startedAt: departure,
         completedAt: running ? null : at(date, 20),
         cargoWeightTonnes: weight ? Number(weight[0]).toFixed(2) : null,
-        rateType: "fixed",
-        rateAmount: freight === null ? null : money(freight),
-        incomeAmount: freight === null ? null : money(freight),
+        ...(opts.keepAmounts ? {} : { rateType: "fixed", rateAmount: freight === null ? null : money(freight), incomeAmount: freight === null ? null : money(freight) }),
         underway: running,
         notes: `${trip.notes ?? ""} Booking: ${details.join(" ")}`.trim(),
         importSnapshot: snapshot,
@@ -956,7 +956,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     }
     tripStatus.set(trip._id, status);
     touchedVehicles.add(v._id);
-    if (!running) postFreight(trip, date);
+    if (!running && !(opts.keepAmounts && indentTrip)) postFreight(trip, date);
 
     // Money recorded on the booking → posted expense entries linked to the trip
     const expense = (code: string, amount: number | null, description: string): string | null => {
