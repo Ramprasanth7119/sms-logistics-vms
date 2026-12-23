@@ -1,11 +1,12 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { DriverDetail, DriverInput } from "@vms/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AdvanceAccount, DriverDetail, DriverInput } from "@vms/contracts";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
 import { FormRow, FormSection, SheetForm } from "@/components/common/sheet-form";
 import { api } from "@/lib/api/client";
+import { formatMoney } from "@/lib/format";
 import { useBranches, useTenantKey, useVendorOptions } from "@/lib/api/queries";
 import { orNull, useFormState } from "@/lib/forms";
 import { useAttemptKey } from "@/lib/use-attempt-key";
@@ -32,6 +33,14 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
     notes: driver?.notes ?? "",
   });
   const v = f.values;
+  // A driver who owes money from earlier advances should be settled before leaving (a warning, not a block).
+  const owes = useQuery({
+    queryKey: [tenant, "advances", "driver-owes", driver?.id],
+    enabled: open && !!driver && v.status === "inactive",
+    queryFn: () => api<AdvanceAccount>(`/drivers/${driver!.id}/account`),
+    select: (a) => Number(a.totals.outstanding),
+    retry: false,
+  });
   const attempt = useAttemptKey();
   const save = useMutation({
     mutationFn: () => {
@@ -134,6 +143,11 @@ export function DriverForm({ open, onOpenChange, driver, onSaved }: { open: bool
               </NativeSelect>
             )}
           </Field>
+        )}
+        {driver && v.status === "inactive" && (owes.data ?? 0) > 0 && (
+          <p className="text-sm font-medium text-status-warning" data-testid="driver-owes-warning">
+            This driver still owes {formatMoney(String(owes.data))} from advances. Settle it (cash return, next advance or pay deduction) before they leave. You can still save.
+          </p>
         )}
       </FormSection>
       <FormSection title="Driving licence">

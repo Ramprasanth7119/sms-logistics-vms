@@ -25,6 +25,12 @@ const DESK_ROUTES = new Set<string>([
   "GET /files/:id/download-url",
   "GET /desk/vehicles",
   "GET /desk/trips/export",
+  // Excel import wizard (bookings, own clients; the import service enforces the limits). No undo and no one-step upload.
+  "POST /imports/inspect",
+  "POST /imports/run",
+  "POST /imports/report",
+  "GET /imports",
+  "GET /imports/:id",
 ]);
 
 export function deskMayCall(method: Method, path: string): boolean {

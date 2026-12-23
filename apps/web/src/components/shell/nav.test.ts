@@ -15,7 +15,7 @@ describe("menu per role", () => {
   });
 
   it("gives a Trip Desk its trips and sheet only", () => {
-    expect(menu("trip_desk")).toEqual(["/trips", "/trips/sheet"]);
+    expect(menu("trip_desk")).toEqual(["/trips", "/trips/sheet", "/imports"]);
   });
 });
 
@@ -54,6 +54,7 @@ describe("Milk section in the menu", () => {
       expect(deskMayOpen("/trips", milk)).toBe(true);
       expect(deskMayOpen("/trips/sheet", milk)).toBe(true);
       expect(deskMayOpen("/settings/security", milk)).toBe(true);
+      expect(deskMayOpen("/imports", milk)).toBe(true);
       expect(deskMayOpen("/finance", milk)).toBe(false);
     }
   });
@@ -66,14 +67,14 @@ describe("a Milk desk's menu and home", () => {
 
   it("lands on the Command Center, with the Milk pages and also Trips and Sheet", () => {
     const shown = links(true);
-    expect(shown.slice(-2)).toEqual(["/trips", "/trips/sheet"]);
-    expect(shown).toHaveLength(16);
+    expect(shown.slice(-3)).toEqual(["/trips", "/trips/sheet", "/imports"]);
+    expect(shown).toHaveLength(17);
     expect(shown).not.toContain("/milk/profitability");
     expect(shown).not.toContain("/milk/reconciliation");
     expect(deskHome(true)).toBe("/milk");
   });
   it("leaves every other desk as it was", () => {
-    expect(links(false)).toEqual(["/trips", "/trips/sheet"]);
+    expect(links(false)).toEqual(["/trips", "/trips/sheet", "/imports"]);
     expect(deskHome(false)).toBe("/trips");
   });
 });

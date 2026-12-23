@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreateUserRequest, Page, RoleItem, UserListItem, VendorSummary } from "@vms/contracts";
-import type { ScopeType } from "@vms/permissions";
+import type { FeatureKey, ScopeType } from "@vms/permissions";
 import { formatDistanceToNow } from "date-fns";
 import { Link2, Loader2, MailPlus, Pencil, Plus, Search, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -19,6 +19,7 @@ import { useAttemptKey } from "@/lib/use-attempt-key";
 import { useSearchTerm } from "@/lib/use-debounced";
 import { QueryError } from "@/components/common/query-error";
 import { StatusPill, USER_STATUS } from "@/components/common/status";
+import { FeatureTag, FeatureTicks } from "@/components/users/feature-ticks";
 
 const SCOPE_LABEL: Record<ScopeType, string> = { tenant: "Whole organization", vendor: "Selected truck owners", self: "Own records (driver)", customer: "Selected customers (client login)", desk: "Selected clients (trip desk)" };
 const hasClients = (scope: ScopeType) => scope === "customer" || scope === "desk";
@@ -43,6 +44,8 @@ interface AccessFormValue {
   newClients: string[];
   /** Typed but not added yet: saved too, so it is never lost silently. */
   newClient: string;
+  /** Ticked features; null means everything the role allows. */
+  features: FeatureKey[] | null;
 }
 
 const typedClients = (v: AccessFormValue) => (v.scopeType === "desk" ? [...v.newClients, ...(v.newClient.trim() ? [v.newClient.trim()] : [])] : []);
@@ -94,7 +97,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
             onChange={(e) => {
               const next = roles.find((r) => r.key === e.target.value);
               const scope = (next?.allowedScopes ?? []).filter((s) => actorScope === "tenant" || s !== "tenant")[0] ?? "tenant";
-              onChange({ ...value, roleKey: e.target.value, scopeType: scope, vendorIds: noVendors(scope) ? [] : value.vendorIds, customerIds: hasClients(scope) ? value.customerIds : [] });
+              onChange({ ...value, roleKey: e.target.value, features: null, scopeType: scope, vendorIds: noVendors(scope) ? [] : value.vendorIds, customerIds: hasClients(scope) ? value.customerIds : [] });
             }}
           >
             <option value="" disabled>
@@ -209,6 +212,7 @@ function AccessFields({ value, onChange, errors }: { value: AccessFormValue; onC
           )}
         </fieldset>
       )}
+      {role && <FeatureTicks role={role} value={value.features} onChange={(features) => onChange({ ...value, features })} error={errors.features} />}
     </>
   );
 }
@@ -219,13 +223,13 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "" });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "", features: null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const reset = () => {
     setName("");
     setEmail("");
     setPhone("");
-    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "" });
+    setAccess({ roleKey: "", scopeType: "tenant", vendorIds: [], customerIds: [], newClients: [], newClient: "", features: null });
     setErrors({});
   };
   const attempt = useAttemptKey();
@@ -273,6 +277,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               vendorIds: access.vendorIds,
               customerIds: access.customerIds,
               newClients: typedClients(access),
+              features: access.features,
             });
           }}
         >
@@ -297,7 +302,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending || !name.trim() || !access.roleKey}>
+            <Button type="submit" disabled={mutation.isPending || !name.trim() || !access.roleKey || access.features?.length === 0}>
               {mutation.isPending && <Loader2 className="animate-spin" aria-hidden />}
               Add user
             </Button>
@@ -311,7 +316,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void }) {
   const qc = useQueryClient();
   const tenant = useTenantKey();
-  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id), customerIds: user.customers.map((c) => c.id), newClients: [], newClient: "" });
+  const [access, setAccess] = useState<AccessFormValue>({ roleKey: user.role.key, scopeType: user.scopeType, vendorIds: user.vendors.map((v) => v.id), customerIds: user.customers.map((c) => c.id), newClients: [], newClient: "", features: user.features });
   const [status, setStatus] = useState<"active" | "disabled" | "invited">(user.status);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const mutation = useMutation({
@@ -322,11 +327,14 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
         access.vendorIds.slice().sort().join() !== user.vendors.map((v) => v.id).sort().join() ||
         access.customerIds.slice().sort().join() !== user.customers.map((c) => c.id).sort().join() ||
         typedClients(access).length > 0;
+      // Left out means unchanged; null gives the whole role back.
+      const changedFeatures = (access.features?.slice().sort().join() ?? null) !== (user.features?.slice().sort().join() ?? null);
       return api<UserListItem>(`/users/${user.membershipId}`, {
         method: "PATCH",
         body: {
           version: user.version,
           ...(changedAccess ? { roleKey: access.roleKey, scopeType: access.scopeType, vendorIds: access.vendorIds, customerIds: access.customerIds, newClients: typedClients(access) } : {}),
+          ...(changedFeatures ? { features: access.features } : {}),
           ...(status !== user.status && status !== "invited" ? { status } : {}),
         },
       });
@@ -418,7 +426,7 @@ function EditDialog({ user, onClose }: { user: UserListItem; onClose: () => void
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={mutation.isPending}>
+              <Button type="submit" disabled={mutation.isPending || access.features?.length === 0}>
                 {mutation.isPending && <Loader2 className="animate-spin" aria-hidden />}
                 Save changes
               </Button>
@@ -516,7 +524,14 @@ export default function UsersPage() {
                         </p>
                         <p className="text-xs text-ink-3">{u.email ?? u.phone}</p>
                       </td>
-                      <td className="px-3 py-3">{u.role.name}</td>
+                      <td className="px-3 py-3">
+                        {u.role.name}
+                        {u.features && (
+                          <div className="mt-1">
+                            <FeatureTag features={u.features} />
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 py-3 text-ink-3">
                         {accessText(u)}
                       </td>
@@ -545,7 +560,10 @@ export default function UsersPage() {
                     <p className="mt-1.5 text-xs text-ink-3">
                       {u.role.name} · {accessText(u)}
                     </p>
-                    <div className="mt-2"><StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" /></div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <StatusPill styles={USER_STATUS} value={u.status} marker="dot" className="gap-1.5" />
+                      <FeatureTag features={u.features} />
+                    </div>
                   </div>
                   {canManage && u.membershipId !== myMembership && (
                     <Button variant="outline" size="sm" onClick={() => setEditing(u)}>Edit</Button>

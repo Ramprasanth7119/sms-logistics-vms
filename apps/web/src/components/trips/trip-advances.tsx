@@ -107,6 +107,11 @@ function TripSettlement({ trip, summary }: { trip: TripDetail; summary: TripAdva
           </div>
         ))}
       </dl>
+      {Number(summary.balance) > 0 && summary.pendingCount === 0 && (
+        <p className="mt-2 text-sm font-medium text-status-warning" data-testid="trip-recoverable">
+          {formatMoney(summary.balance)} to recover{trip.driver ? ` from ${trip.driver.name}` : " from the driver"}. It is deducted from the next advance, or recorded when the driver returns it.
+        </p>
+      )}
       {Number(summary.requested) > 0 && <p className="mt-2 text-xs text-muted-foreground">{formatMoney(summary.requested)} requested, not paid yet.</p>}
       {can("advance.pay") && summary.pendingCount > 0 && (
         <Button className="mt-3 print:hidden" size="sm" disabled={settle.isPending} onClick={() => settle.mutate()}>

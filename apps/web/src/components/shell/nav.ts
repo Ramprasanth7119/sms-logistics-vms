@@ -251,15 +251,16 @@ export const DESK_NAV: NavSection[] = [
     items: [
       { label: "Trips", href: DESK_HOME, icon: Route, permission: "trip.read" },
       { label: "Sheet", href: "/trips/sheet", icon: Table2, permission: "trip.read" },
+      { label: "Excel import", href: "/imports", icon: FileUp, permission: "data.import" },
     ],
   },
 ];
-
 /** Where a desk login lands: its trips, or the Command Center for a Milk desk (isMilkDesk). */
 export const deskHome = (milk = false) => (milk ? MILK_HOME : DESK_HOME);
 
 /** Pages a desk login may open; every other address sends it back to deskHome. `milk`: it may see the Milk section, without its money pages. */
 export const deskMayOpen = (pathname: string, milk = false) =>
+  pathname === "/imports" ||
   pathname === "/settings/security" ||
   pathname === "/settings/appearance" ||
   (milk && isMilkPath(pathname) && !isMilkMoneyPath(pathname)) ||

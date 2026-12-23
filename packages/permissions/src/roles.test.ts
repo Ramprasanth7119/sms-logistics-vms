@@ -50,10 +50,10 @@ describe("system roles", () => {
     for (const k of others) expect(SYSTEM_ROLES[k].permissions).not.toContain("client_trip.read");
   });
 
-  it("gives the Trip Desk only trip work and files, in the desk scope", () => {
+  it("gives the Trip Desk only trip work, files and Excel import, in the desk scope", () => {
     expect(SYSTEM_ROLES.trip_desk.allowedScopes).toEqual(["desk"]);
     expect([...SYSTEM_ROLES.trip_desk.permissions].sort()).toEqual(
-      ["file.read", "file.upload", "trip.assign", "trip.complete", "trip.create", "trip.read", "trip.start", "trip.update"],
+      ["data.import", "file.read", "file.upload", "trip.assign", "trip.complete", "trip.create", "trip.read", "trip.start", "trip.update"],
     );
     for (const k of SYSTEM_ROLE_KEYS.filter((k) => k !== "trip_desk")) expect(SYSTEM_ROLES[k].allowedScopes).not.toContain("desk");
   });

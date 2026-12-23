@@ -268,3 +268,26 @@ export interface ImportRunListItem {
   reversedAt: string | null;
   reversedBy: string | null;
 }
+
+// ── Trip Desk logins ──
+// A desk login imports bookings only, for its own clients, and never sees or stores an amount.
+// Server and screen share these lists; removing the desk's `data.import` permission removes it all.
+export const DESK_IMPORT_DATASETS: readonly ImportDataset[] = ["bookings"];
+/** Booking columns that hold money: never offered to a desk, never read from its file. */
+export const DESK_MONEY_FIELDS: readonly string[] = ["vendorfreight", "freightamount", "tripadvance", "tollcharges", "dieselcharges", "loadingcharges", "unloadingcharges", "commssion"];
+
+/** The data types a login may pick: all of them, or the desk's bookings only. */
+export function importDefsFor(desk: boolean): ImportDatasetDef[] {
+  return desk ? IMPORT_DATASET_DEFS.filter((d) => DESK_IMPORT_DATASETS.includes(d.key)).map((d) => ({ ...d, fields: d.fields.filter((x) => !DESK_MONEY_FIELDS.includes(x.key)) })) : IMPORT_DATASET_DEFS;
+}
+
+/** A column mapping without the money fields. */
+export function withoutMoney(mapping: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(mapping).filter(([k]) => !DESK_MONEY_FIELDS.includes(k)));
+}
+
+/** Normalised header names that a booking sheet uses for money (the aliases of the money fields). */
+export function moneyHeaderKeys(): Set<string> {
+  const def = IMPORT_DATASET_DEFS.find((d) => d.key === "bookings")!;
+  return new Set(def.fields.filter((x) => DESK_MONEY_FIELDS.includes(x.key)).flatMap((x) => x.aliases));
+}

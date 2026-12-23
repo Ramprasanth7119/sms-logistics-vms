@@ -21,6 +21,8 @@ import {
   type Page,
   type PayAdvanceRequest,
   RECOVERY_MODE_LABELS,
+  type RecoverableDriver,
+  type RecoverableReport,
   type RecoveryMode,
   type RejectAdvanceRequest,
   SETTLEMENT_CATEGORY_LABELS,
@@ -101,7 +103,12 @@ const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionD
 const paise = (v: string | number | null | undefined) => Math.round(Number(v ?? 0) * 100);
 const fromPaise = (p: number) => (p / 100).toFixed(2);
 /** Recoveries that bring money back to the company (a salary deduction does not: the lower salary payment already does). */
-const POSTING_RECOVERY = new Set(["cash", "bank_transfer", "upi"]);
+const POSTING_RECOVERY = new Set(["cash", "bank_transfer", "upi", "advance_deduction"]);
+
+/** What is still with the payee, in paise: amount less settled, returned and written-off money (never below zero). */
+export function leftP(a: Pick<AdvanceRow, "amount" | "settledAmount" | "recoveredAmount" | "writtenOffAmount">): number {
+  return Math.max(0, paise(a.amount) - paise(a.settledAmount) - paise(a.recoveredAmount) - paise(a.writtenOffAmount));
+}
 
 export class AdvancesService {
   // ── limits and settlement settings ──
@@ -149,12 +156,13 @@ export class AdvancesService {
     const tracked = this.tracked(a, s);
     const settled = paise(a.settledAmount);
     const recovered = paise(a.recoveredAmount);
-    const outstanding = tracked ? Math.max(0, paise(a.amount) - settled - recovered) : 0;
+    const outstanding = tracked ? leftP(a) : 0;
     return {
       tracked,
       state: !tracked ? "untracked" : outstanding === 0 ? "settled" : settled + recovered > 0 ? "partly_settled" : "open",
       settled: fromPaise(settled),
       recovered: fromPaise(recovered),
+      writtenOff: fromPaise(paise(a.writtenOffAmount)),
       pending: fromPaise(paise(a.pendingAmount)),
       outstanding: fromPaise(outstanding),
     };
@@ -263,7 +271,7 @@ export class AdvancesService {
       paidToday: pick(row?.paidToday),
       paidThisMonth: pick(row?.paidMonth),
       rejectedThisMonth: row?.rejected?.[0]?.n ?? 0,
-      outstanding: { count: open.length, amount: fromPaise(open.reduce((t, a) => t + Math.max(0, paise(a.amount) - paise(a.settledAmount) - paise(a.recoveredAmount)), 0)) },
+      outstanding: { count: open.length, amount: fromPaise(open.reduce((t, a) => t + Math.max(0, leftP(a)), 0)) },
       toReview,
     };
   }
@@ -323,7 +331,7 @@ export class AdvancesService {
                 ? ((after.text as string) ?? null)
                 : a.action === "advance.query_resolved"
                   ? ((after.reply as string) ?? null)
-                  : String(a.action).startsWith("advance.settlement") || a.action === "advance.recovery_recorded"
+                  : String(a.action).startsWith("advance.settlement") || a.action === "advance.recovery_recorded" || a.action === "advance.written_off"
                     ? [amt, after.label, after.reason].filter(Boolean).join(" · ")
                     : null;
       history.push({ at: (a.occurredAt as Date).toISOString(), label, detail: detail || null, actor: who(a.actorId, a.actorName) });
@@ -448,8 +456,91 @@ export class AdvancesService {
     );
     await auditService.record({ action: "advance.paid", entityType: "advance", entityId: a._id, before: { status: a.status }, after: { status: "paid", paymentReference: input.paymentReference, paymentMode: input.paymentMode, paidOn } });
     await this.replaceSheetCharge(actor, a);
+    if (input.deduct && input.deduct > 0) await this.deductFromPayment(actor, a, input.deduct, paidOn, input.paymentReference);
     await eventsService.emit({ type: "advance.paid", aggregateType: "advance", aggregateId: a._id, vendorId: a.vendorId, payload: { advanceId: a._id, code: a.code, amount: a.amount } });
     await this.notify(a.driverId, `Advance paid · ${rupees(Number(a.amount))}`, `${a.code}: ${ADVANCE_TYPE_LABELS[a.type as AdvanceType] ?? a.type} advance sent on ${paidOn} (ref ${input.paymentReference}).`);
+  }
+
+  /**
+   * Recover the driver's unsettled advances from this payment, oldest first. The driver is paid
+   * the amount less the deduction; each deduction is an approved recovery on the older advance and
+   * lowers its driver expense, so nothing is counted twice. Inside the payment's transaction.
+   */
+  private async deductFromPayment(actor: AuthContext, a: AdvanceRow, deduct: number, paidOn: string, reference: string): Promise<void> {
+    if (!actor.permissions.has("advance.pay" as never)) throw Errors.forbidden();
+    if (!a.driverId) throw Errors.validation([{ path: "deduct", message: "Only a driver's advance can recover an earlier balance." }]);
+    if (paise(deduct) > paise(a.amount)) throw Errors.validation([{ path: "deduct", message: "The deduction cannot be more than the advance." }]);
+    const s = await this.settings();
+    const open = (await col<AdvanceRow>("driver_advances").find({ driverId: a.driverId, _id: { $ne: a._id }, deletedAt: null, status: "paid", cleared: { $ne: true } }, { sort: { paidOn: 1, _id: 1 } }).toArray()).filter(
+      (r) => this.tracked(r, s) && leftP(r) - paise(r.pendingAmount) > 0,
+    );
+    let todo = paise(deduct);
+    const available = open.reduce((t, r) => t + (leftP(r) - paise(r.pendingAmount)), 0);
+    if (todo > available) throw Errors.validation([{ path: "deduct", message: `Only ${rupees(available / 100)} is recoverable from this driver.` }]);
+    for (const old of open) {
+      if (todo <= 0) break;
+      const take = Math.min(todo, leftP(old) - paise(old.pendingAmount));
+      todo -= take;
+      const id = uuidv7();
+      await col("advance_settlements").insertOne({
+        _id: id, id, tenantId: old.tenantId, vendorId: old.vendorId, advanceId: old._id, driverId: old.driverId, kind: "recovery", status: "approved", amount: fromPaise(take),
+        category: null, mode: "advance_deduction", reference: `${a.code}/${old.code}`, date: paidOn < (old.paidOn ?? old.requestDate) ? (old.paidOn ?? old.requestDate) : paidOn,
+        note: `Deducted from advance ${a.code} (UTR ${reference})`, byRecipient: false, submittedBy: actor.userId, submittedAt: new Date(), decidedBy: actor.userId, decidedAt: new Date(),
+        rejectReason: null, financeEntryId: null, version: 1,
+      } as never);
+      const row = found(await col<SettlementRow>("advance_settlements").findOne({ _id: id }), "Settlement");
+      await col("driver_advances").updateOne({ _id: old._id }, { $inc: bumpVersion });
+      await this.postRecovery(old, row);
+      await auditService.record({ action: "advance.recovery_recorded", entityType: "advance_settlement", entityId: id, after: { advanceId: old._id, code: old.code, amount: fromPaise(take), label: `Deducted from ${a.code}`, status: "approved", deductedFrom: a._id } });
+      await this.recalc(old._id);
+    }
+    await col("driver_advances").updateOne({ _id: a._id }, { $set: { deductedAmount: money(deduct) } });
+    await auditService.record({ action: "advance.deducted", entityType: "advance", entityId: a._id, after: { deduct: money(deduct), netPaid: money(Number(a.amount) - deduct) } });
+  }
+
+  /**
+   * Every driver with money still to recover from settled or running trips: the "Recoverable from
+   * drivers" list, oldest first, plus what admins wrote off (the loss line).
+   */
+  async recoverable(): Promise<RecoverableReport> {
+    const s = await this.settings();
+    const rows = await col<AdvanceRow>("driver_advances").find({ deletedAt: null, driverId: { $ne: null }, ...this.outstandingFilter(s) }).toArray();
+    const by = new Map<string, { paise: number; trips: Set<string>; advances: number; oldest: string }>();
+    for (const r of rows) {
+      const left = leftP(r);
+      if (left <= 0) continue;
+      const g = by.get(r.driverId!) ?? { paise: 0, trips: new Set<string>(), advances: 0, oldest: "9999-12-31" };
+      g.paise += left;
+      g.advances++;
+      if (r.tripId) g.trips.add(r.tripId);
+      const paid = r.paidOn ?? r.requestDate;
+      if (paid < g.oldest) g.oldest = paid;
+      by.set(r.driverId!, g);
+    }
+    const drivers = await col("drivers").find({ _id: { $in: [...by.keys()] } }, { projection: { name: 1, phone: 1, status: 1, active: 1 } }).toArray();
+    const info = new Map(drivers.map((d) => [d._id as string, d]));
+    const today = Date.parse(`${todayIST()}T00:00:00Z`);
+    const items: RecoverableDriver[] = [...by.entries()]
+      .map(([driverId, g]) => {
+        const d = info.get(driverId);
+        return {
+          driverId,
+          name: (d?.name as string | undefined) ?? "—",
+          phone: (d?.phone as string | undefined) ?? null,
+          active: d?.status ? d.status !== "inactive" : d?.active !== false,
+          trips: g.trips.size,
+          advances: g.advances,
+          amount: fromPaise(g.paise),
+          ageDays: Math.max(0, Math.round((today - Date.parse(`${g.oldest}T00:00:00Z`)) / 86_400_000)),
+        };
+      })
+      .sort((x, y) => y.ageDays - x.ageDays || Number(y.amount) - Number(x.amount));
+    const written = await col<AdvanceRow>("driver_advances").find({ deletedAt: null, status: "paid", writtenOffAmount: { $gt: "0.00" } }, { projection: { writtenOffAmount: 1 } }).toArray();
+    return {
+      items,
+      total: fromPaise(items.reduce((t, i) => t + paise(i.amount), 0)),
+      writtenOff: { count: written.length, amount: fromPaise(written.reduce((t, r) => t + paise(r.writtenOffAmount), 0)) },
+    };
   }
 
   /**
@@ -499,6 +590,12 @@ export class AdvancesService {
     const accounts = !self && actor.permissions.has("advance.pay" as never);
     if (!self && !accounts && !actor.permissions.has("advance.request" as never)) throw Errors.forbidden();
     if (input.kind === "recovery" && !accounts) throw Errors.forbidden("Only accounts record money coming back.");
+    // Writing off is a company loss: only an admin (who can change organization settings), always with a reason.
+    if (input.kind === "recovery" && input.mode === "write_off") {
+      if (!actor.permissions.has("tenant.settings.update" as never)) throw Errors.forbidden("Only an admin can write off an advance balance.");
+      if ((input.note?.trim().length ?? 0) < 5) throw Errors.validation([{ path: "note", message: "Give the reason for the write-off" }]);
+    }
+    if (input.kind === "recovery" && input.mode === "advance_deduction") throw Errors.validation([{ path: "mode", message: "A deduction is made when the next advance is paid." }]);
     const id = uuidv7();
     await tx(async () => {
       const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: advanceId, deletedAt: null, ...(self ? { driverId: self.driverId } : {}) }), "Advance");
@@ -556,7 +653,7 @@ export class AdvancesService {
       if (approved && input.kind === "recovery") await this.postRecovery(a, row as SettlementRow);
       const label = settlementLabel(row as SettlementRow);
       await auditService.record({
-        action: input.kind === "recovery" ? "advance.recovery_recorded" : approved ? "advance.settlement_approved" : "advance.settlement_submitted",
+        action: input.mode === "write_off" ? "advance.written_off" : input.kind === "recovery" ? "advance.recovery_recorded" : approved ? "advance.settlement_approved" : "advance.settlement_submitted",
         entityType: "advance_settlement",
         entityId: id,
         after: { advanceId: a._id, code: a.code, amount, label, status: row.status, byRecipient: !!self },
@@ -660,16 +757,17 @@ export class AdvancesService {
   /** Keep the advance's totals in step with its settlement rows (inside the caller's transaction). */
   private async recalc(advanceId: string): Promise<void> {
     const a = found(await col<AdvanceRow>("driver_advances").findOne({ _id: advanceId }), "Advance");
-    const rows = await col<SettlementRow>("advance_settlements").find({ advanceId }, { projection: { kind: 1, status: 1, amount: 1 } }).toArray();
+    const rows = await col<SettlementRow>("advance_settlements").find({ advanceId }, { projection: { kind: 1, status: 1, amount: 1, mode: 1 } }).toArray();
     const sum = (f: (r: SettlementRow) => boolean) => rows.filter(f).reduce((t, r) => t + paise(r.amount), 0);
     const settled = sum((r) => r.kind === "expense" && r.status === "approved");
-    const recovered = sum((r) => r.kind === "recovery" && r.status === "approved");
+    const recovered = sum((r) => r.kind === "recovery" && r.status === "approved" && r.mode !== "write_off");
+    const writtenOff = sum((r) => r.kind === "recovery" && r.status === "approved" && r.mode === "write_off");
     const pending = sum((r) => r.status === "submitted");
-    if (settled + recovered > paise(a.amount)) throw Errors.conflict("Settlements would exceed the advance.");
+    if (settled + recovered + writtenOff > paise(a.amount)) throw Errors.conflict("Settlements would exceed the advance.");
     const openQuery = !!a.query && !a.query.resolvedAt;
     await col("driver_advances").updateOne(
       { _id: advanceId },
-      { $set: { settledAmount: fromPaise(settled), recoveredAmount: fromPaise(recovered), pendingAmount: fromPaise(pending), cleared: settled + recovered >= paise(a.amount), needsReview: pending > 0 || openQuery } },
+      { $set: { settledAmount: fromPaise(settled), recoveredAmount: fromPaise(recovered), writtenOffAmount: fromPaise(writtenOff), pendingAmount: fromPaise(pending), cleared: settled + recovered + writtenOff >= paise(a.amount), needsReview: pending > 0 || openQuery } },
     );
   }
 
@@ -745,11 +843,11 @@ export class AdvancesService {
       }
       t.settled += paise(r.settledAmount);
       t.recovered += paise(r.recoveredAmount);
-      t.outstanding += Math.max(0, paise(r.amount) - paise(r.settledAmount) - paise(r.recoveredAmount));
+      t.outstanding += Math.max(0, leftP(r));
       t.pending += paise(r.pendingAmount);
     }
     t.pendingCount = await col("advance_settlements").countDocuments({ driverId, status: "submitted" });
-    const open = paid.filter((r) => this.tracked(r, s) && !r.cleared && paise(r.amount) - paise(r.settledAmount) - paise(r.recoveredAmount) > 0).reverse();
+    const open = paid.filter((r) => this.tracked(r, s) && !r.cleared && leftP(r) > 0).reverse();
     const codes = new Map(rows.map((r) => [r._id, r.code]));
     const movements: AdvanceAccount["movements"] = [
       ...paid.filter((r) => r.decidedAt).map((r) => ({ at: r.decidedAt!.toISOString(), kind: "paid" as const, amount: r.amount, advanceId: r._id, code: r.code, label: `${ADVANCE_TYPE_LABELS[r.type as AdvanceType] ?? r.type} advance paid` })),
@@ -964,6 +1062,8 @@ export class AdvancesService {
 const AUDIT_LABELS: Record<string, string> = {
   "advance.requested": "Advance requested",
   "advance.paid": "Payment recorded",
+  "advance.written_off": "Written off by admin",
+  "advance.deducted": "Earlier balance deducted",
   "advance.rejected": "Request rejected",
   "advance.cancelled": "Request cancelled",
   "advance.acknowledged": "Receipt acknowledged",

@@ -1,6 +1,6 @@
 import "server-only";
 import { pickClients } from "@/lib/clients";
-import { isPermission, type Permission, PLATFORM_PERMISSIONS, type ScopeType } from "@vms/permissions";
+import { isPermission, narrowPermissions, type Permission, PLATFORM_PERMISSIONS, type ScopeType } from "@vms/permissions";
 import { sys } from "@/server/core/mongo";
 import { TtlCache } from "./cache";
 
@@ -43,7 +43,7 @@ const cache = new TtlCache<MembershipAccess>("access", ACCESS_CACHE_TTL_SECONDS 
 /**
  * Resolves what a membership may do: role permissions and vendor scope. The cache (per server
  * instance) is checked against the membership's version on every request, one small indexed read,
- * so a role, status or vendor change applies on the next request on every instance.
+ * so a role, status, vendor or login-feature change applies on the next request on every instance.
  */
 export class AccessService {
   async getMembershipAccess(membershipId: string, userId: string): Promise<MembershipAccess | null> {
@@ -159,7 +159,8 @@ export class AccessService {
       vendorIds,
       customerIds,
       externalCustomerIds: m.scopeType === "desk" ? await this.externalOf(m.tenantId as string, customerIds) : [],
-      permissions: perms.map((p) => p.permissionKey as string).filter(isPermission),
+      // Login features only take away from the role (docs/specs/feat-login-features.md).
+      permissions: narrowPermissions(perms.map((p) => p.permissionKey as string).filter(isPermission), m.features as string[] | null | undefined),
       version: (m.version as number | undefined) ?? 1,
     };
   }
