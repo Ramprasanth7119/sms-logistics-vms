@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { INDENT_TYPE_LABELS, RATE_TYPE_LABELS, type TrackResponse, type TripDetail, type VehicleLive } from "@vms/contracts";
-import { allowedTripActions, buildTripTimeline, type TripStatus } from "@vms/domain";
+import { allowedTripActions, LR_COPY_REQUIRED_MESSAGE, buildTripTimeline, type TripStatus } from "@vms/domain";
 import { ArrowLeft, CircleCheck, Circle, MapPin, Pencil, Printer, Radio, Repeat2, Truck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -45,13 +45,13 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
   const allowed = new Set(allowedTripActions(trip.status as TripStatus));
   const busy = act.isPending;
   const underway = trip.status === "dispatched" || trip.status === "running" || (trip.status === "on_hold" && (trip.heldFromStatus === "running" || trip.heldFromStatus === "dispatched"));
-  const buttons: { show: boolean; label: string; onClick: () => void; variant?: "default" | "outline" | "destructive" }[] = [
+  const buttons: { show: boolean; label: string; onClick: () => void; variant?: "default" | "outline" | "destructive"; disabled?: boolean }[] = [
     { show: allowed.has("schedule") && can("trip.update") && !!trip.plannedDepartureAt, label: "Schedule", onClick: () => act.mutate({ action: "schedule" }) },
     { show: allowed.has("assign") && can("trip.assign"), label: trip.vehicle ? "Change vehicle" : "Assign vehicle", onClick: () => open({ kind: "vehicle", mode: "assign" }), variant: trip.vehicle ? "outline" : "default" },
     { show: allowed.has("dispatch") && can("trip.assign"), label: "Dispatch", onClick: () => act.mutate({ action: "dispatch" }) },
     { show: allowed.has("start") && can("trip.start"), label: "Start trip", onClick: () => open({ kind: "odometer", action: "start" }), variant: trip.status === "dispatched" ? "default" : "outline" },
     { show: allowed.has("arrive") && can("trip.complete"), label: "Mark arrived", onClick: () => act.mutate({ action: "arrive" }) },
-    { show: allowed.has("complete") && can("trip.complete"), label: "Complete", onClick: () => open({ kind: "odometer", action: "complete" }) },
+    { show: allowed.has("complete") && can("trip.complete"), label: "Complete", disabled: !trip.hasLrCopy, onClick: () => open({ kind: "odometer", action: "complete" }) },
     { show: allowed.has("resume") && can("trip.cancel"), label: "Resume", onClick: () => act.mutate({ action: "resume" }) },
     { show: underway && can("trip.swap_vehicle"), label: "Swap vehicle", onClick: () => open({ kind: "vehicle", mode: "swap" }), variant: "outline" },
     { show: allowed.has("unassign") && can("trip.assign"), label: "Unassign", onClick: () => act.mutate({ action: "unassign" }), variant: "outline" },
@@ -64,10 +64,15 @@ function Actions({ trip, open }: { trip: TripDetail; open: (d: Dialog) => void }
       {buttons
         .filter((b) => b.show)
         .map((b) => (
-          <Button key={b.label} size="sm" variant={b.variant ?? "default"} disabled={busy} onClick={b.onClick}>
+          <Button key={b.label} size="sm" variant={b.variant ?? "default"} disabled={busy || b.disabled} title={b.disabled ? LR_COPY_REQUIRED_MESSAGE : undefined} onClick={b.onClick}>
             {b.label}
           </Button>
         ))}
+      {allowed.has("complete") && can("trip.complete") && !trip.hasLrCopy && (
+        <p className="w-full text-sm text-muted-foreground">
+          Add the LR copy first, then complete the trip. <a href="#lr-copy" className="font-medium text-brand underline">Go to LR copy</a>
+        </p>
+      )}
       {can("trip.update") && !["completed", "cancelled", "aborted"].includes(trip.status) && (
         <Button size="sm" variant="secondary" onClick={() => open({ kind: "edit" })}>
           <Pencil aria-hidden /> Edit
@@ -314,7 +319,9 @@ function Detail({ id }: { id: string }) {
             )}
           </Panel>
 
-          <LrCopyPanel tripId={t.id} />
+          <div id="lr-copy" className="scroll-mt-24">
+            <LrCopyPanel tripId={t.id} />
+          </div>
 
           {t.status === "running" && t.journey && (
             <Panel title="Journey">
