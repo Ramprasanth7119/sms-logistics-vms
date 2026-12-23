@@ -1,5 +1,6 @@
 export * from "./catalog";
 export * from "./roles";
+export * from "./features";
 
 import type { Permission } from "./catalog";
 
