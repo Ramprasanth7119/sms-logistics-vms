@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type Page, type TripListItem, type TripPaymentFilter, type TripPaymentSummary, type TripPaymentTotal, UNBILLED_REASON_LABELS } from "@vms/contracts";
-import { AlertTriangle, BadgeCheck, FileClock, Loader2, type LucideIcon, ReceiptIndianRupee, ReceiptText } from "lucide-react";
+import { AlertTriangle, BadgeCheck, CircleDollarSign, FileClock, Loader2, type LucideIcon, ReceiptIndianRupee, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
@@ -12,7 +12,7 @@ import { EmptyState, Skeleton } from "@/components/common/page";
 import { QueryError } from "@/components/common/query-error";
 import { ClientChoiceSelect } from "@/components/trips/client-choice";
 import { AskFinance, OpenPaymentQuestions, PaymentQuestionFromUrl, useCanAskFinance, useSeesPaymentQuestions } from "@/components/trips/payment-questions";
-import { PaymentPill } from "@/components/trips/trip-finance";
+import { PaymentPill, paymentHint } from "@/components/trips/trip-finance";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 const TILES: { key: TripPaymentFilter; label: string; icon: LucideIcon; tone: KpiTone }[] = [
   { key: "unbilled", label: "Unbilled", icon: FileClock, tone: "brand" },
   { key: "billed", label: "Billed, payment due", icon: ReceiptText, tone: "info" },
+  { key: "part_paid", label: "Partially billed (part of billed)", icon: CircleDollarSign, tone: "info" },
   { key: "overdue", label: "Overdue (part of billed)", icon: AlertTriangle, tone: "bad" },
   { key: "paid", label: "Paid", icon: BadgeCheck, tone: "good" },
 ];
@@ -43,6 +44,7 @@ function Total({ t }: { t: TripPaymentTotal | undefined }) {
       <span className="mt-2 block whitespace-normal text-[0.8125rem] leading-snug font-normal tracking-normal opacity-80">
         {t.trips} {t.trips === 1 ? "trip" : "trips"}
         {t.withoutFreight > 0 && ` · ${t.withoutFreight} without freight`}
+        {Number(t.received) > 0 && t.received !== t.amount && ` · ${formatMoney(t.received)} received`}
       </span>
     </>
   );
@@ -85,7 +87,7 @@ function usePaymentTrips(query: ReturnType<typeof choiceFilter> & { view: string
   });
 }
 
-const SHEET_TITLES: Record<TripPaymentFilter, string> = { unbilled: "Unbilled trips", billed: "Billed, payment due", overdue: "Overdue payments", paid: "Paid trips" };
+const SHEET_TITLES: Record<TripPaymentFilter, string> = { unbilled: "Unbilled trips", billed: "Billed, payment due", part_paid: "Partially billed trips", overdue: "Overdue payments", paid: "Paid trips" };
 
 /** A short look at one payment status without leaving the page. A trip opens its own page. */
 export function TripPaymentSheet({ payment, onClose }: { payment: TripPaymentFilter | null; onClose: () => void }) {
@@ -177,8 +179,9 @@ function PaymentSheetBody({ payment, open }: { payment: TripPaymentFilter; open:
 function paymentNote({ billing: b }: TripListItem): string {
   if (!b || b.status === "unbilled") return unbilledReason(b);
   if (b.status === "paid") return `Paid ${formatDate(b.paidDate)}`;
-  if (b.daysLeft !== null && b.daysLeft < 0) return `${-b.daysLeft} ${b.daysLeft === -1 ? "day" : "days"} overdue`;
-  return `Due ${formatDate(b.dueDate)}`;
+  const got = b.status === "part_paid" && b.receivedAmount ? `${formatMoney(b.receivedAmount)} received · ` : "";
+  if (b.daysLeft !== null && b.daysLeft < 0) return `${got}${-b.daysLeft} ${b.daysLeft === -1 ? "day" : "days"} overdue`;
+  return `${got}Due ${formatDate(b.dueDate)}`;
 }
 
 function unbilledReason(b: TripListItem["billing"]): string {
@@ -272,6 +275,7 @@ function Bill({ t }: { t: TripListItem }) {
     <span className="min-w-0">
       <span className="block break-words">{b.invoiceNumber}</span>
       <span className="block text-xs text-ink-3">{b.status === "paid" ? `Paid ${formatDate(b.paidDate)}` : `Due ${formatDate(b.dueDate)}`}</span>
+      {b.status === "part_paid" && <span className="block text-xs text-ink-3">{paymentHint(b)}</span>}
     </span>
   );
 }

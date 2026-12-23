@@ -174,11 +174,13 @@ describe("what to send next", () => {
 
 describe("the payment filter on the device", () => {
   const trip = (status: string, billing: Record<string, unknown> | null) => ({ status, billing }) as unknown as Parameters<typeof hasPayment>[0];
-  const matches = (t: ReturnType<typeof trip>) => ["unbilled", "billed", "overdue", "paid"].filter((p) => hasPayment(t, p));
+  const matches = (t: ReturnType<typeof trip>) => ["unbilled", "billed", "part_paid", "overdue", "paid"].filter((p) => hasPayment(t, p));
   it("puts each completed trip under its status, and overdue inside billed", () => {
     expect(matches(trip("completed", null))).toEqual(["unbilled"]);
     expect(matches(trip("completed", { status: "billed", daysLeft: 0 }))).toEqual(["billed"]);
     expect(matches(trip("completed", { status: "billed", daysLeft: -1 }))).toEqual(["billed", "overdue"]);
+    expect(matches(trip("completed", { status: "part_paid", daysLeft: 2 }))).toEqual(["billed", "part_paid"]);
+    expect(matches(trip("completed", { status: "part_paid", daysLeft: -3 }))).toEqual(["billed", "part_paid", "overdue"]);
     expect(matches(trip("completed", { status: "paid", daysLeft: null }))).toEqual(["paid"]);
     expect(matches(trip("running", null))).toEqual([]);
   });
