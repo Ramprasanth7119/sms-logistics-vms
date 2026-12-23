@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { type LoginResponse, loginRequest, mfaVerifyRequest, otpRequest, otpVerifyRequest } from "@vms/contracts";
+import { type LoginResponse, loginRequest, type MeResponse, mfaVerifyRequest, otpRequest, otpVerifyRequest } from "@vms/contracts";
 import { ArrowLeft, KeyRound, Loader2, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError, errorMessage } from "@/lib/api/client";
 import { safeNext } from "@/lib/auth/safe-next";
 import { isTokens, useSession, useUnsyncedNotice } from "@/lib/auth/session";
-import { CLIENT_HOME, DESK_HOME, isClientRole, isDeskRole, isFinanceRole } from "@/components/shell/nav";
+import { isMilkDesk } from "@/lib/milk/access";
+import { CLIENT_HOME, deskHome, isClientRole, isDeskRole, isFinanceRole } from "@/components/shell/nav";
 import { onTabListKeyDown } from "@/components/common/tabs";
 
 type Step = { kind: "credentials" } | { kind: "mfa"; mfaToken: string } | { kind: "otp-code"; phone: string };
@@ -36,8 +37,8 @@ export function LoginScreen({ portal = "main" }: { portal?: "main" | "finance" }
   const [step, setStep] = useState<Step>({ kind: "credentials" });
   const [error, setError] = useState<string | null>(null);
   const unsent = useUnsyncedNotice();
-  const landingFor = (m: { membership?: { roleKey: string } | null } | null | undefined) =>
-    isClientRole(m?.membership?.roleKey) ? CLIENT_HOME : isDeskRole(m?.membership?.roleKey) ? DESK_HOME : finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
+  const landingFor = (m: Pick<MeResponse, "membership"> | null | undefined) =>
+    isClientRole(m?.membership?.roleKey) ? CLIENT_HOME : isDeskRole(m?.membership?.roleKey) ? deskHome(isMilkDesk(m)) : finance || isFinanceRole(m?.membership?.roleKey) ? "/finance-dashboard" : "/dashboard";
 
   // One browser holds one session, shared by both sign-in pages. If the open session belongs to the
   // other portal, say whose it is instead of silently going in as that user.

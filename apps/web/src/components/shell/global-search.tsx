@@ -9,6 +9,7 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { canSeeMilk } from "@/lib/milk/access";
 import { FINANCE_NAV, NAV, canOpen, isFinanceRole } from "./nav";
 
 interface Result {
@@ -63,6 +64,8 @@ export function GlobalSearch() {
   });
   const can = useCan();
   const isPlatformAdmin = useSession((s) => s.me?.user.isPlatformAdmin ?? false);
+  const me = useSession((s) => s.me);
+  const milk = canSeeMilk(me);
   // the finance role searches its own pages only, like its menu
   const menu = isFinanceRole(useSession((s) => s.me?.membership?.roleKey)) ? FINANCE_NAV : NAV;
   // Pages match locally, so screens folded under "More" are one search away.
@@ -70,7 +73,7 @@ export function GlobalSearch() {
   const pages: Result[] =
     debounced.length >= 2
       ? menu.flatMap((s) => s.items)
-          .filter((i) => canOpen(i, can, isPlatformAdmin) && i.label.toLowerCase().includes(needle))
+          .filter((i) => canOpen(i, can, isPlatformAdmin, milk) && i.label.toLowerCase().includes(needle))
           .slice(0, 4)
           .map((i) => ({ type: "page" as const, id: i.href, title: i.label, subtitle: null }))
       : [];
