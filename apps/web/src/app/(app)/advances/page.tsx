@@ -41,6 +41,7 @@ import {
   payeeName,
 } from "@/components/operations/advance-ui";
 import { MonthEndTab } from "@/components/operations/month-end";
+import { RecoverableTab } from "@/components/operations/recoverable";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
@@ -72,13 +73,15 @@ function AdvancesScreen() {
   const router = useRouter();
   const params = useSearchParams();
   // ?tab=month opens the driver month-end; &driver=<id> opens that driver's statement.
-  const tab = params.get("tab") === "month" ? "month" : "list";
+  const tab = params.get("tab") === "month" ? "month" : params.get("tab") === "recoverable" ? "recoverable" : "list";
   const statementFor = params.get("driver");
-  const goTab = (t: "list" | "month", driver?: string | null) =>
+  const goTab = (t: "list" | "month" | "recoverable", driver?: string | null) =>
     router.replace(
       t === "list"
         ? "/advances"
-        : `/advances?tab=month${driver ? `&driver=${driver}` : ""}`,
+        : t === "recoverable"
+          ? "/advances?tab=recoverable"
+          : `/advances?tab=month${driver ? `&driver=${driver}` : ""}`,
     );
   const can = useCan();
   const userId = useSession((s) => s.me?.user.id);
@@ -219,16 +222,20 @@ function AdvancesScreen() {
         variant="pill"
         label="Advances"
         panelId="advances-panel"
+        scroll
         tabs={[
           { key: "list", label: "Advances" },
           { key: "month", label: "Driver month-end" },
+          ...(can("advance.read") ? [{ key: "recoverable" as const, label: "Recoverable from drivers" }] : []),
         ]}
         value={tab}
         onChange={(key) => goTab(key)}
       />
 
       <TabPanel id="advances-panel" value={tab}>
-{tab === "month" ? (
+{tab === "recoverable" ? (
+        <RecoverableTab />
+      ) : tab === "month" ? (
         <MonthEndTab
           driverId={statementFor}
           onOpenDriver={(id) => goTab("month", id)}
