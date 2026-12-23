@@ -16,6 +16,13 @@ import type { Vehicle } from "@/lib/milk/types";
 import { CLIENT_NAME, inr, nf, Pill, TD, TDR, TH, THR } from "./milk-ui";
 
 const HIGH_EMPTY = 45;
+/** Rupees in crore or lakh for the figure tiles, so the large totals fit on a phone. */
+export const inrShort = (n: number) => {
+  const a = Math.abs(n);
+  if (a < 100_000) return inr(n);
+  const [v, unit] = a >= 10_000_000 ? [a / 10_000_000, "Cr"] : [a / 100_000, "L"];
+  return `${n < 0 ? "−" : ""}₹${v.toFixed(2)} ${unit}`;
+};
 const link = "text-[0.8125rem] font-medium whitespace-nowrap underline underline-offset-2";
 
 function MarginTable({ first, lines }: { first: string; lines: ProfitLine[] }) {
@@ -136,9 +143,9 @@ export function MilkAnalysis({ view }: { view: FleetView }) {
       </p>
       <SummaryStrip
         items={[
-          { label: "Income", value: inr(t.revenue), icon: IndianRupee, tone: "brand" },
-          { label: "Operating cost", value: inr(t.totalCost), icon: Wallet, tone: "info" },
-          { label: "Margin", value: inr(t.margin), icon: t.margin < 0 ? TrendingDown : TrendingUp, tone: t.margin < 0 ? "bad" : "good" },
+          { label: "Income", value: inrShort(t.revenue), icon: IndianRupee, tone: "brand" },
+          { label: "Operating cost", value: inrShort(t.totalCost), icon: Wallet, tone: "info" },
+          { label: "Margin", value: inrShort(t.margin), icon: t.margin < 0 ? TrendingDown : TrendingUp, tone: t.margin < 0 ? "bad" : "good" },
           { label: "Margin %", value: `${t.marginPct}%`, icon: Percent, tone: t.marginPct < 10 ? "warn" : "good" },
           { label: "Cost per km", value: `₹${t.costPerKm.toFixed(2)}`, icon: RouteIcon, tone: "info" },
           { label: "Vehicles at a loss", value: money.losses, icon: TrendingDown, tone: money.losses ? "bad" : "good" },
