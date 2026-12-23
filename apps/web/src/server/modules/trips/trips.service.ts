@@ -22,6 +22,7 @@ import {
   dayOf,
   fixed,
   fixedOrNull,
+  lrCopyBlockReason,
   nextTripStatus,
   normalizeRegistration,
   pathLengthKm,
@@ -649,6 +650,11 @@ export class TripsService {
       const to = nextOrFail(from, action, (trip.heldFromStatus as TripStatus | null) ?? null);
       const at = when(opts.at);
       if (NEEDS_REASON.includes(action) && !opts.reason?.trim()) throw Errors.validation([{ path: "reason", message: "Give a reason" }]);
+      // Completing is a user step (also from the board and the desk); only the Excel import writes completed trips, directly.
+      if (action === "complete") {
+        const blocked = lrCopyBlockReason(action, (await filesService.ownersWithFiles("trip", [trip._id])).has(trip._id));
+        if (blocked) throw Errors.conflict(blocked);
+      }
       const patch: Partial<TripRow> = { status: to };
       const userId = currentUserId();
       const odometerIn = fixedOrNull(opts.odometerKm ?? null, 1);

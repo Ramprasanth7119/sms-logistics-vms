@@ -47,6 +47,8 @@ export interface BoardTrip {
   status: string;
   version: number;
   lrNumber: string | null;
+  /** A photo or PDF of the LR copy is on file (completing the trip needs it). */
+  hasLrCopy: boolean;
   customerName: string | null;
   origin: string | null;
   destination: string | null;
