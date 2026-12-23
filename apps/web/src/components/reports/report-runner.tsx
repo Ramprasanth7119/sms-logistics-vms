@@ -293,7 +293,7 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
   })();
   const driverName = driverPick.items.find((x) => x.id === filters.driverId)?.name ?? "Driver";
   const stations = useQuery({ queryKey: [tenant, "fuel", "stations"], queryFn: () => api<string[]>("/fuel/stations"), enabled: has("station"), staleTime: 5 * 60_000 });
-  const needsVehicle = report.key === "gps_history" && !filters.vehicleId;
+  const needsVehicle = (report.key === "gps_history" || report.key === "stoppage") && !filters.vehicleId;
   const result = useQuery({
     queryKey: [tenant, "reports", report.key, filters],
     queryFn: () => api<ReportResult>(`/reports/${report.key}`, { query: filters }),
@@ -417,7 +417,7 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
                   vendorId={filters.vendorId}
                   value={filters.vehicleId ?? ""}
                   onChange={(vehicleId) => set("vehicleId")({ target: { value: vehicleId } })}
-                  placeholder={report.key === "gps_history" ? "Choose a vehicle…" : "All vehicles"}
+                  placeholder={report.key === "gps_history" || report.key === "stoppage" ? "Choose a vehicle…" : "All vehicles"}
                 />
               )}
             </Field>
@@ -508,7 +508,7 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
           </p>
         )}
         {needsVehicle ? (
-          <EmptyState icon={FileBarChart} title="Choose a vehicle" text="GPS history is shown for one vehicle at a time, up to 7 days." />
+          <EmptyState icon={FileBarChart} title="Choose a vehicle" text={report.key === "stoppage" ? "The stoppage report is for one vehicle at a time, up to 31 days." : "GPS history is shown for one vehicle at a time, up to 7 days."} />
         ) : result.isLoading && !showSample ? (
           <Skeleton className="m-5 h-64" />
         ) : result.error && !showSample ? (
@@ -516,7 +516,7 @@ export function ReportRunner({ report, filters, setFilters }: { report: Catalog;
             {errorMessage(result.error)}
           </p>
         ) : !r?.rows.length ? (
-          <EmptyState icon={FileBarChart} title="No data" text="Nothing matches these filters." />
+          <EmptyState icon={FileBarChart} title="No data" text={report.key === "stoppage" ? "No GPS points for this vehicle in these dates. Live GPS starts after TigerJump access." : "Nothing matches these filters."} />
         ) : (
           <>
             <div className="flex items-center justify-between px-5 py-3 text-xs text-ink-3 sm:px-6 print:hidden">
