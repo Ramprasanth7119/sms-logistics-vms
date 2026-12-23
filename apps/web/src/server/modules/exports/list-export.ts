@@ -21,8 +21,10 @@ const PAGE = 200;
 interface ListExport<T, Q extends { cursor?: string; limit: number }> {
   /** Route path, e.g. "/trips/export". */
   path: string;
-  /** The permission of the list's own route. */
-  permission: Permission;
+  /** The permission (or all of the permissions) of the list's own route. */
+  permission: Permission | Permission[];
+  /** As on the list's route: refuse self-scoped callers (drivers). */
+  denySelf?: boolean;
   /** The list's query schema without paging: the export takes the same filters. */
   query: z.ZodType<Omit<Q, "cursor" | "limit">>;
   /** File name stem ("trips" gives trips-2026-12-17.xlsx) and worksheet title. */
@@ -37,7 +39,8 @@ export function registerListExport<T, Q extends { cursor?: string; limit: number
     method: "GET",
     path: def.path,
     throttle: HEAVY_THROTTLE,
-    access: { permissions: [def.permission] },
+    access: { permissions: [def.permission].flat() },
+    denySelf: def.denySelf,
     query: def.query,
     handler: async ({ auth, query }) => {
       const filters = query as Omit<Q, "cursor" | "limit">;
