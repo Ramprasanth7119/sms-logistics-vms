@@ -19,6 +19,7 @@ import { type Doc, col, tx } from "../../core/mongo";
 import { assertVersion, bumpVersion, found } from "../../core/query";
 import { ratesService } from "../rates/rates.service";
 import { buildJourney, stopPoint } from "../trips/route-estimate";
+import { filesService } from "../files/files.service";
 import { tripsService } from "../trips/trips.service";
 
 /**
@@ -121,7 +122,7 @@ export class BoardService {
     }
     const currentTrips = [...tripByVehicle.values()];
     const driverIds = [...new Set([...assignments.map((a) => a.driverId as string), ...currentTrips.map((t) => t.driverId).filter((d): d is string => !!d)])];
-    const [drivers, stops, customers, advances] = await Promise.all([
+    const [drivers, stops, customers, advances, withLrCopy] = await Promise.all([
       col("drivers").find({ _id: { $in: driverIds } }, { projection: { name: 1, phone: 1 } }).toArray(),
       col("trip_stops").find({ tripId: { $in: currentTrips.map((t) => t._id) } }, { projection: { tripId: 1, seq: 1, name: 1, latitude: 1, longitude: 1 }, sort: { seq: 1 } }).toArray(),
       col("customers").find({ _id: { $in: [...new Set(currentTrips.map((t) => t.customerId).filter((c): c is string => !!c))] } }, { projection: { name: 1 } }).toArray(),
@@ -132,6 +133,10 @@ export class BoardService {
           { $match: { driverId: { $in: driverIds }, $or: [{ status: "paid", paidOn: { $gte: monthStart() } }, { status: "requested", requestDate: { $gte: monthStart() } }], deletedAt: null } },
           { $group: { _id: { driverId: "$driverId", status: "$status" }, total: { $sum: { $toDecimal: "$amount" } }, n: { $sum: 1 } } },
         ]),
+      filesService.ownersWithFiles(
+        "trip",
+        currentTrips.map((t) => t._id),
+      ),
     ]);
     const vendorName = new Map(vendors.map((v) => [v._id, v.name as string]));
     const driverById = new Map(drivers.map((d) => [d._id, { id: d._id, name: d.name as string, phone: d.phone as string }]));
@@ -173,6 +178,7 @@ export class BoardService {
               status: t.status,
               version: t.version,
               lrNumber: t.lrNumber,
+              hasLrCopy: withLrCopy.has(t._id),
               customerName: t.customerId ? (customerName.get(t.customerId) ?? null) : null,
               origin: tripStops[0]?.name ?? null,
               destination: tripStops.length > 1 ? tripStops[tripStops.length - 1]!.name : null,

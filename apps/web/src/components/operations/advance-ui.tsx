@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ADVANCE_TYPE_LABELS,
   ADVANCE_TYPES,
+  type AdvanceAccount,
   type AdvanceItem,
   type AdvanceLimits,
   type AdvanceSettings,
@@ -679,9 +680,23 @@ export function AdvanceLimitsSheet({ open, onOpenChange }: { open: boolean; onOp
 /** Accounts: pay from the company account and record the UTR. */
 export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; onClose: () => void }) {
   const invalidate = useInvalidateAdvances();
+  const tenant = useTenantKey();
   const f = useFormState({ paymentReference: "", paymentMode: "bank_transfer", paidOn: localToday() });
+  const [deductText, setDeductText] = useState<string | null>(null);
+  // What this driver still owes from earlier advances (trips settled with money left): offered as a deduction.
+  const driverId = advance.driver?.id ?? null;
+  const owed = useQuery({
+    queryKey: [tenant, "advances", "driver-owes", driverId],
+    enabled: !!driverId,
+    queryFn: () => api<AdvanceAccount>(`/drivers/${driverId}/account`),
+    select: (a) => Math.max(0, Math.round((Number(a.totals.outstanding) - Number(a.totals.pending)) * 100) / 100),
+  });
+  const owedNow = (owed.data ?? 0) > 0 ? Math.min(owed.data ?? 0, Number(advance.amount)) : 0;
+  // Pre-filled with what is owed (capped at the advance); finance sees and can change it before saving.
+  const deductValue = deductText ?? String(owedNow || "");
+  const deduct = Math.max(0, Number(deductValue) || 0);
   const pay = useMutation({
-    mutationFn: () => api<AdvanceItem>(`/advances/${advance.id}/pay`, { method: "POST", body: { ...f.values, paymentReference: f.values.paymentReference.trim(), version: advance.version } }),
+    mutationFn: () => api<AdvanceItem>(`/advances/${advance.id}/pay`, { method: "POST", body: { paymentReference: f.values.paymentReference.trim(), paymentMode: f.values.paymentMode, paidOn: f.values.paidOn, ...(deduct > 0 ? { deduct } : {}), version: advance.version } }),
     onSuccess: (a) => {
       invalidate();
       toast.success(`${a.code} paid · ${formatMoney(a.amount)} to ${payeeName(a)}`);
@@ -716,6 +731,20 @@ export function PayAdvanceDialog({ advance, onClose }: { advance: AdvanceItem; o
             <FormError>
               {f.formError}
             </FormError>
+          )}
+          {owedNow > 0 && (
+            <div className="rounded-lg border border-status-warning/40 bg-status-warning/10 p-3 text-sm" data-testid="pay-deduction">
+              <p className="font-medium">
+                {advance.driver?.name ?? "This driver"} still owes {formatMoneyExact(String(owed.data))} from earlier advances.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">It is taken from this payment, oldest advance first, so the company does not lose it. Change the amount, or set 0 to pay in full.</p>
+              <Field label="Deduct from this payment (₹)" error={f.errors.deduct}>
+                {(id) => <TextInput id={id} inputMode="decimal" value={deductValue} onChange={(e) => setDeductText(e.target.value)} />}
+              </Field>
+              <p className="mt-1 text-sm">
+                Send the driver <span className="num font-semibold">{formatMoneyExact(String(Math.max(0, Number(advance.amount) - deduct)))}</span>
+              </p>
+            </div>
           )}
           <Field label="UTR / payment reference" error={f.errors.paymentReference}>
             {(id) => <TextInput id={id} autoFocus value={f.values.paymentReference} onChange={f.set("paymentReference")} placeholder="From the bank / UPI app" />}
