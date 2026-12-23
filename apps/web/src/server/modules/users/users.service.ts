@@ -1,7 +1,7 @@
 import "server-only";
 import type { CreateUserRequest, ListUsersQuery, Page, UpdateMembershipRequest, UserListItem } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
-import { type FeatureKey, featuresOfRole, type ScopeType, SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
+import { type FeatureKey, FEATURES, featuresOfRole, type ScopeType, SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
 import { findClient, mainClientLabel } from "@/lib/clients";
@@ -34,6 +34,18 @@ function loginFeatures(roleKey: SystemRoleKey, features: readonly string[] | nul
   const kept = featuresOfRole(SYSTEM_ROLES[roleKey].permissions).filter((f) => features.includes(f));
   if (kept.length === 0) throw featureRefused("Tick at least one feature");
   return kept;
+}
+
+/**
+ * A granter whose own ticks were reduced cannot give a login a feature that was taken from them
+ * (the Operations Head creates Trip Desk logins). `features` null is the whole role.
+ */
+function assertOwnFeatures(actor: AuthContext, roleKey: SystemRoleKey, features: readonly FeatureKey[] | null): void {
+  const own = actor.roleKey ? SYSTEM_ROLES[actor.roleKey as SystemRoleKey]?.permissions : undefined;
+  if (!own) return;
+  const removed = new Set(featuresOfRole(own.filter((p) => !actor.permissions.has(p))));
+  const over = (features ?? featuresOfRole(SYSTEM_ROLES[roleKey].permissions)).filter((f) => removed.has(f));
+  if (over.length) throw featureRefused(`Your own login does not have: ${FEATURES.filter((f) => over.includes(f.key)).map((f) => f.label).join(", ")}. Untick it here.`);
 }
 
 // Port of apps/api/src/modules/users/users.service.ts.
@@ -93,6 +105,7 @@ export class UsersService {
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
     const features = loginFeatures(input.roleKey, input.features);
+    assertOwnFeatures(actor, input.roleKey, features);
     await ensureCatalog();
     const tenantId = actor.tenantId!;
 
@@ -220,6 +233,7 @@ export class UsersService {
       let features = storedFeatures;
       if (input.features !== undefined) features = loginFeatures(roleKey, input.features);
       else if (roleKey !== current.roleKey) features = roleKey === "tenant_admin" ? null : loginFeatures(roleKey, storedFeatures);
+      if (input.features !== undefined || roleKey !== current.roleKey) assertOwnFeatures(actor, roleKey, features);
 
       const roleId = await this.systemRoleId(roleKey);
       await sys("memberships").updateOne(

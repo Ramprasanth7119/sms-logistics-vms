@@ -108,4 +108,25 @@ describe("login features", () => {
     expect(promoted.status, JSON.stringify(promoted.data)).toBe(200);
     expect(promoted.data.features).toBeNull();
   });
+
+  it("does not let an Operations Head with reduced ticks give a Trip Desk what was taken from them", async () => {
+    const head = await patch("opsA", { roleKey: "department_admin", scopeType: "tenant", features: ["trips", "files", "admin"] });
+    expect(head.status, JSON.stringify(head.data)).toBe(200);
+    const desk = (email: string, features: string[] | null) =>
+      as.opsA.call<UserV & ProblemV>("POST", "/users", { name: "Desk Two", email, roleKey: "trip_desk", scopeType: "desk", customerIds: [customerId], features });
+
+    for (const features of [null, ["trips", "trip_steps"]]) {
+      const r = await desk("desk.two@example.test", features);
+      expect(r.status, JSON.stringify(r.data)).toBe(400);
+      expect(r.data.detail).toMatch(/^Your own login does not have: .*Trip steps/);
+    }
+    const made = await desk("desk.two@example.test", ["trips", "files"]);
+    expect(made.status, JSON.stringify(made.data)).toBe(201);
+    const widen = await as.opsA.call<ProblemV>("PATCH", `/users/${made.data.membershipId}`, { version: made.data.version, features: null });
+    expect(widen.status).toBe(400);
+
+    // With the whole role back, a full Trip Desk login is allowed again.
+    expect((await patch("opsA", { features: null })).status).toBe(200);
+    expect((await desk("desk.three@example.test", null)).status).toBe(201);
+  });
 });

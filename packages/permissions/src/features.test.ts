@@ -29,7 +29,7 @@ describe("login features", () => {
   });
 
   it("offers a role only the features it has something of", () => {
-    expect(featuresOfRole(SYSTEM_ROLES.trip_desk.permissions)).toEqual(["trips", "trip_steps", "files"]);
+    expect(featuresOfRole(SYSTEM_ROLES.trip_desk.permissions)).toEqual(["trips", "trip_steps", "files", "import"]);
     expect(featuresOfRole(SYSTEM_ROLES.client_viewer.permissions)).toEqual([]);
   });
 

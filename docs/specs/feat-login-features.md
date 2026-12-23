@@ -51,11 +51,11 @@ Not affected by ticks: who receives alert notifications (chosen by role), and th
 
 ## Karthick to decide
 1. Accept the permissions change itself (this spec).
-2. A person who creates or edits logins can give features they do not have themselves in one case: the Operations Head, whose ticks were reduced, can still create a full Trip Desk login. Keep, or limit to the granter's own features?
+2. Decided at the lead review (2026-12-23): a granter whose ticks were reduced cannot give a login a feature that was taken from them (400, "Your own login does not have: ..."). This limits the Operations Head, who creates Trip Desk logins.
 3. A granter whose ticks were reduced cannot manage logins of a role that needs the removed permissions, even if that login is ticked narrower. Keep this strict rule?
 4. Should alert notifications also follow the ticks?
 5. Some ticks depend on others (for example Trip steps without Trips and daily board). Nothing forces them together today.
-6. The Trip Desk role has no Excel import on this branch, so ticks cannot give it (ticks never add). If the desk should import, that is a role change.
+6. The Trip Desk role has Excel import since #34, so it has a tick for it too.
 
 ## Tests
 - `packages/permissions/src/features.test.ts`: null keeps all; ticks keep only ticked and ungrouped permissions; never adds; every grouped permission exists and is in one group only.
