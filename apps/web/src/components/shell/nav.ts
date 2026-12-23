@@ -53,7 +53,7 @@ import {
   UsersRound,
   Waypoints,
 } from "lucide-react";
-import { MILK_HOME, isMilkMoneyPath, isMilkPath } from "@/lib/milk/access";
+import { MILK_ANALYSIS_PATH, MILK_HOME, isMilkMoneyPath, isMilkPath } from "@/lib/milk/access";
 
 export interface NavItem {
   label: string;
@@ -88,9 +88,10 @@ export interface NavSection {
  */
 /**
  * The Milk section (demo data for now), in two groups: the day's running of the milk fleet, and the
- * reports and analysis. In the admin and desk menus; each item is shown only when canSeeMilk says so
- * (the admin-only pages, marked `money`, only for canSeeMilkMoney), and the pages check it again. The first two items are
- * also the Milk desk's phone tabs (bottom-nav.tsx).
+ * reports and analysis. In the Milk desk's menu; each item is shown only when canSeeMilk says so
+ * (the admin-only pages, marked `money`, never to a desk), and the pages check it again. The first
+ * two items are also the Milk desk's phone tabs (bottom-nav.tsx). The admin's menu has only
+ * MILK_ADMIN.
  */
 export const MILK_SECTION: NavSection = {
   title: "Milk",
@@ -121,6 +122,16 @@ export const MILK_ANALYSIS: NavSection = {
     { label: "Role preview", href: `${MILK_HOME}/roles`, icon: Eye, milk: true, money: true },
     { label: "Roadmap", href: `${MILK_HOME}/roadmap`, icon: Milestone, milk: true, money: true },
   ],
+};
+
+/**
+ * The admin's Milk menu (owner, 2026-12-24): one entry. A separate person runs Milk on the Milk desk
+ * login; the admin only views the analysis (profit, margins, how the work is running), as with the
+ * operations team. The other Milk pages stay reachable from that page's links and by address.
+ */
+export const MILK_ADMIN: NavSection = {
+  title: "Milk",
+  items: [{ label: "Milk analysis", href: MILK_ANALYSIS_PATH, icon: PieChart, milk: true, money: true }],
 };
 
 export const NAV: NavSection[] = [
@@ -164,8 +175,7 @@ export const NAV: NavSection[] = [
     title: "Data",
     items: [{ label: "Excel imports", href: "/imports", icon: FileUp, permission: "data.import" }],
   },
-  MILK_SECTION,
-  MILK_ANALYSIS,
+  MILK_ADMIN,
   {
     title: "Admin",
     items: [
@@ -314,7 +324,7 @@ const SHORT_TITLES: Record<string, string> = {
 export function titleFor(pathname: string): string {
   // The longest matching address wins, so /milk/cold-chain is "Cold chain", not "Milk overview".
   let best: NavItem | null = null;
-  for (const section of NAV) {
+  for (const section of [...NAV, MILK_SECTION, MILK_ANALYSIS]) {
     for (const item of section.items) {
       if ((pathname === item.href || pathname.startsWith(`${item.href}/`)) && item.href.length > (best?.href.length ?? 0)) best = item;
     }

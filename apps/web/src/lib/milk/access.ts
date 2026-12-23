@@ -42,8 +42,10 @@ export function canSeeMilkMoney(me: Pick<MeResponse, "membership" | "tenant"> | 
 }
 
 /**
- * The Milk pages for the Tenant Admin only: the two money pages, the Roadmap (add-on costs) and the
- * Role preview (which pages each login gets). A Milk desk never opens them.
+ * The Milk pages for the Tenant Admin only: Milk analysis (the admin's one Milk menu entry), the two
+ * money pages, the Roadmap (add-on costs) and the Role preview (which pages each login gets). A Milk
+ * desk never opens them.
  */
-export const MILK_MONEY_PATHS = [`${MILK_HOME}/profitability`, `${MILK_HOME}/reconciliation`, `${MILK_HOME}/roadmap`, `${MILK_HOME}/roles`] as const;
+export const MILK_ANALYSIS_PATH = `${MILK_HOME}/analysis`;
+export const MILK_MONEY_PATHS = [MILK_ANALYSIS_PATH, `${MILK_HOME}/profitability`, `${MILK_HOME}/reconciliation`, `${MILK_HOME}/roadmap`, `${MILK_HOME}/roles`] as const;
 export const isMilkMoneyPath = (pathname: string): boolean => MILK_MONEY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

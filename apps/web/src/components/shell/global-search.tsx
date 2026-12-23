@@ -10,7 +10,7 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { canSeeMilk, canSeeMilkMoney } from "@/lib/milk/access";
-import { FINANCE_NAV, NAV, canOpen, isFinanceRole } from "./nav";
+import { DESK_NAV, FINANCE_NAV, NAV, canOpen, isDeskRole, isFinanceRole } from "./nav";
 
 interface Result {
   type: "page" | "vehicle" | "driver" | "trip" | "vendor" | "customer";
@@ -66,8 +66,9 @@ export function GlobalSearch() {
   const isPlatformAdmin = useSession((s) => s.me?.user.isPlatformAdmin ?? false);
   const me = useSession((s) => s.me);
   const milk = canSeeMilk(me);
-  // the finance role searches its own pages only, like its menu
-  const menu = isFinanceRole(useSession((s) => s.me?.membership?.roleKey)) ? FINANCE_NAV : NAV;
+  // the finance role and the desks search their own pages only, like their menus
+  const roleKey = useSession((s) => s.me?.membership?.roleKey);
+  const menu = isFinanceRole(roleKey) ? FINANCE_NAV : isDeskRole(roleKey) ? DESK_NAV : NAV;
   // Pages match locally, so screens folded under "More" are one search away.
   const needle = debounced.toLowerCase();
   const pages: Result[] =
