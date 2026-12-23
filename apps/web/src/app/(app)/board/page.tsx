@@ -60,6 +60,64 @@ function GroupHeading({ status, count }: { status: BoardStatus; count: number })
   );
 }
 
+/** Driver initials for the small round badge (first letters of the first two words). */
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter((w) => /[a-z]/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?";
+
+/**
+ * Fleet at a glance: how many trucks are on a trip, and one bar split by status. Each part of the
+ * bar and each legend entry filters the board to that status. Read from across the room on the
+ * LED screen, so the headline number is large.
+ */
+function FleetSummary({ counts, total, value, onPick }: { counts: Record<BoardStatus, number>; total: number; value: BoardStatus | "all"; onPick: (s: BoardStatus | "all") => void }) {
+  if (!total) return null;
+  const onTripCount = counts.waiting_loading + counts.in_transit + counts.waiting_unloading;
+  const pct = Math.round((onTripCount / total) * 100);
+  return (
+    <section className="vms-card mb-4 grid gap-4 p-4 sm:p-5 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-8" aria-label="Fleet at a glance">
+      <div className="flex items-baseline gap-3">
+        <span className="num text-4xl leading-none font-semibold tracking-tight">{onTripCount}</span>
+        <span className="text-sm text-ink-3">
+          of <span className="num text-foreground">{total}</span> on a trip
+          <span className="block text-xs">{pct}% of the fleet working</span>
+        </span>
+      </div>
+      <div className="grid gap-3">
+        <div className="flex h-3 overflow-hidden rounded-full bg-surface-inset" role="img" aria-label={BOARD_ORDER.map((s) => `${BOARD_STATUS_LABELS[s]} ${counts[s]}`).join(", ")}>
+          {BOARD_ORDER.filter((s) => counts[s]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              tabIndex={-1}
+              aria-hidden
+              title={`${BOARD_STATUS_LABELS[s]}: ${counts[s]}`}
+              onClick={() => onPick(value === s ? "all" : s)}
+              className={cn("h-full border-r-2 border-[var(--card)] transition-opacity last:border-r-0", value !== "all" && value !== s && "opacity-30")}
+              style={{ width: `${(counts[s] / total) * 100}%`, background: BOARD_DOT[s] }}
+            />
+          ))}
+        </div>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[0.8125rem]">
+          {BOARD_ORDER.map((s) => (
+            <li key={s}>
+              <button type="button" onClick={() => onPick(value === s ? "all" : s)} aria-pressed={value === s} className={cn("inline-flex items-center gap-1.5 rounded-md text-ink-3 hover:text-foreground", value === s && "text-foreground")}>
+                <span className="size-2 rounded-full" style={{ background: BOARD_DOT[s] }} aria-hidden />
+                {BOARD_STATUS_LABELS[s]}
+                <span className="num font-semibold text-foreground">{counts[s]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Daily board: every truck and where it is in the day — the screen that replaces the AppSheet
  * "MRF Tracking" sheet. Each row offers one next step from the truck's actual state (assign trip,
@@ -152,7 +210,7 @@ function BoardScreen() {
           {MOVE[move].label}
         </Button>
       ) : r.status === "available" && can("trip.create") ? (
-        <Button size="sm" className={size} onClick={() => setDialog({ kind: "load", row: r })}>
+        <Button size="sm" variant="outline" className={cn(size, "text-brand-text")} onClick={() => setDialog({ kind: "load", row: r })}>
           <Plus aria-hidden /> Assign
         </Button>
       ) : r.status === "no_driver" && can("vehicle.assign") ? (
@@ -250,6 +308,8 @@ function BoardScreen() {
         }
       />
 
+      {q.data && <FleetSummary counts={rows.counts} total={rows.total} value={status} onPick={setStatus} />}
+
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative sm:max-w-sm sm:flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-ink-3" aria-hidden />
@@ -312,10 +372,10 @@ function BoardScreen() {
                   <GroupHeading status={r.status} count={rows.counts[r.status]} />
                 </li>
               )}
-              <li className="vms-card rounded-xl p-4">
+              <li className="vms-card board-card rounded-xl p-4" style={{ "--dot": BOARD_DOT[r.status] } as CSSProperties}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-base font-semibold">
+                    <Link href={`/vehicles/view?id=${r.vehicleId}`} className="board-plate text-base">
                       {r.registrationNumber}
                     </Link>
                     <p className="truncate text-[0.8125rem] text-ink-3">
@@ -397,26 +457,31 @@ function BoardScreen() {
                         </th>
                       </tr>
                     )}
-                    <tr className="align-top">
+                    <tr className="board-row align-top" style={{ "--dot": BOARD_DOT[r.status] } as CSSProperties}>
                       <td className="px-4 py-3">
-                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="text-[0.9375rem] font-semibold hover:underline">
+                        <Link href={`/vehicles/view?id=${r.vehicleId}`} className="board-plate text-[0.9375rem]">
                           {r.registrationNumber}
                         </Link>
-                        <p className="text-[0.8125rem] text-ink-3">
+                        <p className="mt-1 text-[0.8125rem] text-ink-3">
                           {r.vendorName}
                           {r.ownership === "market_hire" && " · market"}
                         </p>
                       </td>
                       <td className="px-3 py-3">
                         {r.driver ? (
-                          <>
-                            <p className="max-w-40 truncate font-medium" title={r.driver.name}>
-                              {r.driver.name}
-                            </p>
-                            <a href={`tel:${r.driver.phone}`} className="num text-[0.8125rem] text-ink-3 hover:text-foreground">
-                              {formatPhone(r.driver.phone)}
-                            </a>
-                          </>
+                          <div className="flex items-start gap-2.5">
+                            <span className="board-avatar" aria-hidden>
+                              {initials(r.driver.name)}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="max-w-40 truncate font-medium" title={r.driver.name}>
+                                {r.driver.name}
+                              </p>
+                              <a href={`tel:${r.driver.phone}`} className="num text-[0.8125rem] text-ink-3 hover:text-foreground">
+                                {formatPhone(r.driver.phone)}
+                              </a>
+                            </div>
+                          </div>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
@@ -438,7 +503,7 @@ function BoardScreen() {
                             )}
                           </>
                         ) : (
-                          <span className="text-muted-foreground">No load</span>
+                          <span className="text-ink-3">Ready for a load</span>
                         )}
                         {/* under 1440 px the place and KM sit here instead of their own column */}
                         {(r.location || r.odometerKm !== null) && (
