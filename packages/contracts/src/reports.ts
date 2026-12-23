@@ -34,6 +34,7 @@ export const REPORTS = [
   { key: "invoices", group: "Billing", title: "Invoices", description: "GST invoices with tax and balance.", filters: ["period", "customer", "status"], hidden: true },
   { key: "bills", group: "Billing", title: "Bills", description: "Supplier bills with tax and balance.", filters: ["period", "vendor", "status"], hidden: true },
   { key: "payments", group: "Billing", title: "Payments", description: "Receipts and supplier payments.", filters: ["period", "customer", "status"], hidden: true },
+  { key: "stoppage", group: "Tracking", title: "Stoppage and distance", description: "Stops of 5 minutes or more with their location or zone, stopped, running and idle time and distance driven (choose a vehicle and up to 31 days).", filters: ["period", "vendor", "vehicle"] },
   { key: "gps_history", group: "Tracking", title: "GPS history", description: "Positions of one vehicle (choose a vehicle and up to 7 days).", filters: ["period", "vehicle"], hidden: true },
   { key: "geofence_events", group: "Tracking", title: "Geofence events", description: "Entries, exits and dwell at geofences.", filters: ["period", "vendor", "vehicle"], hidden: true },
   { key: "alert_history", group: "Tracking", title: "Alert history", description: "Alerts with how long they took to acknowledge and resolve.", filters: ["period", "vendor", "vehicle", "status", "category"], hidden: true },

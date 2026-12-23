@@ -13,6 +13,7 @@ import ExcelJS from "exceljs";
 import { buildCardReport } from "./card-reports";
 import { reportCell, reportCsvValue } from "./cells";
 import { buildFinanceReport } from "./finance-reports";
+import { buildStoppageReport, STOPPAGE_MAX_DAYS } from "./stoppage-report";
 import { estimateToll, roadKm, TOLL_CLASSES, type TollClass } from "./toll-estimate";
 
 // Port of apps/api/src/modules/reports/reports.service.ts. The SQL joins become lookups by id
@@ -69,6 +70,7 @@ const NEEDS: Partial<Record<ReportKey, Permission>> = {
   advance_status: "advance.read",
   driver_payments: "advance.read",
   monthly_finance: "finance.read",
+  stoppage: "tracking.read",
   gps_history: "tracking.read",
   geofence_events: "tracking.read",
   alert_history: "alert.read",
@@ -107,12 +109,13 @@ export class ReportsService {
     const def = REPORTS.find((r) => r.key === key);
     if (!def) throw Errors.notFound("Report");
     if (!this.allowed(actor, key)) throw Errors.forbidden();
-    if (key === "gps_history" && !q.vehicleId) throw Errors.validation([{ path: "vehicleId", message: "Choose a vehicle" }]);
+    if ((key === "gps_history" || key === "stoppage") && !q.vehicleId) throw Errors.validation([{ path: "vehicleId", message: "Choose a vehicle" }]);
     const settings = await tenantSettings();
     const to = q.to ?? settings.today;
-    const from = q.from ?? (key === "fuel_by_bunk" ? to : addDays(to, key === "gps_history" ? -1 : -30));
+    const from = q.from ?? (key === "fuel_by_bunk" ? to : addDays(to, key === "gps_history" ? -1 : key === "stoppage" ? -6 : -30));
     if (from > to) throw Errors.validation([{ path: "to", message: "The end must be after the start" }]);
     if (key === "gps_history" && Date.parse(to) - Date.parse(from) > 7 * 86_400_000) throw Errors.validation([{ path: "from", message: "GPS history covers at most 7 days" }]);
+    if (key === "stoppage" && (Date.parse(to) - Date.parse(from)) / 86_400_000 >= STOPPAGE_MAX_DAYS) throw Errors.validation([{ path: "from", message: `The stoppage report covers at most ${STOPPAGE_MAX_DAYS} days` }]);
     const ctx: Ctx = {
       q,
       from,
@@ -818,6 +821,9 @@ export class ReportsService {
           totals: { party: `In ${inflow} · out ${outflow}`, amount: subtractAmounts(inflow, outflow), advance: sumMoney(out, "advance") },
         };
       }
+
+      case "stoppage":
+        return buildStoppageReport(q.vehicleId!, c.fromTs, c.toTs);
 
       case "gps_history": {
         const rows = await col("telemetry_points").find({ vehicleId: q.vehicleId, ts: tsRange }, { sort: { ts: 1 }, limit: MAX_ROWS + 1 }).toArray();

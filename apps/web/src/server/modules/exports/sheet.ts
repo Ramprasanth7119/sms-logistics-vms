@@ -49,6 +49,8 @@ export function dateTimeCell(v: string | Date | null | undefined): Date | null {
 
 function cell(type: SheetColumnType, v: string | number | boolean | null | undefined): ExcelJS.CellValue {
   if (v === null || v === undefined || v === "") return null;
+  // "No data", said in the file rather than left looking like a gap or a zero.
+  if (v === "—") return v;
   switch (type) {
     case "money":
       return moneyCell(typeof v === "boolean" ? null : v);

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MAX_CREDIT_DAYS, type TripBilling, type TripBillingUpdate, type TripDetail, UNBILLED_REASON_LABELS, UNBILLED_REASONS, type UnbilledReason } from "@vms/contracts";
-import { Banknote, CircleCheck, Clock, Loader2 } from "lucide-react";
+import { MAX_CREDIT_DAYS, PART_PAID_DESK_HINT, TRIP_PAYMENT_LABELS, type TripBilling, type TripBillingUpdate, type TripDetail, UNBILLED_REASON_LABELS, UNBILLED_REASONS, type UnbilledReason } from "@vms/contracts";
+import { Banknote, CircleCheck, CircleDollarSign, Clock, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, NativeSelect, TextInput } from "@/components/common/field";
@@ -14,28 +14,55 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useTenantKey } from "@/lib/api/queries";
 import { useCan } from "@/lib/auth/session";
 import { localToday } from "@/lib/dates";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoneyExact } from "@/lib/format";
 
 const PAYMENT_STATUS = {
   unbilled: { label: "Unbilled", icon: Clock, cls: TONE.warning },
   billed: { label: "Billed", icon: Banknote, cls: TONE.info },
   billed_soon: { label: "Billed", icon: Banknote, cls: TONE.warning },
+  part_paid: { label: "Partially billed", icon: CircleDollarSign, cls: TONE.info },
+  part_paid_soon: { label: "Partially billed", icon: CircleDollarSign, cls: TONE.warning },
   paid: { label: "Paid", icon: CircleCheck, cls: TONE.good },
 };
 
-/** "Billed · 2 days left", "Billed · due today", "Billed · 3 days overdue", "Unbilled", "Paid". */
+/** "Billed · 2 days left", "Billed · due today", "Billed · 3 days overdue", "Partially billed · 2 days left", "Unbilled", "Paid". */
 export function paymentLabel(b: TripBilling): string {
-  if (b.status !== "billed" || b.daysLeft === null) return PAYMENT_STATUS[b.status].label;
-  if (b.daysLeft < 0) return `Billed · ${-b.daysLeft} day${b.daysLeft === -1 ? "" : "s"} overdue`;
-  if (b.daysLeft === 0) return "Billed · due today";
-  return `Billed · ${b.daysLeft} day${b.daysLeft === 1 ? "" : "s"} left`;
+  const open = b.status === "billed" || b.status === "part_paid";
+  if (!open || b.daysLeft === null) return TRIP_PAYMENT_LABELS[b.status];
+  const name = TRIP_PAYMENT_LABELS[b.status];
+  if (b.daysLeft < 0) return `${name} · ${-b.daysLeft} day${b.daysLeft === -1 ? "" : "s"} overdue`;
+  if (b.daysLeft === 0) return `${name} · due today`;
+  return `${name} · ${b.daysLeft} day${b.daysLeft === 1 ? "" : "s"} left`;
 }
 
-/** The payment status as a pill (trips list and trip page). */
-export function PaymentPill({ billing, className }: { billing: TripBilling | undefined; className?: string }) {
+/**
+ * Why a trip is "Partially billed", in plain words: "Billed · ₹2,000 received of ₹5,000 · ₹3,000 still due by 25 Dec 2026".
+ * A Trip Desk login has no amounts, so it gets "Some payment received, balance due". Null for any other status.
+ */
+export function paymentHint(b: TripBilling | undefined): string | null {
+  if (!b || b.status !== "part_paid") return null;
+  if (!b.receivedAmount || !b.billedAmount) return PART_PAID_DESK_HINT;
+  const due = formatMoneyExact(String(Math.max(Number(b.billedAmount) - Number(b.receivedAmount), 0).toFixed(2)));
+  return `Billed · ${formatMoneyExact(b.receivedAmount)} received of ${formatMoneyExact(b.billedAmount)} · ${due} still due${b.dueDate ? ` by ${formatDate(b.dueDate)}` : ""}`;
+}
+
+/** The payment status as a pill (trips list and trip page). Hover shows why a trip is Partially billed; `hint` prints it below. */
+export function PaymentPill({ billing, className, hint = false }: { billing: TripBilling | undefined; className?: string; hint?: boolean }) {
   if (!billing) return null;
-  const warn = billing.status === "billed" && billing.daysLeft !== null && billing.daysLeft <= 3;
-  return <StatusPill styles={PAYMENT_STATUS} value={warn ? "billed_soon" : billing.status} label={paymentLabel(billing)} className={className} />;
+  const open = billing.status === "billed" || billing.status === "part_paid";
+  const warn = open && billing.daysLeft !== null && billing.daysLeft <= 3;
+  const value = warn ? `${billing.status}_soon` : billing.status;
+  const why = paymentHint(billing);
+  const pill = <StatusPill styles={PAYMENT_STATUS} value={value} label={paymentLabel(billing)} className={className} />;
+  if (!why) return pill;
+  return hint ? (
+    <span className="grid gap-1">
+      {pill}
+      <span className="text-[0.8125rem] text-muted-foreground">{why}</span>
+    </span>
+  ) : (
+    <span title={why}>{pill}</span>
+  );
 }
 
 /** Finance section of a trip: Unbilled (with a reason), Billed (bill date, invoice no., credit days) or Paid. */
@@ -48,7 +75,7 @@ export function TripFinance({ trip }: { trip: TripDetail }) {
   return (
     <Panel title="Payment status" description="Billing and payment follow-up for this trip.">
       <div className="grid gap-2 text-sm">
-        <PaymentPill billing={b} className="w-fit" />
+        <PaymentPill billing={b} className="w-fit" hint />
         {b.status === "unbilled" && <p className="text-muted-foreground">{b.unbilledReason ? `Reason: ${b.unbilledReason === "other" ? (b.unbilledNote ?? "Other") : UNBILLED_REASON_LABELS[b.unbilledReason]}` : "No reason noted yet."}</p>}
         {b.status !== "unbilled" && (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -60,6 +87,14 @@ export function TripFinance({ trip }: { trip: TripDetail }) {
             <dd>{b.creditDays}</dd>
             <dt className="text-muted-foreground">Due date</dt>
             <dd>{formatDate(b.dueDate)}</dd>
+            {b.status === "part_paid" && (
+              <>
+                <dt className="text-muted-foreground">Received so far</dt>
+                <dd>{formatMoneyExact(b.receivedAmount ?? "0")}</dd>
+                <dt className="text-muted-foreground">Balance due</dt>
+                <dd>{formatMoneyExact(Math.max(Number(b.billedAmount ?? 0) - Number(b.receivedAmount ?? 0), 0).toFixed(2))}</dd>
+              </>
+            )}
             {b.status === "paid" && (
               <>
                 <dt className="text-muted-foreground">Paid on</dt>
@@ -91,10 +126,13 @@ function BillingForm({ trip, billing, onDone }: { trip: TripDetail; billing: Tri
   const [invoiceNumber, setInvoiceNumber] = useState(billing.invoiceNumber ?? "");
   const [creditDays, setCreditDays] = useState(String(billing.creditDays ?? 0));
   const [paidDate, setPaidDate] = useState(billing.paidDate ?? localToday());
+  const [received, setReceived] = useState(billing.receivedAmount ?? "");
   const body = (): TripBillingUpdate =>
     status === "unbilled"
       ? { status, unbilledReason: reason, ...(reason === "other" ? { unbilledNote: note.trim() } : {}), version: trip.version }
-      : status === "billed"
+      : status === "part_paid"
+        ? { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), receivedAmount: received.trim(), version: trip.version }
+        : status === "billed"
         ? { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), version: trip.version }
         : { status, billDate, invoiceNumber: invoiceNumber.trim(), creditDays: Number(creditDays), paidDate, version: trip.version };
   const m = useMutation({
@@ -111,7 +149,8 @@ function BillingForm({ trip, billing, onDone }: { trip: TripDetail; billing: Tri
   const invalid =
     (status === "unbilled" && reason === "other" && !note.trim()) ||
     (status !== "unbilled" && (!invoiceNumber.trim() || !billDate || !Number.isInteger(credit) || credit < 0 || credit > MAX_CREDIT_DAYS)) ||
-    (status === "paid" && (!paidDate || paidDate < billDate));
+    (status === "paid" && (!paidDate || paidDate < billDate)) ||
+    (status === "part_paid" && (!/^\d{1,12}(\.\d{1,2})?$/.test(received.trim()) || Number(received) <= 0 || (!!trip.incomeAmount && Number(received) >= Number(trip.incomeAmount))));
   return (
     <form
       className="grid gap-3 rounded-md border border-border p-3"
@@ -125,6 +164,7 @@ function BillingForm({ trip, billing, onDone }: { trip: TripDetail; billing: Tri
           <NativeSelect id={id} value={status} onChange={(e) => setStatus(e.target.value as TripBilling["status"])}>
             <option value="unbilled">Unbilled</option>
             <option value="billed">Billed</option>
+            <option value="part_paid">Partially billed (some money received)</option>
             <option value="paid">Paid</option>
           </NativeSelect>
         )}
@@ -161,6 +201,11 @@ function BillingForm({ trip, billing, onDone }: { trip: TripDetail; billing: Tri
             )}
           </Field>
         </>
+      )}
+      {status === "part_paid" && (
+        <Field label="Amount received so far (₹)" hint={trip.incomeAmount ? `Trip freight is ${formatMoneyExact(trip.incomeAmount)}. If all of it is received, choose Paid.` : "Enter the trip freight first."}>
+          {(id, d) => <TextInput id={id} aria-describedby={d} inputMode="decimal" value={received} onChange={(e) => setReceived(e.target.value)} />}
+        </Field>
       )}
       {status === "paid" && <Field label="Paid date">{(id, d) => <TextInput id={id} aria-describedby={d} type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />}</Field>}
       <div className="flex gap-2">

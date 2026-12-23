@@ -6,7 +6,9 @@ import { Errors } from "@/server/core/errors";
 import { col, tx } from "@/server/core/mongo";
 import { route } from "@/server/core/router";
 import { analyticsService } from "./analytics.service";
+import { driverScoreService } from "./driver-score.service";
 import { reportsService } from "./reports.service";
+import { driverScoreQuery } from "@/lib/driver-score";
 import { HEAVY_THROTTLE } from "@/server/core/rate-limit";
 
 // Port of apps/api/src/modules/reports/reports.controller.ts.
@@ -62,3 +64,6 @@ route({
 });
 
 route({ method: "GET", path: "/analytics", access: { permissions: ["report.read", "finance.read"] }, query: analyticsQuery, handler: ({ query }) => analyticsService.compute(query) });
+
+/** Weekly and monthly driver scores (no amounts). Drivers themselves do not see the office sheet. */
+route({ method: "GET", path: "/driver-scores", access: { permissions: ["driver.read", "report.read"] }, denySelf: true, query: driverScoreQuery, handler: ({ query }) => driverScoreService.sheet(query) });

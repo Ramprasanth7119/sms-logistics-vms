@@ -165,9 +165,10 @@ export function demoOverview(today: string, now = new Date()): DashboardOverview
 
 /** The four trip payment totals that go with the demo dashboard. */
 export const DEMO_PAYMENTS: TripPaymentSummary = {
-  unbilled: { trips: 64, amount: "2845600.00", withoutFreight: 0 },
-  billed: { trips: 118, amount: "5214300.00", withoutFreight: 0 },
-  overdue: { trips: 21, amount: "938400.00", withoutFreight: 0 },
-  paid: { trips: 221, amount: "9724000.00", withoutFreight: 0 },
+  unbilled: { trips: 64, amount: "2845600.00", withoutFreight: 0, received: "0.00" },
+  billed: { trips: 118, amount: "5214300.00", withoutFreight: 0, received: "612000.00" },
+  part_paid: { trips: 14, amount: "1180000.00", withoutFreight: 0, received: "612000.00" },
+  overdue: { trips: 21, amount: "938400.00", withoutFreight: 0, received: "0.00" },
+  paid: { trips: 221, amount: "9724000.00", withoutFreight: 0, received: "9724000.00" },
   clients: [],
 };

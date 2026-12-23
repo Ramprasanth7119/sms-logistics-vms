@@ -420,6 +420,7 @@ export class BillingService {
           if (cmp(paid, inv.total) > 0) throw Errors.validation([{ path: `allocations.${i}`, message: `More than the balance of ${inv.number}` }]);
           await col("invoices").updateOne({ _id: inv._id }, { $set: { paid, status: paymentStatus(inv.total, paid) === "paid" ? "paid" : "partially_paid" }, $inc: bumpVersion });
           if (paymentStatus(inv.total, paid) === "paid") await tripBillingService.invoicePaid(inv._id as string, input.paymentDate);
+          else await tripBillingService.invoicePartPaid(inv._id as string, paid, inv.total);
         } else {
           if (!a.billId || a.invoiceId) throw Errors.validation([{ path: `allocations.${i}`, message: "Apply payments to bills" }]);
           const b = await this.lockBill(a.billId);
