@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Clock, Fuel, Gauge, Route, Snowflake, Truck, Wrench } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { TrendLineChart } from "@/components/charts/line-chart";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
@@ -12,19 +13,10 @@ import { dailySeries, fleetCounts, type FleetView, kmInWindow, positions } from 
 import { temperatureSeries } from "@/lib/milk/telemetry";
 import type { TempStatus } from "@/lib/milk/temperature";
 import type { ClientId, LivePosition, LiveState } from "@/lib/milk/types";
+import { ALERT_PAGE } from "./alerts";
 import { MilkCamera, MilkVehiclesLayer } from "./milk-map";
 import { useSampleClock } from "./milk-page";
 import { CLIENT_NAME, dayTime, nf, Pill, SeverityPill, STATE_LABEL, STATE_TONE, TEMP_STATUS, tempRank } from "./milk-ui";
-
-const ALERT_LINK: Record<string, string> = {
-  temperature: "/milk/cold-chain",
-  low_mileage: "/milk/fuel",
-  fuel_anomaly: "/milk/fuel",
-  delay: "/milk/tracking",
-  stoppage: "/milk/tracking",
-  deviation: "/milk/tracking",
-  gps_offline: "/milk/tracking",
-};
 
 const MAP_STATES: LiveState[] = ["moving", "loading", "idle", "stopped", "offline"];
 /** The same colours as the dots on the map (milk-map.tsx stateColors). */
@@ -82,7 +74,16 @@ function LiveMap({ view, pos }: { view: FleetView; pos: LivePosition[] }) {
 function Attention({ view }: { view: FleetView }) {
   const items = view.alerts.filter((a) => a.severity !== "info");
   return (
-    <Panel title="Needs attention" description={`${items.length} critical and warning items.`} bodyClassName="p-0">
+    <Panel
+      title="Needs attention"
+      description={`${items.length} critical and warning items.`}
+      actions={
+        <Link href="/milk/alerts" className={openLink}>
+          All alerts
+        </Link>
+      }
+      bodyClassName="p-0"
+    >
       {items.length === 0 ? (
         <EmptyState icon={Gauge} title="Nothing needs attention" text="No critical or warning alerts right now." />
       ) : (
@@ -97,11 +98,9 @@ function Attention({ view }: { view: FleetView }) {
                 </p>
                 <p className="text-[0.8125rem] text-ink-3">{dayTime(a.at)}</p>
               </div>
-              {ALERT_LINK[a.type] && (
-                <Link href={ALERT_LINK[a.type]!} className={openLink}>
-                  Open
-                </Link>
-              )}
+              <Link href={ALERT_PAGE[a.type]} className={openLink}>
+                Open
+              </Link>
             </li>
           ))}
         </ul>
@@ -195,24 +194,26 @@ function Live({ view }: { view: FleetView }) {
   const atMs = useSampleClock(view.nowMs);
   const pos = useMemo(() => positions(view, atMs), [view, atMs]);
   const c = fleetCounts(view, pos);
+  const router = useRouter();
+  const go = (page: string) => () => router.push(`/milk/${page}`);
   return (
     <>
       {/* Each strip has its own bottom margin; take back the grid gap under the second. */}
       <div className="-mb-4">
         <SummaryStrip
           items={[
-            { label: "Vehicles", value: c.registered, icon: Truck, tone: "brand" },
-            { label: "Moving now", value: c.inTransit, icon: Route, tone: "good" },
-            { label: "Idle or stopped", value: c.idle, icon: Clock, tone: "warn" },
-            { label: "Delayed trips", value: c.delayed, icon: AlertTriangle, tone: c.delayed ? "bad" : "neutral" },
+            { label: "Vehicles", onClick: go("fleet"), value: c.registered, icon: Truck, tone: "brand" },
+            { label: "Moving now", onClick: go("tracking"), value: c.inTransit, icon: Route, tone: "good" },
+            { label: "Idle or stopped", onClick: go("tracking"), value: c.idle, icon: Clock, tone: "warn" },
+            { label: "Delayed trips", onClick: go("trips"), value: c.delayed, icon: AlertTriangle, tone: c.delayed ? "bad" : "neutral" },
           ]}
         />
         <SummaryStrip
           items={[
-            { label: "Temperature alerts", value: c.tempAlerts, icon: Snowflake, tone: c.tempAlerts ? "bad" : "good" },
-            { label: "Maintenance alerts", value: c.maintAlerts, icon: Wrench, tone: c.maintAlerts ? "warn" : "good" },
-            { label: "Km today", value: nf(c.kmToday), icon: Gauge, tone: "info" },
-            { label: "Diesel today (L)", value: nf(c.fuelLitresToday), icon: Fuel, tone: "info" },
+            { label: "Temperature alerts", onClick: go("alerts"), value: c.tempAlerts, icon: Snowflake, tone: c.tempAlerts ? "bad" : "good" },
+            { label: "Maintenance alerts", onClick: go("maintenance"), value: c.maintAlerts, icon: Wrench, tone: c.maintAlerts ? "warn" : "good" },
+            { label: "Km today", onClick: go("trips"), value: nf(c.kmToday), icon: Gauge, tone: "info" },
+            { label: "Diesel today (L)", onClick: go("fuel"), value: nf(c.fuelLitresToday), icon: Fuel, tone: "info" },
           ]}
         />
       </div>

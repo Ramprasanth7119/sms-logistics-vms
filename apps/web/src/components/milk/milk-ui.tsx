@@ -34,3 +34,14 @@ export const dayTime = (iso: string) => `${dayMonth(iso)}, ${hhmm(iso)}`;
 export const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`);
 
 export const CLIENT_NAME: Record<string, string> = { hatsun: "Hatsun", elanadu: "Elanadu", shreeja: "Shreeja" };
+
+/** Rupees, with the minus sign in front. */
+export const inr = (n: number) => `${n < 0 ? "−" : ""}₹${nf(Math.abs(Math.round(n)))}`;
+/** A calendar date (yyyy-mm-dd) as "05 Dec 2026". */
+export const isoDay = (iso: string) => new Date(`${iso}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+export const TH = "px-4 py-2.5 font-medium whitespace-nowrap";
+export const THR = `${TH} text-right`;
+export const TD = "px-4 py-3 whitespace-nowrap";
+export const TDR = `num ${TD} text-right`;
+export const LINK = "text-[0.8125rem] font-medium whitespace-nowrap underline underline-offset-2";

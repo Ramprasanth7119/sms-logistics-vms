@@ -4,7 +4,7 @@ import { Milk, ShieldOff } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { useSession } from "@/lib/auth/session";
-import { canSeeMilk } from "@/lib/milk/access";
+import { canSeeMilk, canSeeMilkMoney } from "@/lib/milk/access";
 import { milkView } from "@/lib/milk/clock";
 import type { FleetView } from "@/lib/milk/engine";
 
@@ -49,17 +49,25 @@ export function MilkPage({
   title,
   description,
   actions,
+  money,
   children,
 }: {
   title: string;
   description?: React.ReactNode;
   actions?: React.ReactNode;
-  children: (view: FleetView) => React.ReactNode;
+  /** A page with freight income, cost or billing: the Tenant Admin only. */
+  money?: boolean;
+  /** `money`: this login may see amounts (canSeeMilkMoney). */
+  children: (view: FleetView, money: boolean) => React.ReactNode;
 }) {
   const me = useSession((s) => s.me);
   const view = useMilkView();
   if (!canSeeMilk(me)) {
-    return <EmptyState icon={ShieldOff} title="No access" text="The Milk section is for the admin and finance logins, and for logins that work for the Milk client." />;
+    return <EmptyState icon={ShieldOff} title="No access" text="The Milk section is for the admin login and for logins that work for the Milk client." />;
+  }
+  const seesMoney = canSeeMilkMoney(me);
+  if (money && !seesMoney) {
+    return <EmptyState icon={ShieldOff} title="No access" text="Profitability and reconciliation are for the admin login only." />;
   }
   if (!view) {
     return (
@@ -85,7 +93,7 @@ export function MilkPage({
       <p role="note" className="mb-4 rounded-xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-2">
         <b className="font-semibold">Demo data.</b> No reefer sensor, fuel card or client statement is connected yet. These figures are generated in your browser to show how the pages will work, and nothing is saved. Vehicle numbers and driver names are made up.
       </p>
-      {children(view)}
+      {children(view, seesMoney)}
     </div>
   );
 }

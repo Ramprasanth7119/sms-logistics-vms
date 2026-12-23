@@ -9,7 +9,7 @@ import { useTenantKey } from "@/lib/api/queries";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatRegistration } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { canSeeMilk } from "@/lib/milk/access";
+import { canSeeMilk, canSeeMilkMoney } from "@/lib/milk/access";
 import { FINANCE_NAV, NAV, canOpen, isFinanceRole } from "./nav";
 
 interface Result {
@@ -73,7 +73,7 @@ export function GlobalSearch() {
   const pages: Result[] =
     debounced.length >= 2
       ? menu.flatMap((s) => s.items)
-          .filter((i) => canOpen(i, can, isPlatformAdmin, milk) && i.label.toLowerCase().includes(needle))
+          .filter((i) => canOpen(i, can, isPlatformAdmin, milk, canSeeMilkMoney(me)) && i.label.toLowerCase().includes(needle))
           .slice(0, 4)
           .map((i) => ({ type: "page" as const, id: i.href, title: i.label, subtitle: null }))
       : [];

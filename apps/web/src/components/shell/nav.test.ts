@@ -28,10 +28,17 @@ describe("Milk section in the menu", () => {
     visibleNav(held(role), false, true, role, milk)
       .flatMap((s) => s.items.map((i) => i.href))
       .filter((h) => h === "/milk" || h.startsWith("/milk/"));
-  const SIX = ["/milk", "/milk/tracking", "/milk/cold-chain", "/milk/fuel", "/milk/report", "/milk/tankers"];
+  const DAILY = ["/milk", "/milk/tracking", "/milk/alerts", "/milk/trips", "/milk/cold-chain", "/milk/fuel", "/milk/tankers", "/milk/fleet", "/milk/drivers", "/milk/maintenance"];
+  const DESK_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/settings"];
+  const ADMIN_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/profitability", "/milk/reconciliation", "/milk/settings"];
 
-  it("gives the admin and a Milk desk the six Milk pages", () => {
-    for (const role of ["tenant_admin", "trip_desk"] as const) expect(milkLinks(role, true), role).toEqual(SIX);
+  it("gives the admin every Milk page, and a Milk desk all but the two money pages", () => {
+    expect(milkLinks("tenant_admin", true)).toEqual(ADMIN_PAGES);
+    expect(milkLinks("trip_desk", true)).toEqual(DESK_PAGES);
+  });
+  it("keeps the money pages out of a Milk desk's addresses", () => {
+    for (const path of ["/milk/profitability", "/milk/reconciliation", "/milk/reconciliation/x"]) expect(deskMayOpen(path, true), path).toBe(false);
+    for (const path of DESK_PAGES) expect(deskMayOpen(path, true), path).toBe(true);
   });
   it("keeps them out of the finance and operations menus", () => {
     expect(milkLinks("finance_manager", true)).toEqual([]);
@@ -58,7 +65,11 @@ describe("a Milk desk's menu and home", () => {
   const links = (milk: boolean) => visibleNav(can, false, true, "trip_desk", milk).flatMap((s) => s.items.map((i) => i.href));
 
   it("lands on the Command Center, with the Milk pages and also Trips and Sheet", () => {
-    expect(links(true)).toEqual(["/milk", "/milk/tracking", "/milk/cold-chain", "/milk/fuel", "/milk/report", "/milk/tankers", "/trips", "/trips/sheet"]);
+    const shown = links(true);
+    expect(shown.slice(-2)).toEqual(["/trips", "/trips/sheet"]);
+    expect(shown).toHaveLength(16);
+    expect(shown).not.toContain("/milk/profitability");
+    expect(shown).not.toContain("/milk/reconciliation");
     expect(deskHome(true)).toBe("/milk");
   });
   it("leaves every other desk as it was", () => {

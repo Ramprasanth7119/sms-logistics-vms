@@ -32,3 +32,28 @@ export const DEFAULT_SETTINGS: MilkSettings = {
   docWarnDays: 30,
   odoMismatchPct: 8,
 };
+
+/** Money assumptions and billing tolerances: only the admin's Profitability and Reconciliation pages use them. */
+export interface MilkRates {
+  /** ASSUMED freight rates (no billing data supplied), ₹ per loaded km. */
+  assumedRateAcPerKm: number;
+  assumedRateTankerPerKm: number;
+  /** ASSUMED driver cost per trip-day and toll per km. */
+  assumedDriverCostPerDay: number;
+  assumedTollPerKm: number;
+  /** Reconciliation: allowed km difference, % of GPS km and absolute km (the larger wins). */
+  reconTolerancePct: number;
+  reconToleranceKm: number;
+  /** Reconciliation: the statement date may differ from the GPS trip date by this many days. */
+  reconDateWindowDays: number;
+}
+
+export const DEFAULT_RATES: MilkRates = {
+  assumedRateAcPerKm: 62,
+  assumedRateTankerPerKm: 78,
+  assumedDriverCostPerDay: 1_150,
+  assumedTollPerKm: 2.4,
+  reconTolerancePct: 3,
+  reconToleranceKm: 5,
+  reconDateWindowDays: 1,
+};

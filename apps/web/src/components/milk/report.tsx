@@ -113,7 +113,7 @@ export function MilkReport({ view }: { view: FleetView }) {
   const shown = report.findings.filter((f) => (show === "all" || (show === "open" ? !state(f) : state(f) === show)) && (cat === "all" || f.category === cat));
   const s = report.stats;
 
-  // One line per question management asks (AIF-RPT-06). Profit and loss by vehicle or route needs billing data (phase 2).
+  // One line per question management asks (AIF-RPT-06). Profit and loss is on its own page, with amounts, for the admin.
   const first = (c: FindingCategory) => report.findings.find((f) => f.category === c && f.severity !== "info");
   const glance: { label: string; text: string | undefined }[] = [
     { label: "Which truck is late", text: first("delay")?.title },
@@ -157,7 +157,7 @@ export function MilkReport({ view }: { view: FleetView }) {
           ))}
           <div className="grid gap-1 px-5 py-3 sm:grid-cols-[16rem_1fr] sm:px-6">
             <dt className="text-sm text-ink-3">Which vehicle or route makes a loss</dt>
-            <dd className="text-sm text-ink-3">Needs the client freight statements (coming in the next phase).</dd>
+            <dd className="text-sm text-ink-3">On the Profitability page (admin login only).</dd>
           </div>
         </dl>
       </Panel>

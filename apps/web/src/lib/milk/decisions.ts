@@ -12,6 +12,8 @@ export type Decisions = Record<string, Decision>;
 
 const KEY = "vms:milk.decisions";
 const SEEN_KEY = "vms:milk.seen";
+const ACK_KEY = "vms:milk.acked";
+const RECON_KEY = "vms:milk.recon";
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
 
@@ -69,3 +71,8 @@ function useStored<T>(key: string): [Record<string, T>, (id: string, value: T | 
 export const useDecisions = () => useStored<Decision>(KEY);
 /** Temperature alerts marked as seen, by alert key (vehicle + start): the time it was seen. */
 export const useSeenAlerts = () => useStored<string>(SEEN_KEY);
+/** Alerts acknowledged on the Alerts page, by alert id: the time it was done. */
+export const useAckedAlerts = () => useStored<string>(ACK_KEY);
+/** What the admin decided about a billing difference, by statement line. No record changes. */
+export type ReconAction = "accept" | "raise" | "error";
+export const useReconReviews = () => useStored<ReconAction>(RECON_KEY);

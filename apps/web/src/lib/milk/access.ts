@@ -32,3 +32,14 @@ export function isMilkDesk(me: Pick<MeResponse, "membership"> | null | undefined
 export const MILK_HOME = "/milk";
 /** Is this address inside the Milk section? */
 export const isMilkPath = (pathname: string): boolean => pathname === MILK_HOME || pathname.startsWith(`${MILK_HOME}/`);
+
+/**
+ * The Milk money pages (Profitability and Reconciliation) show freight income, cost and billing:
+ * the Tenant Admin only, never the Milk desk (a Trip Desk sees no amounts).
+ */
+export function canSeeMilkMoney(me: Pick<MeResponse, "membership" | "tenant"> | null | undefined): boolean {
+  return canSeeMilk(me) && me?.membership?.scopeType === "tenant";
+}
+
+export const MILK_MONEY_PATHS = [`${MILK_HOME}/profitability`, `${MILK_HOME}/reconciliation`] as const;
+export const isMilkMoneyPath = (pathname: string): boolean => MILK_MONEY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

@@ -41,8 +41,17 @@ import {
   Sparkles,
   Container,
   LayoutGrid,
+  BrainCircuit,
+  FileSpreadsheet,
+  Scale,
+  Siren,
+  SlidersHorizontal,
+  TrendingUp,
+  Truck,
+  UsersRound,
+  Waypoints,
 } from "lucide-react";
-import { MILK_HOME, isMilkPath } from "@/lib/milk/access";
+import { MILK_HOME, isMilkMoneyPath, isMilkPath } from "@/lib/milk/access";
 
 export interface NavItem {
   label: string;
@@ -55,6 +64,8 @@ export interface NavItem {
   phase?: number;
   /** Milk section page: shown only to logins that may see Milk (lib/milk/access.ts canSeeMilk). */
   milk?: boolean;
+  /** A Milk page with amounts: the Tenant Admin only (lib/milk/access.ts canSeeMilkMoney). */
+  money?: boolean;
   /** Not in the sidebar: reached from the top bar (user menu, sync status, bell). Kept for page titles. */
   hidden?: boolean;
 }
@@ -74,19 +85,36 @@ export interface NavSection {
  * (Ctrl K) finds them all.
  */
 /**
- * The Milk section (demo data for now): Command Center, live tracking, cold chain, diesel and
- * mileage, the daily report and the tankers. In the admin and desk menus; each item is shown only
- * when canSeeMilk says so, and the pages check it again.
+ * The Milk section (demo data for now), in two groups: the day's running of the milk fleet, and the
+ * reports and analysis. In the admin and desk menus; each item is shown only when canSeeMilk says so
+ * (the money pages only for canSeeMilkMoney), and the pages check it again. The first two items are
+ * also the Milk desk's phone tabs (bottom-nav.tsx).
  */
 export const MILK_SECTION: NavSection = {
   title: "Milk",
   items: [
     { label: "Command Center", href: MILK_HOME, icon: LayoutGrid, milk: true },
     { label: "Live tracking", href: `${MILK_HOME}/tracking`, icon: Milk, milk: true },
+    { label: "Alerts", href: `${MILK_HOME}/alerts`, icon: Siren, milk: true },
+    { label: "Milk trips", href: `${MILK_HOME}/trips`, icon: Waypoints, milk: true },
     { label: "Cold chain", href: `${MILK_HOME}/cold-chain`, icon: Snowflake, milk: true },
     { label: "Fuel and mileage", href: `${MILK_HOME}/fuel`, icon: Fuel, milk: true },
-    { label: "Daily report", href: `${MILK_HOME}/report`, icon: Sparkles, milk: true },
     { label: "Tankers", href: `${MILK_HOME}/tankers`, icon: Container, milk: true },
+    { label: "Fleet", href: `${MILK_HOME}/fleet`, icon: Truck, milk: true },
+    { label: "Drivers", href: `${MILK_HOME}/drivers`, icon: UsersRound, milk: true },
+    { label: "Maintenance", href: `${MILK_HOME}/maintenance`, icon: Wrench, milk: true },
+  ],
+};
+
+export const MILK_ANALYSIS: NavSection = {
+  title: "Milk analysis",
+  items: [
+    { label: "Daily report", href: `${MILK_HOME}/report`, icon: Sparkles, milk: true },
+    { label: "AI intelligence", href: `${MILK_HOME}/intelligence`, icon: BrainCircuit, milk: true },
+    { label: "Milk reports", href: `${MILK_HOME}/reports`, icon: FileSpreadsheet, milk: true },
+    { label: "Profitability", href: `${MILK_HOME}/profitability`, icon: TrendingUp, milk: true, money: true },
+    { label: "Reconciliation", href: `${MILK_HOME}/reconciliation`, icon: Scale, milk: true, money: true },
+    { label: "Rules and targets", href: `${MILK_HOME}/settings`, icon: SlidersHorizontal, milk: true },
   ],
 };
 
@@ -132,6 +160,7 @@ export const NAV: NavSection[] = [
     items: [{ label: "Excel imports", href: "/imports", icon: FileUp, permission: "data.import" }],
   },
   MILK_SECTION,
+  MILK_ANALYSIS,
   {
     title: "Admin",
     items: [
@@ -171,8 +200,8 @@ export const NAV: NavSection[] = [
 ];
 
 /** May this user open the page (permission, platform role)? Hidden items count: they are pages too. */
-export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, milk = false): boolean {
-  if (item.milk) return milk;
+export function canOpen(item: NavItem, can: (p: Permission | Permission[]) => boolean, isPlatformAdmin: boolean, milk = false, money = false): boolean {
+  if (item.milk) return milk && (!item.money || money);
   if (item.platformOnly) return isPlatformAdmin;
   if (!item.permission) return true;
   return (Array.isArray(item.permission) ? item.permission : [item.permission]).some((p) => can(p));
@@ -216,6 +245,7 @@ export const isDeskRole = (roleKey: string | null | undefined) => roleKey === DE
 export const DESK_HOME = "/trips";
 export const DESK_NAV: NavSection[] = [
   MILK_SECTION,
+  MILK_ANALYSIS,
   {
     title: "Trips",
     items: [
@@ -228,11 +258,11 @@ export const DESK_NAV: NavSection[] = [
 /** Where a desk login lands: its trips, or the Command Center for a Milk desk (isMilkDesk). */
 export const deskHome = (milk = false) => (milk ? MILK_HOME : DESK_HOME);
 
-/** Pages a desk login may open; every other address sends it back to deskHome. `milk`: it may see the Milk section. */
+/** Pages a desk login may open; every other address sends it back to deskHome. `milk`: it may see the Milk section, without its money pages. */
 export const deskMayOpen = (pathname: string, milk = false) =>
   pathname === "/settings/security" ||
   pathname === "/settings/appearance" ||
-  (milk && isMilkPath(pathname)) ||
+  (milk && isMilkPath(pathname) && !isMilkMoneyPath(pathname)) ||
   pathname === DESK_HOME ||
   pathname.startsWith(`${DESK_HOME}/`);
 
@@ -250,7 +280,7 @@ export function visibleNav(can: (p: Permission | Permission[]) => boolean, isPla
     ...section,
     items: section.items.filter((item) => {
       if (item.hidden) return false;
-      if (item.milk) return milk;
+      if (item.milk) return milk && (!item.money || roleKey === "tenant_admin");
       if (item.platformOnly) return isPlatformAdmin;
       if (!hasTenant) return false;
       if (!item.permission) return true;
