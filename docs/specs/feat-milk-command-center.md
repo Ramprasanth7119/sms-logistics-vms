@@ -40,7 +40,8 @@ Not in this branch. It comes with PR #34 (`feat/trip-desk-import`), which gives 
 - `npx tsc --noEmit -p .`: two errors about a missing `features` property in the users page and service. They come from the shared `node_modules` junction (package types of another branch); neither file is changed here.
 - `npx eslint src`: no errors; three warnings in files not changed here.
 - `npx vitest run --project unit`: 26 files, 176 tests passed.
-- Not run: browser check at 1440 and 390 px, light and dark; integration tests; production build.
+- CI on PR #40: lint, type-check, unit tests and build passed; API integration tests passed. "Dependency and secret scanning" fails on `npm audit` (also on #36; no package changes here).
+- Not run: browser check at 1440 and 390 px, light and dark.
 
 ## For the lead to decide
 
