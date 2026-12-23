@@ -9,6 +9,8 @@ import { NativeSelect, TextInput } from "@/components/common/field";
 import { FilterChips } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { useAckedAlerts } from "@/lib/milk/decisions";
+import { breachKey } from "@/lib/milk/response";
+import { BreachResponse } from "./breach-response";
 import type { FleetView } from "@/lib/milk/engine";
 import type { Alert, AlertType, Severity } from "@/lib/milk/types";
 import { More } from "./milk-detail";
@@ -140,6 +142,17 @@ export function MilkAlerts({ view }: { view: FleetView }) {
                   <Link href={ALERT_PAGE[a.type]} className={LINK}>
                     Open
                   </Link>
+                  {(a.type === "temperature" || a.type === "deviation") && (
+                    <BreachResponse
+                      breachKey={breachKey(a.type === "temperature" ? "temperature" : "route", a.vehicleId, a.at)}
+                      title={`${view.vehicleById.get(a.vehicleId)?.registration ?? ""}: ${a.title}`}
+                      facts={[
+                        ["Type", TYPE[a.type]],
+                        ["When", dayTime(a.at)],
+                        ["Detail", a.detail],
+                      ]}
+                    />
+                  )}
                   <Button size="xs" variant={acked[a.id] ? "ghost" : "outline"} onClick={() => setAcked(a.id, acked[a.id] ? null : new Date().toISOString())}>
                     {acked[a.id] ? "Reopen" : "Acknowledge"}
                   </Button>

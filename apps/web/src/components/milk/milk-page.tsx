@@ -6,13 +6,16 @@ import { EmptyState, PageHeader, Skeleton } from "@/components/common/page";
 import { useSession } from "@/lib/auth/session";
 import { canSeeMilk, canSeeMilkMoney } from "@/lib/milk/access";
 import { milkView } from "@/lib/milk/clock";
+import { readScenario, subscribe } from "@/lib/milk/decisions";
 import type { FleetView } from "@/lib/milk/engine";
+import { scenarioById } from "@/lib/milk/scenarios";
 
-const noSubscribe = () => () => {};
-
-/** The sample fleet for today. null on the server and during the first paint, then the same object all day. */
+/**
+ * The sample fleet for today and the demo scenario chosen in this browser. null on the server and
+ * during the first paint, then the same object until the day or the scenario changes.
+ */
 export function useMilkView(): FleetView | null {
-  return useSyncExternalStore(noSubscribe, () => milkView(), () => null);
+  return useSyncExternalStore(subscribe, () => milkView(new Date(), readScenario()), () => null);
 }
 
 /** Time of day in India, as the sample clock shows it. */
@@ -55,7 +58,7 @@ export function MilkPage({
   title: string;
   description?: React.ReactNode;
   actions?: React.ReactNode;
-  /** A page with freight income, cost or billing: the Tenant Admin only. */
+  /** A page for the Tenant Admin only: freight income, cost or billing, add-on costs, the role preview. */
   money?: boolean;
   /** `money`: this login may see amounts (canSeeMilkMoney). */
   children: (view: FleetView, money: boolean) => React.ReactNode;
@@ -67,7 +70,7 @@ export function MilkPage({
   }
   const seesMoney = canSeeMilkMoney(me);
   if (money && !seesMoney) {
-    return <EmptyState icon={ShieldOff} title="No access" text="Profitability and reconciliation are for the admin login only." />;
+    return <EmptyState icon={ShieldOff} title="No access" text="This page is for the admin login only." />;
   }
   if (!view) {
     return (
@@ -91,7 +94,7 @@ export function MilkPage({
         actions={actions}
       />
       <p role="note" className="mb-4 rounded-xl bg-surface-inset px-4 py-3 text-[0.8125rem] text-ink-2">
-        <b className="font-semibold">Demo data.</b> No reefer sensor, fuel card or client statement is connected yet. These figures are generated in your browser to show how the pages will work, and nothing is saved. Vehicle numbers and driver names are made up.
+        <b className="font-semibold">Demo data{view.settings.scenario === "typical" ? "" : `, ${scenarioById(view.settings.scenario).name.toLowerCase()}`}.</b> No reefer sensor, fuel card or client statement is connected yet. These figures are generated in your browser to show how the pages will work. Nothing is sent to the server: what you type or mark is kept in this browser only. Vehicle numbers and driver names are made up.
       </p>
       {children(view, seesMoney)}
     </div>

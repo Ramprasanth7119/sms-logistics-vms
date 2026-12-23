@@ -8,11 +8,13 @@ import { SummaryStrip } from "@/components/common/kpi";
 import { DataTable, EmptyState, Panel } from "@/components/common/page";
 import { FilterChips } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
-import { useSeenAlerts } from "@/lib/milk/decisions";
+import { useBreachResponses, useSeenAlerts } from "@/lib/milk/decisions";
+import { breachKey } from "@/lib/milk/response";
 import { type FleetView, type TempIncident } from "@/lib/milk/engine";
 import { temperatureSeries } from "@/lib/milk/telemetry";
 import type { TempStatus } from "@/lib/milk/temperature";
 import { cn } from "@/lib/utils";
+import { BreachResponse, ResponsePill } from "./breach-response";
 import { CLIENT_NAME, dayTime, duration, hhmm, Pill, TEMP_STATUS, tempRank } from "./milk-ui";
 
 type Filter = "all" | "incident" | "excursion" | "ok";
@@ -24,6 +26,7 @@ export function MilkColdChain({ view }: { view: FleetView }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [showShort, setShowShort] = useState(false);
   const [seen, setSeen] = useSeenAlerts();
+  const [responses] = useBreachResponses();
 
   const cold = useMemo(() => view.vehicles.filter((v) => v.hasTemperatureSensor), [view]);
   const [chartId, setChartId] = useState(() => cold.find((v) => view.tempStatus.get(v.id) === "incident")?.id ?? cold[0]?.id ?? "");
@@ -181,6 +184,7 @@ export function MilkColdChain({ view }: { view: FleetView }) {
                 <th className="px-4 py-2.5 font-medium">Load</th>
                 <th className="px-4 py-2.5 font-medium">Result</th>
                 <th className="px-4 py-2.5 font-medium">Seen</th>
+                <th className="px-4 py-2.5 font-medium">Response</th>
               </>
             }
           >
@@ -210,6 +214,25 @@ export function MilkColdChain({ view }: { view: FleetView }) {
                       <Button size="xs" variant="outline" onClick={() => setSeen(key, new Date().toISOString())}>
                         Mark as seen
                       </Button>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {i.isIncident ? (
+                      <span className="inline-flex items-center gap-2">
+                        <ResponsePill steps={responses[breachKey("temperature", i.vehicleId, i.start)]} />
+                        <BreachResponse
+                          breachKey={breachKey("temperature", i.vehicleId, i.start)}
+                          title={`Cold-chain breach: ${view.vehicleById.get(i.vehicleId)?.registration ?? ""}`}
+                          facts={[
+                            ["Started", dayTime(i.start)],
+                            ["Above the limit", `${duration(i.minutesAbove)}${i.ongoing ? " so far" : ""}`],
+                            ["Highest", `${i.maxC} °C`],
+                            ["Load", i.loaded ? "Loaded" : "Empty"],
+                          ]}
+                        />
+                      </span>
+                    ) : (
+                      <span className="text-[0.8125rem] text-ink-3">Not needed</span>
                     )}
                   </td>
                 </tr>

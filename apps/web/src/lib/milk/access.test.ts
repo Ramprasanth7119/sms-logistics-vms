@@ -43,7 +43,10 @@ describe("who sees the Milk section", () => {
     expect(canSeeMilkMoney(null)).toBe(false);
     expect(isMilkMoneyPath("/milk/profitability")).toBe(true);
     expect(isMilkMoneyPath("/milk/reconciliation")).toBe(true);
+    expect(isMilkMoneyPath("/milk/roadmap")).toBe(true);
+    expect(isMilkMoneyPath("/milk/roles")).toBe(true);
     expect(isMilkMoneyPath("/milk/reports")).toBe(false);
+    expect(isMilkMoneyPath("/milk/entries")).toBe(false);
     expect(isMilkMoneyPath("/milk")).toBe(false);
   });
   it("knows a Milk desk, also one that works for other clients too", () => {
