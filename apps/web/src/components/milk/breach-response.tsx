@@ -63,7 +63,7 @@ export function BreachResponse({ breachKey, title, facts }: { breachKey: string;
               </Button>
             )}
             <div className="flex flex-wrap items-end gap-2">
-              <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-medium text-ink-2">
+              <label className="grid min-w-0 flex-1 basis-full gap-1.5 text-sm font-medium text-ink-2 sm:basis-0">
                 Hand to
                 <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}>
                   {ASSIGNEES.map((a) => (
