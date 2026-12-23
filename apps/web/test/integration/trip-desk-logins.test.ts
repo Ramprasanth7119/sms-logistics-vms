@@ -176,6 +176,8 @@ beforeAll(async () => {
   await make("TPL1", { customerId: c.MRF, thirdParty: true });
   await make("NOCUST", {});
   // MRF3 runs and completes; finance has billed it with an invoice number and a note.
+  // completing needs the LR copy
+  expect((await uploadCopy(ops, t.MRF3!.id)).done!.status).toBe(200);
   t.MRF3 = await act(ops, await act(ops, await act(ops, t.MRF3!, "start"), "arrive"), "complete");
   await db.collection("trips").updateOne(
     { _id: t.MRF3!.id as never },
@@ -431,14 +433,18 @@ describe("runs a trip from start to LR copy", () => {
     await db.collection("trips").updateOne({ _id: mine.id as never }, { $set: { incomeAmount: AMOUNT, rateType: "fixed", rateAmount: AMOUNT } });
     const started = await act(who.deskmrf!, assigned, "start");
     const arrived = await act(who.deskmrf!, started, "arrive");
+    // completing is refused until the LR copy is uploaded
+    const refused = await who.deskmrf!.call<ProblemV>("POST", `/trips/${mine.id}/complete`, { version: arrived.version });
+    expect(refused.status).toBe(409);
+    expect(refused.data.detail).toBe("Upload the LR copy before completing this trip.");
+    const up = await uploadCopy(who.deskmrf!, mine.id);
+    expect(up.done!.status, JSON.stringify(up.done!.data)).toBe(200);
     const done = await act(who.deskmrf!, arrived, "complete");
     expect(done.status).toBe("completed");
     expect(await db.collection("finance_entries").countDocuments({ tripId: mine.id as never, source: "trip" })).toBe(1);
     expect(await db.collection("trips").findOne({ _id: mine.id as never })).toMatchObject({ status: "completed", updatedBy: ids.deskmrf });
     expect(text({ data: done })).not.toContain(AMOUNT);
 
-    const up = await uploadCopy(who.deskmrf!, mine.id);
-    expect(up.done!.status, JSON.stringify(up.done!.data)).toBe(200);
     expect((await who.deskmrf!.call<TripV>("GET", `/trips/${mine.id}`)).data.hasLrCopy).toBe(true);
     const files = await who.deskmrf!.call<{ id: string }[]>("GET", `/files?ownerType=trip&ownerId=${mine.id}`);
     expect(files.data).toHaveLength(1);
@@ -758,6 +764,7 @@ describe("the Operations Head creates only desk logins", () => {
     expect(list.data.items.map((x) => x.code)).toContain(t.TPL1!.code);
     let trip = await create(who.head!, { vendorId: world.v1, customerId: c.MILK, thirdParty: true, vehicleId: veh.TN36BS0013, driverId: world.drivers.a });
     expect(trip.thirdParty).toBe(true);
+    expect((await uploadCopy(who.head!, trip.id)).done!.status).toBe(200);
     for (const step of ["start", "arrive", "complete"]) trip = await act(who.head!, trip, step);
     expect(trip.status).toBe("completed");
   });
