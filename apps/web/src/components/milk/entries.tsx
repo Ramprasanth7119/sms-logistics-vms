@@ -126,11 +126,8 @@ function ReeferForm({ view, save }: { view: FleetView; save: (e: NewEntry) => vo
       }}
     >
       <VehicleSelect view={view} value={f.vehicleId} onChange={set("vehicleId")} error={errors.vehicleId} filter={(id) => view.vehicleById.get(id)?.category === "ac_container"} />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <NumberField label="Temperature" suffix="°C" value={f.tempC} onChange={set("tempC")} error={errors.tempC} />
-        <Field label="Read at" error={errors.readAt}>
-          {(id, describedBy) => <TextInput id={id} type="datetime-local" aria-describedby={describedBy} aria-invalid={!!errors.readAt} value={f.readAt} onChange={(e) => set("readAt")(e.target.value)} />}
-        </Field>
         <Field label="Load">
           {(id) => (
             <NativeSelect id={id} value={f.loaded} onChange={(e) => set("loaded")(e.target.value)}>
@@ -140,6 +137,9 @@ function ReeferForm({ view, save }: { view: FleetView; save: (e: NewEntry) => vo
           )}
         </Field>
       </div>
+      <Field label="Read at" error={errors.readAt}>
+        {(id, describedBy) => <TextInput id={id} type="datetime-local" aria-describedby={describedBy} aria-invalid={!!errors.readAt} value={f.readAt} onChange={(e) => set("readAt")(e.target.value)} />}
+      </Field>
     </Form>
   );
 }
@@ -171,21 +171,19 @@ function OdometerForm({ view, save }: { view: FleetView; save: (e: NewEntry) => 
         setF({ vehicleId: f.vehicleId, tripId: "", open: "", close: "" });
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <VehicleSelect view={view} value={f.vehicleId} onChange={set("vehicleId")} error={errors.vehicleId} />
-        <Field label="Trip" error={errors.tripId} hint={f.vehicleId && trips.length === 0 ? "No trip in the last three days." : undefined}>
-          {(id, describedBy) => (
-            <NativeSelect id={id} aria-describedby={describedBy} aria-invalid={!!errors.tripId} value={f.tripId} onChange={(e) => set("tripId")(e.target.value)} disabled={!f.vehicleId}>
-              <option value="">{f.vehicleId ? "Choose a trip" : "Choose the vehicle first"}</option>
-              {trips.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {dayMonth(t.plannedDeparture)} · {routeName.get(t.routeId) ?? t.routeId}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
-        </Field>
-      </div>
+      <VehicleSelect view={view} value={f.vehicleId} onChange={set("vehicleId")} error={errors.vehicleId} />
+      <Field label="Trip" error={errors.tripId} hint={f.vehicleId && trips.length === 0 ? "No trip in the last three days." : undefined}>
+        {(id, describedBy) => (
+          <NativeSelect id={id} aria-describedby={describedBy} aria-invalid={!!errors.tripId} value={f.tripId} onChange={(e) => set("tripId")(e.target.value)} disabled={!f.vehicleId}>
+            <option value="">{f.vehicleId ? "Choose a trip" : "Choose the vehicle first"}</option>
+            {trips.map((t) => (
+              <option key={t.id} value={t.id}>
+                {dayMonth(t.plannedDeparture)} · {routeName.get(t.routeId) ?? t.routeId}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+      </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberField label="Opening" suffix="km" value={f.open} onChange={set("open")} error={errors.open} />
         <NumberField label="Closing" suffix="km" value={f.close} onChange={set("close")} error={errors.close} />

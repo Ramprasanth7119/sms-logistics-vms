@@ -75,7 +75,7 @@ export function MilkRoadmap() {
           { label: "Free scope done", value: `${overallProgress()}%`, icon: Rocket, tone: "good" },
           { label: "Built on demo data", value: byTier("built").length, icon: CheckCircle2, tone: "good" },
           { label: "Next, no paid service", value: `${nextDays()} days`, icon: CircleDashed, tone: "neutral" },
-          { label: "Paid add-ons", value: `${range(pm)} / month`, icon: Hourglass, tone: "warn" },
+          { label: "Paid add-ons, a month", value: `₹${pm.low.toLocaleString("en-IN")}–${pm.high.toLocaleString("en-IN")}`, icon: Hourglass, tone: "warn" },
         ]}
       />
       <Panel
