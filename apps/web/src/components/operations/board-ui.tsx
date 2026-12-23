@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BOARD_STATUS_LABELS, type BoardRow, type TripDetail, type VehicleDetail } from "@vms/contracts";
 import { CircleDot, Loader2, MapPinCheck, Navigation, PackageCheck, PackageOpen, Play, UserX, Wrench, XCircle } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, FormError, TextInput } from "@/components/common/field";
@@ -58,6 +59,11 @@ export function primaryMove(r: BoardRow): TripMove | null {
   for (const m of ["start", "arrive", "complete", "dispatch"] as const) if (next.includes(m)) return m;
   return null;
 }
+
+/** Completing needs the LR copy: true when the truck's next step is Complete and no copy is on file. */
+export const lrCopyMissing = (r: BoardRow, move: TripMove | null) => move === "complete" && !!r.trip && !r.trip.hasLrCopy;
+/** The trip page, at the LR copy upload. */
+export const lrCopyHref = (r: BoardRow) => `/trips/view?id=${r.trip!.id}#lr-copy`;
 
 /** Trip stages the application records, in order. */
 const STAGES = [
@@ -166,7 +172,13 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
             m.mutate();
           }}
         >
-          <p className={cn("rounded-2xl px-4 py-3 text-sm", move === "cancel" ? "tone-critical" : "bg-surface-inset text-ink-2")}>{spec.next}</p>
+          {lrCopyMissing(row, move) ? (
+            <p className="tone-warning rounded-2xl px-4 py-3 text-sm">
+              Add the LR copy first. <Link href={lrCopyHref(row)} className="font-medium underline">Open the trip to upload it</Link>
+            </p>
+          ) : (
+            <p className={cn("rounded-2xl px-4 py-3 text-sm", move === "cancel" ? "tone-critical" : "bg-surface-inset text-ink-2")}>{spec.next}</p>
+          )}
           {spec.km && (
             <Field
               label={`${spec.km === "start" ? "Opening" : "Closing"} KM (optional)`}
@@ -185,7 +197,7 @@ export function MoveDialog({ row, move, onClose }: { row: BoardRow; move: TripMo
             <Button type="button" variant="outline" onClick={onClose}>
               Back
             </Button>
-            <Button type="submit" variant={move === "cancel" ? "destructive" : "default"} disabled={m.isPending || kmInvalid || (spec.reason && reason.trim().length < 3)}>
+            <Button type="submit" variant={move === "cancel" ? "destructive" : "default"} disabled={m.isPending || kmInvalid || lrCopyMissing(row, move) || (spec.reason && reason.trim().length < 3)}>
               {m.isPending && <Loader2 className="animate-spin" aria-hidden />}
               {spec.confirm ?? spec.label}
             </Button>

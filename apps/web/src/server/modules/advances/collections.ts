@@ -39,6 +39,10 @@ export interface AdvanceRow extends Doc {
   /** Totals of approved settlements and recoveries (₹, decimal strings); kept with the rows in advance_settlements. */
   settledAmount?: string;
   recoveredAmount?: string;
+  /** Closed by an admin as a company loss; missing = 0. */
+  writtenOffAmount?: string;
+  /** Earlier driver balance recovered from this payment (the driver received amount less this). */
+  deductedAmount?: string;
   pendingAmount?: string;
   /** settled + recovered = amount: nothing left with the payee. */
   cleared?: boolean;

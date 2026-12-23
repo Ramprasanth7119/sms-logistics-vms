@@ -22,6 +22,8 @@ import {
   MoveDialog,
   PositionDialog,
   onTrip,
+  lrCopyHref,
+  lrCopyMissing,
   primaryMove,
   TripProgress,
   type TripMove,
@@ -147,7 +149,11 @@ function BoardScreen() {
     const size = cn("min-w-[5.5rem]", compact && "flex-1");
     // one primary action from the truck's actual state (GPS status never decides it)
     const primary =
-      move && can(MOVE_PERMISSION[move]) ? (
+      move && can(MOVE_PERMISSION[move]) && lrCopyMissing(r, move) ? (
+        <Button size="sm" variant="outline" className={size} title="Add the LR copy first, then complete the trip" nativeButton={false} render={<Link href={lrCopyHref(r)} />}>
+          <FileUp aria-hidden /> Add LR copy
+        </Button>
+      ) : move && can(MOVE_PERMISSION[move]) ? (
         <Button size="sm" className={size} onClick={() => setDialog({ kind: "move", row: r, move })}>
           {MOVE[move].label}
         </Button>
