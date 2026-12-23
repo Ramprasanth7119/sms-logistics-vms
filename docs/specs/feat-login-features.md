@@ -58,3 +58,9 @@ Not affected by ticks: who receives alert notifications (chosen by role), and th
 ## Tests
 - `packages/permissions/src/features.test.ts`: null keeps all; ticks keep only ticked and ungrouped permissions; never adds; every grouped permission exists and is in one group only.
 - `apps/web/test/integration/login-features.test.ts`: narrowing and clearing, Excel import refused without the tick, Trip Desk narrowed from the start, Admin and empty-list refusals, ticks cleared on becoming Admin, audit entry.
+
+## Browser check (lead session, local DB, combined preview with the open PRs)
+- Admin > Users & access > Edit the Finance login: 9 feature boxes shown. Unticked "Driver advances" and "Fuel and toll", saved; the list shows the "Custom features" tag. Done at 1440 px; restoring all ticks done at 390 px. No sideways scroll, 0 page errors.
+- Finance login menu before: Advances & settlements and Fuel & toll present; after unticking: both gone; after restoring: back.
+- Server, same Finance session without signing out: `GET /advances` 200 → 403 after unticking → 200 after restoring (the access cache follows the change at once).
+- Not checked in a browser: an Operations login (no known local password), a Trip Desk login with reduced ticks.
