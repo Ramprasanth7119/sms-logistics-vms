@@ -1,13 +1,13 @@
 import "server-only";
 import type { CreateUserRequest, ListUsersQuery, Page, UpdateMembershipRequest, UserListItem } from "@vms/contracts";
 import { uuidv7 } from "@vms/domain";
-import type { ScopeType, SystemRoleKey } from "@vms/permissions";
+import { type FeatureKey, featuresOfRole, type ScopeType, SYSTEM_ROLES, type SystemRoleKey } from "@vms/permissions";
 import type { Document, Filter } from "mongodb";
 import type { Doc } from "@/server/core/mongo";
 import { findClient, mainClientLabel } from "@/lib/clients";
 import { auditService } from "@/server/core/audit";
 import { type AuthContext, currentAuth } from "@/server/core/context";
-import { Errors } from "@/server/core/errors";
+import { AppError, Errors } from "@/server/core/errors";
 import { eventsService } from "@/server/core/events";
 import { col, isUniqueViolation, lockFor, sys, tx } from "@/server/core/mongo";
 import { likeRegex } from "@/server/core/query";
@@ -21,6 +21,20 @@ import { assertCanGrant, canAssignRole, DEPARTMENT_ROLE_KEY, DESK_ROLE_KEY } fro
 /** Client and Trip Desk logins hold chosen clients and no vendors. */
 const hasClients = (scope: string) => scope === "customer" || scope === "desk";
 const noVendors = (scope: string) => scope === "tenant" || hasClients(scope);
+
+const featureRefused = (message: string) => new AppError(400, "validation_failed", "Validation failed", message, [{ path: "features", message }]);
+
+/**
+ * The ticks to store for a login of this role (docs/specs/feat-login-features.md): null is the whole
+ * role; otherwise only the ticked features the role actually has, and at least one.
+ */
+function loginFeatures(roleKey: SystemRoleKey, features: readonly string[] | null): FeatureKey[] | null {
+  if (!features) return null;
+  if (roleKey === "tenant_admin") throw featureRefused("Admin logins always have every feature");
+  const kept = featuresOfRole(SYSTEM_ROLES[roleKey].permissions).filter((f) => features.includes(f));
+  if (kept.length === 0) throw featureRefused("Tick at least one feature");
+  return kept;
+}
 
 // Port of apps/api/src/modules/users/users.service.ts.
 
@@ -39,6 +53,7 @@ type MembershipRow = {
   createdAt: Date;
   version: number;
   customerIds?: string[];
+  features?: FeatureKey[] | null;
 };
 
 /**
@@ -77,6 +92,7 @@ export class UsersService {
 
   async create(actor: AuthContext, input: CreateUserRequest): Promise<UserListItem> {
     assertCanGrant(actor, input.roleKey, input.scopeType, input.vendorIds);
+    const features = loginFeatures(input.roleKey, input.features);
     await ensureCatalog();
     const tenantId = actor.tenantId!;
 
@@ -118,6 +134,7 @@ export class UsersService {
           status,
           vendorIds: [...input.vendorIds],
           customerIds,
+          features,
           ...(elsewhere ? { invitee: { name: input.name, email: input.email ?? null, phone: input.phone ?? null } } : {}),
           createdBy: actor.userId,
           updatedBy: actor.userId,
@@ -133,7 +150,7 @@ export class UsersService {
       }
 
       const shown = elsewhere ? { name: input.name, email: input.email ?? null, phone: input.phone ?? null } : { name: user.name, email: user.email, phone: user.phone };
-      const after = { userId: user._id, ...shown, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, customerIds, status };
+      const after = { userId: user._id, ...shown, roleKey: input.roleKey, scopeType: input.scopeType, vendorIds: input.vendorIds, customerIds, features, status };
       await auditService.record({ action: "membership.created", entityType: "membership", entityId: membershipId, after: { ...after, createdUser } });
       if (clash) {
         await auditService.record({ action: "membership.invite_conflict", entityType: "membership", entityId: membershipId, after: { email: input.email ?? null, phone: input.phone ?? null } });
@@ -198,10 +215,16 @@ export class UsersService {
       const losesAdmin = current.roleKey === "tenant_admin" && current.status === "active" && (roleKey !== "tenant_admin" || nextStatus !== "active");
       if (losesAdmin) await this.assertAnotherAdmin(membershipId);
 
+      // Ticks are checked again when they or the role change; an Admin login never keeps any.
+      const storedFeatures = current.features ?? null;
+      let features = storedFeatures;
+      if (input.features !== undefined) features = loginFeatures(roleKey, input.features);
+      else if (roleKey !== current.roleKey) features = roleKey === "tenant_admin" ? null : loginFeatures(roleKey, storedFeatures);
+
       const roleId = await this.systemRoleId(roleKey);
       await sys("memberships").updateOne(
         { _id: membershipId, tenantId: actor.tenantId!, version: input.version },
-        { $set: { roleId, scopeType, status: nextStatus, updatedBy: actor.userId, ...(accessChanged ? { customerIds } : {}) }, $inc: { version: 1 } },
+        { $set: { roleId, scopeType, status: nextStatus, updatedBy: actor.userId, features, ...(accessChanged ? { customerIds } : {}) }, $inc: { version: 1 } },
       );
       if (accessChanged) {
         await col("membership_vendors").deleteMany({ membershipId });
@@ -213,8 +236,8 @@ export class UsersService {
         await this.syncMembershipVendorIds(membershipId);
       }
 
-      const before = { roleKey: current.roleKey, scopeType: current.scopeType, vendorIds: currentVendors, customerIds: current.customerIds ?? [], status: current.status };
-      const after = { roleKey, scopeType, vendorIds, customerIds, status: nextStatus };
+      const before = { roleKey: current.roleKey, scopeType: current.scopeType, vendorIds: currentVendors, customerIds: current.customerIds ?? [], features: storedFeatures, status: current.status };
+      const after = { roleKey, scopeType, vendorIds, customerIds, features, status: nextStatus };
       await auditService.record({ action: "membership.updated", entityType: "membership", entityId: membershipId, before, after });
       await eventsService.emit({
         type: "membership.updated",
@@ -335,6 +358,7 @@ export class UsersService {
           createdAt: "$createdAt",
           version: "$version",
           customerIds: "$customerIds",
+          features: "$features",
         },
       },
     ];
@@ -368,6 +392,7 @@ export class UsersService {
         .filter((l) => l.membershipId === r.membershipId && vendorName.has(l.vendorId as string))
         .map((l) => ({ id: l.vendorId as string, name: vendorName.get(l.vendorId as string)! })),
       customers: (r.customerIds ?? []).filter((id) => customerName.has(id)).map((id) => ({ id, name: customerName.get(id)! })),
+      features: r.features ?? null,
       mfaEnabled: !!r.mfaEnabled,
       lastLoginAt: r.lastLoginAt ? new Date(r.lastLoginAt).toISOString() : null,
       createdAt: new Date(r.createdAt).toISOString(),
