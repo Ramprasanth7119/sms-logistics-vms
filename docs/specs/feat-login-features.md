@@ -30,6 +30,8 @@ SMS Logistics wants one login per person, and Admin ticks which features each lo
 
 The list lives in `packages/permissions/src/features.ts`.
 
+In the Add and Edit dialogs the boxes are grouped (Daily work, Fleet, Money, Admin), only those the role has, with an "x of y features on" line, Select all and Clear; a whole tile toggles its box.
+
 ## Guard rails
 - An Admin (tenant_admin) login always has every feature: ticks are refused (400, "Admin logins always have every feature"). Making a login Admin clears its old ticks.
 - A login must keep at least one feature: an empty list, or only features the role does not have, is refused (400, "Tick at least one feature").
