@@ -118,9 +118,11 @@ async function fuelPlan(id: string, none: (reason: string) => Plan): Promise<Pla
 }
 
 export async function batchDetail(actor: AuthContext, id: string): Promise<ImportBatchDetail> {
-  if (actor.scope !== "tenant") throw Errors.forbidden();
-  const run = found(await col("import_runs").findOne({ _id: id }, { projection: { results: 0, params: 0 } }), "Import");
-  const p = await plan(run);
+  const desk = actor.scope === "desk";
+  if (actor.scope !== "tenant" && !desk) throw Errors.forbidden();
+  // A desk login opens only its own imports, and never gets an undo.
+  const run = found(await (desk ? sys("import_runs").findOne({ _id: id, tenantId: actor.tenantId, importedBy: actor.userId }, { projection: { results: 0, params: 0 } }) : col("import_runs").findOne({ _id: id }, { projection: { results: 0, params: 0 } })), "Import");
+  const p: Plan = desk ? { reversible: false, reason: "Ask the office to undo an import.", trips: 0, advances: 0, entries: 0, fills: 0, blockers: [], keptChanges: 0, tripIds: [], fillIds: [], entryIds: [] } : await plan(run);
   const ids = [run.importedBy, run.reversedBy].filter((x): x is string => typeof x === "string");
   const users = ids.length ? await sys("users").find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray() : [];
   const name = (u: unknown) => (users.find((x) => x._id === u)?.name as string | undefined) ?? null;

@@ -193,11 +193,12 @@ export const DESK_NAV: NavSection[] = [
     items: [
       { label: "Trips", href: DESK_HOME, icon: Route, permission: "trip.read" },
       { label: "Sheet", href: "/trips/sheet", icon: Table2, permission: "trip.read" },
+      { label: "Excel import", href: "/imports", icon: FileUp, permission: "data.import" },
     ],
   },
 ];
 /** Pages a desk login may open; every other address sends it back to its trips. */
-export const deskMayOpen = (pathname: string) => pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/settings/security" || pathname === "/settings/appearance";
+export const deskMayOpen = (pathname: string) => pathname === DESK_HOME || pathname.startsWith(`${DESK_HOME}/`) || pathname === "/imports" || pathname === "/settings/security" || pathname === "/settings/appearance";
 
 /** Is the menu entry for this address current? The desk's "Trips" is not current on its own "Sheet". */
 export function pathActive(pathname: string, href: string, roleKey?: string | null): boolean {

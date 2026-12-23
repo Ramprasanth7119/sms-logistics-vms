@@ -235,6 +235,10 @@ export interface ImportSheetsOptions {
   allowNew?: boolean;
   /** Apply the differences a file shows for rows imported before (default false: reported as "changed"). */
   applyChanges?: boolean;
+  /** A booking placed on an indent leaves the trip's amounts and finance postings as they are (Trip Desk imports carry no amounts). */
+  keepAmounts?: boolean;
+  /** Trip Desk imports: the only customers whose trips a booking may match, change or complete. A row that would touch another client's trip is refused. */
+  onlyCustomers?: readonly string[];
   /** The import batch the records belong to (provenance; lets the batch be undone). */
   batch?: { id: string; fileName: string; sheet: string | null; fileHash: string };
 }
@@ -782,6 +786,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     }
   }
 
+  const notOwn = (t: TripState) => !!opts.onlyCustomers && !(t.customerId && opts.onlyCustomers.includes(t.customerId));
   for (const x of parsed) {
     const { b } = x;
     const date = x.date!;
@@ -806,6 +811,10 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     const byKey = keys.map((k) => tripByKey.get(k)).find(Boolean) ?? (lrRaw ? tripByLr.get(lrRaw) : undefined);
     const legacy = tripByKey.get(legacyKey);
     const known = byKey ?? (legacy && legacy.vehicleId === v._id ? legacy : undefined);
+    if (known && notOwn(known)) {
+      note("bookings", b.__row, "skipped", `${label} · ${v.registrationNumber}: already used on another client's trip. Ask the office.`);
+      continue;
+    }
     if (known) {
       const conflicts: string[] = [];
       const changes: Document = {};
@@ -852,9 +861,21 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
       note("bookings", b.__row, "review", `${label} · ${v.registrationNumber}: ${blocked.join(", ")} not in VMS yet: allow new records to add them`);
       continue;
     }
-    defaultIfMissing("bookings", b.__row, v, d, "Booking import (driver on the booking)");
     const dayStart = at(date, 0);
     const dayEnd = at(date, 24);
+    // Importing would complete or take over an open trip of this truck or driver: never another client's.
+    const busy = trips.some(
+      (t) =>
+        notOwn(t) &&
+        (t.vehicleId === v._id || (!!d && t.driverId === d._id)) &&
+        t.plannedDepartureAt < dayEnd &&
+        (["dispatched", "running", "arrived"].includes(t.status) || (["assigned", "scheduled"].includes(t.status) && t.plannedDepartureAt >= dayStart)),
+    );
+    if (busy) {
+      note("bookings", b.__row, "skipped", `${label} · ${v.registrationNumber}: the truck or driver is on another client's trip. Ask the office.`);
+      continue;
+    }
+    defaultIfMissing("bookings", b.__row, v, d, "Booking import (driver on the booking)");
 
     // In transit: the vehicle's latest booking, recent, not superseded by a newer placement or trip
     const newerTrip = trips.some((t) => t.vehicleId === v._id && t.plannedDepartureAt >= dayEnd && !["cancelled", "scheduled", "assigned"].includes(t.status));
@@ -908,9 +929,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
         startedAt: departure,
         completedAt: running ? null : at(date, 20),
         cargoWeightTonnes: weight ? Number(weight[0]).toFixed(2) : null,
-        rateType: "fixed",
-        rateAmount: freight === null ? null : money(freight),
-        incomeAmount: freight === null ? null : money(freight),
+        ...(opts.keepAmounts ? {} : { rateType: "fixed", rateAmount: freight === null ? null : money(freight), incomeAmount: freight === null ? null : money(freight) }),
         underway: running,
         notes: `${trip.notes ?? ""} Booking: ${details.join(" ")}`.trim(),
         importSnapshot: snapshot,
@@ -956,7 +975,7 @@ export async function importSheets(db: SeedDb, tenantId: string, files: SheetFil
     }
     tripStatus.set(trip._id, status);
     touchedVehicles.add(v._id);
-    if (!running) postFreight(trip, date);
+    if (!running && !(opts.keepAmounts && indentTrip)) postFreight(trip, date);
 
     // Money recorded on the booking → posted expense entries linked to the trip
     const expense = (code: string, amount: number | null, description: string): string | null => {

@@ -2,6 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import {
   IMPORT_DATASET_DEFS,
+  importDefsFor,
+  withoutMoney,
   type ImportDataset,
   type ImportDatasetDef,
   type ImportInspectRequest,
@@ -25,6 +27,7 @@ import { fuelService } from "../fuel/fuel.service";
 import { ratesService } from "../rates/rates.service";
 import { type Cell, cellText, DUP_KEY, day, norm, num, plain, readSheet, reg, type SheetData, stableId, suggest, time } from "./sheet-tools";
 import { assertSafeWorkbook } from "../../infra/zip-guard";
+import { assertDeskDataset, customerKey, deskClientProblem, deskRow, deskSheetPreview, isDeskActor, moneyColumns } from "./desk-import";
 
 /**
  * The Excel import wizard. Every step receives the workbook again (it is never stored):
@@ -97,11 +100,15 @@ async function loadWorkbook(req: ImportInspectRequest): Promise<{ wb: ExcelJS.Wo
   return { wb, size: buffer.length };
 }
 
+/** Import history and saved mappings: a desk login has no scoped access to them, so it uses the system view, always limited to its own tenant. */
+const runsOf = (actor: AuthContext) => (isDeskActor(actor) ? sys("import_runs") : col("import_runs"));
+const mappingsOf = (actor: AuthContext) => (isDeskActor(actor) ? sys("import_mappings") : col("import_mappings"));
+
 export async function inspectWorkbook(actor: AuthContext, req: ImportInspectRequest): Promise<ImportInspectResult> {
-  if (actor.scope !== "tenant" || !actor.tenantId) throw Errors.forbidden();
+  if ((actor.scope !== "tenant" && actor.scope !== "desk") || !actor.tenantId) throw Errors.forbidden();
   const { wb, size } = await loadWorkbook(req);
   const sheets: ImportSheetPreview[] = [];
-  const saved = new Map((await col("import_mappings").find({}).toArray()).map((m) => [m.signature as string, m]));
+  const saved = new Map((await mappingsOf(actor).find({ tenantId: actor.tenantId }).toArray()).map((m) => [m.signature as string, m]));
   for (const ws of wb.worksheets) {
     const data = readSheet(ws);
     if (!data) {
@@ -127,7 +134,7 @@ export async function inspectWorkbook(actor: AuthContext, req: ImportInspectRequ
       })(),
     });
   }
-  return { fileName: req.fileName, sizeBytes: size, sheets };
+  return { fileName: req.fileName, sizeBytes: size, sheets: isDeskActor(actor) ? sheets.map(deskSheetPreview) : sheets };
 }
 
 // ── run (validate / commit) ──
@@ -141,6 +148,7 @@ interface Row {
 }
 
 function needs(actor: AuthContext, dataset: ImportDataset) {
+  if (isDeskActor(actor)) assertDeskDataset(dataset);
   const has = (p: string) => actor.permissions.has(p as never);
   const missing =
     dataset === "rates" ? !has("rate.manage") : dataset === "fuel" ? !has("fuel.create") : dataset === "expenses" ? !has("finance.create") : false;
@@ -159,21 +167,25 @@ async function remap(data: SheetData, def: ImportDatasetDef, mapping: Record<str
 
 export async function runImport(actor: AuthContext, input: ImportRunRequest): Promise<ImportRunResult> {
   const started = Date.now();
-  if (actor.scope !== "tenant" || !actor.tenantId) throw Errors.forbidden();
+  if ((actor.scope !== "tenant" && actor.scope !== "desk") || !actor.tenantId) throw Errors.forbidden();
   needs(actor, input.dataset);
+  const desk = isDeskActor(actor);
+  if (desk && input.runId) throw Errors.forbidden();
   if (input.mode === "commit" && input.confirm !== true) throw Errors.validation([{ path: "confirm", message: "Confirm the import first." }]);
   // A resumed import runs on the rows, mapping and options it started with.
   const resumed = input.runId ? await resumable(input) : null;
-  const req: ImportRunRequest = resumed ? { ...input, ...(resumed.params as Partial<ImportRunRequest>) } : input;
-  const def = defOf(req.dataset);
+  let req: ImportRunRequest = resumed ? { ...input, ...(resumed.params as Partial<ImportRunRequest>) } : input;
+  // A desk never maps money columns, never creates drivers, trucks or clients, never applies changes to older trips.
+  if (desk) req = { ...req, mapping: withoutMoney(req.mapping), allowNew: false, applyChanges: false };
+  const def = desk ? importDefsFor(true).find((d) => d.key === req.dataset)! : defOf(req.dataset);
   const { wb } = await loadWorkbook(req);
   const ws = wb.getWorksheet(req.sheetName);
   if (!ws) throw Errors.validation([{ path: "sheetName", message: `The workbook has no sheet "${req.sheetName}".` }]);
   const fileHash = sha256(Buffer.from(req.contentBase64, "base64"));
   if (resumed && resumed.fileHash !== fileHash) throw Errors.conflict("This is not the file the import started with. Upload the same file to resume it.");
   const [before, open] = await Promise.all([
-    col("import_runs").findOne({ fileHash, dataset: req.dataset, sheetName: req.sheetName, status: { $in: ["success", "partial"] } }, { sort: { createdAt: -1 }, projection: { results: 0 } }),
-    resumed ? null : col("import_runs").findOne({ fileHash, dataset: req.dataset, sheetName: req.sheetName, status: "running" }, { projection: { createdAt: 1, cursor: 1, total: 1 } }),
+    runsOf(actor).findOne({ tenantId: actor.tenantId, fileHash, dataset: req.dataset, sheetName: req.sheetName, status: { $in: ["success", "partial"] } }, { sort: { createdAt: -1 }, projection: { results: 0 } }),
+    resumed ? null : runsOf(actor).findOne({ tenantId: actor.tenantId, fileHash, dataset: req.dataset, sheetName: req.sheetName, status: "running" }, { projection: { createdAt: 1, cursor: 1, total: 1 } }),
   ]);
   const beforeBy = before ? await sys("users").findOne({ _id: before.importedBy as string }, { projection: { name: 1 } }) : null;
   const batchId = resumed ? String(resumed._id) : uuidv7();
@@ -206,9 +218,10 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
   const data = readSheet(ws);
   if (!data) throw Errors.validation([{ path: "sheetName", message: "No header row found in this sheet." }]);
   const mapping = Object.fromEntries(Object.entries(req.mapping).filter(([k, i]) => def.fields.some((x) => x.key === k) && i < data.headers.length));
-  const missingRequired = def.fields.filter((x) => x.required && !(x.key in mapping)).map((x) => x.label);
+  const missingRequired = def.fields.filter((x) => (x.required || (desk && x.key === "consignor")) && !(x.key in mapping)).map((x) => x.label);
   const mappedCols = new Set(Object.values(mapping));
-  const ignoredColumns = data.headers.map((h, i) => (!mappedCols.has(i) && h ? h : null)).filter((x): x is string => !!x);
+  const hiddenCols = desk ? moneyColumns(data.headers) : new Set<number>();
+  const ignoredColumns = data.headers.map((h, i) => (!mappedCols.has(i) && h && !hiddenCols.has(i) ? h : null)).filter((x): x is string => !!x);
   if (missingRequired.length) {
     if (req.mode === "commit") throw Errors.validation([{ path: "mapping", message: `Map a column to: ${missingRequired.join(", ")}` }]);
     return { ...base, missingRequired, ignoredColumns, status: "preview", counts: emptyCounts(), rows: [], message: `Map a column to: ${missingRequired.join(", ")}` };
@@ -249,6 +262,18 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
     ready.push(r);
   }
 
+  // A desk: only rows of its own clients (the importer's own customer lookup: trimmed name, any case).
+  if (desk && ready.length) {
+    const customers = await sys("customers").find({ tenantId: actor.tenantId, deletedAt: null }, { projection: { name: 1 } }).toArray();
+    const byName = new Map(customers.map((c) => [customerKey(String(c.name)), String(c._id)]));
+    for (const r of [...ready]) {
+      const why = deskClientProblem(r.t.consignor ?? "", byName, actor);
+      if (!why) continue;
+      results.set(r.row, { row: r.row, outcome: "invalid", message: why });
+      ready.splice(ready.indexOf(r), 1);
+    }
+  }
+
   const dryRun = req.mode === "validate";
   if (!dryRun && (def.key === "fuel" || def.key === "expenses")) {
     return commitInParts(actor, req, { ...base, missingRequired, ignoredColumns }, { data, mapping, ready, early: [...results.values()], resumed, batchId, deadline: started + PART_BUDGET_MS });
@@ -272,6 +297,8 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
           dryRun,
           allowNew: req.allowNew ?? false,
           applyChanges: req.applyChanges ?? false,
+          keepAmounts: desk,
+          ...(desk ? { onlyCustomers: actor.customerIds } : {}),
           batch: { id: batchId, fileName: req.fileName, sheet: req.sheetName, fileHash },
         },
       );
@@ -288,6 +315,10 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
       }
       for (const r of ready) if (!results.has(r.row)) results.set(r.row, { row: r.row, outcome: "unchanged", message: "Nothing to change" });
       if (report.skipped.length) message = report.skipped.slice(0, 3).join(" ");
+      if (!dryRun && desk && actor.externalCustomerIds?.length) {
+        // The desk's own 3PL clients: their trips carry the 3PL mark, as when the desk adds a trip by hand.
+        await sys("trips").updateMany({ tenantId: actor.tenantId, importBatchId: batchId, customerId: { $in: actor.externalCustomerIds } }, { $set: { thirdParty: true } });
+      }
       if (!dryRun && report.rows.some((r) => r.outcome === "created" || r.outcome === "updated")) await backfillSyncLog(db, actor.tenantId, db.now);
     }
   } catch (err) {
@@ -298,8 +329,8 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
     message = `Nothing was saved: ${reason}`;
   }
   const ordered = [...results.values()].sort((a, b) => a.row - b.row);
-  if (req.mode === "commit" && !ordered.some((x) => x.outcome === "failed")) await rememberMapping(actor, req, data, mapping);
-  return finish(actor, req, { ...base, missingRequired, ignoredColumns, rows: ordered, period, newRecords }, message, batchId);
+  if (!desk && req.mode === "commit" && !ordered.some((x) => x.outcome === "failed")) await rememberMapping(actor, req, data, mapping);
+  return finish(actor, req, { ...base, missingRequired, ignoredColumns, rows: desk ? ordered.map(deskRow) : ordered, period, newRecords }, message && desk ? deskRow({ row: 0, outcome: "invalid", message }).message : message, batchId);
 }
 
 /** Offer this mapping the next time a sheet with the same columns is uploaded. */
@@ -337,7 +368,7 @@ async function finish(actor: AuthContext, req: ImportRunRequest, r: Omit<ImportR
   const { counts, status } = tally(r.rows);
   if (req.mode === "validate") return { ...r, counts, status: "preview", message };
   const id = batchId;
-  await col("import_runs").insertOne({
+  await runsOf(actor).insertOne({
     _id: id,
     id,
     tenantId: actor.tenantId,
@@ -711,6 +742,7 @@ async function expenseRows(actor: AuthContext, rows: Row[], part: Part, vendorId
 /** Rows that will not be imported (invalid, duplicate, failed) with the reason, plus the original values. */
 export async function validationReport(actor: AuthContext, req: ImportRunRequest): Promise<{ name: string; buffer: Buffer }> {
   const result = await runImport(actor, { ...req, mode: "validate" });
+  const hiddenCols = isDeskActor(actor) ? moneyColumns((await headersOf(req))) : new Set<number>();
   const { wb } = await loadWorkbook(req);
   const ws = wb.getWorksheet(req.sheetName);
   const data = ws ? readSheet(ws) : null;
@@ -734,14 +766,20 @@ export async function validationReport(actor: AuthContext, req: ImportRunRequest
   summary.getColumn(1).width = 22;
   summary.getColumn(2).width = 50;
   const sheet = out.addWorksheet("Rows to fix");
-  const headers = data?.headers ?? [];
+  const headers = (data?.headers ?? []).map((h, i) => (hiddenCols.has(i) ? "" : h));
   sheet.addRow(["Row", "Result", "Reason", ...headers]);
   sheet.getRow(1).font = { bold: true };
   const cellsOf = new Map((data?.rows ?? []).map((r) => [r.row, r.cells]));
   const label = { invalid: "Invalid", duplicate: "Duplicate", failed: "Failed" } as Record<string, string>;
-  for (const r of result.rows.filter((x) => x.outcome in label)) sheet.addRow([r.row, label[r.outcome], r.message, ...headers.map((_, i) => cellText(cellsOf.get(r.row)?.[i] ?? null))]);
+  for (const r of result.rows.filter((x) => x.outcome in label)) sheet.addRow([r.row, label[r.outcome], r.message, ...headers.map((_, i) => (hiddenCols.has(i) ? "" : cellText(cellsOf.get(r.row)?.[i] ?? null)))]);
   sheet.getColumn(3).width = 60;
   sheet.views = [{ state: "frozen", ySplit: 1 }];
   const base = req.fileName.replace(/\.(xlsx|xlsm|xls)$/i, "");
   return { name: `${base} - validation report.xlsx`, buffer: Buffer.from(await out.xlsx.writeBuffer()) };
+}
+
+async function headersOf(req: ImportRunRequest): Promise<string[]> {
+  const { wb } = await loadWorkbook(req);
+  const ws = wb.getWorksheet(req.sheetName);
+  return (ws ? readSheet(ws)?.headers : null) ?? [];
 }
