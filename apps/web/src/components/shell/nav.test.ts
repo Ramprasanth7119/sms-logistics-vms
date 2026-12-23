@@ -15,6 +15,6 @@ describe("menu per role", () => {
   });
 
   it("gives a Trip Desk its trips and sheet only", () => {
-    expect(menu("trip_desk")).toEqual(["/trips", "/trips/sheet"]);
+    expect(menu("trip_desk")).toEqual(["/trips", "/trips/sheet", "/imports"]);
   });
 });

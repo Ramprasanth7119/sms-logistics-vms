@@ -199,6 +199,7 @@ export function SettlementDialog({
   onClose: () => void;
   onSaved: (d: AdvanceDetail) => void;
 }) {
+  const can = useCan();
   const left = leftToSettle(advance.balance);
   const f = useFormState({ amount: kind === "recovery" ? String(left || "") : "", category: "diesel", mode: "cash", reference: "", date: localToday(), note: "" });
   const attempt = useAttemptKey();
@@ -273,7 +274,7 @@ export function SettlementDialog({
               <Field label="How" error={f.errors.mode}>
                 {(id) => (
                   <NativeSelect id={id} value={f.values.mode} onChange={f.set("mode")}>
-                    {RECOVERY_MODES.map((m) => (
+                    {RECOVERY_MODES.filter((m) => m !== "advance_deduction" && (m !== "write_off" || can("tenant.settings.update"))).map((m) => (
                       <option key={m} value={m}>
                         {RECOVERY_MODE_LABELS[m]}
                       </option>
@@ -291,12 +292,14 @@ export function SettlementDialog({
               {(id) => <TextInput id={id} value={f.values.reference} onChange={f.set("reference")} />}
             </Field>
           </FormRow>
-          <Field label="Note (optional)" error={f.errors.note}>
+          <Field label={f.values.mode === "write_off" && kind === "recovery" ? "Reason for the write-off (required)" : "Note (optional)"} error={f.errors.note}>
             {(id) => <TextInput id={id} value={f.values.note} onChange={f.set("note")} placeholder={kind === "expense" ? "e.g. Krishnagiri toll, hamali at Salem" : undefined} />}
           </Field>
           {kind === "recovery" && (
             <p className="text-xs text-muted-foreground">
-              {f.values.mode === "salary_deduction"
+              {f.values.mode === "write_off"
+                ? "A write-off closes the balance as a company loss. It is recorded with your name and the reason below, and shows as a loss in reports."
+                : f.values.mode === "salary_deduction"
                 ? "A salary deduction settles the balance without a new expense entry: the lower salary payment already shows it."
                 : "Money back lowers the driver expense of this advance (same trip and vehicle) in Expenses & income."}
             </p>
@@ -305,7 +308,7 @@ export function SettlementDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || !amount || tooMuch || (needsRef && f.values.reference.trim().length < 4)}>
+            <Button type="submit" disabled={save.isPending || !amount || tooMuch || (kind === "recovery" && f.values.mode === "write_off" && f.values.note.trim().length < 5) || (needsRef && f.values.reference.trim().length < 4)}>
               {save.isPending && <Loader2 className="animate-spin" aria-hidden />}
               {kind === "recovery" ? "Record return" : "Save settlement"}
             </Button>

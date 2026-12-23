@@ -207,3 +207,28 @@ describe("Actual vs additional counts", () => {
     expect((await as.adminB.call("GET", "/reports/indent_counts_weekly?from=2031-06-01&to=2031-06-30")).data.rows).toEqual([]);
   });
 });
+
+describe("LR copy is required to complete a trip", () => {
+  /** An arrived trip, ready to be completed (no vehicle: only the step itself is under test). */
+  async function arrivedTrip(code: string) {
+    const db = await world.db();
+    const { doc } = await import("@/server/seed/db");
+    const t = doc("trips", { id: uuidv7(), tenantId: world.tenantA, vendorId: world.v1, code, status: "arrived", startedAt: new Date(Date.now() - 7_200_000), arrivedAt: new Date(Date.now() - 3_600_000) });
+    await db.collection("trips").insertOne(t as never);
+    return { id: t._id as string, version: t.version as number };
+  }
+
+  it("refuses completing without a copy, then allows it once a copy is uploaded", async () => {
+    const t = await arrivedTrip("TRP-LRREQ-1");
+    const refused = await as.opsA.call("POST", `/trips/${t.id}/complete`, { version: t.version });
+    expect(refused.status).toBe(409);
+    expect(refused.data.detail).toBe("Upload the LR copy before completing this trip.");
+    const db = await world.db();
+    expect(await db.collection("trips").findOne({ _id: t.id as never })).toMatchObject({ status: "arrived", version: t.version });
+
+    expect((await uploadCopy(as.opsA, t.id)).done!.status).toBe(200);
+    const ok = await as.opsA.call("POST", `/trips/${t.id}/complete`, { version: t.version });
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+    expect(ok.data.status).toBe("completed");
+  });
+});

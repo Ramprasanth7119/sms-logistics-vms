@@ -30,6 +30,8 @@ const monthQuery = z.object({ month: calendarMonth.optional() });
 
 route({ method: "GET", path: "/advances", access: { permissions: ["advance.read"] }, query: advanceListQuery, handler: ({ auth, query }) => advancesService.list(auth!, query) });
 
+route({ method: "GET", path: "/advances/recoverable", access: { permissions: ["advance.read"] }, denySelf: true, handler: () => advancesService.recoverable() });
+
 route({ method: "GET", path: "/advances/summary", access: { permissions: ["advance.read"] }, handler: () => advancesService.summary() });
 
 // The limits alone: the same data as /advances/settings (its `limits`), kept for one release.
