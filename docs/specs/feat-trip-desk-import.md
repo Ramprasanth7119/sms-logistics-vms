@@ -24,6 +24,8 @@ Delete `"data.import"` from `DESK_PERMISSIONS` in `packages/permissions/src/role
 - A desk can see that a file was imported before and by whom (name of the colleague), as the office does.
 - Rows are matched to clients by name (trimmed, any case), the same lookup the importer uses.
 
+- A row is refused ("Ask the office") when its LR, shipment or load already belongs to another client's trip, or when its truck or driver is on another client's open trip that day or before (lead review, 2026-12-23). Before this, such a row completed the other client's running trip and posted its freight, or took over its placed indent.
+
 ## Deploy
 Nothing to run. The role catalog syncs when the app starts (it compares a signature of the roles and permissions), so existing Trip Desk memberships get `data.import` on the first start after deploy. Users sign in again or refresh their session to see the menu entry.
 

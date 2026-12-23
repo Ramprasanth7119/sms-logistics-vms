@@ -147,3 +147,60 @@ describe("Trip Desk Excel import", () => {
     expect(Number(t!.incomeAmount)).toBe(41000);
   });
 });
+
+describe("a desk row never touches another client's trip", () => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const commit = { mode: "commit", confirm: true };
+  const office = async (row: (string | number)[]) => {
+    const r = await admin.call<RunV & ProblemV>("POST", "/imports/run", body(await sheet([row]), commit));
+    expect(r.data.counts.created, JSON.stringify(r.data)).toBe(1);
+    return (await (await world.db()).collection("trips").findOne({ lrNumber: String(row[1]) }))!;
+  };
+  const refused = async (row: (string | number)[], message: RegExp) => {
+    const content = await sheet([row]);
+    for (const extra of [{}, commit]) {
+      const r = await desk.call<RunV & ProblemV>("POST", "/imports/run", body(content, extra));
+      expect(r.status, JSON.stringify(r.data)).toBe(200);
+      expect(r.data.rows[0]!.outcome).toBe("invalid");
+      expect(r.data.rows[0]!.message).toMatch(message);
+      expect(r.data.rows[0]!.message).not.toMatch(/apollo/i);
+    }
+  };
+  beforeAll(async () => {
+    for (const reg of ["TN01DI2001", "TN01DI2002", "TN01DI2003", "TN01DI2004"]) {
+      expect((await admin.call("POST", "/vehicles", { registrationNumber: reg, vendorId: world.v1, vehicleType: "hcv" })).status).toBeLessThan(300);
+    }
+  });
+
+  it("does not complete a running trip or post its freight", async () => {
+    const theirs = await office([yesterday, "DX-AP-1", "Apollo", "Chennai", "Hosur", "TN01DI2001", 41000, 0, 0]);
+    expect(theirs.status).toBe("running");
+    await refused([today, "DX-MRF-1", "MRF", "Chennai", "Salem", "TN01DI2001", 0, 0, 0], /on another client's trip/);
+    const db = await world.db();
+    expect(await db.collection("trips").findOne({ _id: theirs._id })).toEqual(theirs);
+    expect(await db.collection("finance_entries").countDocuments({ tripId: theirs._id })).toBe(0);
+    expect(await db.collection("trips").countDocuments({ lrNumber: "DX-MRF-1" })).toBe(0);
+  });
+
+  it("does not take over a placed indent", async () => {
+    const t = await office([today, "DX-AP-2", "Apollo", "Chennai", "Hosur", "TN01DI2002", 41000, 0, 0]);
+    const db = await world.db();
+    await db.collection("trips").updateOne({ _id: t._id }, { $set: { status: "assigned", underway: false, lrNumber: null, importKeys: ["indent:dx:1"] } });
+    const placed = await db.collection("trips").findOne({ _id: t._id });
+    await refused([today, "DX-MRF-2", "MRF", "Chennai", "Salem", "TN01DI2002", 0, 0, 0], /on another client's trip/);
+    expect(await db.collection("trips").findOne({ _id: t._id })).toEqual(placed);
+  });
+
+  it("does not match another client's trip by LR number", async () => {
+    const theirs = await office([yesterday, "DX-AP-3", "Apollo", "Chennai", "Hosur", "TN01DI2003", 41000, 0, 0]);
+    await refused([today, "DX-AP-3", "MRF", "Chennai", "Salem", "TN01DI2004", 0, 0, 0], /already used on another client's trip/);
+    expect(await (await world.db()).collection("trips").findOne({ _id: theirs._id })).toEqual(theirs);
+  });
+
+  it("still completes its own earlier trip when the truck has a newer load", async () => {
+    const own = await office([yesterday, "DX-MRF-4", "MRF", "Chennai", "Hosur", "TN01DI2004", 41000, 0, 0]);
+    const r = await desk.call<RunV>("POST", "/imports/run", body(await sheet([[today, "DX-MRF-5", "MRF", "Chennai", "Salem", "TN01DI2004", 0, 0, 0]]), commit));
+    expect(r.data.counts.created, JSON.stringify(r.data)).toBe(1);
+    expect((await (await world.db()).collection("trips").findOne({ _id: own._id }))!.status).toBe("completed");
+  });
+});

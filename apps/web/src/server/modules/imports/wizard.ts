@@ -298,6 +298,7 @@ export async function runImport(actor: AuthContext, input: ImportRunRequest): Pr
           allowNew: req.allowNew ?? false,
           applyChanges: req.applyChanges ?? false,
           keepAmounts: desk,
+          ...(desk ? { onlyCustomers: actor.customerIds } : {}),
           batch: { id: batchId, fileName: req.fileName, sheet: req.sheetName, fileHash },
         },
       );
