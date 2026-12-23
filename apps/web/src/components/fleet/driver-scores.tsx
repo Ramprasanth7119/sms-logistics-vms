@@ -155,7 +155,8 @@ function ScoreTable({ rows }: { rows: DriverScoreRow[] }) {
           {open === r.id && (
             <tr>
               <td colSpan={HEADINGS.length + 1} className="bg-surface-inset px-4 py-3">
-                <dl className="grid gap-1.5 text-sm">
+                {/* Kept to the screen width and pinned left, so the reasons stay readable on a phone while the table scrolls sideways. */}
+                <dl className="sticky left-4 grid max-w-[calc(100vw-4rem)] gap-1.5 text-sm">
                   {r.parts.map((p) => (
                     <div key={p.factor} className="flex flex-wrap gap-x-3">
                       <dt className="w-36 shrink-0 font-medium">{FACTOR_LABELS[p.factor]}</dt>
