@@ -25,7 +25,7 @@ import { EmptyState, Panel, Skeleton } from "@/components/common/page";
 import { StatusPill } from "@/components/common/status";
 import { FuelDialog } from "@/components/fuel/fuel-ui";
 import { AdvanceRequestSheet } from "@/components/operations/advance-ui";
-import { AdvancesMonth, BOARD_STATUS, LoadDialog, MOVE, MOVE_PERMISSION, MoveDialog, PositionDialog, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
+import { AdvancesMonth, BOARD_STATUS, LoadDialog, MOVE, MOVE_PERMISSION, MoveDialog, PositionDialog, lrCopyHref, lrCopyMissing, primaryMove, shortDate, type TripMove } from "@/components/operations/board-ui";
 import { formatWhen, timeAgo } from "@/components/trips/trip-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -137,7 +137,13 @@ export function VehicleControlCentre({ v, startLoad }: { v: VehicleDetail; start
                 </div>
               </dl>
               <div className="flex flex-wrap gap-2">
-                {move && can(MOVE_PERMISSION[move]) && <Button onClick={() => setDialog({ kind: "move", move })}>{MOVE[move].label}</Button>}
+                {move && can(MOVE_PERMISSION[move]) && (lrCopyMissing(r!, move) ? (
+                  <Button variant="outline" title="Add the LR copy first, then complete the trip" nativeButton={false} render={<Link href={lrCopyHref(r!)} />}>
+                    Add LR copy
+                  </Button>
+                ) : (
+                  <Button onClick={() => setDialog({ kind: "move", move })}>{MOVE[move].label}</Button>
+                ))}
                 {r.status === "available" && can("trip.create") && (
                   <Button onClick={() => setDialog({ kind: "load" })}>
                     <Truck aria-hidden /> Assign
