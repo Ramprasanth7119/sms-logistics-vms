@@ -12,9 +12,11 @@ import { NativeSelect, TextInput } from "@/components/common/field";
 import { SummaryStrip } from "@/components/common/kpi";
 import { EmptyState, PageHeader, Panel, Skeleton } from "@/components/common/page";
 import { ExportExcelButton } from "@/components/common/export-excel-button";
+import { PillTabs, TabPanel } from "@/components/common/tabs";
 import { DRIVER_STATUS, EXPIRY_STATUS, StatusPill } from "@/components/common/status";
 import { DocumentsPanel } from "@/components/fleet/documents-panel";
 import { DriverForm } from "@/components/fleet/driver-form";
+import { DriverScores } from "@/components/fleet/driver-scores";
 import { DriverBankEditor } from "@/components/operations/advance-ui";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api/client";
@@ -189,7 +191,7 @@ function DriverProfile({ id }: { id: string }) {
   );
 }
 
-function DriversScreen() {
+function DriversScreen({ tabs }: { tabs: React.ReactNode }) {
   const tenant = useTenantKey();
   const can = useCan();
   const router = useRouter();
@@ -242,6 +244,8 @@ function DriversScreen() {
           </>
         }
       />
+      {tabs}
+      <TabPanel id="drivers-panel" value="list">
       <SummaryStrip
         items={[
           { label: "Total drivers", icon: Users, tone: "brand", value: st?.total ?? "—", onClick: () => tile({}), active: !status && !licence && !assignment },
@@ -363,15 +367,38 @@ function DriversScreen() {
           )}
         </div>
       </div>
+      </TabPanel>
       {adding && <DriverForm open={adding} onOpenChange={setAdding} onSaved={(d) => select(d.id)} />}
     </>
   );
 }
 
+/** The driver list, and (for those who may read reports) the weekly and monthly score sheet. */
+function DriversTabs() {
+  const can = useCan();
+  const router = useRouter();
+  const params = useSearchParams();
+  const scored = can("report.read");
+  const tab = scored && params.get("tab") === "scores" ? "scores" : "list";
+  const tabs = scored ? (
+    <PillTabs
+      label="Drivers view"
+      panelId="drivers-panel"
+      tabs={[
+        { key: "list", label: "Drivers" },
+        { key: "scores", label: "Driver scores" },
+      ]}
+      value={tab}
+      onChange={(k) => router.replace(k === "scores" ? "/drivers?tab=scores" : "/drivers", { scroll: false })}
+    />
+  ) : null;
+  return tab === "scores" ? <DriverScores tabs={tabs} /> : <DriversScreen tabs={tabs} />;
+}
+
 export default function DriversPage() {
   return (
     <Suspense>
-      <DriversScreen />
+      <DriversTabs />
     </Suspense>
   );
 }

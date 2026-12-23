@@ -28,6 +28,8 @@ import { vehiclesService } from "../fleet/vehicles.service";
 import { billingService } from "../finance/billing.service";
 import { financeService } from "../finance/finance.service";
 import { fuelService } from "../fuel/fuel.service";
+import { driverScoreService } from "../reports/driver-score.service";
+import { type DriverScoreQuery, type DriverScoreRow, driverScoreQuery, explainScore } from "@/lib/driver-score";
 import { customersService, type CustomerListItem } from "../master-data/customers.service";
 import { tripsService } from "../trips/trips.service";
 import { registerListExport } from "./list-export";
@@ -244,5 +246,31 @@ registerListExport<CustomerListItem, Parameters<typeof customersService.list>[0]
     { header: "GSTIN", value: (c) => c.gstin, width: 18 },
     { header: "Status", value: (c) => label(c.status) },
     { header: "Sites", type: "number", value: (c) => c.sites },
+  ],
+});
+
+// The whole sheet is one page: one row per driver.
+registerListExport<DriverScoreRow, DriverScoreQuery & { cursor?: string; limit: number }>({
+  path: "/driver-scores/export",
+  permission: ["driver.read", "report.read"],
+  denySelf: true,
+  query: driverScoreQuery,
+  name: "driver-scores",
+  title: "Driver scores",
+  fetchPage: async (_auth, { period, date }) => ({ items: (await driverScoreService.sheet({ period, date })).rows, nextCursor: null }),
+  columns: [
+    { header: "Driver", width: 24, value: (r) => r.name },
+    { header: "Driver ID", value: (r) => r.code },
+    { header: "Vendor", width: 20, value: (r) => r.vendorName },
+    { header: "Score (0-100)", type: "number", value: (r) => r.score ?? "—" },
+    { header: "Trips", type: "number", value: (r) => r.trips },
+    { header: "On time %", type: "number", value: (r) => r.onTimePct ?? "—" },
+    { header: "Distance (km)", type: "number", value: (r) => r.km },
+    { header: "Overspeed", type: "number", value: (r) => r.overspeed ?? "—" },
+    { header: "Harsh braking", type: "number", value: (r) => r.harshBraking ?? "—" },
+    { header: "Idle (min)", type: "number", value: (r) => r.idleMinutes ?? "—" },
+    { header: "Mileage (km/l)", type: "number", value: (r) => r.kmPerLitre ?? "—" },
+    { header: "Days worked", type: "number", value: (r) => r.daysWorked },
+    { header: "How the score was worked out", width: 120, value: (r) => explainScore(r.parts) },
   ],
 });
