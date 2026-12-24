@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findClient, pickClients, pickExternal } from "./clients";
 
 describe("pickClients", () => {
-  it("offers only MRF, Apollo and Apollo DC, in that order", () => {
+  it("offers only MRF, Apollo, Apollo DC and Milk, in that order", () => {
     const all = [
       { id: "1", name: "BRITANNIA INDUSTRIES LIMITED" },
       { id: "2", name: "Apollo-DC" },
@@ -14,6 +14,7 @@ describe("pickClients", () => {
       { id: "4", label: "MRF" },
       { id: "3", label: "Apollo" },
       { id: "2", label: "Apollo DC" },
+      { id: "5", label: "Milk" },
     ]);
   });
 
@@ -30,6 +31,7 @@ describe("pickExternal", () => {
       { id: "2", name: "MRF" },
       { id: "3", name: "Apollo Tyres" },
       { id: "4", name: "FREIGHT TIGER" },
+      { id: "5", name: "MILK" },
     ];
     expect(pickExternal(all)).toEqual([
       { id: "1", label: "BRITANNIA" },

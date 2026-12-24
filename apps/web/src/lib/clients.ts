@@ -1,5 +1,6 @@
 /**
- * The clients offered in every client dropdown, in this order (owner's request, 2026-12-19). `names`
+ * The clients offered in every client dropdown, in this order (owner's request, 2026-12-19; Milk
+ * added beside Apollo on 2026-12-22, so it is a main client and no longer a 3PL one). `names`
  * are the customer names that count as that client, best match first. Other customers stay in the
  * data and on their trips; they are only not offered. This list is the one place to change it.
  */
@@ -7,6 +8,7 @@ export const CLIENTS = [
   { label: "MRF", names: ["MRF"] },
   { label: "Apollo", names: ["APOLLO TYRES", "APOLLO"] },
   { label: "Apollo DC", names: ["APOLLO DC", "APOLLO TYRES DC"] },
+  { label: "Milk", names: ["MILK"] },
 ] as const;
 
 export interface ClientOption {
