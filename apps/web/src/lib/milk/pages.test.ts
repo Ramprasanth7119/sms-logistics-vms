@@ -53,3 +53,18 @@ describe("Milk drivers and questions", () => {
     expect(answer(`What about ${reg}?`, findings, view.vehicles).refs.every((f) => f.vehicleId === view.vehicles[0]!.id)).toBe(true);
   });
 });
+
+describe("Milk demo scenarios", () => {
+  const day = new Date("2026-12-23T06:00:00Z");
+  it("builds one view per day and scenario, and the same object when asked again", () => {
+    expect(milkView(day)).toBe(view);
+    expect(milkView(day, "typical")).toBe(view);
+    expect(milkView(day, "monsoon")).toBe(milkView(day, "monsoon"));
+    expect(milkView(day, "monsoon")).not.toBe(view);
+  });
+  it("shows more live temperature breaches on the cold-chain incident day", () => {
+    const live = (s: "typical" | "cold_chain") => milkView(day, s).tempIncidents.filter((i) => i.ongoing).length;
+    expect(milkView(day, "cold_chain").settings.scenario).toBe("cold_chain");
+    expect(live("cold_chain")).toBeGreaterThan(live("typical"));
+  });
+});

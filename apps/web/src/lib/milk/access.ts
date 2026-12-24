@@ -41,5 +41,9 @@ export function canSeeMilkMoney(me: Pick<MeResponse, "membership" | "tenant"> | 
   return canSeeMilk(me) && me?.membership?.scopeType === "tenant";
 }
 
-export const MILK_MONEY_PATHS = [`${MILK_HOME}/profitability`, `${MILK_HOME}/reconciliation`] as const;
+/**
+ * The Milk pages for the Tenant Admin only: the two money pages, the Roadmap (add-on costs) and the
+ * Role preview (which pages each login gets). A Milk desk never opens them.
+ */
+export const MILK_MONEY_PATHS = [`${MILK_HOME}/profitability`, `${MILK_HOME}/reconciliation`, `${MILK_HOME}/roadmap`, `${MILK_HOME}/roles`] as const;
 export const isMilkMoneyPath = (pathname: string): boolean => MILK_MONEY_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

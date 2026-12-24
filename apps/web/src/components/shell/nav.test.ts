@@ -28,16 +28,16 @@ describe("Milk section in the menu", () => {
     visibleNav(held(role), false, true, role, milk)
       .flatMap((s) => s.items.map((i) => i.href))
       .filter((h) => h === "/milk" || h.startsWith("/milk/"));
-  const DAILY = ["/milk", "/milk/tracking", "/milk/alerts", "/milk/trips", "/milk/cold-chain", "/milk/fuel", "/milk/tankers", "/milk/fleet", "/milk/drivers", "/milk/maintenance"];
+  const DAILY = ["/milk", "/milk/tracking", "/milk/alerts", "/milk/trips", "/milk/cold-chain", "/milk/fuel", "/milk/tankers", "/milk/fleet", "/milk/drivers", "/milk/maintenance", "/milk/entries"];
   const DESK_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/settings"];
-  const ADMIN_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/profitability", "/milk/reconciliation", "/milk/settings"];
+  const ADMIN_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/profitability", "/milk/reconciliation", "/milk/settings", "/milk/roles", "/milk/roadmap"];
 
   it("gives the admin every Milk page, and a Milk desk all but the two money pages", () => {
     expect(milkLinks("tenant_admin", true)).toEqual(ADMIN_PAGES);
     expect(milkLinks("trip_desk", true)).toEqual(DESK_PAGES);
   });
   it("keeps the money pages out of a Milk desk's addresses", () => {
-    for (const path of ["/milk/profitability", "/milk/reconciliation", "/milk/reconciliation/x"]) expect(deskMayOpen(path, true), path).toBe(false);
+    for (const path of ["/milk/profitability", "/milk/reconciliation", "/milk/reconciliation/x", "/milk/roadmap", "/milk/roles"]) expect(deskMayOpen(path, true), path).toBe(false);
     for (const path of DESK_PAGES) expect(deskMayOpen(path, true), path).toBe(true);
   });
   it("keeps them out of the finance and operations menus", () => {
@@ -68,7 +68,10 @@ describe("a Milk desk's menu and home", () => {
   it("lands on the Command Center, with the Milk pages and also Trips and Sheet", () => {
     const shown = links(true);
     expect(shown.slice(-3)).toEqual(["/trips", "/trips/sheet", "/imports"]);
-    expect(shown).toHaveLength(17);
+    expect(shown).toHaveLength(18);
+    expect(shown).toContain("/milk/entries");
+    expect(shown).not.toContain("/milk/roles");
+    expect(shown).not.toContain("/milk/roadmap");
     expect(shown).not.toContain("/milk/profitability");
     expect(shown).not.toContain("/milk/reconciliation");
     expect(deskHome(true)).toBe("/milk");

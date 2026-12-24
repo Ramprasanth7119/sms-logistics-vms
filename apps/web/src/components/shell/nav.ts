@@ -37,6 +37,8 @@ import {
   CreditCard,
   Table2,
   Milk,
+  Eye,
+  Milestone,
   Snowflake,
   Sparkles,
   Container,
@@ -87,7 +89,7 @@ export interface NavSection {
 /**
  * The Milk section (demo data for now), in two groups: the day's running of the milk fleet, and the
  * reports and analysis. In the admin and desk menus; each item is shown only when canSeeMilk says so
- * (the money pages only for canSeeMilkMoney), and the pages check it again. The first two items are
+ * (the admin-only pages, marked `money`, only for canSeeMilkMoney), and the pages check it again. The first two items are
  * also the Milk desk's phone tabs (bottom-nav.tsx).
  */
 export const MILK_SECTION: NavSection = {
@@ -103,6 +105,7 @@ export const MILK_SECTION: NavSection = {
     { label: "Fleet", href: `${MILK_HOME}/fleet`, icon: Truck, milk: true },
     { label: "Drivers", href: `${MILK_HOME}/drivers`, icon: UsersRound, milk: true },
     { label: "Maintenance", href: `${MILK_HOME}/maintenance`, icon: Wrench, milk: true },
+    { label: "Add entries", href: `${MILK_HOME}/entries`, icon: ClipboardList, milk: true },
   ],
 };
 
@@ -115,6 +118,8 @@ export const MILK_ANALYSIS: NavSection = {
     { label: "Profitability", href: `${MILK_HOME}/profitability`, icon: TrendingUp, milk: true, money: true },
     { label: "Reconciliation", href: `${MILK_HOME}/reconciliation`, icon: Scale, milk: true, money: true },
     { label: "Rules and targets", href: `${MILK_HOME}/settings`, icon: SlidersHorizontal, milk: true },
+    { label: "Role preview", href: `${MILK_HOME}/roles`, icon: Eye, milk: true, money: true },
+    { label: "Roadmap", href: `${MILK_HOME}/roadmap`, icon: Milestone, milk: true, money: true },
   ],
 };
 
