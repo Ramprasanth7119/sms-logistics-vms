@@ -1114,20 +1114,25 @@ html.lenis, html.lenis body { height: auto; }
 .ds.ds-app .ds-track-grid .ds-spark { flex: 1; min-height: 52px; max-height: 72px; }
 
 /* ---------------------------------------------------------------- Numbers first (2026-12-21) */
-/* Big-number cards: one row of equal columns, two on a narrow page. The first is the blue hero. */
+/* Big-number cards: one row of equal columns, two on a narrow page. The first is the blue hero.
+   Label, figure and note grow with the card (cqi), so an office TV reads from across the room; the
+   caps are in rem and --figure-scale is the Screen size setting. 16cqi is the most a crore amount fits in. */
 .ds-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
-.ds-stat { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; color: inherit; text-decoration: none; transition: transform var(--ds-slow) var(--ds-ease), box-shadow var(--ds-slow) var(--ds-ease); }
+.ds-stat { container-type: inline-size; display: flex; flex-direction: column; gap: clamp(14px, 5cqi, 24px); padding: 22px; color: inherit; text-decoration: none; transition: transform var(--ds-slow) var(--ds-ease), box-shadow var(--ds-slow) var(--ds-ease); }
 a.ds-stat:hover { transform: translateY(-2px); box-shadow: var(--ds-shadow-lift); }
-.ds-stat-head { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ds-ink-3); font-size: 0.875rem; font-weight: 500; }
-.ds-stat-head > span:not(.ds-stat-icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds-stat-head .ds-chip { margin-left: auto; }
-.ds-stat-icon { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; flex: none; border-radius: 0.625rem; background: var(--ds-o50); color: var(--ds-o600); }
-.ds-stat-icon svg { width: 1rem; height: 1rem; }
-.ds-stat-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: clamp(1.5rem, 12.5cqi, 2.5rem); font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
-.ds-stat-value small { font-size: 0.875rem; font-weight: 500; letter-spacing: 0; color: var(--ds-ink-3); }
-.ds-stat-note { color: var(--ds-ink-3); font-size: 0.8125rem; }
+.ds-stat-head { display: flex; align-items: center; gap: 0.5em; min-width: 0; color: var(--ds-ink-2); font-size: clamp(1rem, min(7.4cqi * var(--figure-scale), 9.4cqi), 2rem); font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; }
+.ds-stat-head > span:not(.ds-stat-icon) { min-width: 0; text-wrap: balance; }
+.ds-stat-icon { display: grid; place-items: center; width: 1.75em; height: 1.75em; flex: none; border-radius: 0.625rem; background: var(--ds-o50); color: var(--ds-o700); }
+.ds-stat-icon svg { width: 55%; height: 55%; }
+.ds-stat-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; font-size: clamp(1.5rem, min(14cqi * var(--figure-scale), 16cqi), 4rem); font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+/* With no note under it the figure sits on the card's foot, so a label on two lines keeps the row level. */
+.ds-stat-value:last-child { margin-top: auto; }
+.ds-stat-value small { font-size: clamp(0.9375rem, 5.4cqi, 1.625rem); font-weight: 500; letter-spacing: 0; color: var(--ds-ink-2); }
+.ds-stat-value .ds-chip { align-self: center; height: 1.8em; margin-left: auto; padding: 0 0.7em; font-size: clamp(0.75rem, 4.4cqi, 1.375rem); letter-spacing: 0; }
+.ds-stat-note { color: var(--ds-ink-3); font-size: clamp(0.8125rem, 4.8cqi, 1.5rem); line-height: 1.35; text-wrap: balance; }
 .ds-stat--hero { background: var(--ds-hero); border-color: rgb(255 255 255 / 0.18); color: #fff; box-shadow: 0 18px 40px -18px rgb(37 99 235 / 0.6); }
-.ds-stat--hero .ds-stat-head, .ds-stat--hero .ds-stat-note, .ds-stat--hero .ds-stat-value small { color: rgb(255 255 255 / 0.84); }
+.ds-stat--hero .ds-stat-head { color: #fff; }
+.ds-stat--hero .ds-stat-note, .ds-stat--hero .ds-stat-value small { color: rgb(255 255 255 / 0.88); }
 .ds-stat--hero .ds-stat-icon, .ds-stat--hero .ds-chip { background: rgb(255 255 255 / 0.18); color: #fff; }
 
 /* The dashboard grid: 12 columns, dense, every row closed. */

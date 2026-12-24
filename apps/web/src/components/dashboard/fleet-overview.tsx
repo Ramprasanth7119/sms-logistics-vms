@@ -245,7 +245,7 @@ function Figures({ d }: { d: DashboardOverview }) {
         icon={<Navigation />}
         value={<CountUp value={c.in_transit} />}
         unit={`of ${d.board.total} trucks`}
-        note={`${waiting} waiting to load or unload${c.no_driver ? ` · ${c.no_driver} without a driver` : ""}`}
+        note={`${waiting} waiting to load or unload${c.no_driver ? `\u00a0· ${c.no_driver} without a driver` : ""}`}
         href="/board"
       />
     </KpiRow>

@@ -23,11 +23,12 @@ import { choiceFilter } from "@/lib/sheet/client-choice";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
-const TILES: { key: TripPaymentFilter; label: string; icon: LucideIcon; tone: KpiTone }[] = [
+/** `within`: the tile's amount is already counted in another tile. */
+const TILES: { key: TripPaymentFilter; label: string; within?: string; icon: LucideIcon; tone: KpiTone }[] = [
   { key: "unbilled", label: "Unbilled", icon: FileClock, tone: "brand" },
   { key: "billed", label: "Billed, payment due", icon: ReceiptText, tone: "info" },
-  { key: "part_paid", label: "Partially billed (part of billed)", icon: CircleDollarSign, tone: "info" },
-  { key: "overdue", label: "Overdue (part of billed)", icon: AlertTriangle, tone: "bad" },
+  { key: "part_paid", label: "Partially billed", within: "part of billed", icon: CircleDollarSign, tone: "info" },
+  { key: "overdue", label: "Overdue", within: "part of billed", icon: AlertTriangle, tone: "bad" },
   { key: "paid", label: "Paid", icon: BadgeCheck, tone: "good" },
 ];
 
@@ -36,15 +37,16 @@ export function useTripPayments(filter: ReturnType<typeof choiceFilter> = {}) {
   return useQuery({ queryKey: [tenant, "trips", "payments", filter], queryFn: () => api<TripPaymentSummary>("/trips/payments", { query: filter }), placeholderData: keepPreviousData });
 }
 
-function Total({ t }: { t: TripPaymentTotal | undefined }) {
+function Total({ t, within }: { t: TripPaymentTotal | undefined; within?: string }) {
   if (!t) return <>—</>;
   return (
     <>
       {formatMoney(t.amount)}
-      <span className="mt-2 block whitespace-normal text-[0.8125rem] leading-snug font-normal tracking-normal opacity-80">
+      <span className="mt-2.5 block whitespace-normal text-balance text-[clamp(0.8125rem,5.6cqi,1.25rem)] leading-snug font-normal tracking-normal opacity-85">
         {t.trips} {t.trips === 1 ? "trip" : "trips"}
-        {t.withoutFreight > 0 && ` · ${t.withoutFreight} without freight`}
-        {Number(t.received) > 0 && t.received !== t.amount && ` · ${formatMoney(t.received)} received`}
+        {within && `\u00a0· ${within}`}
+        {t.withoutFreight > 0 && `\u00a0· ${t.withoutFreight} without freight`}
+        {Number(t.received) > 0 && t.received !== t.amount && `\u00a0· ${formatMoney(t.received)} received`}
       </span>
     </>
   );
@@ -55,16 +57,16 @@ export function TripPaymentTotals({ filter, value, onPick, demo }: { filter?: Re
   const [open, setOpen] = useState<TripPaymentFilter | null>(null);
   const q = useTripPayments(filter);
   // Sample totals (the dashboard's demo switch) show the figures only: the tiles open no real trips.
-  if (demo) return <SummaryStrip items={TILES.map(({ key, label, icon, tone }) => ({ label, icon, tone, value: <Total t={demo[key]} /> }))} />;
+  if (demo) return <SummaryStrip items={TILES.map(({ key, label, within, icon, tone }) => ({ label, icon, tone, value: <Total t={demo[key]} within={within} /> }))} />;
   if (q.isError && !q.data) return <QueryError query={q} what="Trip payments" />;
   return (
     <>
       <SummaryStrip
-        items={TILES.map(({ key, label, icon, tone }) => ({
+        items={TILES.map(({ key, label, within, icon, tone }) => ({
           label,
           icon,
           tone,
-          value: <Total t={q.data?.[key]} />,
+          value: <Total t={q.data?.[key]} within={within} />,
           active: value === key,
           onClick: () => (onPick ?? setOpen)(key),
         }))}

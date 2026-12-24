@@ -40,11 +40,11 @@ export function Kpi({
       <p className="ds-stat-head">
         {icon && <span className="ds-stat-icon" aria-hidden="true">{icon}</span>}
         <span>{label}</span>
-        {delta !== undefined && delta !== null && <Delta value={delta} title={deltaTitle} />}
       </p>
       <p className="ds-stat-value">
         <span className="ds-num">{value}</span>
         {unit && <small>{unit}</small>}
+        {delta !== undefined && delta !== null && <Delta value={delta} title={deltaTitle} />}
       </p>
       {note && <p className="ds-stat-note">{note}</p>}
     </>
