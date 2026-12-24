@@ -55,6 +55,7 @@ export function KpiCard({
 /**
  * KPI strip: one white card split into inset tiles (no hairlines, no tint, no icon disc). Phones: two
  * columns, an odd last tile spans both; wider screens fill the width and wrap by available space. Clickable tiles filter: hover tone, active brand-soft.
+ * Label and figure grow with the tile (cqi), so an office TV reads from across the room; the caps are in rem and --figure-scale is the Screen size setting.
  */
 /** Icon colours for summary cards: a tinted square, as in the Fleet look. */
 export type KpiTone = "brand" | "good" | "warn" | "bad" | "info" | "neutral";
@@ -71,7 +72,7 @@ const TONE: Record<KpiTone, string> = {
 export function KpiIcon({ icon: Icon, tone = "brand", className }: { icon: LucideIcon; tone?: KpiTone; className?: string }) {
   return (
     <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-lg", TONE[tone], className)}>
-      <Icon className="size-[1.125rem]" strokeWidth={1.8} />
+      <Icon className="size-1/2" strokeWidth={1.8} />
     </span>
   );
 }
@@ -98,16 +99,17 @@ export function SummaryStrip({
             onClick={onClick}
             aria-pressed={onClick ? active : undefined}
             className={cn(
-              "flex min-w-0 flex-col justify-between gap-2 rounded-xl bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms]",
+              "@container flex min-w-0 flex-col gap-2.5 rounded-xl bg-surface-inset px-4 py-3.5 text-left transition-colors duration-[120ms] max-sm:px-3",
               onClick && "hover:bg-surface-sunken",
               active && "bg-brand-soft text-brand-soft-foreground hover:bg-brand-soft",
             )}
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              {icon && <KpiIcon icon={icon} tone={tone} />}
-              <span className={cn("block text-sm leading-snug", active ? "text-brand-soft-foreground" : "text-ink-3")}>{label}</span>
+            {/* Room for a two-line label beside the icon: figures stay level whatever the label or note under them does. */}
+            <span className={cn("flex min-w-0 items-center gap-2.5 text-[clamp(0.9375rem,8.2cqi*var(--figure-scale),1.75rem)] leading-tight", icon ? "min-h-[2.5em]" : "mb-auto")}>
+              {icon && <KpiIcon icon={icon} tone={tone} className="size-[clamp(1.75rem,1rem+9cqi,3.25rem)]" />}
+              <span className={cn("block text-balance font-medium tracking-[-0.01em]", active ? "text-brand-soft-foreground" : "text-ink-2")}>{label}</span>
             </span>
-            <span className="block truncate text-2xl leading-none font-semibold tracking-[-0.03em]">{value}</span>
+            <span className="block truncate text-[clamp(1.375rem,min(13cqi*var(--figure-scale),14.5cqi),3.5rem)] leading-none font-semibold tracking-[-0.03em]">{value}</span>
           </Comp>
         );
       })}

@@ -202,8 +202,10 @@
    A TV or LED wall can pick Large or Extra large in Settings → Appearance. */
 @media (min-width: 2600px) { :root[data-screen="auto"] { font-size: 1.125rem; } }
 @media (min-width: 3400px) { :root[data-screen="auto"] { font-size: 1.3125rem; } }
-:root[data-screen="large"] { font-size: 1.1875rem; }
-:root[data-screen="xlarge"] { font-size: 1.4375rem; }
+/* Figure cards size their text by their own width, which the wider sidebar takes from; the same step in --figure-scale makes up for it. */
+:root { --figure-scale: 1; }
+:root[data-screen="large"] { font-size: 1.1875rem; --figure-scale: 1.1875; }
+:root[data-screen="xlarge"] { font-size: 1.4375rem; --figure-scale: 1.4375; }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
 @layer base {
