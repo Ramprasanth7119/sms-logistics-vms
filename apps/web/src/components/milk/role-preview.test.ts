@@ -9,7 +9,7 @@ describe("Milk role preview", () => {
   });
   it("keeps admin-only pages from the Milk desk, and gives it every other Milk page", () => {
     for (const r of rows) expect(r.open.milk_desk, r.href).toBe(!r.adminOnly);
-    expect(rows.filter((r) => r.adminOnly).map((r) => r.href)).toEqual(["/milk/profitability", "/milk/reconciliation", "/milk/roles", "/milk/roadmap"]);
+    expect(rows.filter((r) => r.adminOnly).map((r) => r.href)).toEqual(["/milk/analysis", "/milk/profitability", "/milk/reconciliation", "/milk/roles", "/milk/roadmap"]);
   });
   it("gives an MRF or Apollo desk no Milk page", () => {
     expect(rows.some((r) => r.open.other_desk)).toBe(false);

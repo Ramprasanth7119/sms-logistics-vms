@@ -30,14 +30,13 @@ describe("Milk section in the menu", () => {
       .filter((h) => h === "/milk" || h.startsWith("/milk/"));
   const DAILY = ["/milk", "/milk/tracking", "/milk/alerts", "/milk/trips", "/milk/cold-chain", "/milk/fuel", "/milk/tankers", "/milk/fleet", "/milk/drivers", "/milk/maintenance", "/milk/entries"];
   const DESK_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/settings"];
-  const ADMIN_PAGES = [...DAILY, "/milk/report", "/milk/intelligence", "/milk/reports", "/milk/profitability", "/milk/reconciliation", "/milk/settings", "/milk/roles", "/milk/roadmap"];
 
-  it("gives the admin every Milk page, and a Milk desk all but the two money pages", () => {
-    expect(milkLinks("tenant_admin", true)).toEqual(ADMIN_PAGES);
+  it("gives the admin one Milk entry, the analysis, and a Milk desk every page but the admin ones", () => {
+    expect(milkLinks("tenant_admin", true)).toEqual(["/milk/analysis"]);
     expect(milkLinks("trip_desk", true)).toEqual(DESK_PAGES);
   });
   it("keeps the money pages out of a Milk desk's addresses", () => {
-    for (const path of ["/milk/profitability", "/milk/reconciliation", "/milk/reconciliation/x", "/milk/roadmap", "/milk/roles"]) expect(deskMayOpen(path, true), path).toBe(false);
+    for (const path of ["/milk/analysis", "/milk/profitability", "/milk/reconciliation", "/milk/reconciliation/x", "/milk/roadmap", "/milk/roles"]) expect(deskMayOpen(path, true), path).toBe(false);
     for (const path of DESK_PAGES) expect(deskMayOpen(path, true), path).toBe(true);
   });
   it("keeps them out of the finance and operations menus", () => {

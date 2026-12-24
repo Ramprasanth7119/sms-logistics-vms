@@ -1,4 +1,4 @@
-import { deskMayOpen, MILK_ANALYSIS, MILK_SECTION } from "@/components/shell/nav";
+import { deskMayOpen, MILK_ADMIN, MILK_ANALYSIS, MILK_SECTION } from "@/components/shell/nav";
 import { isMilkMoneyPath } from "@/lib/milk/access";
 
 /** The logins the Role preview compares, in the words the office uses. */
@@ -15,7 +15,7 @@ export type PreviewRole = (typeof PREVIEW_ROLES)[number]["id"];
  * guard use (nav.ts deskMayOpen, access.ts), so the preview cannot drift from what really happens.
  */
 export function milkPageAccess(): { label: string; href: string; adminOnly: boolean; open: Record<PreviewRole, boolean> }[] {
-  return [...MILK_SECTION.items, ...MILK_ANALYSIS.items].map((item) => ({
+  return [...MILK_ADMIN.items, ...MILK_SECTION.items, ...MILK_ANALYSIS.items].map((item) => ({
     label: item.label,
     href: item.href,
     adminOnly: isMilkMoneyPath(item.href),
